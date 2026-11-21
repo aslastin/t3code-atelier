@@ -37,7 +37,7 @@ export class MigrateDevDbSharedHomeError extends Schema.TaggedError<MigrateDevDb
   {},
 ) {
   override get message(): string {
-    return "Refusing to rebuild the shared ~/.t3 database. Use an isolated --base-dir.";
+    return "Refusing to rebuild a live ~/.t3 or ~/.t3-atelier database. Use an isolated --base-dir.";
   }
 }
 
@@ -130,6 +130,8 @@ export interface RunMigrateDevDbInput {
 export interface RunMigrateDevDbOptions {
   /** Test override for the directory writes must never target. */
   readonly sharedHome?: string | undefined;
+  /** Test override for the Atelier install home, preferred as the default source. */
+  readonly atelierHome?: string | undefined;
 }
 
 interface KeptProject {
@@ -396,22 +398,28 @@ export const dropResumableFamilies = Effect.fn("dropResumableDevDbFamilies")(fun
       Effect.map((info) => Option.map(info.ino, (ino) => `${info.dev}:${ino}`)),
       Effect.orElseSucceed(() => Option.none<string>()),
     );
-  const sharedHome = path.resolve(options.sharedHome ?? path.join(NodeOS.homedir(), ".t3"));
-  const liveDatabase = path.join(sharedHome, "userdata", "statev2.sqlite");
-  const [target, live] = yield* Effect.all([resolve(databasePath), resolve(liveDatabase)]);
+  const target = yield* resolve(databasePath);
   const targetIdentity = yield* identity(target);
-  const liveIdentities = yield* Effect.forEach(
-    [liveDatabase, `${liveDatabase}-wal`, `${liveDatabase}-shm`],
-    identity,
-  );
-  if (
-    comparable(target) === comparable(live) ||
-    (Option.isSome(targetIdentity) &&
-      liveIdentities.some(
-        (candidate) => Option.isSome(candidate) && candidate.value === targetIdentity.value,
-      ))
-  ) {
-    return yield* new MigrateDevDbSharedHomeError();
+  // Atelier fork: the Atelier install is as live as the official one.
+  for (const liveHome of [
+    options.sharedHome ?? path.join(NodeOS.homedir(), ".t3"),
+    options.atelierHome ?? path.join(NodeOS.homedir(), ".t3-atelier"),
+  ]) {
+    const liveDatabase = path.join(path.resolve(liveHome), "userdata", "statev2.sqlite");
+    const live = yield* resolve(liveDatabase);
+    const liveIdentities = yield* Effect.forEach(
+      [liveDatabase, `${liveDatabase}-wal`, `${liveDatabase}-shm`],
+      identity,
+    );
+    if (
+      comparable(target) === comparable(live) ||
+      (Option.isSome(targetIdentity) &&
+        liveIdentities.some(
+          (candidate) => Option.isSome(candidate) && candidate.value === targetIdentity.value,
+        ))
+    ) {
+      return yield* new MigrateDevDbSharedHomeError();
+    }
   }
   // Beside the real file, where a running server keeps its runtime state.
   yield* ensureNotInUse(target);
@@ -621,8 +629,15 @@ export const runMigrateDevDb = Effect.fn("runMigrateDevDb")(function* (
   const path = yield* Path.Path;
 
   const sharedHome = path.resolve(options.sharedHome ?? path.join(NodeOS.homedir(), ".t3"));
+  const atelierHome = path.resolve(
+    options.atelierHome ?? path.join(NodeOS.homedir(), ".t3-atelier"),
+  );
+  const atelierSource = path.join(atelierHome, "userdata", "statev2.sqlite");
   const sourcePath = path.resolve(
-    input.source ?? path.join(sharedHome, "userdata", "statev2.sqlite"),
+    input.source ??
+      ((yield* fs.exists(atelierSource).pipe(Effect.orElseSucceed(() => false)))
+        ? atelierSource
+        : path.join(sharedHome, "userdata", "statev2.sqlite")),
   );
 
   const baseDir =
@@ -640,11 +655,12 @@ export const runMigrateDevDb = Effect.fn("runMigrateDevDb")(function* (
   if (!(yield* fs.exists(sourcePath))) {
     return yield* new MigrateDevDbSourceMissingError({ sourcePath });
   }
-  const [canonicalBaseDir, canonicalSharedHome] = yield* Effect.all([
+  const [canonicalBaseDir, canonicalSharedHome, canonicalAtelierHome] = yield* Effect.all([
     fs.realPath(baseDir).pipe(Effect.orElseSucceed(() => baseDir)),
     fs.realPath(sharedHome).pipe(Effect.orElseSucceed(() => sharedHome)),
+    fs.realPath(atelierHome).pipe(Effect.orElseSucceed(() => atelierHome)),
   ]);
-  if (canonicalBaseDir === canonicalSharedHome) {
+  if (canonicalBaseDir === canonicalSharedHome || canonicalBaseDir === canonicalAtelierHome) {
     return yield* new MigrateDevDbSharedHomeError();
   }
   // The seed deletes or writes each of these paths; reject sources resolving to any of them.
@@ -783,7 +799,9 @@ export const migrateDevDbCommand = Command.make(
     ),
     source: Flag.String("source").pipe(
       Flag.optional,
-      Flag.withDescription("Source database. Defaults to ~/.t3/userdata/statev2.sqlite."),
+      Flag.withDescription(
+        "Source database. Defaults to ~/.t3-atelier/userdata/statev2.sqlite, else ~/.t3/userdata/statev2.sqlite.",
+      ),
     ),
     dropResumable: Flag.String("drop-resumable").pipe(
       Flag.optional,

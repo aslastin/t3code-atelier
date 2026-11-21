@@ -155,3 +155,7 @@ Read the matching doc before changing code in that area; code review enforces th
 - No continuously repainting animations; they peg the GPU on high-refresh displays.
 - Security matters, but do not over-index on dev-mode or maintainer-only features. Read [SECURITY.md](SECURITY.md) before auditing or triaging reports.
 - If a rule here fights the task in front of you, say so loudly and get a human sign-off before breaking it.
+
+## Fork: T3 Code Atelier
+
+This checkout is the T3 Code Atelier fork ([ATELIER.md](ATELIER.md)). To finish a fork feature, build or install the Atelier app, or sync with upstream, use the `atelier` skill (`.agents/skills/atelier/SKILL.md`).
