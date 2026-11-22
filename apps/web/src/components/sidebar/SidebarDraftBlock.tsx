@@ -21,6 +21,8 @@ import { cn } from "~/lib/utils";
 import { markdownProseDirection } from "~/textDirection";
 import { useTerminalLabelsByThreadKey } from "~/state/terminalSessions";
 import { resolveSidebarRowAccessibility } from "../Sidebar.logic";
+import type { SidebarTopicScopeMatcher } from "../Sidebar.topicScope.logic";
+import { draftTopicId } from "../Sidebar.topics.logic";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
 import {
   composerDraftHasUserContent,
@@ -298,6 +300,8 @@ export function useSidebarDrafts(
   scopedProjectKeys: ReadonlySet<string> | null,
   routeDraftId: string | null,
   terminalLabels: ReadonlyMap<string, string>,
+  // Atelier fork: the project filter's picked topics.
+  matchesTopicScope: SidebarTopicScopeMatcher["matchesDraft"] | null = null,
 ): { draftIds: readonly DraftId[]; routeDraftComposer: ComposerThreadDraftState | null } {
   const [frozenRoute, setFrozenRoute] = useState<{
     routeDraftId: string | null;
@@ -316,6 +320,12 @@ export function useSidebarDrafts(
         if (
           scopedProjectKeys !== null &&
           !scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)
+        ) {
+          continue;
+        }
+        if (
+          matchesTopicScope !== null &&
+          !matchesTopicScope({ ...session, topicId: draftTopicId(session.logicalProjectKey) })
         ) {
           continue;
         }

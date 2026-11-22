@@ -41,10 +41,12 @@ export type VisibleThreadListThread = Pick<
   readonly handoff?: EnvironmentThreadShell["handoff"];
 };
 
-export interface FilterVisibleThreadListOptions {
+export interface FilterVisibleThreadListOptions<T = VisibleThreadListThread> {
   readonly environmentId?: EnvironmentId | null | undefined;
   readonly scopedProjectKeys?: ReadonlySet<string> | null | undefined;
   readonly delegatedUnderParent?: ReadonlySet<string> | undefined;
+  /** Atelier fork: the project filter's picked topics. */
+  readonly matchesTopicScope?: ((thread: T) => boolean) | null | undefined;
 }
 
 const EMPTY_KEYS: ReadonlySet<string> = new Set();
@@ -101,11 +103,12 @@ export function createMemoizedSettledThreadSorter<
  */
 export function filterVisibleThreadListThreads<T extends VisibleThreadListThread>(
   threads: readonly T[],
-  options: FilterVisibleThreadListOptions = {},
+  options: FilterVisibleThreadListOptions<T> = {},
 ): T[] {
   const delegatedUnderParent = options.delegatedUnderParent ?? EMPTY_KEYS;
   const environmentId = options.environmentId ?? null;
   const scopedProjectKeys = options.scopedProjectKeys ?? null;
+  const matchesTopicScope = options.matchesTopicScope ?? null;
   const listed = threads.filter(
     (thread) =>
       thread.archivedAt === null &&
@@ -116,7 +119,8 @@ export function filterVisibleThreadListThreads<T extends VisibleThreadListThread
       ) &&
       (environmentId === null || thread.environmentId === environmentId) &&
       (scopedProjectKeys === null ||
-        scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`)),
+        scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`)) &&
+      (matchesTopicScope === null || matchesTopicScope(thread)),
   );
   // Only a continuation the list shows hides its source; otherwise both would vanish.
   const movedCopies = movedThreadCopyKeys(listed);
@@ -182,6 +186,8 @@ export interface PartitionThreadListInput<T extends PartitionableThread> {
   readonly environmentId?: EnvironmentId | null | undefined;
   readonly scopedProjectKeys?: ReadonlySet<string> | null | undefined;
   readonly delegatedUnderParent?: ReadonlySet<string> | undefined;
+  /** Atelier fork: the project filter's picked topics. */
+  readonly matchesTopicScope?: ((thread: T) => boolean) | null | undefined;
   readonly snoozeEnvironmentIds?: EnvironmentLookup | undefined;
   readonly settlementEnvironmentIds?: EnvironmentLookup | undefined;
   /** Settled threads with queued offline outbox messages stay out of Settled. */
@@ -218,6 +224,7 @@ export function partitionThreadList<T extends PartitionableThread>(
     environmentId: input.environmentId,
     scopedProjectKeys: input.scopedProjectKeys,
     delegatedUnderParent: input.delegatedUnderParent,
+    matchesTopicScope: input.matchesTopicScope,
   });
   const workingShelfEnabled = input.workingShelfEnabled === true;
   const checkWorking = input.isWorking ?? isThreadWorking;
@@ -473,6 +480,11 @@ export function searchThreadList<
 export function resolveOlderSettledScopes(input: {
   readonly environmentIds: ReadonlyArray<EnvironmentId>;
   readonly scopedProjectKeys?: ReadonlySet<string> | null | undefined;
+  /**
+   * Atelier fork: older pages and counts come per project, not per topic, so projects narrowed
+   * to topics list only the settled threads already loaded.
+   */
+  readonly topicNarrowedProjectKeys?: ReadonlySet<string> | null | undefined;
   readonly projectRefs?:
     | ReadonlyArray<{
         readonly environmentId: EnvironmentId;
@@ -481,7 +493,12 @@ export function resolveOlderSettledScopes(input: {
     | null
     | undefined;
 }): ReadonlyArray<OlderSettledScope> {
-  const { environmentIds, scopedProjectKeys = null, projectRefs = null } = input;
+  const {
+    environmentIds,
+    scopedProjectKeys = null,
+    topicNarrowedProjectKeys = null,
+    projectRefs = null,
+  } = input;
   if (scopedProjectKeys === null && projectRefs === null) {
     return environmentIds.map((environmentId) => ({ environmentId, projectIds: null }));
   }
@@ -492,7 +509,9 @@ export function resolveOlderSettledScopes(input: {
         : (() => {
             const prefix = `${environmentId}:`;
             return [...scopedProjectKeys!].flatMap((key) =>
-              key.startsWith(prefix) ? [ProjectId.make(key.slice(prefix.length))] : [],
+              key.startsWith(prefix) && topicNarrowedProjectKeys?.has(key) !== true
+                ? [ProjectId.make(key.slice(prefix.length))]
+                : [],
             );
           })();
     return projectIds.length === 0 ? [] : [{ environmentId, projectIds }];

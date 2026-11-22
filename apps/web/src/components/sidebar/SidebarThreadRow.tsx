@@ -51,6 +51,7 @@ import {
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
+  HashIcon,
   MessageCircleQuestionIcon,
   PinIcon,
   PinOffIcon,
@@ -310,6 +311,7 @@ function SidebarThreadTooltip({
   project,
   projectIconFallbacks,
   projectDisplayName,
+  topicTitle,
   environmentLabel,
   environmentMachine,
   providerEntry,
@@ -325,6 +327,7 @@ function SidebarThreadTooltip({
   project: ProjectFaviconProject | null;
   projectIconFallbacks: ReadonlyArray<ProjectFaviconProject>;
   projectDisplayName: string | null;
+  topicTitle: string | null;
   environmentLabel: string | null;
   environmentMachine: EnvironmentMachineKind;
   providerEntry: SidebarProviderEntry | null;
@@ -373,6 +376,13 @@ function SidebarThreadTooltip({
               />
             ) : null}
             <div className="min-w-0 truncate text-foreground/75">{projectDisplayName}</div>
+          </div>
+        ) : null}
+        {/* Atelier fork: the whole topic name, which the row may truncate. */}
+        {topicTitle ? (
+          <div className="flex min-w-0 items-start gap-2">
+            <HashIcon className="mt-0.5 size-3 shrink-0 stroke-muted-foreground" />
+            <div className="min-w-0 wrap-break-word text-foreground/75">{topicTitle}</div>
           </div>
         ) : null}
         {environmentLabel ? (
@@ -699,6 +709,9 @@ type SidebarThreadRowProps = {
   /** Projects whose icons the row tries, in order, when its own checkout has none. */
   projectIconFallbacks?: ReadonlyArray<EnvironmentProject> | undefined;
   projectDisplayName: string | null;
+  // Atelier fork: the thread's topic, for the hover card, and on the card when `topicOnCard`.
+  topicTitle?: string | null;
+  topicOnCard?: boolean;
   providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
   timestampFormat: TimestampFormat;
   onThreadClick: (event: ReactMouseEvent, threadRef: ScopedThreadRef) => void;
@@ -1016,6 +1029,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       project={props.project}
       projectIconFallbacks={projectIconFallbacks}
       projectDisplayName={props.projectDisplayName}
+      topicTitle={props.topicTitle ?? null}
       environmentLabel={props.environmentLabel}
       environmentMachine={props.environmentMachine}
       providerEntry={providerEntry}
@@ -1565,7 +1579,22 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "projectIcon":
         return projectFavicon;
       case "projectName":
-        return props.projectDisplayName ? (
+        if (!props.projectDisplayName) return null;
+        return props.topicOnCard && props.topicTitle ? (
+          // Atelier fork: a long project name leaves room for the topic's start.
+          <span
+            className={cn(
+              "flex items-center gap-1 font-normal text-secondary-label text-xs",
+              sidebarRowItemFlexClassName(token, titleStretches),
+            )}
+          >
+            <span className="max-w-[45%] shrink-0 truncate">{props.projectDisplayName}</span>
+            <span aria-hidden className="shrink-0">
+              ·
+            </span>
+            <span className="min-w-0 truncate">{props.topicTitle}</span>
+          </span>
+        ) : (
           <span
             className={cn(
               "truncate font-normal text-secondary-label text-xs",
@@ -1574,7 +1603,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           >
             {props.projectDisplayName}
           </span>
-        ) : null;
+        );
       case "environment":
         if (props.environmentLabel === null) return null;
         return token.form === "compact" ? (
@@ -2187,6 +2216,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
   project: EnvironmentProject | null;
   projectIconFallbacks?: ReadonlyArray<EnvironmentProject> | undefined;
   projectDisplayName: string | null;
+  topicTitle?: string | null;
   environmentLabel: string | null;
   environmentMachine: EnvironmentMachineKind;
   providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
@@ -2294,6 +2324,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
             project={props.project}
             projectIconFallbacks={projectIconFallbacks}
             projectDisplayName={props.projectDisplayName}
+            topicTitle={props.topicTitle ?? null}
             environmentLabel={props.environmentLabel}
             environmentMachine={props.environmentMachine}
             providerEntry={providerEntry}

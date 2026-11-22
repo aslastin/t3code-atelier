@@ -5,6 +5,7 @@ Use a separate thread for each task. Choose **New worktree** when a task needs i
 ## Start a thread
 
 - **Web and desktop**: **New thread** opens the project picker when you have multiple open projects (unless the sidebar is filtered to one project). `Shift`-click to start in the current project. To reuse an existing worktree, choose **New thread in this worktree** from the branch toolbar.
+- **Filter** (web/desktop): The filter button next to **New thread** limits the thread list to the projects you pick; `Shift`-click or `Shift+Enter` adds or removes one without closing the menu.
 - **Mobile**: **New thread** uses the current, filtered, or last-opened project. Disable **Settings → General → Use last project** to pick every time.
 - **Defaults**: New threads inherit your last model and mode unless the project sets its own model default.
 
@@ -61,7 +62,18 @@ Right-click a topic to rename it, start a thread in it, settle all its active th
 disband it. Disbanding keeps the threads in the folder. Both Settle topic and Disband topic can be
 undone. A topic with no active threads is hidden; its pinned, snoozed, and settled threads stay in
 it and bring it back when they return. Agents can also start threads in a topic or move them into
-one. Topics need a server that supports them, and the ungrouped sidebar does not show them.
+one. Topics need a server that supports them. The ungrouped sidebar has no topic headers; its
+thread cards name the topic after the project instead, and hovering a card shows the full name.
+The chat header shows the open thread's topic between its project and title; click it to start
+another thread in that topic.
+
+To show only some topics, pick a project in the thread filter: its topics with active threads
+appear under it, with **No topic** for its other threads. Pick topics there, or search the filter
+for a topic by name. A project with picked topics shows only those, in both sidebar modes and in
+Pinned, Snoozed, and Settled; other picked projects still show in full. For picked topics,
+Settled lists only recently settled threads; search finds older ones. A thread's menu also
+offers **Filter by** its topic. While the filter holds a single topic, the ungrouped sidebar's
+**New thread** button starts the thread in it. Choose **All projects** to clear the filter.
 
 ## Settle, snooze, and archive
 
