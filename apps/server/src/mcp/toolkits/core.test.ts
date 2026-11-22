@@ -141,6 +141,34 @@ it.effect("checks capability through the production registration", () =>
   ),
 );
 
+it.effect("a Plan turn can return its structured output", () => {
+  const shell = McpToolAccessTestkit.liveThreadShell(threadId, { interactionMode: "plan" });
+  const runId = RunId.make("plan-output");
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const result = yield* server
+      .callTool({ name: "t3_submit_output", arguments: { json: "{}" } })
+      .pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+        Effect.provideService(McpSchema.McpServerClient, client),
+      );
+    expect(result.structuredContent).toEqual({ runId });
+  }).pipe(
+    Effect.provide(
+      layerThreadToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provide(NodeCrypto.layer),
+        Layer.provide(
+          Layer.mock(ThreadManagement.ThreadManagementService)({
+            getThreadShell: () => Effect.succeed(shell),
+            submitRunOutput: () => Effect.succeed({ runId }),
+          }),
+        ),
+      ),
+    ),
+  );
+});
+
 it("bounds public command rejections and redacts internal dispatch causes", () => {
   const command = { commandId: CommandId.make("mcp-core-command"), commandType: "thread.settle" };
   expect(
@@ -681,7 +709,7 @@ it.effect("only a full-access client may change a thread's own agent mode", () =
   ),
 );
 
-it.effect("hides act-as-caller tools from a client caller", () =>
+it.effect("checks caller scope and delegates Plan research cancellation to the task service", () =>
   Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
     const error = yield* server
@@ -698,12 +726,33 @@ it.effect("hides act-as-caller tools from a client caller", () =>
         Effect.provideService(McpSchema.McpServerClient, client),
       );
     expect(error.message).toContain("Tool 'delegate_task' not found");
+    const missing = yield* server
+      .callTool({ name: "task_cancel", arguments: { taskId: "missing" } })
+      .pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+        Effect.provideService(McpSchema.McpServerClient, client),
+      );
+    expect(declaredFailure(missing)).toMatchObject({ code: "task_not_found" });
   }).pipe(
     Effect.provide(
       layerOrchestratorToolkit.pipe(
         Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
         Layer.provide(NodeCrypto.layer),
-        Layer.provide(Layer.mock(ThreadManagement.ThreadManagementService)({})),
+        Layer.provide(
+          Layer.mock(ThreadManagement.ThreadManagementService)({
+            getThreadShell: () =>
+              Effect.succeed(
+                McpToolAccessTestkit.liveThreadShell(threadId, { interactionMode: "plan" }),
+              ),
+            getThreadRecords: () =>
+              Effect.succeed(
+                McpToolAccessTestkit.idleThreadProjection(
+                  McpToolAccessTestkit.liveThreadShell(threadId, { interactionMode: "plan" }),
+                ),
+              ),
+            findAppOwnedTaskThreadId: () => Effect.succeed(null),
+          }),
+        ),
         Layer.provide(ServerSettings.layerTest()),
         Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
         Layer.provide(Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({})),

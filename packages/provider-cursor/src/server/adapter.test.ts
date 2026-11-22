@@ -2935,6 +2935,14 @@ describe("CursorAdapterV2", () => {
         runtimeMode === "full-access",
       );
     }
+    const planning = makeCursorAgentOptions({
+      ...input,
+      runtimePolicy: { ...policy, runtimeMode: "full-access", interactionMode: "plan" },
+    });
+    assert.isDefined(planning.tools);
+    assert.include(planning.tools ?? [], "read");
+    for (const tool of ["edit", "delete", "shell", "mcp", "task"])
+      assert.notInclude(planning.tools ?? [], tool);
     const unrestrictedOverrides = makeCursorAgentOptions({
       ...input,
       runtimePolicy: {

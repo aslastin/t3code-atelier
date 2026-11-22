@@ -15,7 +15,7 @@ import {
   type NodeId,
   type OrchestrationV2Command,
   type OrchestrationV2CreationSource,
-  type PlanId,
+  type OrchestrationV2SourcePlanRef,
   type ProjectId,
   type ProjectIconOverride,
   type ProjectScript,
@@ -47,6 +47,7 @@ import {
   currentSession,
   EnvironmentRpcUnavailableError,
   getInitialServerConfig,
+  type EnvironmentRpcInput,
   isLostTransportCause,
   request,
   requestInSession,
@@ -184,7 +185,7 @@ interface StartThreadBootstrap {
     readonly interactionMode: ProviderInteractionMode;
     readonly branch: string | null;
     readonly worktreePath: string | null;
-    readonly createdAt: string;
+    readonly createdAt?: string;
   };
   readonly prepareWorktree?: {
     readonly requireWorktree?: boolean;
@@ -213,7 +214,7 @@ export interface StartThreadTurnInput extends ThreadCommandInput {
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
   readonly bootstrap?: StartThreadBootstrap;
-  readonly sourceProposedPlan?: { readonly threadId: ThreadId; readonly planId: PlanId };
+  readonly sourceProposedPlan?: OrchestrationV2SourcePlanRef;
   readonly dispatchMode?: "auto" | "queue" | "steer" | "restart" | "start";
   /** Start a new provider session; needs the server's `freshContext` capability. */
   readonly freshContext?: boolean;
@@ -336,12 +337,36 @@ export function withCommandDispatch<A, E, R, D>(
   });
 }
 
+// Atelier fork: an older server would run the plan as an ordinary message.
+const requirePlanImplementations = Effect.fnUntraced(function* (session: RpcSession) {
+  if ((yield* session.initialConfig).environment.capabilities.planImplementations !== true) {
+    const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
+    return yield* new EnvironmentRpcUnavailableError({
+      environmentId: supervisor.target.environmentId,
+      ...translatableMessage(msg("Update this environment's T3 Code server to implement plans.")),
+    });
+  }
+});
+
+const requestPlanImplementation = Effect.fn("EnvironmentCommands.requestPlanImplementation")(
+  function* <Tag extends typeof ORCHESTRATION_V2_WS_METHODS.launchThread>(
+    tag: Tag,
+    input: EnvironmentRpcInput<Tag>,
+  ) {
+    const session = yield* currentSession();
+    yield* requirePlanImplementations(session);
+    return yield* requestInSession(session, tag, input);
+  },
+);
+
 const dispatch = Effect.fnUntraced(function* (command: OrchestrationV2Command) {
   const observe = yield* CommandDispatchObserver;
-  if (observe === undefined)
+  const implementsPlan = command.type === "message.dispatch" && command.sourcePlanRef !== undefined;
+  if (observe === undefined && !implementsPlan)
     return yield* request(ORCHESTRATION_V2_WS_METHODS.dispatchCommand, command);
   const session = yield* currentSession();
-  observe(session);
+  if (implementsPlan) yield* requirePlanImplementations(session);
+  observe?.(session);
   return yield* requestInSession(session, ORCHESTRATION_V2_WS_METHODS.dispatchCommand, command);
 });
 
@@ -871,7 +896,8 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
                 ? {}
                 : { branch: bootstrap.branch }),
             };
-    const launch = request(ORCHESTRATION_V2_WS_METHODS.launchThread, {
+    const launchRequest = input.sourceProposedPlan ? requestPlanImplementation : request;
+    const launch = launchRequest(ORCHESTRATION_V2_WS_METHODS.launchThread, {
       commandId,
       creationSource: input.creationSource ?? "web",
       threadId: input.threadId,
@@ -884,6 +910,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       interactionMode: input.interactionMode,
       workspaceStrategy,
       initialMessage: {
+        ...(input.sourceProposedPlan ? { sourcePlanRef: input.sourceProposedPlan } : {}),
         messageId: input.message.messageId,
         text: input.message.text,
         ...(context ? { context } : {}),
@@ -894,10 +921,15 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
   }
 
   const requestedMode = input.dispatchMode ?? "auto";
+  const expectedMode =
+    input.sourceProposedPlan === undefined
+      ? { expectedInteractionMode: input.interactionMode }
+      : {};
   if (requestedMode === "start") {
     return yield* dispatchMessage(
       {
         type: "message.dispatch",
+        ...expectedMode,
         commandId,
         createdBy: "user",
         creationSource: input.creationSource ?? "web",
@@ -937,6 +969,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
   return yield* dispatchMessage(
     {
       type: "message.dispatch",
+      ...expectedMode,
       commandId,
       createdBy: "user",
       creationSource: input.creationSource ?? "web",

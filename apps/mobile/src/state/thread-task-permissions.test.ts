@@ -264,6 +264,7 @@ const NO_SIDE_CHATS = { startSideChat: async () => false };
 
 beforeEach(() => {
   state.queuedEdit = null;
+  state.thread.interactionMode = "default";
   state.grantedEnvironments = new Set(["primary"]);
   state.connectionState = "connected";
   state.draft = {

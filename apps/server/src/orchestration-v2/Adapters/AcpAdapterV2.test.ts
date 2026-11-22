@@ -2264,6 +2264,12 @@ describe("AcpAdapterV2", () => {
   it.live.each([
     { modeIds: "plain", environment: {}, planModeId: "architect", buildModeId: "ask" },
     {
+      modeIds: "no Plan",
+      environment: { T3_ACP_NO_PLAN: "1" },
+      planModeId: null,
+      buildModeId: "ask",
+    },
+    {
       modeIds: "Copilot URL",
       environment: { T3_ACP_COPILOT_MODES: "1" },
       planModeId: "https://agentclientprotocol.com/protocol/session-modes#plan",
@@ -2394,13 +2400,33 @@ describe("AcpAdapterV2", () => {
         assert.equal(secondDefault.textBlockCount, 1);
 
         const planPolicy = policy("plan");
-        const firstPlan = yield* runTurn(4, planPolicy, "Plan this change.");
+        if (planModeId === null) {
+          const start = yield* Effect.result(
+            runtime.startTurn(
+              makeTurnInput({
+                threadId,
+                providerThread,
+                instanceId,
+                runtimePolicy: planPolicy,
+                now,
+                ordinal: 4,
+                messageText: "Review the project.",
+                modelSelection,
+              }),
+            ),
+          );
+          assert.equal(start._tag, "Failure");
+          return;
+        }
+        const firstPlan = yield* runTurn(
+          4,
+          planPolicy,
+          "Plan this change, then leave native Plan.",
+        );
         assert.include(firstPlan.prompt, "T3 Code interaction mode: Plan");
         assert.deepEqual(firstPlan.modeSets, [planModeId]);
-        assert.include(
-          (yield* runTurn(5, planPolicy, "Continue planning.")).prompt,
-          "Continue planning.",
-        );
+        const reentered = yield* runTurn(5, planPolicy, "Continue planning.");
+        assert.deepEqual(reentered.modeSets, [planModeId]);
         const restoredBuild = yield* runTurn(6, defaultPolicy, "Implement the change.");
         assert.include(restoredBuild.prompt, "T3 Code interaction mode: Default");
         assert.deepEqual(
@@ -3232,6 +3258,14 @@ describe("AcpAdapterV2", () => {
                     entries: [{ content: "Anonymous plan", priority: "medium", status: "pending" }],
                   });
                   yield* send({
+                    sessionUpdate: "plan_update",
+                    plan: {
+                      type: "markdown",
+                      planId: "proposal",
+                      content: ordinal === 1 ? "# Original" : "# Revised",
+                    },
+                  });
+                  yield* send({
                     sessionUpdate: "state_update",
                     state: "idle",
                     stopReason: "end_turn",
@@ -3273,7 +3307,7 @@ describe("AcpAdapterV2", () => {
           ).flatMap((event) => (event.type === "plan.updated" ? [event.plan] : []));
         });
       const first = yield* run(1);
-      assert.equal(first.length, 6);
+      assert.equal(first.length, 7);
       assert.equal(first[0]!.id, first[1]!.id);
       assert.equal(first[1]!.id, first[2]!.id);
       assert.equal(first[1]!.kind, "todo_list");
@@ -3282,8 +3316,15 @@ describe("AcpAdapterV2", () => {
       ]);
       assert.equal(first[2]!.status, "superseded");
       const second = yield* run(2);
-      assert.equal(second.length, 3);
+      assert.equal(second.length, 4);
       assert.notEqual(first[5]!.id, second[2]!.id);
+      assert.notEqual(
+        first[6]!.id,
+        second[3]!.id,
+        "a revised Markdown proposal owns its own implementation history",
+      );
+      assert.notEqual(first[6]!.runId, second[3]!.runId);
+      assert.notEqual(first[6]!.nodeId, second[3]!.nodeId);
       const removed = second.find((p) => p.id === first[3]!.id && p.status === "superseded");
       const replacement = second.find(
         (p) => p.kind === "todo_list" && p.steps.some((s) => s.text === "New contents"),
@@ -4271,6 +4312,8 @@ describe("AcpAdapterV2", () => {
         flavor: {
           driver: ACP_TEST_DRIVER,
           capabilities: AcpProviderCapabilitiesV2,
+          extractProposedPlanMarkdown: (call) =>
+            call.toolCallId === "structured-read" ? "# Captured" : undefined,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -4324,7 +4367,8 @@ describe("AcpAdapterV2", () => {
       const plans = events.flatMap((event) => (event.type === "plan.updated" ? [event.plan] : []));
       const planA = plans.filter((plan) => plan.kind === "proposed_plan");
       const planB = plans.find((plan) => plan.kind === "todo_list");
-      assert.equal(planA.length, 2);
+      assert.equal(planA.find((plan) => plan.markdown === "# Captured")?.status, "active");
+      assert.equal(planA.length, 3);
       assert.equal(planA[0]?.id, planA[1]?.id);
       assert.equal(planA[1]?.status, "superseded");
       assert.isDefined(planB);

@@ -3,6 +3,12 @@ import { unified } from "unified";
 
 const planParser = unified().use(remarkParse).freeze();
 
+export const PLAN_IMPLEMENTATION_PROMPT_PREFIX = "PLEASE IMPLEMENT THIS PLAN:\n";
+
+export function buildPlanImplementationPrompt(markdown: string): string {
+  return PLAN_IMPLEMENTATION_PROMPT_PREFIX + markdown;
+}
+
 function headingText(line: string): string | null {
   const heading = line.match(/^ {0,3}#{1,6}([ \t].*)?$/s);
   if (!heading) return null;

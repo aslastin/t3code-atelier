@@ -25,6 +25,7 @@ export const THREAD_DETAILS_ITEMS = [
     label: msg({ context: "thread details item: parent and child agents" })`Lineage`,
     defaultVisible: true,
   },
+  { id: "planImplementations", label: msg("Plan implementations"), defaultVisible: true },
   { id: "sideChats", label: msg("Side chats"), defaultVisible: true },
   { id: "tasks", label: msg("Agent tasks"), defaultVisible: false },
   { id: "usage", label: msg("Usage limits"), defaultVisible: false },

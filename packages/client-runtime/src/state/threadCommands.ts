@@ -432,6 +432,10 @@ export function createThreadEnvironmentAtoms<R, E>(
       scheduler,
       concurrency,
     }),
+    readTurnItem: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:orchestration:read-turn-item",
+      tag: ORCHESTRATION_V2_WS_METHODS.getTurnItem,
+    }),
     startTurn: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:start-turn",
       execute: startThreadTurn,

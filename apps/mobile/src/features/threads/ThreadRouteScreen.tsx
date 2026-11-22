@@ -1,3 +1,9 @@
+import { pendingInteractionModeRunStatuses } from "@t3tools/contracts";
+import {
+  latestActiveProposedPlan,
+  planImplementationTurn,
+} from "@t3tools/client-runtime/operations";
+import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import * as Dialog from "../../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useRememberThreadProject } from "./useRememberThreadProject";
@@ -64,7 +70,7 @@ import { useDelayedStatus } from "../../lib/useDelayedStatus";
 import { useStableCallback } from "../../lib/useStableCallback";
 import { connectionRetryLabel } from "./floating-working-status";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { useThreadShell } from "../../state/entities";
+import { usePlanImplementationLinks, useThreadShell } from "../../state/entities";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
 import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
@@ -104,7 +110,11 @@ import { useSelectedThreadRequests } from "../../state/use-selected-thread-reque
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { useMissingWorkspace } from "./useThreadWorkspace";
 import { useThreadComposerState } from "../../state/use-thread-composer-state";
-import { resolveMergeBackTargetThreadId } from "@t3tools/client-runtime/state/thread-relationships";
+import {
+  planDiscussionThreadIds,
+  planImplementationThreadIds,
+  resolveMergeBackTargetThreadId,
+} from "@t3tools/client-runtime/state/thread-relationships";
 import { resolveProjectDisplayTitle } from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { resolveLatestMergeBackRun } from "@t3tools/client-runtime/state/thread-workflows";
@@ -964,6 +974,55 @@ function ThreadRouteContent(
     });
   });
 
+  const openImplementation = useOpenLinkedThread();
+  const implementingPlan = useRef(false);
+  const changingInteractionMode = useRef(false);
+  const serverConfig = routeEnvironmentRuntime?.serverConfig ?? null;
+  const proposedPlan =
+    serverConfig?.environment.capabilities.planImplementations === true
+      ? latestActiveProposedPlan(selectedThreadDetail)
+      : undefined;
+  const implementations = usePlanImplementationLinks(
+    selectedThread?.environmentId,
+    planImplementationThreadIds(selectedThreadDetail),
+  );
+  const discussions = usePlanImplementationLinks(
+    selectedThread?.environmentId,
+    planDiscussionThreadIds(selectedThreadDetail),
+  );
+  const handleImplementPlan = async (newThread: boolean) => {
+    if (
+      !selectedThread ||
+      !selectedThreadWithDraftSettings ||
+      !proposedPlan ||
+      implementingPlan.current ||
+      changingInteractionMode.current
+    )
+      return;
+    const { runtimeMode, modelSelection } = selectedThreadWithDraftSettings;
+    const input = planImplementationTurn({
+      source: selectedThread,
+      plan: proposedPlan,
+      runtimeMode,
+      modelSelection,
+      newThread,
+      creationSource: "mobile",
+    });
+    const environmentId = selectedThread.environmentId;
+    implementingPlan.current = true;
+    const launch = async () => {
+      const result = await continueThreadRun({ environmentId, input });
+      if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+      if (newThread) openImplementation({ environmentId, threadId: input.threadId });
+    };
+    await launch()
+      .catch((error: unknown) => {
+        Dialog.alert(gt`Could not implement plan.`, errorDisplayMessage(error, m) ?? String(error));
+      })
+      .finally(() => {
+        implementingPlan.current = false;
+      });
+  };
   const handleResumeQueue = async () => {
     if (!selectedThread || missingWorkspace) return;
     const result = await resumeThread({
@@ -1331,7 +1390,6 @@ function ThreadRouteContent(
     selectedThreadCreation?.message.creation?.workspaceMode === "worktree" ||
     selectedThreadDetail.runs.findLast((run) => run.workspacePreparation !== undefined)
       ?.workspacePreparation?.type === "worktree";
-  const serverConfig = routeEnvironmentRuntime?.serverConfig ?? null;
   return (
     <>
       {inspectorHeader}
@@ -1360,6 +1418,28 @@ function ThreadRouteContent(
               statusLabel={threadStatusLabel}
               environmentLabel={selectedEnvironmentConnection?.environmentLabel ?? null}
               originLabel={headerOriginLabel}
+              planMenu={
+                discussions.length > 0 || implementations.length > 0
+                  ? {
+                      title:
+                        implementations.length > 0 ? gt`Plan implementations` : gt`Plan discussion`,
+                      icon: "doc.text",
+                      items: [
+                        ...discussions.map(({ ref, title }) => ({
+                          id: `discussion:${ref.threadId}`,
+                          title,
+                          subtitle: gt`Plan discussion`,
+                          onPress: () => openImplementation(ref),
+                        })),
+                        ...implementations.map(({ ref, title }) => ({
+                          id: ref.threadId,
+                          title,
+                          onPress: () => openImplementation(ref),
+                        })),
+                      ],
+                    }
+                  : undefined
+              }
               gitControls={threadGitControlProps}
               hasThreadCwd={selectedThreadCwd !== null}
               cwd={requiresWorktreePath ? selectedThreadWorktreePath : selectedThreadCwd}
@@ -1417,6 +1497,9 @@ function ThreadRouteContent(
         connectionStateLabel={routeConnectionState}
         historyControls={historyControls}
         activeThreadBusy={composer.activeThreadBusy}
+        pendingTurn={selectedThreadDetail?.runs.some((run) =>
+          pendingInteractionModeRunStatuses.includes(run.status),
+        )}
         canStopThread={stopTarget !== null}
         queuedRunEdit={composer.queuedRunEdit}
         composerDraftKey={composer.composerDraftKey}
@@ -1438,6 +1521,23 @@ function ThreadRouteContent(
         layoutVariant={layout.variant}
         usesAutomaticContentInsets={usesNativeHeaderGlass}
         onOpenConnectionEditor={handleOpenConnectionEditor}
+        proposedPlan={proposedPlan}
+        onImplementPlan={composer.interruptibleRunId === null ? handleImplementPlan : undefined}
+        onChangeInteractionMode={async (interactionMode) => {
+          if (changingInteractionMode.current || implementingPlan.current) return;
+          changingInteractionMode.current = true;
+          const result = await setThreadInteractionMode({
+            environmentId: selectedThread.environmentId,
+            input: { threadId: selectedThread.id, interactionMode },
+          }).finally(() => {
+            changingInteractionMode.current = false;
+          });
+          if (result._tag === "Failure")
+            Dialog.alert(
+              gt`Could not change mode.`,
+              errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt`Try again.`,
+            );
+        }}
         onChangeDraftMessage={composer.onChangeDraftMessage}
         onPickDraftMedia={composer.onPickDraftMedia}
         onPickDraftFiles={composer.onPickDraftFiles}
@@ -1449,7 +1549,10 @@ function ThreadRouteContent(
         onStopThread={handleRequestStopThread}
         missingWorkspace={missingWorkspace}
         onResumeQueue={composer.canResume && missingWorkspace === null ? handleResumeQueue : null}
-        onSendMessage={composer.onSendMessage}
+        onSendMessage={async (...args) => {
+          if (changingInteractionMode.current) return null;
+          return composer.onSendMessage(...args);
+        }}
         offersSideChat={composer.sideChatUnavailableReason === null}
         onSendCommand={composer.onSendCommand}
         onReconnectEnvironment={handleReconnectEnvironment}
