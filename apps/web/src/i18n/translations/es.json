@@ -8292,6 +8292,9 @@
   "cbbd08753f9cc234": ["Cerrar terminal (", ["shortcut"], ")"],
   "c058cbab7f260701": "Cerrar terminal",
   "9b1326a11cfe3308": "Aún no hay sesiones de terminal en este hilo.",
+  "03e4fbcef0214307": "Nombre del tema",
+  "c6067013fe092442": "Nuevo tema",
+  "4af1d85dae897b19": "Los temas agrupan los hilos de un proyecto en la barra lateral.",
   "f49a87f1d9610d58": "Se ejecuta cuando empieza un hilo en un worktree y cuando se restaura su carpeta",
   "98afc858aabb8604": "Se ejecuta cuando se elimina el worktree de un hilo",
   "7e8476e7306acabe": "¿Permitir que este proyecto ejecute sus comandos de worktree?",
@@ -8450,6 +8453,7 @@
   "2d1f6668f713dca9": "Añadir acción",
   "da1b3bc9635dcdc8": "Las acciones son comandos del proyecto que puedes ejecutar desde la barra superior o con atajos de teclado.",
   "4614a422f1430cd7": "Nombre",
+  "60f5cae0ff3128e7": "Crear",
   "d3502e7db0cdb998": "Atajo de teclado",
   "86f71ac04d41f95e": [
     "Pulsa un atajo. Usa ",
@@ -8646,6 +8650,16 @@
       }
     ]
   ],
+  "44338636e6ccad44": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tema disuelto"],
+        "other": [["count"], " temas disueltos"]
+      }
+    ]
+  ],
   "0571a101175a0207": [
     [
       "count",
@@ -8693,6 +8707,17 @@
       {
         "one": ["Se recuperó ", ["count"], " borrador"],
         "other": ["Se recuperaron ", ["count"], " borradores"]
+      }
+    ]
+  ],
+  "f60847c78bc56ccd": [
+    "Disolución deshecha: ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tema"],
+        "other": [["count"], " temas"]
       }
     ]
   ],
@@ -8936,6 +8961,11 @@
   ],
   "aab8bd5f084d7e7c": [["terminalLabel"], " línea ", ["lineStart"]],
   "962483046611ce1f": [["terminalLabel"], " líneas ", ["lineStart"], "–", ["lineEnd"]],
+  "6375b07c4be9224e": "No se pudieron mover los hilos",
+  "07378643835aa143": "No se pudo mover el tema",
+  "4e0f945d8e12bf85": "No se pudo disolver el tema",
+  "5c14fa8d1550c95e": "No se pudo deshacer la disolución",
+  "54e0f46bd479198d": "No se pudo añadir el hilo a su tema",
   "4bb4b32106c1f2a9": "Contenido registrado antes",
   "3c508acf751e65ff": "Contenido registrado después",
   "d3d4906c67de01ee": "Explorador de archivos",
@@ -21186,6 +21216,22 @@
       }
     ]
   ],
+  "fb2e3c35b733e308": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Disuelto,",
+        "other": ["Disueltos ", ["count"], ","]
+      }
+    ]
+  ],
+  "8c7449feb01c7824": ", te necesita",
+  "c73e6aa23ecccfbc": ", con errores",
+  "abd047ef4673d81d": ", terminado",
+  "a8765978f0d9d507": ", en curso",
+  "41308c1371fcebf1": ["Nuevo hilo en ", ["topic"]],
+  "a10f746165723dba": "Nuevo hilo en el tema",
   "74285ef9addd8e87": ["se reinicia en ", ["seconds"], " s"],
   "c277f3ed47d88909": "reiniciando",
   "5d4ce58a69bafd3b": "descargando",
@@ -21574,6 +21620,15 @@
     ["version"],
     " desde el botón de actualizar."
   ],
+  "568cedbf0bd304e1": "No se pudo crear el tema",
+  "76878525651bfd9f": "No se pudo cambiar el nombre del tema",
+  "c29ec2de3a12ef89": "Cambiar nombre del tema",
+  "d2cc50b309f22861": "Resolver tema",
+  "14e49dd36e6716a0": "Disolver tema",
+  "4f9df4566037c288": ["Mover al tema (", ["count"], ")"],
+  "61a8cc6b589dabaf": "Mover al tema",
+  "b44d617a5c51815d": "Nuevo tema…",
+  "5c2f9e25d88bbc02": "Quitar del tema",
   "9e415f0ae5ad30e1": "Actualización del proveedor interrumpida",
   "aed147971ae54e39": "No se pudo copiar",
   "6f1987ad33d55517": ["Saturación y brillo de ", ["label"]],

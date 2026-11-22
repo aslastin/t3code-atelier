@@ -8153,6 +8153,9 @@
   "cbbd08753f9cc234": ["Close Terminal (", ["shortcut"], ")"],
   "c058cbab7f260701": "Close Terminal",
   "9b1326a11cfe3308": "No terminal sessions for this thread yet.",
+  "03e4fbcef0214307": "Topic name",
+  "c6067013fe092442": "New topic",
+  "4af1d85dae897b19": "Topics group a project's threads in the sidebar.",
   "f49a87f1d9610d58": "Runs when a worktree thread starts, and when its folder is restored",
   "98afc858aabb8604": "Runs when a thread's worktree is removed",
   "7e8476e7306acabe": "Let this project run its worktree commands?",
@@ -8300,6 +8303,7 @@
   "2d1f6668f713dca9": "Add Action",
   "da1b3bc9635dcdc8": "Actions are project-scoped commands you can run from the top bar or keybindings.",
   "4614a422f1430cd7": "Name",
+  "60f5cae0ff3128e7": "Create",
   "d3502e7db0cdb998": "Keybinding",
   "86f71ac04d41f95e": [
     "Press a shortcut. Use ",
@@ -8501,6 +8505,17 @@
       }
     ]
   ],
+  "44338636e6ccad44": [
+    "Disbanded ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " topic"],
+        "other": [["count"], " topics"]
+      }
+    ]
+  ],
   "0571a101175a0207": [
     "Undid settle of ",
     [
@@ -8553,6 +8568,17 @@
       {
         "one": [["count"], " draft"],
         "other": [["count"], " drafts"]
+      }
+    ]
+  ],
+  "f60847c78bc56ccd": [
+    "Undid disband of ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " topic"],
+        "other": [["count"], " topics"]
       }
     ]
   ],
@@ -8793,6 +8819,11 @@
   ],
   "aab8bd5f084d7e7c": [["terminalLabel"], " line ", ["lineStart"]],
   "962483046611ce1f": [["terminalLabel"], " lines ", ["lineStart"], "-", ["lineEnd"]],
+  "6375b07c4be9224e": "Could not move threads",
+  "07378643835aa143": "Could not move topic",
+  "4e0f945d8e12bf85": "Could not disband topic",
+  "5c14fa8d1550c95e": "Failed to undo disband",
+  "54e0f46bd479198d": "Could not add the thread to its topic",
   "4bb4b32106c1f2a9": "Recorded content before",
   "3c508acf751e65ff": "Recorded content after",
   "d3d4906c67de01ee": "File Explorer",
@@ -20925,6 +20956,22 @@
       }
     ]
   ],
+  "fb2e3c35b733e308": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Disbanded,",
+        "other": ["Disbanded ", ["count"], ","]
+      }
+    ]
+  ],
+  "8c7449feb01c7824": ", needs you",
+  "c73e6aa23ecccfbc": ", failed",
+  "abd047ef4673d81d": ", done",
+  "a8765978f0d9d507": ", working",
+  "41308c1371fcebf1": ["New thread in ", ["topic"]],
+  "a10f746165723dba": "New thread in topic",
   "74285ef9addd8e87": ["restarts in ", ["seconds"], "s"],
   "c277f3ed47d88909": "restarting",
   "5d4ce58a69bafd3b": "downloading",
@@ -21307,6 +21354,15 @@
     ["version"],
     " again from the update button."
   ],
+  "568cedbf0bd304e1": "Could not create topic",
+  "76878525651bfd9f": "Could not rename topic",
+  "c29ec2de3a12ef89": "Rename topic",
+  "d2cc50b309f22861": "Settle topic",
+  "14e49dd36e6716a0": "Disband topic",
+  "4f9df4566037c288": ["Move to topic (", ["count"], ")"],
+  "61a8cc6b589dabaf": "Move to topic",
+  "b44d617a5c51815d": "New topic…",
+  "5c2f9e25d88bbc02": "Remove from topic",
   "9e415f0ae5ad30e1": "Provider update interrupted",
   "aed147971ae54e39": "Failed to copy",
   "6f1987ad33d55517": [["label"], " saturation and brightness"],

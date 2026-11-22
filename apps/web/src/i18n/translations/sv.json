@@ -8230,6 +8230,9 @@
   "cbbd08753f9cc234": ["Stäng terminal (", ["shortcut"], ")"],
   "c058cbab7f260701": "Stäng terminal",
   "9b1326a11cfe3308": "Inga terminalsessioner för den här tråden än.",
+  "03e4fbcef0214307": "Ämnesnamn",
+  "c6067013fe092442": "Nytt ämne",
+  "4af1d85dae897b19": "Ämnen grupperar ett projekts trådar i sidofältet.",
   "f49a87f1d9610d58": "Körs när en worktree-tråd startar och när dess mapp återställs",
   "98afc858aabb8604": "Körs när en tråds worktree tas bort",
   "7e8476e7306acabe": "Låta det här projektet köra sina worktree-kommandon?",
@@ -8396,6 +8399,7 @@
   "2d1f6668f713dca9": "Lägg till åtgärd",
   "da1b3bc9635dcdc8": "Åtgärder är projektspecifika kommandon som du kan köra från det övre fältet eller med kortkommandon.",
   "4614a422f1430cd7": "Namn",
+  "60f5cae0ff3128e7": "Skapa",
   "d3502e7db0cdb998": "Kortkommando",
   "86f71ac04d41f95e": [
     "Tryck på ett kortkommando. Använd ",
@@ -8600,6 +8604,16 @@
       }
     ]
   ],
+  "44338636e6ccad44": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ämne upplöst"],
+        "other": [["count"], " ämnen upplösta"]
+      }
+    ]
+  ],
   "0571a101175a0207": [
     "Ångrade markering som klar för ",
     [
@@ -8652,6 +8666,17 @@
       {
         "one": [["count"], " utkast"],
         "other": [["count"], " utkast"]
+      }
+    ]
+  ],
+  "f60847c78bc56ccd": [
+    "Upplösning ångrad: ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ämne"],
+        "other": [["count"], " ämnen"]
       }
     ]
   ],
@@ -8892,6 +8917,11 @@
   ],
   "aab8bd5f084d7e7c": [["terminalLabel"], " rad ", ["lineStart"]],
   "962483046611ce1f": [["terminalLabel"], " rader ", ["lineStart"], "–", ["lineEnd"]],
+  "6375b07c4be9224e": "Det gick inte att flytta trådarna",
+  "07378643835aa143": "Det gick inte att flytta ämnet",
+  "4e0f945d8e12bf85": "Det gick inte att upplösa ämnet",
+  "5c14fa8d1550c95e": "Det gick inte att ångra upplösningen",
+  "54e0f46bd479198d": "Det gick inte att lägga till tråden i dess ämne",
   "4bb4b32106c1f2a9": "Inspelat innehåll före",
   "3c508acf751e65ff": "Inspelat innehåll efter",
   "d3d4906c67de01ee": "Utforskaren",
@@ -21086,6 +21116,22 @@
       }
     ]
   ],
+  "fb2e3c35b733e308": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Upplöst,",
+        "other": ["Upplösta ", ["count"], ","]
+      }
+    ]
+  ],
+  "8c7449feb01c7824": ", behöver dig",
+  "c73e6aa23ecccfbc": ", misslyckades",
+  "abd047ef4673d81d": ", klar",
+  "a8765978f0d9d507": ", arbetar",
+  "41308c1371fcebf1": ["Ny tråd i ", ["topic"]],
+  "a10f746165723dba": "Ny tråd i ämnet",
   "74285ef9addd8e87": ["startar om om ", ["seconds"], " s"],
   "c277f3ed47d88909": "startar om",
   "5d4ce58a69bafd3b": "laddar ned",
@@ -21469,6 +21515,15 @@
     ["version"],
     " igen med uppdateringsknappen."
   ],
+  "568cedbf0bd304e1": "Det gick inte att skapa ämnet",
+  "76878525651bfd9f": "Det gick inte att byta namn på ämnet",
+  "c29ec2de3a12ef89": "Byt namn på ämne",
+  "d2cc50b309f22861": "Markera ämnet som klart",
+  "14e49dd36e6716a0": "Upplös ämne",
+  "4f9df4566037c288": ["Flytta till ämne (", ["count"], ")"],
+  "61a8cc6b589dabaf": "Flytta till ämne",
+  "b44d617a5c51815d": "Nytt ämne…",
+  "5c2f9e25d88bbc02": "Ta bort från ämne",
   "9e415f0ae5ad30e1": "Leverantörsuppdateringen avbröts",
   "aed147971ae54e39": "Kunde inte kopiera",
   "6f1987ad33d55517": ["Mättnad och ljusstyrka för ", ["label"]],

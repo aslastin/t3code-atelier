@@ -8324,6 +8324,9 @@
   "cbbd08753f9cc234": ["Fechar terminal (", ["shortcut"], ")"],
   "c058cbab7f260701": "Fechar terminal",
   "9b1326a11cfe3308": "Ainda não há sessões de terminal nesta thread.",
+  "03e4fbcef0214307": "Nome do tópico",
+  "c6067013fe092442": "Novo tópico",
+  "4af1d85dae897b19": "Tópicos agrupam as threads de um projeto na barra lateral.",
   "f49a87f1d9610d58": "Executado quando uma thread em worktree começa e quando a pasta dela é restaurada",
   "98afc858aabb8604": "Executado quando o worktree de uma thread é removido",
   "7e8476e7306acabe": "Permitir que este projeto execute seus comandos de worktree?",
@@ -8478,6 +8481,7 @@
   "2d1f6668f713dca9": "Adicionar ação",
   "da1b3bc9635dcdc8": "Ações são comandos do projeto que você pode executar pela barra superior ou por atalhos de teclado.",
   "4614a422f1430cd7": "Nome",
+  "60f5cae0ff3128e7": "Criar",
   "d3502e7db0cdb998": "Atalho de teclado",
   "86f71ac04d41f95e": [
     "Pressione um atalho. Use ",
@@ -8674,6 +8678,16 @@
       }
     ]
   ],
+  "44338636e6ccad44": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tópico dissolvido"],
+        "other": [["count"], " tópicos dissolvidos"]
+      }
+    ]
+  ],
   "0571a101175a0207": [
     "Conclusão desfeita em ",
     [
@@ -8726,6 +8740,17 @@
       {
         "one": [["count"], " rascunho"],
         "other": [["count"], " rascunhos"]
+      }
+    ]
+  ],
+  "f60847c78bc56ccd": [
+    "Dissolução desfeita: ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tópico"],
+        "other": [["count"], " tópicos"]
       }
     ]
   ],
@@ -8976,6 +9001,11 @@
   ],
   "aab8bd5f084d7e7c": [["terminalLabel"], " linha ", ["lineStart"]],
   "962483046611ce1f": [["terminalLabel"], " linhas ", ["lineStart"], "–", ["lineEnd"]],
+  "6375b07c4be9224e": "Não foi possível mover as threads",
+  "07378643835aa143": "Não foi possível mover o tópico",
+  "4e0f945d8e12bf85": "Não foi possível dissolver o tópico",
+  "5c14fa8d1550c95e": "Falha ao desfazer a dissolução",
+  "54e0f46bd479198d": "Não foi possível adicionar a thread ao tópico",
   "4bb4b32106c1f2a9": "Conteúdo gravado antes",
   "3c508acf751e65ff": "Conteúdo gravado depois",
   "d3d4906c67de01ee": "Explorador de Arquivos",
@@ -21214,6 +21244,22 @@
       }
     ]
   ],
+  "fb2e3c35b733e308": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Dissolvido,",
+        "other": [["count"], " dissolvidos,"]
+      }
+    ]
+  ],
+  "8c7449feb01c7824": ", precisa de você",
+  "c73e6aa23ecccfbc": ", falhou",
+  "abd047ef4673d81d": ", pronto",
+  "a8765978f0d9d507": ", trabalhando",
+  "41308c1371fcebf1": ["Nova thread em ", ["topic"]],
+  "a10f746165723dba": "Nova thread no tópico",
   "74285ef9addd8e87": ["reinicia em ", ["seconds"], " s"],
   "c277f3ed47d88909": "reiniciando",
   "5d4ce58a69bafd3b": "baixando",
@@ -21604,6 +21650,15 @@
     ["version"],
     " novamente pelo botão de atualização."
   ],
+  "568cedbf0bd304e1": "Não foi possível criar o tópico",
+  "76878525651bfd9f": "Não foi possível renomear o tópico",
+  "c29ec2de3a12ef89": "Renomear tópico",
+  "d2cc50b309f22861": "Concluir tópico",
+  "14e49dd36e6716a0": "Dissolver tópico",
+  "4f9df4566037c288": ["Mover para tópico (", ["count"], ")"],
+  "61a8cc6b589dabaf": "Mover para tópico",
+  "b44d617a5c51815d": "Novo tópico…",
+  "5c2f9e25d88bbc02": "Remover do tópico",
   "9e415f0ae5ad30e1": "Atualização do provedor interrompida",
   "aed147971ae54e39": "Falha ao copiar",
   "6f1987ad33d55517": ["Saturação e brilho de ", ["label"]],

@@ -9175,6 +9175,9 @@
   "cbbd08753f9cc234": ["Zamknij terminal (", ["shortcut"], ")"],
   "c058cbab7f260701": "Zamknij terminal",
   "9b1326a11cfe3308": "Nie ma jeszcze sesji terminala dla tego wątku.",
+  "03e4fbcef0214307": "Nazwa tematu",
+  "c6067013fe092442": "Nowy temat",
+  "4af1d85dae897b19": "Tematy grupują wątki projektu w panelu bocznym.",
   "f49a87f1d9610d58": "Uruchamia się podczas uruchamiania wątku worktree i przy przywracaniu jego folderu",
   "98afc858aabb8604": "Uruchamia się podczas usuwania worktree wątku",
   "7e8476e7306acabe": "Pozwolić temu projektowi uruchamiać jego własne polecenia worktree?",
@@ -9341,6 +9344,7 @@
   "2d1f6668f713dca9": "Dodaj działanie",
   "da1b3bc9635dcdc8": "Działania to polecenia o zasięgu projektu, które możesz uruchamiać z górnego paska lub skrótów klawiszowych.",
   "4614a422f1430cd7": "Nazwa",
+  "60f5cae0ff3128e7": "Utwórz",
   "d3502e7db0cdb998": "Skrót klawiszowy",
   "86f71ac04d41f95e": [
     "Naciśnij skrót. Użyj ",
@@ -9564,6 +9568,19 @@
       }
     ]
   ],
+  "44338636e6ccad44": [
+    "Rozwiązano ",
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " tematy"],
+        "many": [["count"], " tematów"],
+        "one": [["count"], " temat"],
+        "other": [["count"], " tematów"]
+      }
+    ]
+  ],
   "0571a101175a0207": [
     "Cofnięto dokończenie ",
     [
@@ -9626,6 +9643,19 @@
         "many": [["count"], " szkiców"],
         "one": [["count"], " szkicu"],
         "other": [["count"], " szkiców"]
+      }
+    ]
+  ],
+  "f60847c78bc56ccd": [
+    "Cofnięto rozwiązanie ",
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " tematów"],
+        "many": [["count"], " tematów"],
+        "one": [["count"], " tematu"],
+        "other": [["count"], " tematów"]
       }
     ]
   ],
@@ -9877,6 +9907,11 @@
   ],
   "aab8bd5f084d7e7c": [["terminalLabel"], " wiersz ", ["lineStart"]],
   "962483046611ce1f": [["terminalLabel"], " wiersze ", ["lineStart"], "-", ["lineEnd"]],
+  "6375b07c4be9224e": "Nie udało się przenieść wątków",
+  "07378643835aa143": "Nie udało się przenieść tematu",
+  "4e0f945d8e12bf85": "Nie udało się rozwiązać tematu",
+  "5c14fa8d1550c95e": "Nie udało się cofnąć rozwiązania",
+  "54e0f46bd479198d": "Nie udało się dodać wątku do jego tematu",
   "4bb4b32106c1f2a9": "Zarejestrowana treść przed",
   "3c508acf751e65ff": "Zarejestrowana treść po",
   "d3d4906c67de01ee": "Eksplorator plików",
@@ -22760,6 +22795,24 @@
       }
     ]
   ],
+  "fb2e3c35b733e308": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Rozwiązany,",
+        "few": ["Rozwiązane ", ["count"], ","],
+        "many": ["Rozwiązane ", ["count"], ","],
+        "other": ["Rozwiązane ", ["count"], ","]
+      }
+    ]
+  ],
+  "8c7449feb01c7824": ", potrzebuje Ciebie",
+  "c73e6aa23ecccfbc": ", niepowodzenie",
+  "abd047ef4673d81d": ", gotowe",
+  "a8765978f0d9d507": ", pracuje",
+  "41308c1371fcebf1": ["Nowy wątek w ", ["topic"]],
+  "a10f746165723dba": "Nowy wątek w temacie",
   "74285ef9addd8e87": ["uruchamia się ponownie za ", ["seconds"], " s"],
   "c277f3ed47d88909": "ponowne uruchamianie",
   "5d4ce58a69bafd3b": "pobieranie",
@@ -23203,6 +23256,15 @@
     ["version"],
     " ponownie z przycisku aktualizacji."
   ],
+  "568cedbf0bd304e1": "Nie udało się utworzyć tematu",
+  "76878525651bfd9f": "Nie udało się zmienić nazwy tematu",
+  "c29ec2de3a12ef89": "Zmień nazwę tematu",
+  "d2cc50b309f22861": "Dokończ temat",
+  "14e49dd36e6716a0": "Rozwiąż temat",
+  "4f9df4566037c288": ["Przenieś do tematu (", ["count"], ")"],
+  "61a8cc6b589dabaf": "Przenieś do tematu",
+  "b44d617a5c51815d": "Nowy temat…",
+  "5c2f9e25d88bbc02": "Usuń z tematu",
   "9e415f0ae5ad30e1": "Aktualizacja dostawcy przerwana",
   "aed147971ae54e39": "Nie udało się skopiować",
   "6f1987ad33d55517": ["Nasycenie i jasność: ", ["label"]],

@@ -8339,6 +8339,9 @@
   "cbbd08753f9cc234": ["Terminal schließen (", ["shortcut"], ")"],
   "c058cbab7f260701": "Terminal schließen",
   "9b1326a11cfe3308": "Noch keine Terminal-Sitzungen für diesen Thread.",
+  "03e4fbcef0214307": "Name des Themas",
+  "c6067013fe092442": "Neues Thema",
+  "4af1d85dae897b19": "Themen gruppieren die Threads eines Projekts in der Seitenleiste.",
   "f49a87f1d9610d58": "Läuft, wenn ein Worktree-Thread startet und wenn sein Ordner wiederhergestellt wird",
   "98afc858aabb8604": "Läuft, wenn der Worktree eines Threads entfernt wird",
   "7e8476e7306acabe": "Darf dieses Projekt seine Worktree-Befehle ausführen?",
@@ -8505,6 +8508,7 @@
   "2d1f6668f713dca9": "Aktion hinzufügen",
   "da1b3bc9635dcdc8": "Aktionen sind projektbezogene Befehle, die du über die obere Leiste oder Tastenkürzel ausführen kannst.",
   "4614a422f1430cd7": "Name",
+  "60f5cae0ff3128e7": "Erstellen",
   "d3502e7db0cdb998": "Tastenkürzel",
   "86f71ac04d41f95e": [
     "Drücke ein Tastenkürzel. Mit ",
@@ -8720,6 +8724,17 @@
     ],
     " verworfen"
   ],
+  "44338636e6ccad44": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Thema"],
+        "other": [["count"], " Themen"]
+      }
+    ],
+    " aufgelöst"
+  ],
   "0571a101175a0207": [
     "Erledigen von ",
     [
@@ -8779,6 +8794,17 @@
       }
     ],
     " rückgängig gemacht"
+  ],
+  "f60847c78bc56ccd": [
+    "Auflösen rückgängig gemacht: ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Thema"],
+        "other": [["count"], " Themen"]
+      }
+    ]
   ],
   "5c08b15651d839e7": [["shortcut"], " zum Rückgängigmachen"],
   "c9d86f68f5e2e61f": "Rückgängig",
@@ -9026,6 +9052,11 @@
   ],
   "aab8bd5f084d7e7c": [["terminalLabel"], " Zeile ", ["lineStart"]],
   "962483046611ce1f": [["terminalLabel"], " Zeilen ", ["lineStart"], "–", ["lineEnd"]],
+  "6375b07c4be9224e": "Threads konnten nicht verschoben werden",
+  "07378643835aa143": "Thema konnte nicht verschoben werden",
+  "4e0f945d8e12bf85": "Thema konnte nicht aufgelöst werden",
+  "5c14fa8d1550c95e": "Auflösen konnte nicht rückgängig gemacht werden",
+  "54e0f46bd479198d": "Thread konnte nicht zu seinem Thema hinzugefügt werden",
   "4bb4b32106c1f2a9": "Aufgezeichneter Inhalt vorher",
   "3c508acf751e65ff": "Aufgezeichneter Inhalt nachher",
   "d3d4906c67de01ee": "Explorer",
@@ -21268,6 +21299,22 @@
       }
     ]
   ],
+  "fb2e3c35b733e308": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Aufgelöst,",
+        "other": [["count"], " aufgelöst,"]
+      }
+    ]
+  ],
+  "8c7449feb01c7824": ", braucht dich",
+  "c73e6aa23ecccfbc": ", fehlgeschlagen",
+  "abd047ef4673d81d": ", fertig",
+  "a8765978f0d9d507": ", arbeitet",
+  "41308c1371fcebf1": ["Neuer Thread in ", ["topic"]],
+  "a10f746165723dba": "Neuer Thread im Thema",
   "74285ef9addd8e87": ["Neustart in ", ["seconds"], " s"],
   "c277f3ed47d88909": "Wird neu gestartet",
   "5d4ce58a69bafd3b": "Wird heruntergeladen",
@@ -21662,6 +21709,15 @@
     ["version"],
     " erneut über die Update-Schaltfläche."
   ],
+  "568cedbf0bd304e1": "Thema konnte nicht erstellt werden",
+  "76878525651bfd9f": "Thema konnte nicht umbenannt werden",
+  "c29ec2de3a12ef89": "Thema umbenennen",
+  "d2cc50b309f22861": "Thema erledigen",
+  "14e49dd36e6716a0": "Thema auflösen",
+  "4f9df4566037c288": ["In Thema verschieben (", ["count"], ")"],
+  "61a8cc6b589dabaf": "In Thema verschieben",
+  "b44d617a5c51815d": "Neues Thema…",
+  "5c2f9e25d88bbc02": "Aus Thema entfernen",
   "9e415f0ae5ad30e1": "Anbieter-Update unterbrochen",
   "aed147971ae54e39": "Kopieren fehlgeschlagen",
   "6f1987ad33d55517": ["Sättigung und Helligkeit von ", ["label"]],

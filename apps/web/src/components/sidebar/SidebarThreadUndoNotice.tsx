@@ -54,6 +54,14 @@ const SHORT_SUMMARY = {
         other: part`Discarded ${{ count }},`,
       },
     )}`,
+  Disbanded: ({ count }: { count: number }) =>
+    msg`${plural(
+      { count },
+      {
+        "=1": "Disbanded,",
+        other: part`Disbanded ${{ count }},`,
+      },
+    )}`,
 };
 
 /** Fills the free space in the sidebar footer's utility row, so it never moves or covers the list. */

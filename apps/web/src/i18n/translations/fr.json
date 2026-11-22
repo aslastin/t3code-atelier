@@ -8339,6 +8339,9 @@
   "cbbd08753f9cc234": ["Fermer le terminal (", ["shortcut"], ")"],
   "c058cbab7f260701": "Fermer le terminal",
   "9b1326a11cfe3308": "Pas encore de session de terminal pour ce fil.",
+  "03e4fbcef0214307": "Nom du sujet",
+  "c6067013fe092442": "Nouveau sujet",
+  "4af1d85dae897b19": "Les sujets regroupent les fils d'un projet dans la barre latérale.",
   "f49a87f1d9610d58": "S’exécute au démarrage d’un fil dans un worktree et à la restauration de son dossier",
   "98afc858aabb8604": "S’exécute à la suppression du worktree d’un fil",
   "7e8476e7306acabe": "Autoriser ce projet à exécuter ses commandes de worktree ?",
@@ -8497,6 +8500,7 @@
   "2d1f6668f713dca9": "Ajouter une action",
   "da1b3bc9635dcdc8": "Les actions sont des commandes propres au projet que vous pouvez lancer depuis la barre supérieure ou des raccourcis clavier.",
   "4614a422f1430cd7": "Nom",
+  "60f5cae0ff3128e7": "Créer",
   "d3502e7db0cdb998": "Raccourci clavier",
   "86f71ac04d41f95e": [
     "Appuyez sur un raccourci. Utilisez ",
@@ -8696,6 +8700,16 @@
       }
     ]
   ],
+  "44338636e6ccad44": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " sujet dissous"],
+        "other": [["count"], " sujets dissous"]
+      }
+    ]
+  ],
   "0571a101175a0207": [
     "Clôture annulée pour ",
     [
@@ -8748,6 +8762,17 @@
       {
         "one": [["count"], " brouillon"],
         "other": [["count"], " brouillons"]
+      }
+    ]
+  ],
+  "f60847c78bc56ccd": [
+    "Dissolution annulée : ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " sujet"],
+        "other": [["count"], " sujets"]
       }
     ]
   ],
@@ -8995,6 +9020,11 @@
   ],
   "aab8bd5f084d7e7c": [["terminalLabel"], " ligne ", ["lineStart"]],
   "962483046611ce1f": [["terminalLabel"], " lignes ", ["lineStart"], "–", ["lineEnd"]],
+  "6375b07c4be9224e": "Impossible de déplacer les fils",
+  "07378643835aa143": "Impossible de déplacer le sujet",
+  "4e0f945d8e12bf85": "Impossible de dissoudre le sujet",
+  "5c14fa8d1550c95e": "Impossible d'annuler la dissolution",
+  "54e0f46bd479198d": "Impossible d'ajouter le fil à son sujet",
   "4bb4b32106c1f2a9": "Contenu enregistré avant",
   "3c508acf751e65ff": "Contenu enregistré après",
   "d3d4906c67de01ee": "Explorateur de fichiers",
@@ -21306,6 +21336,22 @@
       }
     ]
   ],
+  "fb2e3c35b733e308": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Dissous,",
+        "other": [["count"], " dissous,"]
+      }
+    ]
+  ],
+  "8c7449feb01c7824": ", a besoin de vous",
+  "c73e6aa23ecccfbc": ", en échec",
+  "abd047ef4673d81d": ", terminé",
+  "a8765978f0d9d507": ", en cours",
+  "41308c1371fcebf1": ["Nouveau fil dans ", ["topic"]],
+  "a10f746165723dba": "Nouveau fil dans le sujet",
   "74285ef9addd8e87": ["redémarre dans ", ["seconds"], " s"],
   "c277f3ed47d88909": "redémarrage",
   "5d4ce58a69bafd3b": "téléchargement",
@@ -21695,6 +21741,15 @@
     ["version"],
     " depuis le bouton de mise à jour."
   ],
+  "568cedbf0bd304e1": "Impossible de créer le sujet",
+  "76878525651bfd9f": "Impossible de renommer le sujet",
+  "c29ec2de3a12ef89": "Renommer le sujet",
+  "d2cc50b309f22861": "Clore le sujet",
+  "14e49dd36e6716a0": "Dissoudre le sujet",
+  "4f9df4566037c288": ["Déplacer vers un sujet (", ["count"], ")"],
+  "61a8cc6b589dabaf": "Déplacer vers un sujet",
+  "b44d617a5c51815d": "Nouveau sujet…",
+  "5c2f9e25d88bbc02": "Retirer du sujet",
   "9e415f0ae5ad30e1": "Mise à jour du fournisseur interrompue",
   "aed147971ae54e39": "Échec de la copie",
   "6f1987ad33d55517": ["Saturation et luminosité de ", ["label"]],
