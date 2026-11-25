@@ -1,5 +1,5 @@
 import type { CodeViewItem, File as FileInstance, FileDiff, PostRenderPhase } from "@pierre/diffs";
-import type { FileOptions } from "@pierre/diffs/react";
+import type { FileOptions, FileProps } from "@pierre/diffs/react";
 import { type ClipboardEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 
 import { StyledDiffCodeView } from "~/components/diffs/StyledDiffCodeView";
@@ -31,6 +31,8 @@ function isEditableOrSearchTarget(event: Event) {
     );
 }
 
+const SOURCE_ITEM_ID = "source";
+
 // The diff surface fades a file in as it mounts; a preview appears at once, as the editable view does.
 const READ_ONLY_SOURCE_UNSAFE_CSS = `${FILE_LINK_REVEAL_UNSAFE_CSS}
 [data-file] {
@@ -38,11 +40,16 @@ const READ_ONLY_SOURCE_UNSAFE_CSS = `${FILE_LINK_REVEAL_UNSAFE_CSS}
 }
 `;
 
-export default function ReadOnlySourcePreview(props: {
+export default function ReadOnlySourcePreview<Annotation = unknown>(props: {
+  /** Atelier fork: line comments, in the shape `<File>` takes them. */
+  readonly annotations?: Pick<
+    FileProps<Annotation, undefined>,
+    "lineAnnotations" | "selectedLines" | "renderAnnotation" | "options"
+  >;
   readonly name: string;
   readonly text: string;
   readonly cacheKey?: string;
-  readonly onPostRender?: FileOptions<unknown, undefined>["onPostRender"];
+  readonly onPostRender?: FileOptions<Annotation, undefined>["onPostRender"];
   /** A preview's own wrap toggle; omitted follows the word wrap setting. */
   readonly wordWrap?: boolean;
   /** Files with more lines than this render without highlighting; omitted keeps Pierre's limit. */
@@ -52,20 +59,28 @@ export default function ReadOnlySourcePreview(props: {
   const diffThemeName = useDiffThemeName(resolvedTheme);
   const defaultWordWrap = useClientSettings((settings) => settings.wordWrap);
   const wordWrap = props.wordWrap ?? defaultWordWrap;
-  const { text, onPostRender } = props;
+  const { text, onPostRender, annotations } = props;
+  const lineAnnotations = annotations?.lineAnnotations;
   const wrapper = useRef<HTMLDivElement>(null);
   const [selection] = useState(() => new SourceSelection());
   // CodeView only re-renders a reused item when its version changes; bump it as streaming or
-  // refreshed files update text without remounting and losing scroll position.
+  // refreshed files update text without remounting and losing scroll position, and as line
+  // comments come and go.
   const [sourceRevision, setSourceRevision] = useState({
     text: props.text,
     cacheKey: props.cacheKey,
+    lineAnnotations,
     version: 0,
   });
-  if (sourceRevision.text !== props.text || sourceRevision.cacheKey !== props.cacheKey) {
+  if (
+    sourceRevision.text !== props.text ||
+    sourceRevision.cacheKey !== props.cacheKey ||
+    sourceRevision.lineAnnotations !== lineAnnotations
+  ) {
     setSourceRevision({
       text: props.text,
       cacheKey: props.cacheKey,
+      lineAnnotations,
       version: sourceRevision.version + 1,
     });
   }
@@ -112,15 +127,15 @@ export default function ReadOnlySourcePreview(props: {
   };
   const drawSelection = (
     node: HTMLElement,
-    instance: FileInstance<unknown, undefined> | FileDiff<unknown, undefined>,
+    instance: FileInstance<Annotation, undefined> | FileDiff<Annotation, undefined>,
     phase: PostRenderPhase,
   ) => {
     if (phase !== "unmount" && node.shadowRoot) selection.render(node.shadowRoot, text);
     if (onPostRender && "file" in instance) return onPostRender(node, instance, phase);
   };
-  const items: CodeViewItem<unknown>[] = [
+  const items: CodeViewItem<Annotation>[] = [
     {
-      id: "source",
+      id: SOURCE_ITEM_ID,
       type: "file",
       version: sourceRevision.version,
       file: {
@@ -128,8 +143,11 @@ export default function ReadOnlySourcePreview(props: {
         contents: props.text,
         ...(props.cacheKey ? { cacheKey: props.cacheKey } : {}),
       },
+      ...(lineAnnotations ? { annotations: lineAnnotations } : {}),
     },
   ];
+  const renderAnnotation = annotations?.renderAnnotation;
+  const commentOptions = annotations?.options;
   return (
     <div
       ref={wrapper}
@@ -146,13 +164,40 @@ export default function ReadOnlySourcePreview(props: {
         if (root) selection.sync(root, text);
       }}
     >
-      <StyledDiffCodeView<unknown>
+      <StyledDiffCodeView<Annotation>
         // Not keyed on the text: a file that grows or finishes downloading keeps its scroll position.
         key={`${props.name}:${resolvedTheme}`}
         className="file-preview-virtualizer min-h-0 flex-1 overflow-auto"
         items={items}
         unsafeCSSExtra={READ_ONLY_SOURCE_UNSAFE_CSS}
+        {...(annotations
+          ? {
+              selectedLines: annotations.selectedLines
+                ? { id: SOURCE_ITEM_ID, range: annotations.selectedLines }
+                : null,
+              onSelectedLinesChange: (selection) =>
+                commentOptions?.onLineSelectionChange?.(selection?.range ?? null),
+            }
+          : {})}
+        {...(renderAnnotation
+          ? {
+              renderAnnotation: (...[annotation, file]) =>
+                "contents" in file ? renderAnnotation(annotation, file) : null,
+            }
+          : {})}
         options={{
+          ...(commentOptions
+            ? {
+                enableGutterUtility: commentOptions.enableGutterUtility === true,
+                enableLineSelection: commentOptions.enableLineSelection === true,
+                ...(commentOptions.onGutterUtilityClick
+                  ? { onGutterUtilityClick: commentOptions.onGutterUtilityClick }
+                  : {}),
+                ...(commentOptions.onLineSelectionEnd
+                  ? { onLineSelectionEnd: commentOptions.onLineSelectionEnd }
+                  : {}),
+              }
+            : {}),
           disableFileHeader: true,
           overflow: wordWrap ? "wrap" : "scroll",
           theme: diffThemeName,

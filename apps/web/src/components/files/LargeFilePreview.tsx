@@ -2,13 +2,14 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { DEFAULT_TOKENIZE_MAX_LENGTH } from "@pierre/diffs";
 import type { FileOptions } from "@pierre/diffs/react";
 import { useGT } from "gt-react";
-import { lazy, Suspense, useImperativeHandle, type RefObject } from "react";
+import { lazy, Suspense, useImperativeHandle, useState, type RefObject } from "react";
 
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
 import { countLineBreaks, useFullFileMarkdown, useFullFileText } from "./fullFileText";
 import { FULL_TEXT_MAX_BYTES } from "./largeTextProtocol";
 import SourceFilePreview from "./ReadOnlySourcePreview";
+import { useFileComments, type FileCommentTarget } from "./useFileComments";
 
 const LargeTextViewer = lazy(() => import("./LargeTextViewer"));
 
@@ -17,6 +18,8 @@ const LargeTextViewer = lazy(() => import("./LargeTextViewer"));
  * files too large to hold or lay out, use the worker-backed plain viewer.
  */
 export default function LargeFilePreview(props: {
+  /** Atelier fork: line comments on the source, highlighted or paged. */
+  readonly commentTarget?: FileCommentTarget | undefined;
   readonly src: string;
   readonly isLocalFile?: boolean;
   readonly name: string;
@@ -60,6 +63,17 @@ function FullTextPreview(props: Parameters<typeof LargeFilePreview>[0]) {
       <CopyText copyContents={props.copyContents} text={file.done ? file.text : null} />
       {props.markdownCwd !== null ? (
         <MarkdownText {...props} markdownCwd={props.markdownCwd} file={file} />
+      ) : props.commentTarget ? (
+        <CommentedSource
+          commentTarget={props.commentTarget}
+          src={props.src}
+          name={props.name}
+          file={file}
+          revealRequestId={props.revealRequestId}
+          onPostRender={props.onPostRender}
+          wordWrap={props.wordWrap}
+          tokenizeMaxLength={highlight ? Number.POSITIVE_INFINITY : 0}
+        />
       ) : (
         <SourceFilePreview
           name={props.name}
@@ -70,6 +84,43 @@ function FullTextPreview(props: Parameters<typeof LargeFilePreview>[0]) {
         />
       )}
     </>
+  );
+}
+
+/** Atelier fork: the full text with line comments. */
+function CommentedSource(props: {
+  readonly commentTarget: FileCommentTarget;
+  readonly src: string;
+  readonly name: string;
+  readonly file: { readonly text: string; readonly done: boolean };
+  readonly revealRequestId: number;
+  readonly onPostRender: Parameters<typeof LargeFilePreview>[0]["onPostRender"];
+  readonly wordWrap: boolean;
+  readonly tokenizeMaxLength: number;
+}) {
+  // Keep the commented version visible until the user submits or cancels the draft.
+  const [source, setSource] = useState({ ...props.file, src: props.src });
+  const { fileProps, hasOpenCommentForm, retainUnchangedAnnotations } = useFileComments({
+    ...props.commentTarget,
+    contents: source.text,
+    revealRequestId: props.revealRequestId,
+  });
+  // A download only appends lines. Another revision can change any line, so it waits for its
+  // full text, which is compared with the commented lines once.
+  const revised = source.src !== props.src;
+  if (!hasOpenCommentForm && source.text !== props.file.text && (!revised || props.file.done)) {
+    if (revised) retainUnchangedAnnotations(source.text, props.file.text);
+    setSource({ ...props.file, src: props.src });
+  }
+  return (
+    <SourceFilePreview
+      name={props.name}
+      text={source.text}
+      onPostRender={props.onPostRender?.(source.done)}
+      wordWrap={props.wordWrap}
+      tokenizeMaxLength={props.tokenizeMaxLength}
+      annotations={fileProps}
+    />
   );
 }
 
@@ -113,6 +164,7 @@ function PlainViewer(props: Parameters<typeof LargeFilePreview>[0]) {
     <Suspense fallback={<FileSurfaceLoading />}>
       <LargeTextViewer
         name={props.name}
+        commentTarget={props.commentTarget}
         src={props.src}
         {...(props.sizeBytes > 0 ? { sizeBytes: props.sizeBytes } : {})}
         isLocalFile={props.isLocalFile === true}

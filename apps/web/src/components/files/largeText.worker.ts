@@ -42,7 +42,7 @@ function set(index: number, value: number) {
   offsets[index >>> 16] ??= new Float64Array(65536);
   offsets[index >>> 16]![index & 65535] = value;
 }
-async function read(start: number, end: number, as = encoding) {
+async function read(start: number, end: number, as = encoding, partial = false) {
   let low = 0;
   let high = chunks.length;
   while (low + 1 < high) {
@@ -58,10 +58,32 @@ async function read(start: number, end: number, as = encoding) {
   }
   const bytes = await new Blob(parts).arrayBuffer();
   try {
-    return new TextDecoder(as, { fatal: true, ignoreBOM: start > 0 }).decode(bytes);
+    return new TextDecoder(as, { fatal: true, ignoreBOM: start > 0 }).decode(bytes, {
+      stream: partial,
+    });
   } catch {
     throw new PreviewError({ code: "text-not-utf8" });
   }
+}
+async function excerpt(input: Extract<TextPreviewRequest, { type: "excerpt" }>) {
+  const { requestId, firstLine, lastLine, maxChars } = input;
+  if (firstLine < 1 || lastLine < firstLine || lastLine >= entries)
+    throw new PreviewError({ code: "file-unavailable" });
+  const start = at(firstLine - 1);
+  const end = at(lastLine);
+  // Bound decoding before allocation, including four-byte characters and CRLF line endings.
+  const limit = Math.min(end, start + 4 * maxChars);
+  const as = encoding;
+  const decoded = await read(start, limit, as, limit < end);
+  if (as !== encoding) return excerpt(input);
+  const text = decoded.replace(/\r\n|\r/g, "\n");
+  reply({
+    type: "excerpt",
+    requestId,
+    firstLine,
+    lastLine,
+    text: (limit === end ? text.replace(/\n$/, "") : text).slice(0, maxChars),
+  });
 }
 async function page(index: number) {
   const start = index * PREVIEW_PAGE_ROWS;
@@ -248,13 +270,17 @@ self.addEventListener("message", (event: MessageEvent<TextPreviewRequest>) => {
       ? open(input)
       : input.type === "page"
         ? page(input.index)
-        : complete
-          ? read(0, size).then((text) => reply({ type: "copy", text }))
-          : Promise.reject(new PreviewError({ code: "text-copy-before-loaded" }))
+        : input.type === "excerpt"
+          ? excerpt(input)
+          : complete
+            ? read(0, size).then((text) => reply({ type: "copy", text }))
+            : Promise.reject(new PreviewError({ code: "text-copy-before-loaded" }))
   ).catch((cause: unknown) =>
     reply({
       type: "error",
-      operation: input.type,
+      ...(input.type === "excerpt"
+        ? { operation: input.type, requestId: input.requestId }
+        : { operation: input.type }),
       ...previewFailure(cause, "read-failed"),
     }),
   );

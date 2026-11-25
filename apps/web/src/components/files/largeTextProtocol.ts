@@ -20,6 +20,7 @@ export type TextPreviewRequest =
       delimiter: "," | "\t" | null;
     }
   | { type: "page"; index: number }
+  | { type: "excerpt"; requestId: number; firstLine: number; lastLine: number; maxChars: number }
   | { type: "copy" };
 export type TextPreviewResult =
   | {
@@ -31,5 +32,7 @@ export type TextPreviewResult =
       sizeBytes?: number;
     }
   | { type: "page"; index: number; rows: string[][] }
+  | { type: "excerpt"; requestId: number; firstLine: number; lastLine: number; text: string }
   | { type: "copy"; text: string }
-  | ({ type: "error"; operation: TextPreviewRequest["type"] } & PreviewFailure);
+  | ({ type: "error"; operation: "excerpt"; requestId: number } & PreviewFailure)
+  | ({ type: "error"; operation: "open" | "page" | "copy" } & PreviewFailure);

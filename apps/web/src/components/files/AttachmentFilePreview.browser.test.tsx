@@ -2,7 +2,7 @@ import { sanitizeDocumentHtml } from "./DocumentPages";
 import { act, fakeTimers, render, stubGlobal, type Screen } from "../../../test/render";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 // Prepare the real worker before tests; Vite's worker transform adds a large inline source map.
@@ -82,6 +82,7 @@ import { MermaidFilePreview } from "./MermaidFilePreview";
 import JSZip from "jszip";
 import BinaryViewer from "./BinaryViewer";
 import type { TextPreviewResult } from "./largeTextProtocol";
+import { useComposerDraftStore } from "~/composerDraftStore";
 import type { ReactElement } from "react";
 import type { OfficeWorkerRequest, OfficeWorkerResult } from "./officePreviewProtocol";
 
@@ -281,12 +282,25 @@ describe("large text preview recovery", () => {
         }
       },
     );
-    const preview = (mutation: string, key = 0) => (
+    const threadRef = {
+      environmentId: EnvironmentId.make("test"),
+      threadId: ThreadId.make("test"),
+    };
+    const resetDraft = () =>
+      useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
+    resetDraft();
+    using _draft = { [Symbol.dispose]: resetDraft };
+    const preview = (mutation: string, revision = 0) => (
       <div style={{ display: "flex", flexDirection: "column", height: 400, width: 600 }}>
         <WorkspaceLargeTextPreview
-          key={key}
-          environmentId={EnvironmentId.make("test")}
-          threadRef={{ environmentId: EnvironmentId.make("test"), threadId: ThreadId.make("test") }}
+          refreshRevision={revision}
+          commentTarget={{
+            environmentId: threadRef.environmentId,
+            filePath: "large.txt",
+            composerDraftTarget: threadRef,
+          }}
+          environmentId={threadRef.environmentId}
+          threadRef={threadRef}
           absolutePath="/repo/large.txt"
           draftCwd={null}
           name="large.txt"
@@ -332,14 +346,57 @@ describe("large text preview recovery", () => {
       expect(screen.container.querySelector('[tabindex="0"]')).toBe(viewport);
       expect(viewport.scrollTop).toBe(scrollTop);
       expect(workers).toHaveLength(1);
+      const frame = window.frameElement?.getBoundingClientRect();
+      for (const [type, line] of [
+        ["mousePressed", 449],
+        ["mouseReleased", 11],
+      ] as const) {
+        await act(() => {
+          viewport.scrollTop = (line - 4) * 29;
+        });
+        const button = screen.getByRole("button", {
+          name: `Comment on lines L${line}`,
+          exact: true,
+        });
+        await expect.element(button).toBeEnabled();
+        const rect = button.element().getBoundingClientRect();
+        await cdp().send("Input.dispatchMouseEvent", {
+          type,
+          x: rect.left + rect.width / 2 + (frame?.left ?? 0),
+          y: rect.top + rect.height / 2 + (frame?.top ?? 0),
+          button: "left",
+          buttons: type === "mousePressed" ? 1 : 0,
+          clickCount: 1,
+        });
+      }
+      const draft = screen.getByRole("textbox", { name: "Comment on lines L11 to L449" });
+      await userEvent.fill(draft, "Check the original line");
       state(`${changed}#updated`, "two");
-      await screen.rerender(preview("file-edit"));
+      await screen.rerender(preview("file-edit", 1));
+      await expect.element(draft).toHaveValue("Check the original line");
+      expect(workers).toHaveLength(1);
+      await act(() => workers[0]!.dispatchEvent(new ErrorEvent("error")));
+      await expect.element(draft).toHaveValue("Check the original line");
+      await userEvent.click(screen.getByRole("button", { name: "Try again" }));
       // The prefetched first screen paints before the worker starts, so wait for the worker itself.
       await vi.waitFor(() => expect(workers).toHaveLength(2));
       await vi.waitFor(() => expect(screen.container.textContent).toContain("changed"));
-      await screen.rerender(preview("file-edit", 1));
+      await expect.element(draft).toHaveValue("Check the original line");
+      await userEvent.click(screen.getByRole("button", { name: "Comment", exact: true }));
+      await expect.element(screen.getByText("Check the original line")).not.toBeInTheDocument();
+      await userEvent.click(
+        screen.getByRole("button", { name: "Comment on lines L2", exact: true }),
+      );
+      await userEvent.fill(
+        screen.getByRole("textbox", { name: "Comment on lines L2" }),
+        "Keep this annotation",
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Comment", exact: true }));
+      await screen.rerender(preview("file-edit", 2));
       await vi.waitFor(() => expect(workers).toHaveLength(3));
       await vi.waitFor(() => expect(screen.container.textContent).toContain("changed"));
+      await expect.element(screen.getByText("Keep this annotation")).toBeVisible();
+      await userEvent.click(screen.getByRole("button", { name: "Delete comment" }));
       state(`${original}#legacy`);
       await screen.rerender(preview("legacy-edit", 1));
       await vi.waitFor(() => expect(workers).toHaveLength(4));

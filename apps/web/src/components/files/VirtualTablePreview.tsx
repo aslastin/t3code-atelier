@@ -1,5 +1,13 @@
 /* oxlint-disable react/no-array-index-key -- Positions identify source rows and columns. */
-import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useClientSettings } from "~/hooks/useSettings";
 import { observeResize } from "~/lib/observeResize";
 import { PREVIEW_PAGE_ROWS } from "./largeTextProtocol";
@@ -24,6 +32,9 @@ export default function VirtualTablePreview(props: {
   readonly rowIndexes?: readonly number[] | undefined;
   readonly columnIndexes?: readonly number[] | undefined;
   readonly source?: boolean;
+  readonly renderLineNumber?: (line: number, loaded: boolean) => ReactNode;
+  readonly renderAnnotation?: (line: number) => ReactNode;
+  readonly selectedLines?: { start: number; end: number } | null;
   readonly wrap?: boolean;
   readonly revealLine?: number | null;
   readonly revealRequestId?: number;
@@ -228,6 +239,11 @@ function RowPage(
   }, [rows, page, loadPage, props.count]);
   const start = props.page * PREVIEW_PAGE_ROWS;
   const count = Math.min(PREVIEW_PAGE_ROWS, props.count - start, props.limit ?? PREVIEW_PAGE_ROWS);
+  const revealLine =
+    props.revealLine == null ? null : Math.min(props.count, Math.max(1, props.revealLine));
+  const selection = props.selectedLines;
+  const firstSelected = selection ? Math.min(selection.start, selection.end) : Infinity;
+  const lastSelected = selection ? Math.max(selection.start, selection.end) : -Infinity;
   return (
     <div role="rowgroup">
       {Array.from({ length: count }, (_, local) => {
@@ -235,6 +251,9 @@ function RowPage(
         const index = start + local;
         if (props.header && index === 0) return null;
         const rowMinHeight = !props.source && row ? props.rowHeights?.get(index) : undefined;
+        const line = index + 1;
+        const highlighted = line === revealLine || (line >= firstSelected && line <= lastSelected);
+        const annotation = props.renderAnnotation?.(line);
         return (
           <div
             key={local}
@@ -243,16 +262,11 @@ function RowPage(
             aria-rowindex={props.source ? undefined : index + 1}
             className={
               props.source
-                ? `flex min-h-[29px] font-mono ${props.revealLine != null && Math.min(props.count, Math.max(1, props.revealLine)) === index + 1 ? "bg-primary/10" : ""}`
+                ? `group/line flex min-h-[29px] flex-wrap font-mono ${highlighted ? "bg-primary/10" : ""}`
                 : `flex min-h-[29px] border-b border-border/60 ${(index - (props.header ? 1 : 0)) % 2 ? "bg-muted/30" : ""}`
             }
             style={rowMinHeight ? { minHeight: rowMinHeight } : undefined}
-            data-preview-reveal={
-              props.revealLine != null &&
-              Math.min(props.count, Math.max(1, props.revealLine)) === index + 1
-                ? "true"
-                : undefined
-            }
+            data-preview-reveal={line === revealLine ? "true" : undefined}
           >
             <div
               role={props.source ? undefined : "rowheader"}
@@ -263,7 +277,9 @@ function RowPage(
               }}
             >
               <span className="sticky top-0 block">
-                {(props.rowIndexes?.[index] ?? index - (props.header ? 1 : 0)) + 1}
+                {props.renderLineNumber
+                  ? props.renderLineNumber(line, row !== undefined)
+                  : (props.rowIndexes?.[index] ?? index - (props.header ? 1 : 0)) + 1}
               </span>
             </div>
             {!props.source ? (
@@ -289,6 +305,11 @@ function RowPage(
                 {row?.[column] ?? ""}
               </div>
             ))}
+            {annotation ? (
+              <div className="w-full font-sans select-none [&_textarea]:select-text">
+                {annotation}
+              </div>
+            ) : null}
           </div>
         );
       })}
@@ -452,6 +473,11 @@ function ScaledRows(
   const onWheel = useEffectEvent((event: WheelEvent) => {
     const node = ref.current;
     if (!node || event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    if (
+      event.target instanceof HTMLTextAreaElement &&
+      event.target.scrollHeight > event.target.clientHeight
+    )
+      return;
     const delta =
       event.deltaY * (event.deltaMode === 1 ? 29 : event.deltaMode === 2 ? node.clientHeight : 1);
     if (!delta) return;
@@ -676,6 +702,7 @@ function ScaledRows(
         )
           return;
         const node = event.currentTarget;
+        if (event.target !== node) return;
         const delta =
           event.key === "ArrowDown"
             ? 29

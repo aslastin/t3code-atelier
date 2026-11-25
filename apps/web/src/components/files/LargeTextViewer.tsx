@@ -1,8 +1,12 @@
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
+import { COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS } from "@t3tools/contracts";
+import type { FileReviewExcerpt } from "~/reviewCommentContext";
+import { clampContextText } from "~/lib/composerContextRecords";
 import { useEffect, useImperativeHandle, useRef, useState, type RefObject } from "react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { toastManager } from "~/components/ui/toast";
 import { m } from "~/i18n/messages";
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { Spinner } from "~/components/ui/spinner";
 import { parseDelimitedPreview } from "@t3tools/shared/delimitedPreview";
@@ -16,6 +20,8 @@ import {
   type TextPreviewResult,
 } from "./largeTextProtocol";
 import { previewFailureText } from "./previewFailureMessages";
+import { PagedSourcePreview } from "./PagedSourcePreview";
+import type { FileCommentTarget } from "./useFileComments";
 import VirtualTablePreview from "./VirtualTablePreview";
 
 const FIRST_SCREEN_BYTES = 16 * 1024;
@@ -74,6 +80,8 @@ function rememberFirstScreen(src: string, text: string, complete: boolean) {
 
 export default function LargeTextViewer(props: {
   readonly name: string;
+  /** Atelier fork: line comments, for source shown as paged plain text. */
+  readonly commentTarget?: FileCommentTarget | undefined;
   readonly src?: string;
   readonly text?: string;
   readonly truncated?: boolean;
@@ -100,7 +108,41 @@ export default function LargeTextViewer(props: {
   const [error, setError] = useState<Extract<TextPreviewResult, { type: "error" }> | null>(null);
   const [loadAnyway, setLoadAnyway] = useState(false);
   const allowLargeFile = props.isLocalFile === true || loadAnyway;
+  // Atelier fork: counts source swaps, so an open comment knows which revision it was made on.
+  const { src, text, sizeBytes, delimiter } = props;
+  const [source, setSource] = useState({ src, text, sizeBytes, delimiter, revision: 0 });
+  if (
+    source.src !== src ||
+    source.text !== text ||
+    source.sizeBytes !== sizeBytes ||
+    source.delimiter !== delimiter
+  ) {
+    setSource({ src, text, sizeBytes, delimiter, revision: source.revision + 1 });
+  }
   const worker = useRef<Worker | null>(null);
+  const excerptId = useRef(0);
+  const excerpts = useRef(new Map<number, (result: FileReviewExcerpt | Error) => void>());
+  const readExcerpt = useStableCallback(
+    (firstLine: number, lastLine: number, ready: (result: FileReviewExcerpt | Error) => void) => {
+      const id = ++excerptId.current;
+      if (worker.current) {
+        excerpts.current.set(id, ready);
+        worker.current.postMessage(
+          {
+            type: "excerpt",
+            requestId: id,
+            firstLine,
+            lastLine,
+            maxChars: COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS + 1,
+          },
+          [],
+        );
+      } else ready(new Error(m(msg("The file is unavailable."))));
+      return () => {
+        excerpts.current.delete(id);
+      };
+    },
+  );
   const workerReady = useRef(false);
   const clipboardSession = useRef<{ writing: boolean; staged?: string }>({ writing: false });
   const copyPending = useRef<{
@@ -120,6 +162,10 @@ export default function LargeTextViewer(props: {
     const controller = new AbortController();
     let indexed = false;
     let prefetched = false;
+    const failExcerpts = (cause: Error) => {
+      for (const ready of excerpts.current.values()) ready(cause);
+      excerpts.current.clear();
+    };
     const paintFirstScreen = (text: string, complete: boolean) => {
       if (indexed || controller.signal.aborted) return;
       const screen = firstScreenState(text, props.delimiter, complete);
@@ -141,13 +187,29 @@ export default function LargeTextViewer(props: {
       engine.addEventListener("message", (event: MessageEvent<TextPreviewResult>) => {
         if (controller.signal.aborted) return;
         const result = event.data;
-        if (result.type === "copy") {
+        if (result.type === "excerpt") {
+          excerpts.current.get(result.requestId)?.({
+            firstLine: result.firstLine,
+            lastLine: result.lastLine,
+            text: clampContextText(result.text, COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS),
+          });
+          excerpts.current.delete(result.requestId);
+        } else if (result.type === "copy") {
           copyPending.current?.resolve(result.text);
           copyPending.current = null;
         } else if (result.type === "error") {
-          copyPending.current?.reject(new Error(previewFailureText(result)));
-          copyPending.current = null;
-          if (result.operation !== "copy") setError(result);
+          const cause = new Error(previewFailureText(result));
+          if (result.operation === "excerpt") {
+            excerpts.current.get(result.requestId)?.(cause);
+            excerpts.current.delete(result.requestId);
+          } else {
+            copyPending.current?.reject(cause);
+            copyPending.current = null;
+            if (result.operation !== "copy") {
+              failExcerpts(cause);
+              setError(result);
+            }
+          }
         } else if (result.type === "meta") {
           indexed = true;
           if (result.complete && !workerReady.current) {
@@ -188,8 +250,10 @@ export default function LargeTextViewer(props: {
       });
       engine.addEventListener("error", () => {
         if (controller.signal.aborted) return;
-        copyPending.current?.reject(new Error(m(msg("The text viewer stopped."))));
+        const stopped = new Error(m(msg("The text viewer stopped.")));
+        copyPending.current?.reject(stopped);
         copyPending.current = null;
+        failExcerpts(stopped);
         setError({
           type: "error",
           operation: "open",
@@ -268,6 +332,7 @@ export default function LargeTextViewer(props: {
       clearTimeout(prefixTimer);
       copyPending.current?.reject(new Error(m(msg("Preview closed."))));
       copyPending.current = null;
+      failExcerpts(new DOMException(m(msg("Preview closed.")), "AbortError"));
       worker.current?.terminate();
       worker.current = null;
       workerReady.current = false;
@@ -334,91 +399,110 @@ export default function LargeTextViewer(props: {
     }
     session.writing = false;
   };
-  if (error)
-    return (
-      <FileSurfaceFailure
-        message={previewFailureText(error, messages)}
-        onRetry={error.code === "document-too-large" ? undefined : props.onRetry}
-        downloadSize={{ src: props.src, sizeBytes: error.sizeBytes }}
-        onLoadAnyway={
-          error.code === "document-too-large" && !allowLargeFile
-            ? () => setLoadAnyway(true)
-            : undefined
-        }
-      />
-    );
-  if (!meta || (meta.count > 0 && !pages.has(0))) return <FileSurfaceLoading />;
+  const fallback = error ? (
+    <FileSurfaceFailure
+      message={previewFailureText(error, messages)}
+      onRetry={error.code === "document-too-large" ? undefined : props.onRetry}
+      downloadSize={{ src: props.src, sizeBytes: error.sizeBytes }}
+      onLoadAnyway={
+        error.code === "document-too-large" && !allowLargeFile
+          ? () => setLoadAnyway(true)
+          : undefined
+      }
+    />
+  ) : !meta || (meta.count > 0 && !pages.has(0)) ? (
+    <FileSurfaceLoading />
+  ) : null;
+  // Atelier fork: commented source stays mounted through a reload or an error, so an open
+  // comment keeps its text; every other view swaps in the fallback as before.
+  const commentTarget = props.delimiter ? undefined : props.commentTarget;
+  if (fallback !== null && commentTarget === undefined) return fallback;
+  const shown = fallback === null ? meta : null;
   const header = props.delimiter ? pages.get(0)?.[0] : undefined;
-  const rowCount = Math.max(0, meta.count - 1);
-  const columnCount = meta.count ? meta.columns : 0;
+  const rowCount = Math.max(0, (shown?.count ?? 0) - 1);
+  const columnCount = shown?.count ? shown.columns : 0;
+  const tableProps = {
+    name: props.name,
+    count: shown?.count ?? 0,
+    indexing: shown?.complete !== true,
+    onCopyAll: copyAll,
+    columns: shown?.columns ?? 1,
+    header,
+    source: !props.delimiter,
+    wrap: wordWrap,
+    revealLine: shown?.complete ? (props.revealLine ?? null) : null,
+    revealRequestId: props.revealRequestId ?? 0,
+    getRows: (page: number) => pages.get(page),
+    loadPage: (page: number) => {
+      if (pending.current.has(page)) return;
+      pending.current.add(page);
+      worker.current?.postMessage({ type: "page", index: page });
+    },
+  };
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <div
-        className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-1 border-b border-border/60 px-3 py-2 text-xs text-muted-foreground tabular-nums"
-        role="status"
-      >
-        {/* Counts appear once indexing ends; the prefix count alone would understate the file. */}
-        {!meta.complete
-          ? null
-          : props.delimiter
-            ? `${gt`${plural(
-                { count: rowCount },
-                {
-                  one: part`${{ formatted: countFormat.format(rowCount) }} row`,
-                  other: part`${{ formatted: countFormat.format(rowCount) }} rows`,
-                },
-              )}`} · ${gt`${plural(
-                { count: columnCount },
-                {
-                  one: part`${{ formatted: countFormat.format(columnCount) }} column`,
-                  other: part`${{ formatted: countFormat.format(columnCount) }} columns`,
-                },
-              )}`}`
-            : gt`${plural(
-                { count: meta.count },
-                {
-                  one: part`${{ formatted: countFormat.format(meta.count) }} line`,
-                  other: part`${{ formatted: countFormat.format(meta.count) }} lines`,
-                },
-              )}`}
-        {meta.complete && meta.sizeBytes !== undefined
-          ? ` · ${meta.sizeBytes === 0 ? gt`0 bytes` : formatAttachmentSize(meta.sizeBytes, messages, locale)}`
-          : null}
-      </div>
-      {!meta.complete ? (
+      {shown === null ? (
+        fallback
+      ) : (
+        <div
+          className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-1 border-b border-border/60 px-3 py-2 text-xs text-muted-foreground tabular-nums"
+          role="status"
+        >
+          {/* Counts appear once indexing ends; the prefix count alone would understate the file. */}
+          {!shown.complete
+            ? null
+            : props.delimiter
+              ? `${gt`${plural(
+                  { count: rowCount },
+                  {
+                    one: part`${{ formatted: countFormat.format(rowCount) }} row`,
+                    other: part`${{ formatted: countFormat.format(rowCount) }} rows`,
+                  },
+                )}`} · ${gt`${plural(
+                  { count: columnCount },
+                  {
+                    one: part`${{ formatted: countFormat.format(columnCount) }} column`,
+                    other: part`${{ formatted: countFormat.format(columnCount) }} columns`,
+                  },
+                )}`}`
+              : gt`${plural(
+                  { count: shown.count },
+                  {
+                    one: part`${{ formatted: countFormat.format(shown.count) }} line`,
+                    other: part`${{ formatted: countFormat.format(shown.count) }} lines`,
+                  },
+                )}`}
+          {shown.complete && shown.sizeBytes !== undefined
+            ? ` · ${shown.sizeBytes === 0 ? gt`0 bytes` : formatAttachmentSize(shown.sizeBytes, messages, locale)}`
+            : null}
+        </div>
+      )}
+      {shown !== null && !shown.complete ? (
         <div className="pointer-events-none absolute right-4 bottom-3 z-20">
           <Spinner size="md" tone="muted" />
         </div>
       ) : null}
-      {meta.columnsTruncated ? (
+      {shown?.columnsTruncated ? (
         <FileSurfaceNotice>
           <T>Showing the first 1,024 columns. Source and Save retain every column.</T>
         </FileSurfaceNotice>
       ) : null}
-      {meta.count > 0 ? (
-        <VirtualTablePreview
-          name={props.name}
-          count={meta.count}
-          indexing={!meta.complete}
-          onCopyAll={copyAll}
-          columns={meta.columns}
-          header={header}
-          source={!props.delimiter}
-          wrap={wordWrap}
-          revealLine={meta.complete ? (props.revealLine ?? null) : null}
-          revealRequestId={props.revealRequestId ?? 0}
-          getRows={(page) => pages.get(page)}
-          loadPage={(page) => {
-            if (pending.current.has(page)) return;
-            pending.current.add(page);
-            worker.current?.postMessage({ type: "page", index: page });
-          }}
+      {commentTarget ? (
+        <PagedSourcePreview
+          {...tableProps}
+          commentTarget={commentTarget}
+          indexed={shown?.complete === true}
+          sourceRevision={source.revision}
+          readExcerpt={readExcerpt}
         />
-      ) : (
+      ) : shown !== null && shown.count > 0 ? (
+        <VirtualTablePreview {...tableProps} />
+      ) : null}
+      {shown?.count === 0 ? (
         <div className="flex flex-1 items-center justify-center p-6 text-xs text-muted-foreground">
           <T>This file is empty.</T>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
