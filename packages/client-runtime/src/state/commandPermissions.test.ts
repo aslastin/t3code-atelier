@@ -148,7 +148,7 @@ describe("command permissions", () => {
     }),
   );
 
-  it.effect.each([WS_METHODS.scheduledTasksDelete])(
+  it.effect.each([WS_METHODS.projectsRemovalPreview, WS_METHODS.scheduledTasksDelete])(
     "uses the target grant for both availability and execution of %s",
     (method) =>
       Effect.gen(function* () {

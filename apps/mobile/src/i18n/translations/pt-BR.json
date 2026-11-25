@@ -7327,6 +7327,7 @@
   "6fe2a1d2cdd2b639": "Ele pode estar sobrecarregado, em repouso ou fora da rede.",
   "b35f603c01d77a51": "Atualize o servidor T3 Code deste ambiente para implementar planos.",
   "94bf1f38fc8b649e": [["host"], " não confirmou a mensagem em 60 segundos."],
+  "e5fb4af0b410c741": "Aguarde a conclusão da clonagem do repositório antes de remover este projeto.",
   "43f8b64a91308514": "URL do Git",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Digite o nome completo no formato proprietário/repositório.",
@@ -7763,48 +7764,33 @@
   "16fdda75ed209332": "O ambiente não tem sessão.",
   "73697a9ce78c8797": "O ambiente de origem não está conectado.",
   "a4737907fab5726a": "A pasta das threads sem projeto ainda não chegou a este dispositivo. Tente novamente.",
-  "c4b7304c1507325a": [
+  "889bcf5191e20391": "A remoção dessas entradas exclui permanentemente as threads associadas, inclusive as arquivadas. Os arquivos no disco e as sessões do provedor são preservados.",
+  "cb5738a1850c1d64": "Este grupo contém pastas diferentes do mesmo repositório.",
+  "be672089e88e2f9f": "A pasta do projeto mudou. Revise novamente as entradas que serão removidas.",
+  "60ab1ed442c9dfef": "Atualize este ambiente para revisar e remover entradas de projetos.",
+  "164032c46dd779c5": "Revise estas cópias de trabalho individualmente. Não foi possível determinar se uma pasta está dentro da outra.",
+  "0ddce12c67044cf0": [
     [
       "count",
       "plural",
       {
-        "one": ["Remover o checkout \"", ["label"], "\" e excluir a ", ["count"], " thread dele?"],
-        "other": [
-          "Remover o checkout \"",
-          ["label"],
-          "\" e excluir as ",
-          ["count"],
-          " threads dele?"
-        ]
+        "one": ["Remover ", ["count"], " entrada"],
+        "other": ["Remover ", ["count"], " entradas"]
       }
     ]
   ],
-  "0227b7751f2891ac": [
+  "d4b38f1ecfccb9c6": [
+    ["environment"],
+    " · ",
     [
       "count",
       "plural",
       {
-        "one": ["Remover o projeto \"", ["label"], "\" e excluir a ", ["count"], " thread dele?"],
-        "other": [
-          "Remover o projeto \"",
-          ["label"],
-          "\" e excluir as ",
-          ["count"],
-          " threads dele?"
-        ]
+        "one": [["count"], " thread"],
+        "other": [["count"], " threads"]
       }
     ]
   ],
-  "67addbaea3b64653": ["Remover o checkout \"", ["label"], "\"?"],
-  "9779e0598b05a0ea": ["Remover o projeto \"", ["label"], "\"?"],
-  "94e485621988ab44": ["Caminho: ", ["path"]],
-  "ff56417bdb195448": ["Ambiente: ", ["environment"]],
-  "d4c2ae84e841347e": ["Isto remove ", ["count"], " entradas de projeto agrupadas."],
-  "883dcb0264d65bf1": "Essas threads e as threads arquivadas são excluídas do T3 Code. As sessões do provedor são mantidas.",
-  "f8991a490732b907": "As threads arquivadas são excluídas do T3 Code. As sessões do provedor são mantidas.",
-  "bebcd316dae945d9": "Isto remove apenas as entradas do projeto, não os arquivos no disco.",
-  "35dbd4fa0d95b57e": "As outras entradas deste projeto agrupado não são afetadas.",
-  "0e54bead1984a4c7": "Esta ação não pode ser desfeita.",
   "fc2ffe5f298d89fa": "Esta sessão do ambiente não é mais válida (invalid_credential). Atualize a página ou feche e reabra o T3 Code.",
   "f35ed412353e4761": "O ambiente não respondeu à solicitação do PR.",
   "fbd8f6c6e68baa18": "O ambiente foi removido.",
@@ -11987,23 +11973,10 @@
   "631cdfb02e12bd33": "Desarquivar projeto",
   "ae211d5b43d0bd29": "Oculta o projeto nos seletores de projeto. As threads e os arquivos são mantidos.",
   "fbc4eeaff3065c7c": "Zona de perigo",
-  "728196a992e71c49": "Remover este projeto de todos os lugares",
-  "d58cd2a76b084587": "Exclui as entradas de checkout da máquina selecionada e as threads delas. Outras máquinas e os arquivos no disco não são afetados.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Exclui a entrada de checkout e as threads dela em todas as máquinas. Os arquivos no disco não são afetados.",
-        "other": [
-          "Exclui todas as ",
-          ["count"],
-          " entradas de checkout e as threads delas em todas as máquinas. Os arquivos no disco não são afetados."
-        ]
-      }
-    ]
-  ],
-  "d179fae673996bf1": "Exclui a entrada do projeto e as threads dela. Os arquivos no disco não são afetados.",
+  "55fdd5050fb0bf92": "Revisar entradas",
+  "324f81612487393e": "Confira as pastas e as threads que serão removidas.",
+  "81d2c06155fb5f1e": "Remover entradas de projeto",
+  "87576830622ee833": "Remover também os projetos aninhados",
   "f6847180c0cc3391": ["Remover o checkout ", ["path"]],
   "82c158f932fbb0db": "Escolha um projeto com o filtro acima para gerenciar o nome, os checkouts e a remoção dele.",
   "fa38c677c3af4f00": "Este projeto não tem checkout nos ambientes conectados selecionados. Altere o filtro acima.",

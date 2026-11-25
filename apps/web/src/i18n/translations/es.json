@@ -2878,6 +2878,7 @@
   "6fe2a1d2cdd2b639": "Puede que esté sobrecargado, en reposo o fuera de la red.",
   "b35f603c01d77a51": "Actualiza el servidor de T3 Code de este entorno para implementar planes.",
   "94bf1f38fc8b649e": [["host"], " no confirmó el mensaje en 60 segundos."],
+  "e5fb4af0b410c741": "Espera a que termine la clonación del repositorio antes de eliminar este proyecto.",
   "43f8b64a91308514": "URL de Git",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Introduce el nombre completo propietario/repositorio.",
@@ -3314,36 +3315,33 @@
   "73697a9ce78c8797": "El entorno de origen no está conectado.",
   "a4737907fab5726a": "La carpeta de hilos sin proyecto aún no ha llegado a este dispositivo. Inténtalo de nuevo.",
   "6a34c0d17c259cc9": "Sin proyecto",
-  "c4b7304c1507325a": [
+  "889bcf5191e20391": "Al quitar estas entradas, se eliminan de forma permanente sus hilos, incluidos los archivados. Se conservan los archivos en disco y las sesiones del proveedor.",
+  "cb5738a1850c1d64": "Este grupo contiene distintas carpetas del mismo repositorio.",
+  "be672089e88e2f9f": "La carpeta del proyecto ha cambiado. Vuelve a revisar las entradas que vas a eliminar.",
+  "60ab1ed442c9dfef": "Actualiza este entorno para revisar y eliminar entradas de proyectos.",
+  "164032c46dd779c5": "Revisa estas copias de trabajo por separado. No se puede determinar si sus carpetas están anidadas.",
+  "0ddce12c67044cf0": [
     [
       "count",
       "plural",
       {
-        "one": ["¿Quitar el checkout \"", ["label"], "\" y eliminar su ", ["count"], " hilo?"],
-        "other": ["¿Quitar el checkout \"", ["label"], "\" y eliminar sus ", ["count"], " hilos?"]
+        "one": ["Quitar ", ["count"], " entrada"],
+        "other": ["Quitar ", ["count"], " entradas"]
       }
     ]
   ],
-  "0227b7751f2891ac": [
+  "d4b38f1ecfccb9c6": [
+    ["environment"],
+    " · ",
     [
       "count",
       "plural",
       {
-        "one": ["¿Quitar el proyecto \"", ["label"], "\" y eliminar su ", ["count"], " hilo?"],
-        "other": ["¿Quitar el proyecto \"", ["label"], "\" y eliminar sus ", ["count"], " hilos?"]
+        "one": [["count"], " hilo"],
+        "other": [["count"], " hilos"]
       }
     ]
   ],
-  "67addbaea3b64653": ["¿Quitar el checkout \"", ["label"], "\"?"],
-  "9779e0598b05a0ea": ["¿Quitar el proyecto \"", ["label"], "\"?"],
-  "94e485621988ab44": ["Ruta: ", ["path"]],
-  "ff56417bdb195448": ["Entorno: ", ["environment"]],
-  "d4c2ae84e841347e": ["Esto quita ", ["count"], " entradas de proyecto agrupadas."],
-  "883dcb0264d65bf1": "Esos hilos y los hilos archivados se eliminan de T3 Code. Las sesiones del proveedor se conservan.",
-  "f8991a490732b907": "Los hilos archivados se eliminan de T3 Code. Las sesiones del proveedor se conservan.",
-  "bebcd316dae945d9": "Esto solo quita las entradas del proyecto, no los archivos del disco.",
-  "35dbd4fa0d95b57e": "Las demás entradas de este proyecto agrupado no se ven afectadas.",
-  "0e54bead1984a4c7": "Esta acción no se puede deshacer.",
   "fc2ffe5f298d89fa": "Esta sesión del entorno ya no es válida (invalid_credential). Actualiza la página o cierra y vuelve a abrir T3 Code.",
   "f35ed412353e4761": "El entorno no respondió a la solicitud de la PR.",
   "fbd8f6c6e68baa18": "Se eliminó el entorno.",
@@ -17686,6 +17684,8 @@
   "cd2acbace965052d": "Una o dos letras o números.",
   "fc10b8da35c8560e": "O pega cualquier emoji",
   "4051af9bdf152942": "Guardar icono",
+  "35d652db0ca3d47e": "Quitar entradas de proyecto",
+  "94b9053f8b2370e6": "Quitar también los proyectos anidados",
   "b752d257b98e76e8": "Repositorio Git",
   "bf3283f05a785a2d": "Carpeta",
   "e9e59cea46148bff": "No encontrada",
@@ -17736,25 +17736,10 @@
   "40149cfc72f02040": "No se pudo archivar el proyecto",
   "1e8868890c6605c5": "Archivar",
   "49acdb7e15af8e7b": "Peligro",
+  "81d2c06155fb5f1e": "Quitar entradas de proyecto",
   "a7e28cc09bb85621": "Quitar checkout",
-  "728196a992e71c49": "Quitar este proyecto en todas partes",
-  "d58cd2a76b084587": "Elimina las entradas de checkout de la máquina seleccionada y sus hilos. No se tocan las demás máquinas ni los archivos en disco.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Elimina la entrada de checkout y sus hilos en todas las máquinas. No se tocan los archivos en disco.",
-        "other": [
-          "Elimina las ",
-          ["count"],
-          " entradas de checkout y sus hilos en todas las máquinas. No se tocan los archivos en disco."
-        ]
-      }
-    ]
-  ],
-  "d179fae673996bf1": "Elimina la entrada del proyecto y sus hilos. No se tocan los archivos en disco.",
-  "c10045b02d70533f": "Quitar todas las entradas",
+  "324f81612487393e": "Revisa las carpetas y los hilos que se van a quitar.",
+  "55fdd5050fb0bf92": "Revisar entradas",
   "49336f518559291d": "Usar el valor global predeterminado",
   "fc1af5f5b59bca35": "Este checkout ya no está disponible en el proyecto y entorno seleccionados.",
   "d2ad2df4c015f417": "La regla de agrupación decide cómo se une cada checkout a los grupos de proyectos de la barra lateral. Cambiarla puede mover un checkout a otro proyecto.",

@@ -9,7 +9,8 @@ import {
 import type { ClientSettings } from "@t3tools/contracts/settings";
 
 import type { EnvironmentProject } from "./models.ts";
-import { normalizeProjectPathForComparison, preferredPathSeparator } from "./projects.ts";
+import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
+import { preferredPathSeparator } from "./projects.ts";
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 

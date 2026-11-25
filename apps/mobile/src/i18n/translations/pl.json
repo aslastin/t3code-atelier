@@ -8061,6 +8061,7 @@
   "6fe2a1d2cdd2b639": "Może być przeciążony, uśpiony lub poza siecią.",
   "b35f603c01d77a51": "Zaktualizuj serwer T3 Code tego środowiska, aby wdrażać plany.",
   "94bf1f38fc8b649e": [["host"], " nie potwierdził wiadomości w ciągu 60 sekund."],
+  "e5fb4af0b410c741": "Poczekaj na zakończenie klonowania repozytorium, zanim usuniesz ten projekt.",
   "43f8b64a91308514": "Git URL",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Podaj pełną nazwę właściciel/repozytorium.",
@@ -8496,40 +8497,37 @@
   "16fdda75ed209332": "Środowisko nie ma sesji.",
   "73697a9ce78c8797": "Środowisko źródłowe nie jest połączone.",
   "a4737907fab5726a": "Folder dla wątków bez projektu nie dotarł jeszcze na to urządzenie. Spróbuj ponownie.",
-  "c4b7304c1507325a": [
+  "889bcf5191e20391": "Usunięcie tych wpisów trwale usuwa ich wątki, w tym zarchiwizowane. Pliki na dysku i sesje dostawców zostają zachowane.",
+  "cb5738a1850c1d64": "Ta grupa zawiera różne foldery tego samego repozytorium.",
+  "be672089e88e2f9f": "Folder projektu się zmienił. Przejrzyj usuwanie ponownie.",
+  "60ab1ed442c9dfef": "Zaktualizuj to środowisko, aby przeglądać i usuwać wpisy projektów.",
+  "164032c46dd779c5": "Przejrzyj te checkouty pojedynczo, ponieważ relacja między ich folderami jest nieznana.",
+  "0ddce12c67044cf0": [
     [
       "count",
       "plural",
       {
-        "few": ["Usunąć checkout „", ["label"], "” i usunąć jego ", ["count"], " wątki?"],
-        "many": ["Usunąć checkout „", ["label"], "” i usunąć jego ", ["count"], " wątków?"],
-        "one": ["Usunąć checkout „", ["label"], "” i usunąć jego ", ["count"], " wątek?"],
-        "other": ["Usunąć checkout „", ["label"], "” i usunąć jego ", ["count"], " wątków?"]
+        "few": ["Usuń ", ["count"], " wpisy"],
+        "many": ["Usuń ", ["count"], " wpisów"],
+        "one": ["Usuń ", ["count"], " wpis"],
+        "other": ["Usuń ", ["count"], " wpisów"]
       }
     ]
   ],
-  "0227b7751f2891ac": [
+  "d4b38f1ecfccb9c6": [
+    ["environment"],
+    " · ",
     [
       "count",
       "plural",
       {
-        "few": ["Usunąć projekt „", ["label"], "” i usunąć jego ", ["count"], " wątki?"],
-        "many": ["Usunąć projekt „", ["label"], "” i usunąć jego ", ["count"], " wątków?"],
-        "one": ["Usunąć projekt „", ["label"], "” i usunąć jego ", ["count"], " wątek?"],
-        "other": ["Usunąć projekt „", ["label"], "” i usunąć jego ", ["count"], " wątków?"]
+        "few": [["count"], " wątki"],
+        "many": [["count"], " wątków"],
+        "one": [["count"], " wątek"],
+        "other": [["count"], " wątków"]
       }
     ]
   ],
-  "67addbaea3b64653": ["Usunąć checkout „", ["label"], "”?"],
-  "9779e0598b05a0ea": ["Usunąć projekt „", ["label"], "”?"],
-  "94e485621988ab44": ["Ścieżka: ", ["path"]],
-  "ff56417bdb195448": ["Środowisko: ", ["environment"]],
-  "d4c2ae84e841347e": ["To usuwa ", ["count"], " zgrupowanych wpisów projektów."],
-  "883dcb0264d65bf1": "Te wątki i wszystkie zarchiwizowane wątki zostają usunięte z T3 Code. Sesje dostawców są zachowane.",
-  "f8991a490732b907": "Wszystkie zarchiwizowane wątki zostają usunięte z T3 Code. Sesje dostawców są zachowane.",
-  "bebcd316dae945d9": "To usuwa tylko wpisy projektów, a nie pliki na dysku.",
-  "35dbd4fa0d95b57e": "Inne wpisy w tym zgrupowanym projekcie pozostają bez zmian.",
-  "0e54bead1984a4c7": "Tej akcji nie można cofnąć.",
   "fc2ffe5f298d89fa": "Ta sesja środowiska nie jest już ważna (invalid_credential). Odśwież stronę albo wyjdź i otwórz ponownie T3 Code.",
   "f35ed412353e4761": "Środowisko nie odpowiedziało na żądanie PR.",
   "fbd8f6c6e68baa18": "Środowisko zostało usunięte.",
@@ -13001,32 +12999,10 @@
   "631cdfb02e12bd33": "Odarchiwizuj projekt",
   "ae211d5b43d0bd29": "Ukrywa projekt w listach wyboru projektów. Wątki i pliki są zachowywane.",
   "fbc4eeaff3065c7c": "Niebezpieczeństwo",
-  "728196a992e71c49": "Usuń ten projekt wszędzie",
-  "d58cd2a76b084587": "Usuwa wpisy checkoutu wybranej maszyny i ich wątki. Inne maszyny i pliki na dysku pozostają nietknięte.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [
-          "Usuwa wszystkie ",
-          ["count"],
-          " wpisy checkoutów i ich wątki na każdej maszynie. Pliki na dysku pozostają nietknięte."
-        ],
-        "many": [
-          "Usuwa wszystkie ",
-          ["count"],
-          " wpisów checkoutów i ich wątki na każdej maszynie. Pliki na dysku pozostają nietknięte."
-        ],
-        "other": [
-          "Usuwa wszystkie ",
-          ["count"],
-          " wpisów checkoutów i ich wątki na każdej maszynie. Pliki na dysku pozostają nietknięte."
-        ]
-      }
-    ]
-  ],
-  "d179fae673996bf1": "Usuwa wpis projektu i jego wątki. Pliki na dysku pozostają nietknięte.",
+  "55fdd5050fb0bf92": "Przejrzyj wpisy",
+  "324f81612487393e": "Przejrzyj foldery i wątki do usunięcia.",
+  "81d2c06155fb5f1e": "Usuń wpisy projektu",
+  "87576830622ee833": "Usuń także projekty zagnieżdżone",
   "f6847180c0cc3391": ["Usuń checkout ", ["path"]],
   "82c158f932fbb0db": "Wybierz projekt filtrem powyżej, aby zarządzać jego nazwą, checkoutami i usuwaniem.",
   "fa38c677c3af4f00": "Ten projekt nie ma checkoutu na wybranych połączonych środowiskach. Zmień filtr powyżej.",

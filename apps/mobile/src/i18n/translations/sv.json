@@ -7304,6 +7304,7 @@
   "6fe2a1d2cdd2b639": "Den kan vara överbelastad, i viloläge eller utanför nätverket.",
   "b35f603c01d77a51": "Uppdatera miljöns T3 Code-server för att genomföra planer.",
   "94bf1f38fc8b649e": [["host"], " bekräftade inte meddelandet inom 60 sekunder."],
+  "e5fb4af0b410c741": "Vänta tills kloningen av kodförrådet är klar innan du tar bort projektet.",
   "43f8b64a91308514": "Git-URL",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Ange hela namnet ägare/repo.",
@@ -7718,36 +7719,33 @@
   "16fdda75ed209332": "Miljön har ingen session.",
   "73697a9ce78c8797": "Källmiljön är inte ansluten.",
   "a4737907fab5726a": "Mappen för trådar utan projekt har inte nått den här enheten än. Försök igen.",
-  "c4b7304c1507325a": [
+  "889bcf5191e20391": "När du tar bort dessa poster raderas deras trådar permanent, även arkiverade trådar. Filerna på disken och leverantörens sessioner finns kvar.",
+  "cb5738a1850c1d64": "Den här gruppen innehåller olika mappar i samma kodförråd.",
+  "be672089e88e2f9f": "Projektmappen har ändrats. Granska borttagningen igen.",
+  "60ab1ed442c9dfef": "Uppdatera den här miljön för att granska och ta bort projektposter.",
+  "164032c46dd779c5": "Granska varje utcheckning för sig. Det går inte att avgöra om någon av mapparna ligger i en annan.",
+  "0ddce12c67044cf0": [
     [
       "count",
       "plural",
       {
-        "one": ["Ta bort utcheckningen ”", ["label"], "” och radera dess ", ["count"], " tråd?"],
-        "other": ["Ta bort utcheckningen ”", ["label"], "” och radera dess ", ["count"], " trådar?"]
+        "one": ["Ta bort ", ["count"], " post"],
+        "other": ["Ta bort ", ["count"], " poster"]
       }
     ]
   ],
-  "0227b7751f2891ac": [
+  "d4b38f1ecfccb9c6": [
+    ["environment"],
+    " · ",
     [
       "count",
       "plural",
       {
-        "one": ["Ta bort projektet ”", ["label"], "” och radera dess ", ["count"], " tråd?"],
-        "other": ["Ta bort projektet ”", ["label"], "” och radera dess ", ["count"], " trådar?"]
+        "one": [["count"], " tråd"],
+        "other": [["count"], " trådar"]
       }
     ]
   ],
-  "67addbaea3b64653": ["Ta bort utcheckningen ”", ["label"], "”?"],
-  "9779e0598b05a0ea": ["Ta bort projektet ”", ["label"], "”?"],
-  "94e485621988ab44": ["Sökväg: ", ["path"]],
-  "ff56417bdb195448": ["Miljö: ", ["environment"]],
-  "d4c2ae84e841347e": ["Det här tar bort ", ["count"], " grupperade projektposter."],
-  "883dcb0264d65bf1": "De trådarna och eventuella arkiverade trådar tas bort från T3 Code. Leverantörssessioner behålls.",
-  "f8991a490732b907": "Eventuella arkiverade trådar tas bort från T3 Code. Leverantörssessioner behålls.",
-  "bebcd316dae945d9": "Det här tar bara bort projektposterna, inte filerna på disken.",
-  "35dbd4fa0d95b57e": "Andra poster i det här grupperade projektet påverkas inte.",
-  "0e54bead1984a4c7": "Den här åtgärden kan inte ångras.",
   "fc2ffe5f298d89fa": "Den här miljösessionen är inte längre giltig (invalid_credential). Uppdatera sidan eller avsluta och öppna T3 Code igen.",
   "f35ed412353e4761": "Miljön svarade inte på PR-begäran.",
   "fbd8f6c6e68baa18": "Miljön togs bort.",
@@ -11904,27 +11902,10 @@
   "631cdfb02e12bd33": "Avarkivera projekt",
   "ae211d5b43d0bd29": "Döljer projektet i projektväljare. Trådar och filer behålls.",
   "fbc4eeaff3065c7c": "Fara",
-  "728196a992e71c49": "Ta bort projektet överallt",
-  "d58cd2a76b084587": "Tar bort den valda datorns utcheckningsposter och deras trådar. Andra datorer och filer på disken berörs inte.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Tar bort ",
-          ["count"],
-          " utcheckningspost och dess trådar på alla datorer. Filer på disken berörs inte."
-        ],
-        "other": [
-          "Tar bort alla ",
-          ["count"],
-          " utcheckningsposter och deras trådar på alla datorer. Filer på disken berörs inte."
-        ]
-      }
-    ]
-  ],
-  "d179fae673996bf1": "Tar bort projektposten och dess trådar. Filer på disken berörs inte.",
+  "55fdd5050fb0bf92": "Granska poster",
+  "324f81612487393e": "Granska vilka mappar och trådar som ska tas bort.",
+  "81d2c06155fb5f1e": "Ta bort projektposter",
+  "87576830622ee833": "Ta även bort underordnade projekt",
   "f6847180c0cc3391": ["Ta bort utcheckningen ", ["path"]],
   "82c158f932fbb0db": "Välj ett projekt med filtret ovan för att hantera dess namn, utcheckningar och borttagning.",
   "fa38c677c3af4f00": "Projektet har ingen utcheckning i de valda anslutna miljöerna. Ändra filtret ovan.",

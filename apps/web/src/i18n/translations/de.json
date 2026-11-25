@@ -2896,6 +2896,7 @@
   "6fe2a1d2cdd2b639": "Er ist möglicherweise überlastet, im Ruhezustand oder nicht im Netzwerk.",
   "b35f603c01d77a51": "Aktualisiere den T3-Code-Server dieser Umgebung, um Pläne umzusetzen.",
   "94bf1f38fc8b649e": [["host"], " hat die Nachricht nicht innerhalb von 60 Sekunden bestätigt."],
+  "e5fb4af0b410c741": "Warte, bis das Repository vollständig geklont wurde, bevor du dieses Projekt entfernst.",
   "43f8b64a91308514": "Git-URL",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Gib den vollständigen Namen im Format Besitzer/Repository ein.",
@@ -3355,36 +3356,33 @@
   "73697a9ce78c8797": "Die Quellumgebung ist nicht verbunden.",
   "a4737907fab5726a": "Der Ordner für Threads ohne Projekt ist noch nicht auf diesem Gerät angekommen. Versuche es erneut.",
   "6a34c0d17c259cc9": "Kein Projekt",
-  "c4b7304c1507325a": [
+  "889bcf5191e20391": "Beim Entfernen dieser Einträge werden ihre Threads einschließlich der archivierten Threads endgültig gelöscht. Dateien auf dem Datenträger und Sitzungen beim Anbieter bleiben erhalten.",
+  "cb5738a1850c1d64": "Diese Gruppe enthält verschiedene Ordner desselben Repositorys.",
+  "be672089e88e2f9f": "Der Projektordner hat sich geändert. Prüfe die Auswahl erneut.",
+  "60ab1ed442c9dfef": "Aktualisiere diese Umgebung, um Projekteinträge zu prüfen und zu entfernen.",
+  "164032c46dd779c5": "Prüfe diese Checkouts einzeln. Es ist unklar, ob ihre Ordner ineinander liegen.",
+  "0ddce12c67044cf0": [
     [
       "count",
       "plural",
       {
-        "one": ["Checkout „", ["label"], "“ entfernen und seinen ", ["count"], " Thread löschen?"],
-        "other": ["Checkout „", ["label"], "“ entfernen und seine ", ["count"], " Threads löschen?"]
+        "one": [["count"], " Eintrag entfernen"],
+        "other": [["count"], " Einträge entfernen"]
       }
     ]
   ],
-  "0227b7751f2891ac": [
+  "d4b38f1ecfccb9c6": [
+    ["environment"],
+    " · ",
     [
       "count",
       "plural",
       {
-        "one": ["Projekt „", ["label"], "“ entfernen und seinen ", ["count"], " Thread löschen?"],
-        "other": ["Projekt „", ["label"], "“ entfernen und seine ", ["count"], " Threads löschen?"]
+        "one": [["count"], " Thread"],
+        "other": [["count"], " Threads"]
       }
     ]
   ],
-  "67addbaea3b64653": ["Checkout „", ["label"], "“ entfernen?"],
-  "9779e0598b05a0ea": ["Projekt „", ["label"], "“ entfernen?"],
-  "94e485621988ab44": ["Pfad: ", ["path"]],
-  "ff56417bdb195448": ["Umgebung: ", ["environment"]],
-  "d4c2ae84e841347e": ["Dadurch werden ", ["count"], " gruppierte Projekteinträge entfernt."],
-  "883dcb0264d65bf1": "Diese Threads und alle archivierten Threads werden aus T3 Code gelöscht. Anbietersitzungen bleiben erhalten.",
-  "f8991a490732b907": "Alle archivierten Threads werden aus T3 Code gelöscht. Anbietersitzungen bleiben erhalten.",
-  "bebcd316dae945d9": "Dadurch werden nur die Projekteinträge entfernt, nicht die Dateien auf der Festplatte.",
-  "35dbd4fa0d95b57e": "Andere Einträge in diesem gruppierten Projekt sind nicht betroffen.",
-  "0e54bead1984a4c7": "Diese Aktion kann nicht rückgängig gemacht werden.",
   "fc2ffe5f298d89fa": "Diese Umgebungssitzung ist nicht mehr gültig (invalid_credential). Lade die Seite neu oder beende T3 Code und öffne es erneut.",
   "f35ed412353e4761": "Die Umgebung hat nicht auf die PR-Anfrage geantwortet.",
   "fbd8f6c6e68baa18": "Die Umgebung wurde entfernt.",
@@ -17764,6 +17762,8 @@
   "cd2acbace965052d": "Ein oder zwei Buchstaben oder Ziffern.",
   "fc10b8da35c8560e": "Oder füge ein beliebiges Emoji ein",
   "4051af9bdf152942": "Symbol speichern",
+  "35d652db0ca3d47e": "Projekteinträge entfernen",
+  "94b9053f8b2370e6": "Verschachtelte Projekte ebenfalls entfernen",
   "b752d257b98e76e8": "Git-Repository",
   "bf3283f05a785a2d": "Ordner",
   "e9e59cea46148bff": "Fehlt",
@@ -17814,29 +17814,10 @@
   "40149cfc72f02040": "Projekt konnte nicht archiviert werden",
   "1e8868890c6605c5": "Archivieren",
   "49acdb7e15af8e7b": "Gefahrenzone",
+  "81d2c06155fb5f1e": "Projekteinträge entfernen",
   "a7e28cc09bb85621": "Checkout entfernen",
-  "728196a992e71c49": "Dieses Projekt überall entfernen",
-  "d58cd2a76b084587": "Löscht die Checkout-Einträge des ausgewählten Rechners und ihre Threads. Andere Rechner und Dateien auf der Festplatte bleiben unberührt.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Löscht ",
-          ["count"],
-          " Checkout-Eintrag und seine Threads auf jedem Rechner. Dateien auf der Festplatte bleiben unberührt."
-        ],
-        "other": [
-          "Löscht alle ",
-          ["count"],
-          " Checkout-Einträge und ihre Threads auf jedem Rechner. Dateien auf der Festplatte bleiben unberührt."
-        ]
-      }
-    ]
-  ],
-  "d179fae673996bf1": "Löscht den Projekteintrag und seine Threads. Dateien auf der Festplatte bleiben unberührt.",
-  "c10045b02d70533f": "Alle Einträge entfernen",
+  "324f81612487393e": "Prüfe, welche Ordner und Threads entfernt werden.",
+  "55fdd5050fb0bf92": "Einträge prüfen",
   "49336f518559291d": "Globalen Standard verwenden",
   "fc1af5f5b59bca35": "Dieser Checkout ist im ausgewählten Projekt und in der ausgewählten Umgebung nicht mehr verfügbar.",
   "d2ad2df4c015f417": "Die Gruppierungsregel bestimmt, wie jeder Checkout Projektgruppen in der Seitenleiste beitritt. Eine Änderung kann einen Checkout in ein anderes Projekt verschieben.",

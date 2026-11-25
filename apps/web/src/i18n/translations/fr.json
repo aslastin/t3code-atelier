@@ -2891,6 +2891,7 @@
   "6fe2a1d2cdd2b639": "Il est peut-être surchargé, en veille ou hors réseau.",
   "b35f603c01d77a51": "Mettez à jour le serveur T3 Code de cet environnement pour mettre en œuvre des plans.",
   "94bf1f38fc8b649e": [["host"], " n’a pas confirmé le message dans les 60 secondes."],
+  "e5fb4af0b410c741": "Attendez la fin du clonage du dépôt avant de supprimer ce projet.",
   "43f8b64a91308514": "URL Git",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Saisissez le nom complet propriétaire/dépôt.",
@@ -3343,36 +3344,33 @@
   "73697a9ce78c8797": "L’environnement source n’est pas connecté.",
   "a4737907fab5726a": "Le dossier des fils sans projet n’est pas encore arrivé sur cet appareil. Réessayez.",
   "6a34c0d17c259cc9": "Aucun projet",
-  "c4b7304c1507325a": [
+  "889bcf5191e20391": "La suppression de ces entrées efface définitivement leurs fils de discussion, y compris les fils archivés. Les fichiers sur le disque et les sessions du fournisseur sont conservés.",
+  "cb5738a1850c1d64": "Ce groupe contient différents dossiers du même dépôt.",
+  "be672089e88e2f9f": "Le dossier du projet a changé. Vérifiez de nouveau les entrées à supprimer.",
+  "60ab1ed442c9dfef": "Mettez cet environnement à jour pour vérifier et supprimer les entrées de projet.",
+  "164032c46dd779c5": "Examinez ces copies de travail séparément. Il est impossible de déterminer si leurs dossiers sont imbriqués.",
+  "0ddce12c67044cf0": [
     [
       "count",
       "plural",
       {
-        "one": ["Retirer le checkout « ", ["label"], " » et supprimer son fil (", ["count"], ") ?"],
-        "other": ["Retirer le checkout « ", ["label"], " » et supprimer ses ", ["count"], " fils ?"]
+        "one": ["Supprimer ", ["count"], " entrée"],
+        "other": ["Supprimer ", ["count"], " entrées"]
       }
     ]
   ],
-  "0227b7751f2891ac": [
+  "d4b38f1ecfccb9c6": [
+    ["environment"],
+    " · ",
     [
       "count",
       "plural",
       {
-        "one": ["Retirer le projet « ", ["label"], " » et supprimer son fil (", ["count"], ") ?"],
-        "other": ["Retirer le projet « ", ["label"], " » et supprimer ses ", ["count"], " fils ?"]
+        "one": [["count"], " fil"],
+        "other": [["count"], " fils"]
       }
     ]
   ],
-  "67addbaea3b64653": ["Retirer le checkout « ", ["label"], " » ?"],
-  "9779e0598b05a0ea": ["Retirer le projet « ", ["label"], " » ?"],
-  "94e485621988ab44": ["Chemin : ", ["path"]],
-  "ff56417bdb195448": ["Environnement : ", ["environment"]],
-  "d4c2ae84e841347e": ["Cela retire ", ["count"], " entrées de projet regroupées."],
-  "883dcb0264d65bf1": "Ces fils et tous les fils archivés sont supprimés de T3 Code. Les sessions du fournisseur sont conservées.",
-  "f8991a490732b907": "Tous les fils archivés sont supprimés de T3 Code. Les sessions du fournisseur sont conservées.",
-  "bebcd316dae945d9": "Cela retire uniquement les entrées de projet, pas les fichiers sur le disque.",
-  "35dbd4fa0d95b57e": "Les autres entrées de ce projet regroupé ne sont pas affectées.",
-  "0e54bead1984a4c7": "Cette action est irréversible.",
   "fc2ffe5f298d89fa": "Cette session d’environnement n’est plus valide (invalid_credential). Actualisez la page ou quittez et rouvrez T3 Code.",
   "f35ed412353e4761": "L’environnement n’a pas répondu à la requête de PR.",
   "fbd8f6c6e68baa18": "L’environnement a été supprimé.",
@@ -17776,6 +17774,8 @@
   "cd2acbace965052d": "Une ou deux lettres ou chiffres.",
   "fc10b8da35c8560e": "Ou collez n’importe quel emoji",
   "4051af9bdf152942": "Enregistrer l’icône",
+  "35d652db0ca3d47e": "Supprimer les entrées de projet",
+  "94b9053f8b2370e6": "Supprimer aussi les projets imbriqués",
   "b752d257b98e76e8": "Dépôt Git",
   "bf3283f05a785a2d": "Dossier",
   "e9e59cea46148bff": "Introuvable",
@@ -17826,25 +17826,10 @@
   "40149cfc72f02040": "Échec de l’archivage du projet",
   "1e8868890c6605c5": "Archiver",
   "49acdb7e15af8e7b": "Zone dangereuse",
+  "81d2c06155fb5f1e": "Supprimer les entrées de projet",
   "a7e28cc09bb85621": "Supprimer le checkout",
-  "728196a992e71c49": "Supprimer ce projet partout",
-  "d58cd2a76b084587": "Supprime les entrées de checkout de la machine sélectionnée et leurs fils. Les autres machines et les fichiers sur le disque ne sont pas touchés.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Supprime l’entrée de checkout et ses fils sur chaque machine. Les fichiers sur le disque ne sont pas touchés.",
-        "other": [
-          "Supprime les ",
-          ["count"],
-          " entrées de checkout et leurs fils sur chaque machine. Les fichiers sur le disque ne sont pas touchés."
-        ]
-      }
-    ]
-  ],
-  "d179fae673996bf1": "Supprime l’entrée du projet et ses fils. Les fichiers sur le disque ne sont pas touchés.",
-  "c10045b02d70533f": "Supprimer toutes les entrées",
+  "324f81612487393e": "Vérifiez les dossiers et les fils de discussion à supprimer.",
+  "55fdd5050fb0bf92": "Vérifier les entrées",
   "49336f518559291d": "Utiliser la valeur globale par défaut",
   "fc1af5f5b59bca35": "Ce checkout n’est plus disponible dans le projet et l’environnement sélectionnés.",
   "d2ad2df4c015f417": "La règle de regroupement décide comment chaque checkout rejoint les groupes de projets de la barre latérale. La modifier peut déplacer un checkout vers un autre projet.",
