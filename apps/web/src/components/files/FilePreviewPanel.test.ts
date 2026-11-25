@@ -3,7 +3,7 @@ import { openRtf, openNotebook, openDocument } from "./extendedDocumentPreview";
 import { openEpub } from "./epubPreview";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
-import { remapFileCommentAnnotations } from "./fileCommentAnnotations";
+import { remapFileCommentAnnotations, remappedPromptComments } from "./fileCommentAnnotations";
 import {
   resolveFilePreviewPath,
   shouldShowFileExplorer,
@@ -45,6 +45,39 @@ describe("file comment annotations", () => {
         },
       },
     ]);
+  });
+
+  it("moves prompt comments to remapped lines with their saved text, not the annotation's", () => {
+    const prompt = {
+      id: "kept",
+      sectionId: "file:a.ts",
+      sectionTitle: "File comment",
+      filePath: "a.ts",
+      startIndex: 2,
+      endIndex: 2,
+      rangeLabel: "L3",
+      text: "Edited",
+      diff: "three",
+    };
+    const entry = (id: string, text: string) => ({
+      id,
+      kind: "comment" as const,
+      startLine: 2,
+      endLine: 2,
+      text,
+    });
+    expect(
+      remappedPromptComments(
+        [
+          {
+            lineNumber: 2,
+            metadata: { entries: [entry("kept", "Before edit"), entry("sent", "")] },
+          },
+        ],
+        [prompt],
+        { filePath: "a.ts", contents: "one\nthree" },
+      ),
+    ).toEqual([{ ...prompt, startIndex: 1, endIndex: 1, rangeLabel: "L2", fenceLanguage: "ts" }]);
   });
 });
 

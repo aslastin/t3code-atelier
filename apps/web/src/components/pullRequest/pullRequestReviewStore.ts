@@ -29,7 +29,8 @@ interface PullRequestReviewStoreState {
   readonly summaries: Readonly<Record<string, string>>;
   readonly addComment: (key: string, comment: PendingReviewComment) => void;
   readonly removeComment: (key: string, commentId: string) => void;
-  readonly removeComments: (key: string, commentIds: ReadonlyArray<string>) => void;
+  /** Removes the submitted comments that were not edited while the submission was in flight. */
+  readonly removeComments: (key: string, submitted: ReadonlyArray<PendingReviewComment>) => void;
   readonly clear: (key: string) => void;
   readonly setCommentBody: (key: string, body: string) => void;
   readonly clearCommentBody: (key: string, submittedBody: string) => void;
@@ -73,9 +74,14 @@ export const usePullRequestReviewStore = create<PullRequestReviewStoreState>()(
       commentBodies: {},
       summaries: {},
       addComment: (key, comment) =>
-        set((state) => ({
-          drafts: { ...state.drafts, [key]: [...(state.drafts[key] ?? EMPTY), comment] },
-        })),
+        set((state) => {
+          const current = state.drafts[key] ?? EMPTY;
+          // An edit keeps the comment's place among the others.
+          const next = current.some((entry) => entry.id === comment.id)
+            ? current.map((entry) => (entry.id === comment.id ? comment : entry))
+            : [...current, comment];
+          return { drafts: { ...state.drafts, [key]: next } };
+        }),
       removeComment: (key, commentId) =>
         set((state) => {
           const remaining = (state.drafts[key] ?? EMPTY).filter((entry) => entry.id !== commentId);
@@ -83,11 +89,13 @@ export const usePullRequestReviewStore = create<PullRequestReviewStoreState>()(
           const { [key]: _removed, ...rest } = state.drafts;
           return { drafts: rest };
         }),
-      removeComments: (key, commentIds) =>
+      removeComments: (key, submitted) =>
         set((state) => {
-          const submitted = new Set(commentIds);
+          // An edit made in flight changes the body. Compared by text, not identity: a save from
+          // another tab rehydrates the store and replaces every entry object.
+          const sent = new Map(submitted.map((comment) => [comment.id, comment.body]));
           const remaining = (state.drafts[key] ?? EMPTY).filter(
-            (entry) => !submitted.has(entry.id),
+            (entry) => sent.get(entry.id) !== entry.body,
           );
           if (remaining.length > 0) return { drafts: { ...state.drafts, [key]: remaining } };
           const { [key]: _removed, ...rest } = state.drafts;

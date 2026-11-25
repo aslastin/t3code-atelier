@@ -32,6 +32,7 @@ import {
   PendingReviewCommentCard,
   toViewerSide,
 } from "../PullRequestReviewAnnotation";
+import { useCommentEdits } from "../../diffs/useCommentEdits";
 import type { PendingReviewComment } from "../pullRequestReviewStore";
 import { excerptRows, fileDiffRows, rowsToPatch } from "@t3tools/client-runtime/review-guide-tour";
 import type { PullRequestCompletionScope } from "../PullRequestMarkdownTextarea";
@@ -64,6 +65,7 @@ export interface ExcerptCommenting {
     readonly body: string;
   }) => void;
   readonly onRemove: (commentId: string) => void;
+  readonly onEdit: (comment: PendingReviewComment) => void;
   readonly onAskAgent: ((comment: ReviewCommentContext, request: string) => void) | null;
 }
 
@@ -187,6 +189,7 @@ function ExcerptDiff({
 }) {
   const resolvedTheme = useRenderedAppearance();
   const diffThemeName = useDiffThemeName(resolvedTheme);
+  const pendingEdits = useCommentEdits();
   const loadExcerptFiles = excerptLoader(excerpt, file, slice.rows, loadDiffFiles);
 
   const annotations = (() => {
@@ -282,7 +285,14 @@ function ExcerptDiff({
               <PendingReviewCommentCard
                 key={comment.id}
                 comment={comment}
+                completionScope={commenting?.completionScope ?? null}
                 onRemove={() => commenting?.onRemove(comment.id)}
+                {...(commenting?.canComment
+                  ? {
+                      onEdit: (body: string) => commenting.onEdit({ ...comment, body }),
+                      ...pendingEdits.for(comment.id),
+                    }
+                  : {})}
               />
             ))}
             {annotation.metadata.draft && draft !== null && commenting !== null ? (
