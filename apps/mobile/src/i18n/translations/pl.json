@@ -11855,6 +11855,7 @@
       }
     ]
   ],
+  "d55bbaddb06e72cc": "W tym checkoucie brakuje folderu projektu. Używany jest katalog główny worktree.",
   "758c8f730c4e347f": "Zarchiwizowane wątki nie mogą otrzymywać wiadomości. Przywróć wątek z archiwum, aby to wysłać.",
   "464f5bbba5191b93": "Niektórych wiadomości w kolejce nie udało się wczytać",
   "b46a3ef705cfc770": "Nieczytelne rekordy i pliki załączników są nadal zapisane. Inne wiadomości nadal można wysyłać.",
@@ -14101,6 +14102,16 @@
   "f79d0bbc0cdc88f6": "Steruj",
   "ad7ed8b0d622f0f2": "Sterowano bieżącą wymianą",
   "90005ecaf617a07c": "Początkowo w kolejce, potem podniesione do sterowania bieżącą wymianą",
+  "b62eb5c868574c4f": [
+    "Ten checkout gałęzi ",
+    ["branch"],
+    " nie zawiera folderu ",
+    ["folder"],
+    ". Wybierz inną gałąź bazową albo uruchom skrypt konfiguracji i agenta z katalogu głównego worktree."
+  ],
+  "d111ca45caf01732": "Wybierz inną gałąź",
+  "07eee68c70e85b36": "Użyj katalogu głównego worktree",
+  "1fd58b03485adbf0": "Konfiguracja worktree wstrzymana",
   "94e2249f07c5618b": "Szczegóły konfiguracji worktree",
   "f4863adc6ba72b82": "Skrypt konfiguracji",
   "573cc24c455d486e": [
@@ -14112,6 +14123,8 @@
   "daa8d4e15cd5e730": "Anuluj konfigurację worktree",
   "7df53f0457a7d8fa": [["label"], ", ", ["status"]],
   "dccefaab6417df17": "Wyjście skryptu konfiguracji",
+  "345e7508824d7367": "Brak folderu projektu",
+  "dd49d48098488b1d": "Katalog główny worktree",
   "b90e87f4b7125237": "Szczegóły",
   "6f4b0e797341e214": "Konfiguracja w tle",
   "96e3b0357ff09b65": ["Wpisz ", ["command"], " zamiast tego."],

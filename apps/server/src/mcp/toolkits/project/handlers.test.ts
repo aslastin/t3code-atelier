@@ -665,19 +665,22 @@ it.effect("a launch binds only an existing checkout that is one of the project's
     const worktree = path.join(root, "feature");
     const outside = path.join(root, "outside");
     const alias = path.join(root, "alias");
-    yield* fileSystem.makeDirectory(repo);
+    const projectFolder = path.join(repo, "my-project");
+    yield* fileSystem.makeDirectory(projectFolder, { recursive: true });
+    yield* fileSystem.writeFileString(path.join(projectFolder, "README.md"), "project");
     yield* fileSystem.makeDirectory(outside);
 
     const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
     const { projectId, modelSelection, dependencies } = clientLaunchHarness({
       runtimeModeCeiling: "auto",
       launched,
-      workspaceRoot: repo,
+      workspaceRoot: projectFolder,
       linked: true,
     });
     const git = yield* GitVcsDriver.GitVcsDriver.pipe(Effect.provide(dependencies));
     for (const args of [
       ["init", "-b", "main"],
+      ["add", "."],
       ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "--allow-empty", "-m", "init"],
       ["worktree", "add", "-b", "feature", worktree],
     ]) {
@@ -705,7 +708,11 @@ it.effect("a launch binds only an existing checkout that is one of the project's
       code: "invalid_request",
     });
     expect((yield* launchInto(repo)).at(-1)?.result).toMatchObject({ projectId });
-    for (const elsewhere of [outside, path.join(worktree, "..", "outside"), "/"]) {
+    const threadFolder = path.join(worktree, "my-project");
+    expect((yield* launchInto(threadFolder)).at(-1)?.result).toMatchObject({ projectId });
+    const sibling = path.join(worktree, "different-project");
+    yield* fileSystem.makeDirectory(sibling);
+    for (const elsewhere of [sibling, outside, path.join(worktree, "..", "outside"), "/"]) {
       expect((yield* launchInto(elsewhere)).at(-1)?.result).toMatchObject({
         code: "invalid_request",
       });
@@ -714,14 +721,15 @@ it.effect("a launch binds only an existing checkout that is one of the project's
     yield* Effect.promise(() => NodeFSP.symlink(worktree, alias, "junction"));
     expect((yield* launchInto(alias)).at(-1)?.result).toMatchObject({ projectId });
     expect(launched.map((launch) => launch.workspaceStrategy)).toEqual([
-      { type: "existing_worktree", worktreePath: worktree },
-      { type: "existing_worktree", worktreePath: repo },
-      { type: "existing_worktree", worktreePath: worktree },
+      { type: "existing_worktree", worktreePath: threadFolder },
+      { type: "existing_worktree", worktreePath: projectFolder },
+      { type: "existing_worktree", worktreePath: threadFolder },
+      { type: "existing_worktree", worktreePath: threadFolder },
     ]);
 
     const imports = Layer.mock(ThreadImportService.ThreadImportService)({
       importThread: (input) => {
-        expect(input.worktreePath).toBe(worktree);
+        expect(input.worktreePath).toBe(threadFolder);
         return Effect.succeed({
           threadId: ThreadId.make("thread:import:test"),
           projectId,

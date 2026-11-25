@@ -8950,6 +8950,7 @@
   "78d84dfb70888176": "The environment request failed.",
   "aaef714545c093db": "Initializing repository",
   "19002185afc9bed1": "Publishing repository",
+  "d55bbaddb06e72cc": "Project folder is missing in this checkout. Using the worktree root.",
   "a77f3a8c8a54e566": "Preparing pull request thread",
   "516ba3b741c07f77": "Invalid terminal launch input",
   "49413c094f376c9d": "This environment could not report usage.",
@@ -10780,6 +10781,7 @@
     ["scriptName"],
     ". Show setup progress."
   ],
+  "d61ff311ccbafdb3": "Worktree setup paused",
   "ff6edf13509031be": "Setting up worktree…",
   "eb06160a98c4dd18": [
     "Working for ",
@@ -10953,11 +10955,22 @@
   "82be4cf064746ea6": "Worktree setup failed",
   "c9be494877701d18": "Worktree setup cancelled",
   "0064c9cb5e658322": "skipped",
+  "b62eb5c868574c4f": [
+    "This checkout of ",
+    ["branch"],
+    " does not contain ",
+    ["folder"],
+    ". Choose another base branch, or run the setup script and agent from the worktree root."
+  ],
+  "d111ca45caf01732": "Choose another branch",
   "b45e82f739d3d83f": "Worktree setup",
   "8747248ce40d33be": "Branch",
   "6769d95831ddd2d2": "Base",
   "8a26eab2f53bfc4e": "Path",
   "dc60a55261658ce6": "Setup",
+  "345e7508824d7367": "Project folder missing",
+  "dd49d48098488b1d": "Worktree root",
+  "def383efd924765d": "Use worktree root",
   "23b8c1f7de1c0d65": "Open terminal",
   "d493907255bf9f03": "Work locally",
   "ca5397d714dca11e": [["name"], ", zoomable image"],

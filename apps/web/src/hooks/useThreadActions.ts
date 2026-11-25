@@ -58,7 +58,7 @@ import { useRightPanelStore } from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { removeThreadDetailsExpanded } from "../threadDetailsExpandedStore";
 import { buildThreadRouteParams, resolveThreadRouteRef } from "../threadRoutes";
-import { formatWorktreePathForDisplay, getOrphanedWorktreePathForThread } from "../worktreeCleanup";
+import { getOrphanedWorktreePathForThread } from "../worktreeCleanup";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { useClientSettings } from "./useSettings";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
@@ -567,24 +567,25 @@ export function useThreadActions() {
       const worktreePath = getOrphanedWorktreePathForThread(candidates, threadRef.threadId);
       // A shell that leaves idle subagent children out cannot prove nobody else uses the
       // worktree, so the server's list decides. A failed read keeps the worktree.
-      if (worktreePath === null || environmentConfig?.shellThreadFamilies !== true) {
+      if (
+        worktreePath === null ||
+        (environmentConfig && environmentConfig.shellThreadFamilies !== true)
+      ) {
         return worktreePath;
       }
       const occupants = await loadWorktreeThreadIds({
         environmentId: threadRef.environmentId,
-        input: { worktreePath },
+        input: { worktreePath, projectCwd: threadProject?.workspaceRoot },
       });
       return occupants._tag === "Success" &&
         !occupants.value.threadIds.some(
           (threadId) => threadId !== threadRef.threadId && !removedIds.has(threadId),
         )
-        ? worktreePath
+        ? // The thread of a subfolder project runs inside the checkout; removal takes its root.
+          (occupants.value.worktreeRoot ?? worktreePath)
         : null;
     };
     const orphanedWorktreePath = await findOrphanedWorktreePath(survivingThreads);
-    const displayWorktreePath = orphanedWorktreePath
-      ? formatWorktreePathForDisplay(orphanedWorktreePath)
-      : null;
     const localApi = readLocalApi();
     let canDeleteWorktree = false;
     if (
@@ -610,7 +611,7 @@ export function useThreadActions() {
         localApi.dialogs.confirm(
           [
             m(msg("This thread is the only one linked to this worktree:")),
-            displayWorktreePath ?? orphanedWorktreePath,
+            orphanedWorktreePath,
             "",
             m(msg("Delete the worktree too?")),
           ].join("\n"),
@@ -717,6 +718,7 @@ export function useThreadActions() {
           input: {
             cwd: threadProject.workspaceRoot,
             path: orphanedWorktreePath,
+            onlyIfUnused: true,
             force: true,
           },
         })
@@ -758,9 +760,7 @@ export function useThreadActions() {
             ? m(msg("Failed to delete worktree"))
             : m(msg("Worktree deleted, but Git status refresh failed")),
           description: removalFailed
-            ? m(
-                msg`Could not remove ${{ path: displayWorktreePath ?? orphanedWorktreePath }}. ${{ message }}`,
-              )
+            ? m(msg`Could not remove ${{ path: orphanedWorktreePath }}. ${{ message }}`)
             : message,
         }),
       );

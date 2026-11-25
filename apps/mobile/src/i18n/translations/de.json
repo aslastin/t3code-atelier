@@ -10933,6 +10933,7 @@
       }
     ]
   ],
+  "d55bbaddb06e72cc": "Der Projektordner fehlt in diesem Checkout. Das Stammverzeichnis des Worktrees wird verwendet.",
   "758c8f730c4e347f": "Archivierte Threads können keine Nachrichten empfangen. Hole den Thread aus dem Archiv, um dies zu senden.",
   "464f5bbba5191b93": "Einige eingereihte Nachrichten konnten nicht geladen werden",
   "b46a3ef705cfc770": "Unlesbare Einträge und Anhangsdateien bleiben gespeichert. Andere Nachrichten können weiterhin gesendet werden.",
@@ -13101,6 +13102,16 @@
   "f79d0bbc0cdc88f6": "Umlenkung",
   "ad7ed8b0d622f0f2": "Hat die aktive Runde umgelenkt",
   "90005ecaf617a07c": "Zuerst eingereiht, dann zum Umlenken der aktiven Runde vorgezogen",
+  "b62eb5c868574c4f": [
+    "Dieser Checkout von ",
+    ["branch"],
+    " enthält ",
+    ["folder"],
+    " nicht. Wähle einen anderen Basisbranch oder führe das Setup-Skript und den Agenten im Stammverzeichnis des Worktrees aus."
+  ],
+  "d111ca45caf01732": "Anderen Branch wählen",
+  "07eee68c70e85b36": "Worktree-Stammverzeichnis verwenden",
+  "1fd58b03485adbf0": "Worktree-Einrichtung pausiert",
   "94e2249f07c5618b": "Details zur Worktree-Einrichtung",
   "f4863adc6ba72b82": "Setup-Skript",
   "573cc24c455d486e": [
@@ -13112,6 +13123,8 @@
   "daa8d4e15cd5e730": "Worktree-Einrichtung abbrechen",
   "7df53f0457a7d8fa": [["label"], ", ", ["status"]],
   "dccefaab6417df17": "Ausgabe des Setup-Skripts",
+  "345e7508824d7367": "Projektordner fehlt",
+  "dd49d48098488b1d": "Worktree-Stammverzeichnis",
   "b90e87f4b7125237": "Details",
   "6f4b0e797341e214": "Einrichtung im Hintergrund",
   "96e3b0357ff09b65": ["Gib stattdessen ", ["command"], " ein."],

@@ -10042,6 +10042,7 @@
   "78d84dfb70888176": "Żądanie środowiska nie powiodło się.",
   "aaef714545c093db": "Inicjalizowanie repozytorium",
   "19002185afc9bed1": "Publikowanie repozytorium",
+  "d55bbaddb06e72cc": "W tym checkoucie brakuje folderu projektu. Używany jest katalog główny worktree.",
   "a77f3a8c8a54e566": "Przygotowywanie wątku pull requesta",
   "516ba3b741c07f77": "Nieprawidłowe dane wejściowe uruchomienia terminala",
   "49413c094f376c9d": "To środowisko nie mogło zgłosić użycia.",
@@ -11934,6 +11935,7 @@
     ["scriptName"],
     ". Pokaż postęp konfiguracji."
   ],
+  "d61ff311ccbafdb3": "Konfiguracja worktree wstrzymana",
   "ff6edf13509031be": "Konfigurowanie worktree…",
   "eb06160a98c4dd18": [
     "Działa od ",
@@ -12107,11 +12109,22 @@
   "82be4cf064746ea6": "Konfiguracja worktree nie powiodła się",
   "c9be494877701d18": "Konfiguracja worktree anulowana",
   "0064c9cb5e658322": "pominięte",
+  "b62eb5c868574c4f": [
+    "Ten checkout gałęzi ",
+    ["branch"],
+    " nie zawiera folderu ",
+    ["folder"],
+    ". Wybierz inną gałąź bazową albo uruchom skrypt konfiguracji i agenta z katalogu głównego worktree."
+  ],
+  "d111ca45caf01732": "Wybierz inną gałąź",
   "b45e82f739d3d83f": "Konfiguracja worktree",
   "8747248ce40d33be": "Gałąź",
   "6769d95831ddd2d2": "Baza",
   "8a26eab2f53bfc4e": "Ścieżka",
   "dc60a55261658ce6": "Konfiguracja",
+  "345e7508824d7367": "Brak folderu projektu",
+  "dd49d48098488b1d": "Katalog główny worktree",
+  "def383efd924765d": "Użyj katalogu głównego worktree",
   "23b8c1f7de1c0d65": "Otwórz terminal",
   "d493907255bf9f03": "Pracuj lokalnie",
   "ca5397d714dca11e": [["name"], ", obraz z możliwością powiększenia"],

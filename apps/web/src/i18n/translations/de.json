@@ -9183,6 +9183,7 @@
   "78d84dfb70888176": "Die Anfrage an die Umgebung ist fehlgeschlagen.",
   "aaef714545c093db": "Repository wird initialisiert",
   "19002185afc9bed1": "Repository wird veröffentlicht",
+  "d55bbaddb06e72cc": "Der Projektordner fehlt in diesem Checkout. Das Stammverzeichnis des Worktrees wird verwendet.",
   "a77f3a8c8a54e566": "Pull-Request-Thread wird vorbereitet",
   "516ba3b741c07f77": "Ungültige Eingabe zum Starten des Terminals",
   "49413c094f376c9d": "Diese Umgebung konnte keine Nutzung melden.",
@@ -11076,6 +11077,7 @@
     ["scriptName"],
     ". Fortschritt anzeigen."
   ],
+  "d61ff311ccbafdb3": "Worktree-Einrichtung pausiert",
   "ff6edf13509031be": "Worktree wird eingerichtet…",
   "eb06160a98c4dd18": [
     "Arbeitet seit ",
@@ -11249,11 +11251,22 @@
   "82be4cf064746ea6": "Worktree-Einrichtung fehlgeschlagen",
   "c9be494877701d18": "Worktree-Einrichtung abgebrochen",
   "0064c9cb5e658322": "übersprungen",
+  "b62eb5c868574c4f": [
+    "Dieser Checkout von ",
+    ["branch"],
+    " enthält ",
+    ["folder"],
+    " nicht. Wähle einen anderen Basisbranch oder führe das Setup-Skript und den Agenten im Stammverzeichnis des Worktrees aus."
+  ],
+  "d111ca45caf01732": "Anderen Branch wählen",
   "b45e82f739d3d83f": "Worktree-Einrichtung",
   "8747248ce40d33be": "Branch",
   "6769d95831ddd2d2": "Basis",
   "8a26eab2f53bfc4e": "Pfad",
   "dc60a55261658ce6": "Setup",
+  "345e7508824d7367": "Projektordner fehlt",
+  "dd49d48098488b1d": "Worktree-Stammverzeichnis",
+  "def383efd924765d": "Worktree-Stammverzeichnis verwenden",
   "23b8c1f7de1c0d65": "Terminal öffnen",
   "d493907255bf9f03": "Lokal arbeiten",
   "ca5397d714dca11e": [["name"], ", zoombares Bild"],

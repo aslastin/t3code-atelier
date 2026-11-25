@@ -9154,6 +9154,7 @@
   "78d84dfb70888176": "La requête à l’environnement a échoué.",
   "aaef714545c093db": "Initialisation du dépôt",
   "19002185afc9bed1": "Publication du dépôt",
+  "d55bbaddb06e72cc": "Le dossier du projet est absent de cette copie de travail. La racine du worktree sera utilisée.",
   "a77f3a8c8a54e566": "Préparation du fil de pull request",
   "516ba3b741c07f77": "Paramètres de lancement du terminal non valides",
   "49413c094f376c9d": "Cet environnement n’a pas pu signaler son utilisation.",
@@ -11017,6 +11018,7 @@
     ["scriptName"],
     ". Afficher la progression."
   ],
+  "d61ff311ccbafdb3": "Configuration du worktree en pause",
   "ff6edf13509031be": "Configuration du worktree…",
   "eb06160a98c4dd18": [
     "Travaille depuis ",
@@ -11190,11 +11192,22 @@
   "82be4cf064746ea6": "Échec de la configuration du worktree",
   "c9be494877701d18": "Configuration du worktree annulée",
   "0064c9cb5e658322": "ignorée",
+  "b62eb5c868574c4f": [
+    "Cette copie de ",
+    ["branch"],
+    " ne contient pas ",
+    ["folder"],
+    ". Choisissez une autre branche de base ou lancez le script de configuration et l’agent depuis la racine du worktree."
+  ],
+  "d111ca45caf01732": "Choisir une autre branche",
   "b45e82f739d3d83f": "Configuration du worktree",
   "8747248ce40d33be": "Branche",
   "6769d95831ddd2d2": "Base",
   "8a26eab2f53bfc4e": "Chemin",
   "dc60a55261658ce6": "Configuration",
+  "345e7508824d7367": "Dossier du projet introuvable",
+  "dd49d48098488b1d": "Racine du worktree",
+  "def383efd924765d": "Utiliser la racine du worktree",
   "23b8c1f7de1c0d65": "Ouvrir le terminal",
   "d493907255bf9f03": "Travailler en local",
   "ca5397d714dca11e": [["name"], ", image zoomable"],

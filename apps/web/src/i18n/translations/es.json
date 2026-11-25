@@ -9092,6 +9092,7 @@
   "78d84dfb70888176": "Falló la solicitud al entorno.",
   "aaef714545c093db": "Inicializando el repositorio",
   "19002185afc9bed1": "Publicando el repositorio",
+  "d55bbaddb06e72cc": "La carpeta del proyecto no está en este checkout. Se usará la raíz del worktree.",
   "a77f3a8c8a54e566": "Preparando el hilo de la pull request",
   "516ba3b741c07f77": "Datos de inicio de terminal no válidos",
   "49413c094f376c9d": "Este entorno no pudo informar del uso.",
@@ -10940,6 +10941,7 @@
     ["scriptName"],
     ". Mostrar el progreso."
   ],
+  "d61ff311ccbafdb3": "Configuración del worktree en pausa",
   "ff6edf13509031be": "Configurando el worktree…",
   "eb06160a98c4dd18": [
     "Trabajando durante ",
@@ -11113,11 +11115,22 @@
   "82be4cf064746ea6": "Falló la configuración del worktree",
   "c9be494877701d18": "Se canceló la configuración del worktree",
   "0064c9cb5e658322": "omitido",
+  "b62eb5c868574c4f": [
+    "Esta copia de ",
+    ["branch"],
+    " no contiene ",
+    ["folder"],
+    ". Elige otra rama base o ejecuta el script de configuración y el agente desde la raíz del worktree."
+  ],
+  "d111ca45caf01732": "Elegir otra rama",
   "b45e82f739d3d83f": "Configuración del worktree",
   "8747248ce40d33be": "Rama",
   "6769d95831ddd2d2": "Base",
   "8a26eab2f53bfc4e": "Ruta",
   "dc60a55261658ce6": "Configuración",
+  "345e7508824d7367": "Falta la carpeta del proyecto",
+  "dd49d48098488b1d": "Raíz del worktree",
+  "def383efd924765d": "Usar la raíz del worktree",
   "23b8c1f7de1c0d65": "Abrir terminal",
   "d493907255bf9f03": "Trabajar en local",
   "ca5397d714dca11e": [["name"], ", imagen ampliable"],

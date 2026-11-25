@@ -10957,6 +10957,7 @@
       }
     ]
   ],
+  "d55bbaddb06e72cc": "Le dossier du projet est absent de cette copie de travail. La racine du worktree sera utilisée.",
   "758c8f730c4e347f": "Les fils archivés ne peuvent pas recevoir de messages. Désarchivez le fil pour envoyer ceci.",
   "464f5bbba5191b93": "Certains messages en file d’attente n’ont pas pu être chargés",
   "b46a3ef705cfc770": "Les enregistrements illisibles et les fichiers joints sont toujours sauvegardés. Les autres messages peuvent encore être envoyés.",
@@ -13111,6 +13112,16 @@
   "f79d0bbc0cdc88f6": "Réorientation",
   "ad7ed8b0d622f0f2": "A réorienté le tour actif",
   "90005ecaf617a07c": "Initialement en file d’attente, puis promu pour réorienter le tour actif",
+  "b62eb5c868574c4f": [
+    "Cette copie de ",
+    ["branch"],
+    " ne contient pas ",
+    ["folder"],
+    ". Choisissez une autre branche de base ou lancez le script de configuration et l’agent depuis la racine du worktree."
+  ],
+  "d111ca45caf01732": "Choisir une autre branche",
+  "07eee68c70e85b36": "Utiliser la racine du worktree",
+  "1fd58b03485adbf0": "Configuration du worktree en pause",
   "94e2249f07c5618b": "Détails de la configuration du worktree",
   "f4863adc6ba72b82": "Script de configuration",
   "573cc24c455d486e": [
@@ -13122,6 +13133,8 @@
   "daa8d4e15cd5e730": "Annuler la configuration du worktree",
   "7df53f0457a7d8fa": [["label"], ", ", ["status"]],
   "dccefaab6417df17": "Sortie du script de configuration",
+  "345e7508824d7367": "Dossier du projet introuvable",
+  "dd49d48098488b1d": "Racine du worktree",
   "b90e87f4b7125237": "Détails",
   "6f4b0e797341e214": "Configuration en arrière-plan",
   "96e3b0357ff09b65": ["Tapez plutôt ", ["command"], "."],

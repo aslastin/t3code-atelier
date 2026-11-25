@@ -10714,6 +10714,7 @@
       }
     ]
   ],
+  "d55bbaddb06e72cc": "Project folder is missing in this checkout. Using the worktree root.",
   "758c8f730c4e347f": "Archived threads can't receive messages. Unarchive the thread to send this.",
   "464f5bbba5191b93": "Some queued messages could not be loaded",
   "b46a3ef705cfc770": "Unreadable records and attachment files are still saved. Other messages can still be sent.",
@@ -12856,6 +12857,16 @@
   "f79d0bbc0cdc88f6": "Steer",
   "ad7ed8b0d622f0f2": "Steered the active turn",
   "90005ecaf617a07c": "Originally queued, then promoted to steer the active turn",
+  "b62eb5c868574c4f": [
+    "This checkout of ",
+    ["branch"],
+    " does not contain ",
+    ["folder"],
+    ". Choose another base branch, or run the setup script and agent from the worktree root."
+  ],
+  "d111ca45caf01732": "Choose another branch",
+  "07eee68c70e85b36": "Use worktree root",
+  "1fd58b03485adbf0": "Worktree setup paused",
   "94e2249f07c5618b": "Worktree setup details",
   "f4863adc6ba72b82": "Setup script",
   "573cc24c455d486e": [
@@ -12867,6 +12878,8 @@
   "daa8d4e15cd5e730": "Cancel worktree setup",
   "7df53f0457a7d8fa": [["label"], ", ", ["status"]],
   "dccefaab6417df17": "Setup script output",
+  "345e7508824d7367": "Project folder missing",
+  "dd49d48098488b1d": "Worktree root",
   "b90e87f4b7125237": "Details",
   "6f4b0e797341e214": "Background setup",
   "96e3b0357ff09b65": ["Type ", ["command"], " instead."],

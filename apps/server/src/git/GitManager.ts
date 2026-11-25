@@ -67,6 +67,7 @@ import {
   normalizeThreadPullRequestKey,
   threadPullRequestKeyOf,
 } from "../sourceControl/threadPullRequests.ts";
+import { worktreeProjectFolder } from "../workspace/worktreeProjectPath.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 
 import {
@@ -1138,7 +1139,10 @@ export const make = Effect.gen(function* () {
       Effect.map(({ settings }) => settings.worktreeSubmodules),
       Effect.orElseSucceed(() => null),
     );
-    yield* gitCore.updateWorktreeSubmodules(input.worktreePath, { submodules });
+    yield* gitCore.updateWorktreeSubmodules(input.worktreePath, {
+      submodules,
+      projectCwd: input.cwd,
+    });
   });
 
   const readRepositoryInstructions = Effect.fn("GitManager.readRepositoryInstructions")(
@@ -4172,6 +4176,18 @@ export const make = Effect.gen(function* () {
         .pipe(
           Effect.flatMap((result) => canonicalizeExistingPath(result.stdout.replace(/\n$/, ""))),
         );
+      const projectRelative = path.relative(
+        rootWorktreePath,
+        yield* canonicalizeExistingPath(input.cwd),
+      );
+      const worktreeBinding = (root: string, folder: string | null | undefined) => ({
+        worktreePath: folder ?? root,
+        ...(folder === null ? { projectFolderMissing: true } : {}),
+      });
+      const existingWorktreeBinding = (root: string) =>
+        worktreeProjectFolder(fileSystem, path, projectRelative, root).pipe(
+          Effect.map((folder) => worktreeBinding(root, folder)),
+        );
 
       const pullRequestWithRemoteInfo = {
         ...pullRequest,
@@ -4293,14 +4309,15 @@ export const make = Effect.gen(function* () {
         );
 
         // Setup can disrupt other threads using this worktree; rerun only when the checkout moved.
+        const binding = yield* existingWorktreeBinding(worktreePath);
         if (refreshed.moved) {
-          yield* maybeRunSetupScript(worktreePath);
+          yield* maybeRunSetupScript(binding.worktreePath);
         }
 
         return {
           pullRequest,
           branch: localPullRequestBranch,
-          worktreePath,
+          ...binding,
           isOnPullRequestHead: refreshed.onTarget,
         };
       });
@@ -4430,6 +4447,7 @@ export const make = Effect.gen(function* () {
           },
           {
             ...(onWorktreeClaimed ? { progress: { onWorktreeClaimed } } : {}),
+            repositoryRoot: rootWorktreePath,
             ...(yield* readWorktreeCreationSettings),
             submodules: yield* projectSettingsFor(input).pipe(
               Effect.map(({ settings }) => settings.worktreeSubmodules),
@@ -4479,11 +4497,12 @@ export const make = Effect.gen(function* () {
             Effect.asVoid,
           ),
         );
-        yield* maybeRunSetupScript(worktree.worktree.path);
+        const binding = worktreeBinding(worktree.worktree.path, worktree.worktree.projectPath);
+        yield* maybeRunSetupScript(binding.worktreePath);
         return {
           pullRequest,
           branch: worktree.worktree.refName,
-          worktreePath: worktree.worktree.path,
+          ...binding,
           isOnPullRequestHead,
         };
       }
@@ -4530,12 +4549,13 @@ export const make = Effect.gen(function* () {
         pullRequestWithRemoteInfo,
         worktree.worktree.refName,
       );
-      yield* maybeRunSetupScript(worktree.worktree.path);
+      const binding = worktreeBinding(worktree.worktree.path, worktree.worktree.projectPath);
+      yield* maybeRunSetupScript(binding.worktreePath);
 
       return {
         pullRequest,
         branch: worktree.worktree.refName,
-        worktreePath: worktree.worktree.path,
+        ...binding,
         // A same-repository pull request's branch carries the head branch's name, which another
         // checkout of this repository can move between creating it and checking it out.
         isOnPullRequestHead:

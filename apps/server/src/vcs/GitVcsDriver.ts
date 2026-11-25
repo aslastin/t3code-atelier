@@ -167,6 +167,13 @@ export interface CreateWorktreeProgress {
 }
 
 export interface CreateWorktreeOptions {
+  readonly onMissingProjectFolder?: (input: {
+    readonly root: string;
+    readonly relativePath: string;
+    readonly verify: Effect.Effect<void, GitCommandError>;
+    readonly discard: (branch: string) => Effect.Effect<void, GitCommandError>;
+  }) => Effect.Effect<void>;
+  readonly repositoryRoot?: string | null;
   readonly progress?: CreateWorktreeProgress;
   /** Null or omitted defers to the checkout's t3.json. */
   readonly submodules?: WorktreeSubmodules | null;
@@ -524,7 +531,10 @@ export class GitVcsDriver extends Context.Service<
      */
     readonly updateWorktreeSubmodules: (
       worktreePath: string,
-      options?: Pick<CreateWorktreeOptions, "progress" | "submodules">,
+      options?: Pick<CreateWorktreeOptions, "progress" | "submodules"> & {
+        /** The project folder; a project in a repository subfolder keeps its own t3.json. */
+        readonly projectCwd?: string;
+      },
     ) => Effect.Effect<void>;
     /** Deletes the macOS worktree checkout cache in the background. */
     readonly clearWorktreeCheckoutCache: Effect.Effect<void>;

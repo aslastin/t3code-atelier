@@ -16,6 +16,7 @@ import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import { outputRequestProblem } from "../../../orchestration-v2/runOutput.ts";
@@ -30,6 +31,11 @@ import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import { mutateProjectWithClone } from "../../../project/ProjectMutation.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
 import * as Repositories from "../../../sourceControl/SourceControlRepositoryService.ts";
+import { isWithinRoot } from "../../../workspace/KnownWorkspaces.ts";
+import {
+  worktreeProjectFolder,
+  worktreeRootForProject,
+} from "../../../workspace/worktreeProjectPath.ts";
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
@@ -109,19 +115,50 @@ const projectWorktreePath = Effect.fn("mcp.assertProjectWorktree")(function* (
 ) {
   const git = yield* GitVcsDriver.GitVcsDriver;
   const fileSystem = yield* FileSystem.FileSystem;
-  const real = (path: string) => fileSystem.realPath(path).pipe(Effect.orElseSucceed(() => null));
-  const registered = yield* git
-    .listWorktreePaths(workspaceRoot)
-    .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
-  const requested = yield* real(worktreePath);
-  for (const candidate of registered) {
-    if (requested !== null && (yield* real(candidate)) === requested) return candidate;
-  }
-  return yield* new OrchestratorMcpFailure({
+  const path = yield* Path.Path;
+  const real = (target: string) =>
+    fileSystem.realPath(target).pipe(Effect.orElseSucceed(() => null));
+  const notProjectWorktree = new OrchestratorMcpFailure({
     code: "invalid_request",
     message:
       "worktreePath must be one of the project's git worktrees. t3_worktree_list shows them.",
   });
+  const folder = yield* real(worktreePath);
+  if (folder === null) return yield* notProjectWorktree;
+  // A project in a subfolder of its repository runs in that subfolder of the worktree.
+  const root = yield* worktreeRootForProject(fileSystem, path, folder, workspaceRoot);
+  const worktrees: Array<{ readonly registered: string; readonly real: string }> = [];
+  for (const registered of yield* git
+    .listWorktreePaths(workspaceRoot)
+    .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))) {
+    const resolved = yield* real(registered);
+    if (resolved !== null) worktrees.push({ registered, real: resolved });
+  }
+  const worktree = worktrees.find((candidate) => candidate.real === root);
+  if (worktree === undefined) return yield* notProjectWorktree;
+  if (folder !== root) {
+    const isDirectory = yield* fileSystem.stat(folder).pipe(
+      Effect.map((entry) => entry.type === "Directory"),
+      Effect.orElseSucceed(() => false),
+    );
+    if (!isDirectory) return yield* notProjectWorktree;
+    return path.join(worktree.registered, path.relative(root, folder));
+  }
+  const realProject = yield* real(workspaceRoot);
+  if (realProject === null) return worktree.registered;
+  const source = worktrees
+    .map((candidate) => candidate.real)
+    .filter((candidate) => isWithinRoot(path, realProject, candidate))
+    .toSorted((a, b) => b.length - a.length)[0];
+  if (source === undefined) return worktree.registered;
+  return (
+    (yield* worktreeProjectFolder(
+      fileSystem,
+      path,
+      path.relative(source, realProject),
+      worktree.registered,
+    )) ?? worktree.registered
+  );
 });
 
 /** The composer falls back to the project's t3.json when no setting picks the mode. */

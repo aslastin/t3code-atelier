@@ -10825,6 +10825,7 @@
       }
     ]
   ],
+  "d55bbaddb06e72cc": "Projektmappen saknas i denna utcheckning. Arbetskatalogens rot används.",
   "758c8f730c4e347f": "Arkiverade trådar kan inte ta emot meddelanden. Avarkivera tråden för att skicka detta.",
   "464f5bbba5191b93": "Vissa köade meddelanden kunde inte läsas in",
   "b46a3ef705cfc770": "Oläsbara poster och bilagefiler är fortfarande sparade. Andra meddelanden kan fortfarande skickas.",
@@ -12949,6 +12950,16 @@
   "f79d0bbc0cdc88f6": "Styr om",
   "ad7ed8b0d622f0f2": "Styrde om den aktiva omgången",
   "90005ecaf617a07c": "Köades först och flyttades sedan upp för att styra om den aktiva omgången",
+  "b62eb5c868574c4f": [
+    "Den här utcheckningen av ",
+    ["branch"],
+    " innehåller inte ",
+    ["folder"],
+    ". Välj en annan basgren eller kör installationsskriptet och agenten från arbetsträdets rot."
+  ],
+  "d111ca45caf01732": "Välj en annan gren",
+  "07eee68c70e85b36": "Använd arbetsträdets rot",
+  "1fd58b03485adbf0": "Konfigurationen av arbetsträdet är pausad",
   "94e2249f07c5618b": "Detaljer om konfiguration av worktree",
   "f4863adc6ba72b82": "Konfigurationsskript",
   "573cc24c455d486e": [
@@ -12960,6 +12971,8 @@
   "daa8d4e15cd5e730": "Avbryt konfigurationen av worktree",
   "7df53f0457a7d8fa": [["label"], ", ", ["status"]],
   "dccefaab6417df17": "Utdata från konfigurationsskriptet",
+  "345e7508824d7367": "Projektmappen saknas",
+  "dd49d48098488b1d": "Arbetsträdets rot",
   "b90e87f4b7125237": "Detaljer",
   "6f4b0e797341e214": "Konfiguration i bakgrunden",
   "96e3b0357ff09b65": ["Skriv ", ["command"], " i stället."],

@@ -44,7 +44,7 @@ import {
   CLAUDE_PROVIDER,
   CLAUDE_QUERY_ENDED_BEFORE_TURN_DETAIL,
 } from "./Adapters/ClaudeAdapterV2.ts";
-import { withTurnStartReservation, withWorkspaceLease } from "../workspace/workspaceLease.ts";
+import { withSharedWorkspaceReservation, withWorkspaceLease } from "../workspace/workspaceLease.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
@@ -52,6 +52,7 @@ import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
   makeRestoreMissingWorktree,
+  makeThreadWorktreeRoot,
   ThreadWorktreeRestore,
 } from "../workspace/restoreMissingWorktree.ts";
 import type * as TaskFolders from "../workspace/TaskFolders.ts";
@@ -436,6 +437,7 @@ export const layer: Layer.Layer<
     const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
     const runtimePolicy = yield* RuntimePolicy.RuntimePolicyV2;
     const git = yield* GitWorkflowService.GitWorkflowService;
+    const rootForThread = yield* makeThreadWorktreeRoot;
     const restoreMissingWorktree = yield* makeRestoreMissingWorktree;
     const worktreeRestore = yield* ThreadWorktreeRestore;
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
@@ -2936,13 +2938,16 @@ export const layer: Layer.Layer<
           );
           const providerTurn = yield* cwd === undefined
             ? startSettled
-            : withTurnStartReservation(
+            : withSharedWorkspaceReservation(
                 fileSystem,
                 path,
                 path.resolve(cwd),
                 thread.worktreePath === null
                   ? startSettled
-                  : withWorkspaceLease(path.resolve(thread.worktreePath), startSettled),
+                  : withWorkspaceLease(
+                      yield* rootForThread(thread, thread.worktreePath),
+                      startSettled,
+                    ),
               );
           if (providerTurn !== undefined && "worktreeSetup" in providerTurn) {
             yield* providerTurn.worktreeSetup;

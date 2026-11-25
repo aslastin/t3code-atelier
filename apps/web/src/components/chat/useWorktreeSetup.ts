@@ -82,7 +82,8 @@ export function useWorktreeSetup(input: {
         (localPreparing ||
           runPreparing ||
           activeThread.worktreePath !== null ||
-          retryableRunIdsKey !== ""))
+          retryableRunIdsKey !== "" ||
+          serverProjection?.runs.length === 0))
       ? vcsEnvironment.worktreeSetup({
           environmentId: target.environmentId,
           input: { threadId: target.threadId },

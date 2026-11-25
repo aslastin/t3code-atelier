@@ -44,7 +44,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../config.ts";
 import {
-  withCheckpointRestoreReservation,
+  withExclusiveWorkspaceReservation,
   withWorkspaceLease,
 } from "../workspace/workspaceLease.ts";
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
@@ -313,7 +313,7 @@ it.each([
   expect(harness.createWorktree).toHaveBeenCalledTimes(input.recreated ? 1 : 0);
 });
 
-const restoreLeaseExists = vi.fn(() => Effect.succeed(false));
+const restoreLeaseExists = vi.fn((_path: string) => Effect.succeed(false));
 const restoreLeaseCreateWorktree = vi.fn(() => Effect.succeed({} as never));
 const restoreLeaseFiles = new Set<string>();
 // Each build is a server start over the same disk.
@@ -324,7 +324,7 @@ const layerRestoreLeaseTest = () =>
         layerNoTaskFolders,
         Layer.succeed(FileSystem.FileSystem, {
           exists: (target: string) =>
-            restoreLeaseFiles.has(target) ? Effect.succeed(true) : restoreLeaseExists(),
+            restoreLeaseFiles.has(target) ? Effect.succeed(true) : restoreLeaseExists(target),
           realPath: (target: string) => Effect.succeed(normalize(target)),
           makeDirectory: () => Effect.void,
           writeFileString: (target: string) => Effect.sync(() => restoreLeaseFiles.add(target)),
@@ -368,7 +368,7 @@ effectIt.effect("restores a missing worktree before a send only under the worksp
           worktreePath,
           branch: "feature/restore",
         }).pipe(Effect.forkChild({ startImmediately: true }));
-        expect(restoreLeaseExists).not.toHaveBeenCalled();
+        expect(restoreLeaseExists).not.toHaveBeenCalledWith(worktreePath);
         return restoring;
       }),
     ).pipe(Effect.flatMap(Fiber.join));
@@ -431,6 +431,16 @@ effectIt.effect("hands a checkout left by a failed recreate to the next restore 
                   target.startsWith(worktreePath) ? checkedOut : pendingSetupMarkers.has(target),
                 ),
               realPath: (target: string) => Effect.succeed(normalize(target)),
+              // Finding the checkout root of a thread folder looks at its `.git` entry.
+              stat: (target: string) =>
+                Effect.fail(
+                  PlatformError.systemError({
+                    _tag: "NotFound",
+                    module: "FileSystem",
+                    method: "stat",
+                    pathOrDescriptor: target,
+                  }),
+                ),
               readFileString: (target: string) =>
                 Effect.fail(
                   PlatformError.systemError({
@@ -2599,7 +2609,7 @@ effectIt.effect.each([
       );
       // The reservation CheckpointRollbackServiceV2.execute holds around its
       // isolation check, provider rollback, and git restore of `restorePath`.
-      const restore = yield* withCheckpointRestoreReservation(
+      const restore = yield* withExclusiveWorkspaceReservation(
         fileSystem,
         yield* Path.Path,
         restorePath,

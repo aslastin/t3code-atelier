@@ -310,10 +310,12 @@ const layerManagedProjectFoldersProvided = ManagedProjectFolders.layer.pipe(
   Layer.provide(layerProjectService),
 );
 const layerThreadLaunchProvided = ThreadLaunchService.layer.pipe(
+  Layer.provide(ProjectStore.layer),
   Layer.provide(
     Layer.mergeAll(
       layerProjectSetupScriptRunner,
       layerManagedProjectFoldersProvided,
+      layerThreadWorktreeRestore,
       layerThreadManagementProvided,
       layerCommandReceiptStoreProvided,
       layerEventSink,

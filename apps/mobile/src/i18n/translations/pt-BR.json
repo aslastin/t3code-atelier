@@ -10878,6 +10878,7 @@
       }
     ]
   ],
+  "d55bbaddb06e72cc": "A pasta do projeto não está neste checkout. Será usada a raiz do worktree.",
   "758c8f730c4e347f": "Threads arquivadas não podem receber mensagens. Desarquive a thread para enviar isto.",
   "464f5bbba5191b93": "Algumas mensagens da fila não puderam ser carregadas",
   "b46a3ef705cfc770": "Os registros ilegíveis e os arquivos de anexo continuam salvos. As outras mensagens ainda podem ser enviadas.",
@@ -13038,6 +13039,16 @@
   "f79d0bbc0cdc88f6": "Direcionada",
   "ad7ed8b0d622f0f2": "Direcionou o turno ativo",
   "90005ecaf617a07c": "Estava na fila e depois foi promovido para direcionar o turno ativo",
+  "b62eb5c868574c4f": [
+    "Esta cópia de ",
+    ["branch"],
+    " não contém ",
+    ["folder"],
+    ". Escolha outra branch base ou execute o script de configuração e o agente a partir da raiz do worktree."
+  ],
+  "d111ca45caf01732": "Escolher outra branch",
+  "07eee68c70e85b36": "Usar a raiz do worktree",
+  "1fd58b03485adbf0": "Configuração do worktree pausada",
   "94e2249f07c5618b": "Detalhes da configuração do worktree",
   "f4863adc6ba72b82": "Script de configuração",
   "573cc24c455d486e": [
@@ -13049,6 +13060,8 @@
   "daa8d4e15cd5e730": "Cancelar configuração do worktree",
   "7df53f0457a7d8fa": [["label"], ", ", ["status"]],
   "dccefaab6417df17": "Saída do script de setup",
+  "345e7508824d7367": "Pasta do projeto ausente",
+  "dd49d48098488b1d": "Raiz do worktree",
   "b90e87f4b7125237": "Detalhes",
   "6f4b0e797341e214": "Configuração em segundo plano",
   "96e3b0357ff09b65": ["Digite ", ["command"], "."],

@@ -85,8 +85,13 @@ vi.mock("../state/use-atom-command", () => ({
     },
 }));
 vi.mock("../state/use-atom-query-runner", () => ({
-  useAtomQueryRunner: (family: unknown) => async (environmentId: string) =>
-    family === "threadFamily"
+  useAtomQueryRunner: (family: unknown) => async (environmentId: string) => {
+    if (family === "worktreeThreadIds")
+      return AsyncResult.success({
+        threadIds: [target.threadId],
+        worktreeRoot: "/worktrees/thread",
+      });
+    return family === "threadFamily"
       ? state.familyLookupFails
         ? AsyncResult.failure(Cause.fail(new Error("Family lookup failed")))
         : AsyncResult.success({ threads: state.familyThreads })
@@ -96,10 +101,14 @@ vi.mock("../state/use-atom-query-runner", () => ({
             authenticated: true,
             scopes: [...(state.scopes.get(environmentId) ?? [])],
             auth: { serverUpdateScope: "environment:maintain" },
-          }),
+          });
+  },
 }));
 vi.mock("../state/orchestration", () => ({
-  orchestrationEnvironment: { threadFamily: "threadFamily" },
+  orchestrationEnvironment: {
+    threadFamily: "threadFamily",
+    worktreeThreadIds: "worktreeThreadIds",
+  },
 }));
 vi.mock("../state/server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../state/server")>();
@@ -430,5 +439,23 @@ describe("thread action permissions", () => {
       "removeWorktree",
       "refreshStatus",
     ]);
+  });
+
+  it("asks about and removes the checkout root when the thread runs in a project subfolder", async () => {
+    state.scopes
+      .get(secondary)!
+      .add(AuthOrchestrationOperateScope)
+      .add(AuthSourceControlWriteScope);
+    state.threads[0]!.worktreePath = "/worktrees/thread/my-project";
+    state.serverConfig.shellThreadFamilies = true;
+    expect((await useThreadActions().deleteThread(target))._tag).toBe("Success");
+    expect(
+      state.confirm.mock.calls.some(([message]) =>
+        message.split("\n").includes("/worktrees/thread"),
+      ),
+    ).toBe(true);
+    expect(state.requests.find((request) => request.action === "removeWorktree")?.input).toEqual(
+      expect.objectContaining({ path: "/worktrees/thread", onlyIfUnused: true }),
+    );
   });
 });
