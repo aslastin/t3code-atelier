@@ -3,6 +3,7 @@ import * as NodeFSP from "node:fs/promises";
 import {
   CheckpointScopeId,
   GitCommandError,
+  type VcsWorkflowCommandError,
   OrchestrationV2AppThreadJson,
   OrchestrationV2ProviderSessionJson,
   StorageCleanupReportEntry,
@@ -334,7 +335,7 @@ export class StorageCleanup extends Context.Service<
     readonly removeWorktree: (
       input: VcsRemoveWorktreeInput,
       projectCommands: TaskFolders.ProjectCommandsNow,
-    ) => Effect.Effect<void, GitCommandError>;
+    ) => Effect.Effect<void, VcsWorkflowCommandError>;
     readonly runNow: Effect.Effect<StorageCleanupReport, ServerSettingsError>;
     readonly latestReport: Effect.Effect<StorageCleanupReport | null>;
     readonly reports: Stream.Stream<StorageCleanupReport | null>;

@@ -22,7 +22,7 @@ import {
   type RunId,
   type RuntimeMode,
   type ScheduledTaskId,
-  type GitCommandError,
+  type VcsWorkflowCommandError,
   type GitManagerServiceError,
   TaskFolderError,
   TextGenerationError,
@@ -693,7 +693,8 @@ const make = Effect.gen(function* () {
     // Where the thread runs: the project's folder inside the checkout, or the checkout itself.
     let createdFolder: string | null = null;
     let createdBranch: string | null = null;
-    let discardPending: ((branch: string) => Effect.Effect<void, GitCommandError>) | null = null;
+    let discardPending: ((branch: string) => Effect.Effect<void, VcsWorkflowCommandError>) | null =
+      null;
     let untrackPending: (() => void) | undefined;
     let createdTaskFolder: string | null = null;
     let setupTerminalId: string | null = null;
@@ -992,7 +993,8 @@ const make = Effect.gen(function* () {
                   )
                   .pipe(
                     Effect.catchIf(
-                      (error) => error.reason === "ref_not_found",
+                      (error) =>
+                        error._tag === "GitCommandError" && error.reason === "ref_not_found",
                       (cause) =>
                         Effect.fail(
                           new ThreadLaunchBaseRefError({
@@ -1416,7 +1418,7 @@ const make = Effect.gen(function* () {
               })
               .pipe(Effect.ignore);
             const remove = Effect.suspend(
-              (): Effect.Effect<void, GitCommandError | TaskFolderError> =>
+              (): Effect.Effect<void, VcsWorkflowCommandError | TaskFolderError> =>
                 discardPending && removedBranch
                   ? discardPending(removedBranch)
                   : removedTaskFolder === null
