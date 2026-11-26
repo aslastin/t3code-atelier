@@ -38,6 +38,7 @@ function setup(prompt: string, composerRichTextEnabled: boolean) {
         focusAtEnd: vi.fn(),
         pasteAtCodeBlockEnd: () => false,
         readSelectionRange: () => ({ start: prompt.length, end: prompt.length }),
+        replaceModelMention: () => false,
         captureAttachmentInsertion: () => undefined,
         requestCitationComment: vi.fn(),
         readSnapshot: () => ({
@@ -66,6 +67,9 @@ function setup(prompt: string, composerRichTextEnabled: boolean) {
     submitComposer,
     promptSuggestion: null,
     dismissPromptSuggestion: vi.fn(),
+    modelEffortStep: null,
+    returnToModelList: vi.fn(),
+    dismissModelEffortStep: vi.fn(),
   };
   return {
     input,

@@ -12360,6 +12360,8 @@
   "9202658afc17a39b": "Aucun skill trouvé.",
   "4381c94345c4140e": "Aucune commande correspondante.",
   "3a850760ba5ca0fb": "Aucun résultat.",
+  "da14810cdb42cce6": "Retour aux modèles",
+  "2021121537d174f1": "Effort de raisonnement",
   "eb14f029220a1981": "Ignorer l’erreur",
   "faa445c38ffaeb3f": "Ignorer l’avis de commentaires",
   "916d94493a523a44": "Annuler la modification du message en file d’attente",
@@ -13115,6 +13117,7 @@
   "c28d4acb59f3bc45": "messages en file d’attente d’envoi",
   "c222cb94d9e147e5": "régénération du titre",
   "2dc9aa6d357cd5bd": "Retirer le message de la file d’attente",
+  "e0375d5e1ff83d70": "Par défaut",
   "8354df41546ca2a0": [
     [
       "term",

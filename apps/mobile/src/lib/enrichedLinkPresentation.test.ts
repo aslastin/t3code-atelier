@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { ComposerContextId, EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { ENRICHED_INLINE_FILE_LINK_REGEX, threadChipTargets } from "./enrichedLinkPresentation";
+import {
+  ENRICHED_INLINE_FILE_LINK_REGEX,
+  buildEnrichedModelReferences,
+  threadChipTargets,
+} from "./enrichedLinkPresentation";
 
 describe("Enriched link presentation", () => {
   it("recognizes file-shaped code without turning commands or URLs into links", () => {
@@ -44,6 +48,43 @@ describe("Enriched link presentation", () => {
     ]) {
       expect(ENRICHED_INLINE_FILE_LINK_REGEX.test(text), text).toBe(false);
     }
+  });
+
+  it("labels a mention with its effort, as its model names it", () => {
+    const providers = [
+      {
+        instanceId: "codex",
+        driver: "codex",
+        models: [
+          {
+            slug: "gpt-6.1",
+            name: "GPT-6.1",
+            capabilities: {
+              optionDescriptors: [
+                {
+                  id: "reasoningEffort",
+                  label: "Reasoning",
+                  type: "select" as const,
+                  options: [{ id: "xhigh", label: "Extra High" }],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ];
+    const sources = new Set([
+      "model:codex/gpt-6.1",
+      "model:codex/gpt-6.1?reasoningEffort=xhigh",
+      "model:codex/gpt-6.1?reasoningEffort=retired",
+    ]);
+    expect(
+      buildEnrichedModelReferences(providers, sources).map(({ source, label }) => [source, label]),
+    ).toEqual([
+      ["model:codex/gpt-6.1", "GPT-6.1"],
+      ["model:codex/gpt-6.1?reasoningEffort=xhigh", "GPT-6.1 · Extra High"],
+      ["model:codex/gpt-6.1?reasoningEffort=retired", "GPT-6.1 · retired"],
+    ]);
   });
 
   it("finds each linked thread once and resolves thread records to their own environment", () => {

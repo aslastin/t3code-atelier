@@ -12114,6 +12114,8 @@
   "9202658afc17a39b": "No skills found.",
   "4381c94345c4140e": "No matching commands.",
   "3a850760ba5ca0fb": "No results.",
+  "da14810cdb42cce6": "Back to models",
+  "2021121537d174f1": "Reasoning effort",
   "eb14f029220a1981": "Dismiss error",
   "faa445c38ffaeb3f": "Dismiss feedback notice",
   "916d94493a523a44": "Cancel editing queued message",
@@ -12860,6 +12862,7 @@
   "c28d4acb59f3bc45": "messages queued to send",
   "c222cb94d9e147e5": "regenerating title",
   "2dc9aa6d357cd5bd": "Remove queued message",
+  "e0375d5e1ff83d70": "Default",
   "8354df41546ca2a0": [
     [
       "term",
