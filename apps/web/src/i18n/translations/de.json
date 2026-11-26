@@ -9617,6 +9617,9 @@
     ]
   ],
   "1f7eedafdb6423d7": "Nachricht wird gesendet",
+  "42faacf37a744865": "Link einfügen oder eingeben",
+  "2b3a6fa38b7152bc": "Link-URL",
+  "9eeaae73ad040c06": "Gib eine Webadresse ein, z. B. t3.codes oder localhost:3000",
   "25c5ce0cd564a6eb": [["option"], " an"],
   "e124560813bfaf77": [["option"], " aus"],
   "32cf7644d9c2ba41": "Standard",
@@ -17322,6 +17325,7 @@
   "cfa7556099f8be8f": "Eingabefeld: Arbeitsbereich",
   "2ba9d34961bf8a86": "Eingabefeld: Vorheriger Worktree",
   "a4de092c36888183": "Eingabefeld: Branch",
+  "2e2993e2c00931d2": "Eingabefeld: Link einfügen",
   "1dfac1ff9d18080f": "Chat: Neu",
   "ea0324bb5ddefc34": "Chat: Neu lokal",
   "a12ba346e38de964": "Chat: Neu ohne Projekt",

@@ -9588,6 +9588,9 @@
     ]
   ],
   "1f7eedafdb6423d7": "Envoi du message",
+  "42faacf37a744865": "Collez ou saisissez un lien",
+  "2b3a6fa38b7152bc": "URL du lien",
+  "9eeaae73ad040c06": "Saisissez une adresse web, comme t3.codes ou localhost:3000",
   "25c5ce0cd564a6eb": [["option"], " activé"],
   "e124560813bfaf77": [["option"], " désactivé"],
   "32cf7644d9c2ba41": "Par défaut",
@@ -17328,6 +17331,7 @@
   "cfa7556099f8be8f": "Zone de saisie : espace de travail",
   "2ba9d34961bf8a86": "Zone de saisie : worktree précédent",
   "a4de092c36888183": "Zone de saisie : branche",
+  "2e2993e2c00931d2": "Zone de saisie : insérer un lien",
   "1dfac1ff9d18080f": "Discussion : nouvelle",
   "ea0324bb5ddefc34": "Discussion : nouvelle en local",
   "a12ba346e38de964": "Discussion : nouvelle sans projet",

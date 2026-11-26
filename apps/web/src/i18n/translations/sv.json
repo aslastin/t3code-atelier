@@ -9482,6 +9482,9 @@
     ]
   ],
   "1f7eedafdb6423d7": "Skickar meddelande",
+  "42faacf37a744865": "Klistra in eller skriv en länk",
+  "2b3a6fa38b7152bc": "Länkens URL",
+  "9eeaae73ad040c06": "Ange en webbadress, till exempel t3.codes eller localhost:3000",
   "25c5ce0cd564a6eb": [["option"], " på"],
   "e124560813bfaf77": [["option"], " av"],
   "32cf7644d9c2ba41": "Standard",
@@ -17156,6 +17159,7 @@
   "cfa7556099f8be8f": "Inmatningsfält: arbetsyta",
   "2ba9d34961bf8a86": "Inmatningsfält: föregående worktree",
   "a4de092c36888183": "Inmatningsfält: gren",
+  "2e2993e2c00931d2": "Inmatningsfält: infoga länk",
   "1dfac1ff9d18080f": "Chatt: ny",
   "ea0324bb5ddefc34": "Chatt: ny lokal",
   "a12ba346e38de964": "Chatt: ny utan projekt",

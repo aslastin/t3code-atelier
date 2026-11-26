@@ -77,7 +77,7 @@ import {
   collapseShownMarkdownSource,
   ComposerMarkdownSourceExtension,
 } from "~/composer-markdown-source";
-import { inlineMarkdownUnitMarks, MARKDOWN_SOURCE_MARK } from "~/composer-rich-text";
+import { inlineMarkdownUnits, MARKDOWN_SOURCE_MARK } from "~/composer-rich-text";
 import {
   collectComposerPromptInlineTokens,
   selectionTouchesMentionBoundary,
@@ -136,6 +136,14 @@ import { basenameOfPath } from "~/pierre-icons";
 import { WorkspaceEntryTooltip } from "./chat/WorkspaceEntryIcon";
 import { FileTagChipContent } from "./chat/FileTagChip";
 import { SkillChipPopover, skillPopoverDescription } from "./chat/SkillInlineText";
+import { ComposerLinkEditor } from "./chat/ComposerLinkEditor";
+import {
+  applyComposerLink,
+  canLinkSelection,
+  ComposerLinkExtension,
+  linkableRange,
+  setPendingLink,
+} from "~/composer-link";
 import { AssistantCitationChip } from "./chat/AssistantCitationChip";
 import type { ComposerModelMentionEffort } from "@t3tools/client-runtime/composer-model-mentions";
 import { ModelMentionChip, modelMentionKey, modelMentionKeysAtom } from "./chat/ModelMentionChip";
@@ -192,6 +200,8 @@ export interface ComposerPromptEditorHandle {
     contextIds: string[];
   };
   isCaretOnVisualEdge: (edge: "start" | "end") => boolean;
+  /** Opens the URL field under the selection. False in plain text or where a link cannot go. */
+  openLinkEditor: () => boolean;
 }
 
 export interface ComposerPromptEditorProps {
@@ -881,9 +891,9 @@ function isInCode(view: EditorView): boolean {
   const region = regions.find(({ from, to }) => from <= caret && caret <= to);
   if (!region) return false;
   // Shown source keeps its delimiters as text, so parse it to see whether the caret sits in a code span.
-  const units = inlineMarkdownUnitMarks(
+  const units = inlineMarkdownUnits(
     $from.parent.textBetween(region.from, region.to, undefined, "￼"),
-  );
+  ).marks;
   const at = caret - region.from;
   return Boolean(units[at - 1]?.includes("code") || units[at]?.includes("code"));
 }
@@ -1034,6 +1044,7 @@ function createComposerExtensions(richText: boolean) {
     ...(richText
       ? [
           ComposerMarkdownSourceExtension,
+          ComposerLinkExtension,
           ComposerItalicExtension,
           ComposerBoldExtension,
           ComposerStrikeExtension,
@@ -1204,6 +1215,9 @@ function ComposerPromptEditorTiptapInner(
   }
   const appliedDraftKeyRef = useRef(draftKey);
   const draftSetAsideRef = useRef<{ key: string; state: EditorState } | null>(null);
+  const [linkEditorOpen, setLinkEditorOpen] = useState(false);
+  // The draft the URL field was opened for; a replaced or read-only draft is not linked.
+  const linkEditorDocRef = useRef<TiptapEditor["state"]["doc"] | null>(null);
 
   const citationCommentActions = {
     openComment: openCitation,
@@ -1393,6 +1407,12 @@ function ComposerPromptEditorTiptapInner(
                 tr.insert(newLineAt, tr.doc.type.schema.nodes.paragraph!.create());
                 tr.setSelection(TextSelection.create(tr.doc, newLineAt + 1));
               }
+              return true;
+            })
+            // Replace the selection first: parsing shown Markdown can remove selected
+            // source, like a link's address, and leave the paste beside it.
+            .command(({ tr }) => {
+              if (!tr.selection.empty) tr.deleteSelection();
               return true;
             })
             // Pasted chips and lines would split shown Markdown, so parse it first.
@@ -1961,6 +1981,12 @@ function ComposerPromptEditorTiptapInner(
         ? citationRequestRef.current
         : null;
     if (draftChanged) {
+      // The URL field belongs to the draft it opened in.
+      if (linkEditorDocRef.current !== null) {
+        linkEditorDocRef.current = null;
+        setLinkEditorOpen(false);
+        setPendingLink(editor, null);
+      }
       // A question answer borrows the editor, so the draft's state, with its undo history, returns
       // after it.
       const setAside = draftSetAsideRef.current;
@@ -2213,6 +2239,14 @@ function ComposerPromptEditorTiptapInner(
         }
       },
       readSnapshot,
+      openLinkEditor: () => {
+        if (!editor || !richText || !editor.isEditable) return false;
+        if (!canLinkSelection(editor.state)) return false;
+        setPendingLink(editor, linkableRange(editor.state.doc, editor.state.selection));
+        linkEditorDocRef.current = editor.state.doc;
+        setLinkEditorOpen(true);
+        return true;
+      },
       isCaretOnVisualEdge: (edge) => {
         const snapshot = readSnapshot();
         if (snapshot.value.length === 0) return true;
@@ -2244,8 +2278,29 @@ function ComposerPromptEditorTiptapInner(
           : edgeRect.bottom - caretRect.bottom < threshold;
       },
     }),
-    [editor, focusAt, literalText, readSnapshot],
+    [editor, focusAt, literalText, readSnapshot, richText],
   );
+
+  const closeLinkEditor = (restoreSelection: boolean) => {
+    setLinkEditorOpen(false);
+    linkEditorDocRef.current = null;
+    if (!editor || editor.isDestroyed) return;
+    setPendingLink(editor, null);
+    if (restoreSelection) editor.view.focus();
+  };
+  // Read when the field positions itself, so it follows the text as the editor scrolls.
+  const linkEditorAnchor = editor
+    ? {
+        contextElement: editor.view.dom,
+        getBoundingClientRect: () => {
+          const { from, to } = editor.state.selection;
+          const start = editor.view.coordsAtPos(from, 1);
+          const end = editor.view.coordsAtPos(to, -1);
+          const width = start.top === end.top ? Math.max(0, end.left - start.left) : 0;
+          return new DOMRect(start.left, start.top, width, end.bottom - start.top);
+        },
+      }
+    : null;
 
   const handleCopyCut = (event: React.ClipboardEvent, cut: boolean) => {
     const build = buildContextClipboardFragment;
@@ -2329,6 +2384,21 @@ function ComposerPromptEditorTiptapInner(
               onCopyCapture={(event) => handleCopyCut(event, false)}
               onCutCapture={(event) => handleCopyCut(event, true)}
             />
+            {linkEditorOpen && editor && linkEditorAnchor ? (
+              <ComposerLinkEditor
+                anchor={linkEditorAnchor}
+                onApply={(href) => {
+                  if (!editor.isEditable || editor.state.doc !== linkEditorDocRef.current) {
+                    closeLinkEditor(false);
+                    return true;
+                  }
+                  if (!applyComposerLink(editor, href)) return false;
+                  closeLinkEditor(false);
+                  return true;
+                }}
+                onClose={closeLinkEditor}
+              />
+            ) : null}
             {isEmpty && contextRecords.size === 0 && placeholder ? (
               <div
                 className={cn(

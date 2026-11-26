@@ -9526,6 +9526,9 @@
     ]
   ],
   "1f7eedafdb6423d7": "Enviando mensaje",
+  "42faacf37a744865": "Pega o escribe un enlace",
+  "2b3a6fa38b7152bc": "URL del enlace",
+  "9eeaae73ad040c06": "Escribe una dirección web, como t3.codes o localhost:3000",
   "25c5ce0cd564a6eb": [["option"], " activado"],
   "e124560813bfaf77": [["option"], " desactivado"],
   "32cf7644d9c2ba41": "Predeterminado",
@@ -17236,6 +17239,7 @@
   "cfa7556099f8be8f": "Cuadro de mensaje: espacio de trabajo",
   "2ba9d34961bf8a86": "Cuadro de mensaje: worktree anterior",
   "a4de092c36888183": "Cuadro de mensaje: rama",
+  "2e2993e2c00931d2": "Cuadro de mensaje: insertar enlace",
   "1dfac1ff9d18080f": "Chat: nuevo",
   "ea0324bb5ddefc34": "Chat: nuevo local",
   "a12ba346e38de964": "Chat: nuevo sin proyecto",

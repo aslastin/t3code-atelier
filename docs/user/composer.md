@@ -53,6 +53,7 @@ The composer renders Markdown live as you type and reveals raw markers when your
 - Standard Markdown triggers (`- `, `1. `, `- [ ] `, `> `, `# `, `---`, and ` ``` ` + Enter) create lists, quotes, headings, rules, and code blocks.
 - In lists/quotes, `Shift+Enter` continues (or exits on an empty line), and `Tab` / `Shift+Tab` indents or outdents.
 - In code blocks, `Enter` keeps indentation, `Tab` / `Shift+Tab` indents selected lines, and closing ` ``` ` + Enter (or two blank lines) exits the block.
+- Type `[label](https://…)` to add a link: it shows as the label with the site's icon, and its Markdown shows while your cursor is inside it. To link text you already wrote, select it and press `⌃⌘K` on macOS, then type or paste the address and press Enter; Esc cancels. On Windows and Linux, bind **Composer: Insert Link** in **Settings → Keybindings** first. Only `http` and `https` addresses become links; an address typed without one gets `http://` for local hosts like `localhost:3000` and `https://` otherwise.
 
 ## Attach files
 

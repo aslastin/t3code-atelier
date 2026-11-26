@@ -9384,6 +9384,9 @@
     ]
   ],
   "1f7eedafdb6423d7": "Sending message",
+  "42faacf37a744865": "Paste or type a link",
+  "2b3a6fa38b7152bc": "Link URL",
+  "9eeaae73ad040c06": "Enter a web address, like t3.codes or localhost:3000",
   "25c5ce0cd564a6eb": [["option"], " On"],
   "e124560813bfaf77": [["option"], " Off"],
   "32cf7644d9c2ba41": "Default",
@@ -17041,6 +17044,7 @@
   "cfa7556099f8be8f": "Composer: Workspace",
   "2ba9d34961bf8a86": "Composer: Previous Worktree",
   "a4de092c36888183": "Composer: Branch",
+  "2e2993e2c00931d2": "Composer: Insert Link",
   "1dfac1ff9d18080f": "Chat: New",
   "ea0324bb5ddefc34": "Chat: New Local",
   "a12ba346e38de964": "Chat: New Without Project",
