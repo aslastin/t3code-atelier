@@ -3,6 +3,9 @@ import { mFallback, type Msg } from "gt-react";
 
 import {
   filterAvailableSettingsSearchItems,
+  getSettingsSearchTargetScope,
+  isSettingsSearchScopeAvailable,
+  movedSettingsPath,
   searchSettings,
   settingsNavGroups,
   SETTINGS_NAV_LABELS,
@@ -152,5 +155,34 @@ describe("searchSettings", () => {
       id: "keybinding-thread.copyReference",
       to: "/settings/keybindings",
     });
+  });
+});
+
+describe("settings search targets", () => {
+  it("finds telemetry controls for a single environment or all environments", () => {
+    expect(settingsNavGroups(true, true).flatMap((group) => group.paths)).not.toContain(
+      "/settings/diagnostics",
+    );
+    const translate = (message: string | Msg) =>
+      mFallback(message) === "Diagnostics" ? "診断" : mFallback(message);
+    expect(searchSettings("診断", undefined, translate)[0]).toMatchObject({
+      id: "diagnostics",
+      to: "/settings/maintenance",
+    });
+    for (const query of ["Grafana", "OTel", "endpoints"]) {
+      expect(searchSettings(query).map((item) => item.id)).toContain("telemetry-export");
+    }
+    const result = searchSettings("OpenTelemetry export").find(
+      (item) => item.id === "telemetry-export",
+    )!;
+    expect(result.to).toBe("/settings/maintenance");
+    const target = getSettingsSearchTargetScope(result.targetId ?? result.id)!;
+    expect(getSettingsSearchTargetScope("telemetry-endpoints")).toEqual(target);
+    expect(isSettingsSearchScopeAvailable(target.scope, "all")).toBe(true);
+    expect(isSettingsSearchScopeAvailable(target.scope, "project")).toBe(false);
+    expect(isSettingsSearchScopeAvailable(target.scope, "environment")).toBe(true);
+    for (const anchor of ["telemetry-export", "telemetry-endpoints"]) {
+      expect(movedSettingsPath("/settings/diagnostics", anchor)).toBe("/settings/maintenance");
+    }
   });
 });

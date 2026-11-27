@@ -43,6 +43,7 @@ import {
 } from "@t3tools/shared/desktopReadinessProof";
 import { FILE_PREVIEW_SCROLL_SCRIPT } from "@t3tools/shared/htmlRender";
 
+import { OtlpSerialization } from "effect/observability";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import * as ServerConfig from "./config.ts";
 import * as BrowserTraceCollector from "./observability/BrowserTraceCollector.ts";
@@ -144,6 +145,83 @@ describe("workspace page preview responses", () => {
   );
 });
 
+describe("renderer trace proxy", () => {
+  it("records every authenticated batch locally and forwards only the current export revision", async () => {
+    const local: string[] = [];
+    const forwarded: string[] = [];
+    const receiver = "http://localhost/v1/traces";
+    const config = ServerConfig.layerTest(process.cwd(), { prefix: "trace-proxy-" }).pipe(
+      Layer.tap((services) =>
+        Effect.sync(() => {
+          Context.get(services, ServerConfig.ServerConfig).telemetry.update({
+            otlpTracesUrl: receiver,
+            telemetryRevisions: { connect: 0, otlp: 2 },
+          });
+        }),
+      ),
+      Layer.provide(NodeServices.layer),
+    );
+    const { handler, dispose } = HttpRouter.toWebHandler(
+      ServerHttp.layerOtlpTracesProxyRoute.pipe(
+        Layer.provideMerge(
+          Layer.mergeAll(
+            config,
+            OtlpSerialization.layerJson,
+            Layer.mock(EnvironmentAuth.EnvironmentAuth)({
+              authenticateHttpRequest: () =>
+                Effect.succeed({
+                  sessionId: AuthSessionId.make("test"),
+                  subject: "test",
+                  method: "bearer-access-token",
+                  scopes: [AuthOrchestrationOperateScope],
+                }),
+            }),
+            Layer.succeed(BrowserTraceCollector.BrowserTraceCollector, {
+              record: (records) =>
+                Effect.sync(() => {
+                  for (const record of records) local.push(record.name);
+                }),
+            }),
+            Layer.succeed(
+              HttpClient.HttpClient,
+              HttpClient.make((request) =>
+                Effect.sync(() => {
+                  forwarded.push(request.url);
+                  return HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }));
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+      { disableLogger: true },
+    );
+    try {
+      for (const revision of [undefined, "local", "1", "2"]) {
+        const name = revision ?? "legacy";
+        const response = await handler(
+          new Request("http://localhost/api/observability/v1/traces", {
+            method: "POST",
+            headers: revision === undefined ? {} : { "x-t3-telemetry-revision": revision },
+            body: JSON.stringify({
+              resourceSpans: [
+                {
+                  scopeSpans: [{ spans: [{ name, startTimeUnixNano: "0", endTimeUnixNano: "1" }] }],
+                },
+              ],
+            }),
+          }),
+        );
+        expect(response.status).toBe(204);
+        expect(local.at(-1)).toBe(name);
+        expect(forwarded).toEqual(revision === "2" ? [receiver] : []);
+      }
+    } finally {
+      await dispose();
+    }
+  });
+});
+
 describe("browser API CORS", () => {
   it("accepts protocol negotiation with authenticated browser headers", async () => {
     const layerRoute = Layer.effectDiscard(
@@ -184,6 +262,7 @@ describe("browser API CORS", () => {
       expect(allowedHeaders.has(ORCHESTRATION_PROTOCOL_HEADER)).toBe(true);
       expect(allowedHeaders.has("authorization")).toBe(true);
       expect(allowedHeaders.has("dpop")).toBe(true);
+      expect(allowedHeaders.has("x-t3-telemetry-revision")).toBe(true);
     } finally {
       await dispose();
     }
@@ -258,6 +337,8 @@ describe("browser trace export", () => {
       const logs: Array<string> = [];
       const requestedUrls: Array<string> = [];
       const config = yield* ServerConfig.ServerConfig;
+      // The proxy forwards only while the traces channel is on, and only its current revision.
+      config.telemetry.update({ otlpTracesUrl, telemetryRevisions: { connect: 0, otlp: 2 } });
       const route = yield* HttpRouter.toHttpEffect(ServerHttp.layerOtlpTracesProxyRoute);
       const response = yield* route.pipe(
         Effect.provideService(
@@ -265,7 +346,7 @@ describe("browser trace export", () => {
           HttpServerRequest.fromWeb(
             new Request("https://backend.example/api/observability/v1/traces", {
               method: "POST",
-              headers: { "content-type": "application/json" },
+              headers: { "content-type": "application/json", "x-t3-telemetry-revision": "2" },
               body: JSON.stringify({ resourceSpans: [] }),
             }),
           ),

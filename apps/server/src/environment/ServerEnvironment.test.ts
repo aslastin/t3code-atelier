@@ -41,7 +41,7 @@ const layerEmptySecretStore = Layer.succeed(
 const makeServerConfig = Effect.fn(function* (baseDir: string) {
   const derivedPaths = yield* ServerConfig.deriveServerPaths(baseDir, undefined);
 
-  return {
+  return ServerConfig.make({
     ...derivedPaths,
     logLevel: "Error",
     traceMinLevel: "Info",
@@ -71,7 +71,7 @@ const makeServerConfig = Effect.fn(function* (baseDir: string) {
     devAllowedOrigins: [],
     noBrowser: false,
     startupPresentation: "browser",
-  } satisfies ServerConfig.ServerConfig["Service"];
+  });
 });
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerEnvironmentLive", (it) => {

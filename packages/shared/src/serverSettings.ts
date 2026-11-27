@@ -1,10 +1,14 @@
 import type { ModelPreferences } from "@t3tools/contracts/settings";
 import {
   DEFAULT_MODEL_BY_PROVIDER,
+  DEFAULT_SERVER_SETTINGS,
   DEFAULT_TEXT_GENERATION_MODEL,
   DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
   defaultInstanceIdForDriver,
   globalIdleCompaction,
+  legacyTelemetryPreferences,
+  type TelemetryStatus,
+  canChangeTelemetryChannel,
   type IdleCompactionMode,
   isProviderAvailable,
   isUnconfiguredDefaultInstanceEnabled,
@@ -14,7 +18,9 @@ import {
   textGeneratorForSelection,
   isProviderTextGenerationCapable,
   type ModelSelection,
-  type ProjectId,
+  ProjectId,
+  keepUnknownOverrideKeys,
+  ResponseStreamingMode,
   type ProjectScopedServerSettingKey,
   ProjectSettingsOverrides,
   ProviderDriverKind,
@@ -24,7 +30,9 @@ import {
   type ServerSettingsPatch,
   withIdleCompaction,
 } from "@t3tools/contracts";
-import * as Option from "effect/Option";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { deepMerge } from "./Struct.ts";
@@ -37,13 +45,142 @@ import {
   resolveBackgroundActivitySettings,
 } from "./backgroundActivitySettings.ts";
 
-// Only observability: a value the server migrates on load elsewhere in the file must not drop it.
-const ServerObservabilitySettingsJson = fromLenientJson(
-  Schema.Struct({ observability: ServerSettings.fields.observability }),
+// Accept retired token delivery only on load so one old value cannot reset all settings.
+const PersistedResponseStreamingMode = Schema.Union([
+  ResponseStreamingMode,
+  Schema.Literal("token"),
+]).pipe(
+  Schema.decodeTo(
+    ResponseStreamingMode,
+    SchemaTransformation.transform({
+      decode: (mode) => (mode === "token" ? "paragraph" : mode),
+      encode: (mode) => mode,
+    }),
+  ),
 );
-const decodeServerObservabilitySettingsJson = Schema.decodeUnknownOption(
-  ServerObservabilitySettingsJson,
-);
+const LegacySettings = Schema.Struct({
+  providers: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+  bitbucket: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+  github: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+});
+export const decodeLegacySettings = Schema.decodeUnknownOption(LegacySettings);
+const PersistedServerSettings = Schema.Struct({
+  ...LegacySettings.fields,
+  ...ServerSettings.fields,
+  responseStreamingMode: PersistedResponseStreamingMode.pipe(
+    Schema.withDecodingDefault(Effect.succeed("paragraph" as const)),
+  ),
+  projectSettingsOverrides: Schema.Record(
+    ProjectId,
+    keepUnknownOverrideKeys(
+      Schema.Struct({
+        ...ProjectSettingsOverrides.fields,
+        responseStreamingMode: Schema.optionalKey(PersistedResponseStreamingMode),
+      }),
+    ),
+  ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+});
+export const decodeSettingsFileJsonExit = Schema.decodeUnknownExit(fromLenientJson(Schema.Unknown));
+
+/**
+ * An MCP server written the way other agents' configs and server docs write one, as
+ * `{command, args, env}` or `{url, headers, oauth}`, read as T3's shape. Headers (often a login)
+ * and the OAuth client secret read as sensitive: clients see them redacted, and saving the
+ * redacted entry moves the value to the secret store.
+ */
+function readMcpServerSnippet(entry: unknown): unknown {
+  if (!Predicate.isObject(entry) || "transport" in entry) return entry;
+  const variables = (values: unknown, sensitive?: true) =>
+    Predicate.isObject(values)
+      ? Object.entries(values).map(([name, value]) => ({
+          name,
+          value,
+          ...(sensitive && { sensitive }),
+        }))
+      : values;
+  const enabled = "enabled" in entry ? { enabled: entry.enabled } : {};
+  if (typeof entry.command === "string") {
+    const { args, env } = entry;
+    const transport = { type: "stdio", command: entry.command, args, env: variables(env) };
+    return { ...enabled, transport: withoutUndefined(transport) };
+  }
+  // Google's docs and some editors write `serverUrl`.
+  const url = typeof entry.url === "string" ? entry.url : entry.serverUrl;
+  if (typeof url === "string") {
+    const { oauth } = entry;
+    const transport = {
+      type: "http",
+      url,
+      headers: variables(entry.headers, true),
+      oauth:
+        Predicate.isObject(oauth) && typeof oauth.clientSecret === "string"
+          ? { ...oauth, clientSecret: { value: oauth.clientSecret, sensitive: true } }
+          : oauth,
+    };
+    return { ...enabled, transport: withoutUndefined(transport) };
+  }
+  return entry;
+}
+
+const withoutUndefined = (value: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined));
+
+function readMcpServerSnippets(file: unknown): unknown {
+  if (!Predicate.isObject(file)) return file;
+  const servers = (value: unknown) =>
+    Predicate.isObject(value)
+      ? Object.fromEntries(
+          Object.entries(value).map(([name, entry]) => [name, readMcpServerSnippet(entry)]),
+        )
+      : value;
+  const projects = file.projectSettingsOverrides;
+  return withoutUndefined({
+    ...file,
+    mcpServers: servers(file.mcpServers),
+    projectSettingsOverrides: Predicate.isObject(projects)
+      ? Object.fromEntries(
+          Object.entries(projects).map(([id, overrides]) => [
+            id,
+            Predicate.isObject(overrides) && overrides.mcpServers !== undefined
+              ? { ...overrides, mcpServers: servers(overrides.mcpServers) }
+              : overrides,
+          ]),
+        )
+      : projects,
+  });
+}
+
+/** Drivers read `config.binaryPath` only, so one written beside `driver` moves into `config`. */
+function readInstanceBinaryPaths(file: unknown): unknown {
+  if (!Predicate.isObject(file) || !Predicate.isObject(file.providerInstances)) return file;
+  const providerInstances = Object.fromEntries(
+    Object.entries(file.providerInstances).map(([id, instance]) => {
+      if (!Predicate.isObject(instance) || typeof instance.binaryPath !== "string") {
+        return [id, instance];
+      }
+      const { binaryPath, ...rest } = instance;
+      const config = rest.config ?? {};
+      if (!Predicate.isObject(config) || Array.isArray(config) || config.binaryPath !== undefined) {
+        return [id, instance];
+      }
+      return [id, { ...rest, config: { ...config, binaryPath } }];
+    }),
+  );
+  return { ...file, providerInstances };
+}
+
+/** A parsed settings file with the shapes the server accepts on load rewritten as T3's own. */
+export const normalizeSettingsFile = (file: unknown): unknown =>
+  readInstanceBinaryPaths(readMcpServerSnippets(file));
+
+const decodePersistedServerSettings = Schema.decodeUnknownExit(PersistedServerSettings);
+/** Decodes a parsed settings file as the server does, so standalone readers agree with it. */
+export const decodePersistedSettings = (file: unknown) =>
+  decodePersistedServerSettings(normalizeSettingsFile(file));
+export const unreadableObservability = {
+  ...DEFAULT_SERVER_SETTINGS.observability,
+  telemetry: legacyTelemetryPreferences(false),
+};
 
 export function isModelSelectionProviderEnabled(
   settings: ServerSettings,
@@ -176,6 +313,8 @@ export function resolveSpeechPostProcessingModelSelection(
 }
 
 export interface PersistedServerObservabilitySettings {
+  readonly telemetry?: ServerSettings["observability"]["telemetry"];
+  readonly telemetryRevisions?: ServerSettings["observability"]["telemetryRevisions"];
   readonly otlpTracesUrl: string | undefined;
   readonly otlpMetricsUrl: string | undefined;
   readonly otlpLogsUrl: string | undefined;
@@ -188,28 +327,28 @@ function normalizePersistedServerSettingString(
   return trimmed && trimmed.length > 0 ? trimmed : undefined;
 }
 
-function extractPersistedServerObservabilitySettings(input: {
-  readonly observability?: {
-    readonly otlpTracesUrl?: string;
-    readonly otlpMetricsUrl?: string;
-    readonly otlpLogsUrl?: string;
-  };
-}): PersistedServerObservabilitySettings {
+function extractPersistedServerObservabilitySettings(
+  observability: ServerSettings["observability"],
+): PersistedServerObservabilitySettings {
   return {
-    otlpTracesUrl: normalizePersistedServerSettingString(input.observability?.otlpTracesUrl),
-    otlpMetricsUrl: normalizePersistedServerSettingString(input.observability?.otlpMetricsUrl),
-    otlpLogsUrl: normalizePersistedServerSettingString(input.observability?.otlpLogsUrl),
+    ...(observability.telemetry ? { telemetry: observability.telemetry } : {}),
+    ...(observability.telemetryRevisions
+      ? { telemetryRevisions: observability.telemetryRevisions }
+      : {}),
+    otlpTracesUrl: normalizePersistedServerSettingString(observability.otlpTracesUrl),
+    otlpMetricsUrl: normalizePersistedServerSettingString(observability.otlpMetricsUrl),
+    otlpLogsUrl: normalizePersistedServerSettingString(observability.otlpLogsUrl),
   };
 }
 
 export function parsePersistedServerObservabilitySettings(
   raw: string,
 ): PersistedServerObservabilitySettings {
-  const decoded = decodeServerObservabilitySettingsJson(raw);
-  if (Option.isSome(decoded)) {
-    return extractPersistedServerObservabilitySettings(decoded.value);
-  }
-  return { otlpTracesUrl: undefined, otlpMetricsUrl: undefined, otlpLogsUrl: undefined };
+  const parsed = decodeSettingsFileJsonExit(raw);
+  const stored = Exit.isFailure(parsed) ? parsed : decodePersistedSettings(parsed.value);
+  return extractPersistedServerObservabilitySettings(
+    Exit.isSuccess(stored) ? stored.value.observability : unreadableObservability,
+  );
 }
 
 function shouldReplaceTextGenerationModelSelection(
@@ -384,9 +523,57 @@ function patchedIdleCompaction(
   return globalIdleCompaction(current) === "off" ? "off" : "onReturn";
 }
 
+function patchObservability(
+  current: ServerSettings["observability"],
+  patch: NonNullable<ServerSettingsPatch["observability"]>,
+  status?: TelemetryStatus,
+): ServerSettings["observability"] {
+  const previous =
+    current.telemetry ??
+    status?.preferences ??
+    legacyTelemetryPreferences(
+      Boolean(current.otlpTracesUrl || current.otlpMetricsUrl || current.otlpLogsUrl),
+    );
+  const telemetry = { ...previous, ...patch.telemetry };
+  if (status && patch.telemetry) {
+    // A renderer-only Connect build can select the channel on its primary server.
+    const channels = {
+      analytics: status.analytics,
+      connect: status.connect === "unavailable" ? status.rendererConnect : status.connect,
+      otlp: status.otlp,
+    };
+    for (const key of ["analytics", "connect", "otlp"] as const) {
+      if (!canChangeTelemetryChannel(channels[key])) telemetry[key] = previous[key];
+    }
+    if (telemetry.enabled && !Object.values(channels).some(canChangeTelemetryChannel)) {
+      telemetry.enabled = previous.enabled;
+    }
+  }
+  const next = { ...current, ...patch, telemetry };
+  const revisions = current.telemetryRevisions ?? { connect: 0, otlp: 0 };
+  const masterChanged = previous.enabled !== telemetry.enabled;
+  // Separate processes can miss an entire off/on cycle between file notifications.
+  return {
+    ...next,
+    telemetryRevisions: {
+      connect: revisions.connect + Number(masterChanged || previous.connect !== telemetry.connect),
+      otlp:
+        revisions.otlp +
+        Number(
+          masterChanged ||
+            previous.otlp !== telemetry.otlp ||
+            current.otlpTracesUrl !== next.otlpTracesUrl ||
+            current.otlpLogsUrl !== next.otlpLogsUrl ||
+            current.otlpMetricsUrl !== next.otlpMetricsUrl,
+        ),
+    },
+  };
+}
+
 export function applyServerSettingsPatch(
   current: ServerSettings,
   rawPatch: ServerSettingsPatch,
+  telemetryStatus?: TelemetryStatus,
 ): ServerSettings {
   const patch = translateLegacyProjectOverridePatch(current, rawPatch);
   const selectionPatch = patch.textGenerationModelSelection;
@@ -400,6 +587,7 @@ export function applyServerSettingsPatch(
     providerHealthRefreshInterval,
     backgroundActivityProfile,
     backgroundActivity,
+    observability: observabilityPatch,
     worktreeCleanup: worktreeCleanupPatch,
     // Merged per entry below; its `null` removals must not reach deepMerge.
     usageLimitSources: usageLimitSourcesPatch,
@@ -506,6 +694,9 @@ export function applyServerSettingsPatch(
   const next = deepMerge(current, patchForMerge);
   const nextWithReplacementsBase = {
     ...next,
+    ...(observabilityPatch && {
+      observability: patchObservability(current.observability, observabilityPatch, telemetryStatus),
+    }),
     favorites,
     providerModelPreferences: nextModelPreferences,
     ...(worktreeCleanupPatch === undefined

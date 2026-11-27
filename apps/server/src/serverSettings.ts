@@ -3,11 +3,10 @@ import {
   type McpServerName,
   type McpServerProjectOverride,
   ModelSelection,
-  ProjectId,
   ProjectScript,
+  ProjectId,
   PROVIDER_DISPLAY_NAMES,
-  keepUnknownOverrideKeys,
-  ProjectSettingsOverrides,
+  type ProjectSettingsOverrides,
   type ProviderInstanceConfig,
   type ProviderInstanceMutation,
   defaultInstanceIdForDriver,
@@ -15,12 +14,12 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   resolveProviderInstanceEnabled,
-  ResponseStreamingMode,
   ServerSettings,
   ServerSettingsError,
   type ServerSettingsPatch,
   type ManagedPolicySummary,
   globalIdleCompaction,
+  legacyTelemetryPreferences,
   isSecretReference,
   type SecretReference,
   withIdleCompaction,
@@ -38,11 +37,9 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import * as Predicate from "effect/Predicate";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -50,11 +47,17 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { redactConfiguredUrl } from "@t3tools/shared/httpObservability";
 import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
+import * as TelemetrySettingsFile from "@t3tools/shared/telemetrySettingsFile";
 import * as ServerConfig from "./config.ts";
 import { type DeepPartial, deepMerge } from "@t3tools/shared/Struct";
-import { fromJsonStringPretty, fromLenientJson } from "@t3tools/shared/schemaJson";
+import { fromJsonStringPretty } from "@t3tools/shared/schemaJson";
 import {
   applyServerSettingsPatch,
+  decodeSettingsFileJsonExit,
+  decodePersistedSettings,
+  decodeLegacySettings,
+  normalizeSettingsFile,
+  unreadableObservability,
   deriveLegacyProjectOverrides,
   fallbackTextGenerationModelSelection,
   isModelSelectionProviderEnabled,
@@ -209,8 +212,9 @@ export function redactServerSettingsForClient(
 
 const mapObservabilityUrls = (
   observability: ServerSettings["observability"],
-  f: (url: string, key: keyof ServerSettings["observability"]) => string,
+  f: (url: string, key: "otlpTracesUrl" | "otlpMetricsUrl" | "otlpLogsUrl") => string,
 ): ServerSettings["observability"] => ({
+  ...observability,
   otlpTracesUrl: f(observability.otlpTracesUrl, "otlpTracesUrl"),
   otlpMetricsUrl: f(observability.otlpMetricsUrl, "otlpMetricsUrl"),
   otlpLogsUrl: f(observability.otlpLogsUrl, "otlpLogsUrl"),
@@ -466,38 +470,6 @@ export const layerTest = (
   managedPolicy?: ManagedPolicySummary,
 ) => Layer.effect(ServerSettingsService, makeTest(overrides, managedPolicy));
 
-// Accept retired token delivery only on load so one old value cannot reset all settings.
-const PersistedResponseStreamingMode = Schema.Union([
-  ResponseStreamingMode,
-  Schema.Literal("token"),
-]).pipe(
-  Schema.decodeTo(
-    ResponseStreamingMode,
-    SchemaTransformation.transform({
-      decode: (mode) => (mode === "token" ? "paragraph" : mode),
-      encode: (mode) => mode,
-    }),
-  ),
-);
-const PersistedServerSettings = Schema.Struct({
-  ...ServerSettings.fields,
-  responseStreamingMode: PersistedResponseStreamingMode.pipe(
-    Schema.withDecodingDefault(Effect.succeed("paragraph" as const)),
-  ),
-  projectSettingsOverrides: Schema.Record(
-    ProjectId,
-    keepUnknownOverrideKeys(
-      Schema.Struct({
-        ...ProjectSettingsOverrides.fields,
-        responseStreamingMode: Schema.optionalKey(PersistedResponseStreamingMode),
-      }),
-    ),
-  ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
-});
-// Parse first and decode second, so a managed policy can fill its defaults in between.
-const decodeSettingsFileJsonExit = Schema.decodeUnknownExit(fromLenientJson(Schema.Unknown));
-const decodePersistedServerSettingsExit = Schema.decodeUnknownExit(PersistedServerSettings);
-
 /**
  * The settings on disk with the managed policy laid over them, read without the service: no
  * database, no write, no legacy migration. A missing or unreadable file reads as the defaults.
@@ -511,102 +483,6 @@ export const readServerSettingsFromDisk = Effect.gen(function* () {
     Option.isNone(raw) ? managed.defaults : decodeSettingsFile(raw.value, managed).settings,
   );
 }).pipe(Effect.withSpan("ServerSettings.readServerSettingsFromDisk"));
-const LegacyProviderSettingsJson = fromLenientJson(
-  Schema.Struct({
-    providers: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
-    bitbucket: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
-    github: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
-  }),
-);
-const decodeLegacyProviderSettingsJsonExit = Schema.decodeUnknownExit(LegacyProviderSettingsJson);
-
-/**
- * An MCP server written the way other agents' configs and server docs write one, as
- * `{command, args, env}` or `{url, headers, oauth}`, read as T3's shape. Headers (often a login)
- * and the OAuth client secret read as sensitive: clients see them redacted, and saving the
- * redacted entry moves the value to the secret store.
- */
-function readMcpServerSnippet(entry: unknown): unknown {
-  if (!Predicate.isObject(entry) || "transport" in entry) return entry;
-  const variables = (values: unknown, sensitive?: true) =>
-    Predicate.isObject(values)
-      ? Object.entries(values).map(([name, value]) => ({
-          name,
-          value,
-          ...(sensitive && { sensitive }),
-        }))
-      : values;
-  const enabled = "enabled" in entry ? { enabled: entry.enabled } : {};
-  if (typeof entry.command === "string") {
-    const { args, env } = entry;
-    const transport = { type: "stdio", command: entry.command, args, env: variables(env) };
-    return { ...enabled, transport: withoutUndefined(transport) };
-  }
-  // Google's docs and some editors write `serverUrl`.
-  const url = typeof entry.url === "string" ? entry.url : entry.serverUrl;
-  if (typeof url === "string") {
-    const { oauth } = entry;
-    const transport = {
-      type: "http",
-      url,
-      headers: variables(entry.headers, true),
-      oauth:
-        Predicate.isObject(oauth) && typeof oauth.clientSecret === "string"
-          ? { ...oauth, clientSecret: { value: oauth.clientSecret, sensitive: true } }
-          : oauth,
-    };
-    return { ...enabled, transport: withoutUndefined(transport) };
-  }
-  return entry;
-}
-
-const withoutUndefined = (value: Record<string, unknown>) =>
-  Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined));
-
-function readMcpServerSnippets(file: unknown): unknown {
-  if (!Predicate.isObject(file)) return file;
-  const servers = (value: unknown) =>
-    Predicate.isObject(value)
-      ? Object.fromEntries(
-          Object.entries(value).map(([name, entry]) => [name, readMcpServerSnippet(entry)]),
-        )
-      : value;
-  const projects = file.projectSettingsOverrides;
-  return withoutUndefined({
-    ...file,
-    mcpServers: servers(file.mcpServers),
-    projectSettingsOverrides: Predicate.isObject(projects)
-      ? Object.fromEntries(
-          Object.entries(projects).map(([id, overrides]) => [
-            id,
-            Predicate.isObject(overrides) && overrides.mcpServers !== undefined
-              ? { ...overrides, mcpServers: servers(overrides.mcpServers) }
-              : overrides,
-          ]),
-        )
-      : projects,
-  });
-}
-
-/** Drivers read `config.binaryPath` only, so one written beside `driver` moves into `config`. */
-function readInstanceBinaryPaths(file: unknown): unknown {
-  if (!Predicate.isObject(file) || !Predicate.isObject(file.providerInstances)) return file;
-  const providerInstances = Object.fromEntries(
-    Object.entries(file.providerInstances).map(([id, instance]) => {
-      if (!Predicate.isObject(instance) || typeof instance.binaryPath !== "string") {
-        return [id, instance];
-      }
-      const { binaryPath, ...rest } = instance;
-      const config = rest.config ?? {};
-      if (!Predicate.isObject(config) || Array.isArray(config) || config.binaryPath !== undefined) {
-        return [id, instance];
-      }
-      return [id, { ...rest, config: { ...config, binaryPath } }];
-    }),
-  );
-  return { ...file, providerInstances };
-}
-
 /**
  * A settings file as the server reads it: its settings, or the defaults when the file or its
  * legacy fields are rejected, with the cause. Pure, so the CLI reads files as the server does.
@@ -616,33 +492,45 @@ function decodeSettingsFile(
   managed: ManagedPolicy.ManagedPolicy["Service"]["settings"],
 ) {
   const parsed = decodeSettingsFileJsonExit(raw);
-  const decoded = Exit.isFailure(parsed)
-    ? parsed
-    : decodePersistedServerSettingsExit(
-        managed.withDefaults(readInstanceBinaryPaths(readMcpServerSnippets(parsed.value))),
-      );
-  const legacy = decodeLegacyProviderSettingsJsonExit(raw);
-  const failure = Exit.isFailure(decoded)
-    ? decoded.cause
-    : Exit.isFailure(legacy)
-      ? legacy.cause
-      : undefined;
-  const settings: ServerSettings =
-    Exit.isSuccess(decoded) && failure === undefined
-      ? decoded.value
-      : // The file may hold choices we can no longer read, so opt-in behaviour stays off.
-        {
-          ...managed.defaults,
-          continueThreadsAfterServerUpdate: false,
-          usageHistoryRetentionDays: "unlimited",
-          requireConnectDeviceApproval: true,
-          enablePreviewTunnel: false,
-          enableAgentBrowserAccess: false,
-          defaultRuntimeMode: "approval-required",
-          sidebarAutoSettleAfterDays: null,
-          sidebarAutoSettleOnMerge: false,
-        };
-  return { settings, legacy: Exit.isSuccess(legacy) ? legacy.value : undefined, failure };
+  const file = Exit.isSuccess(parsed) ? normalizeSettingsFile(parsed.value) : undefined;
+  // Standalone exporters read the stored file, where managed defaults are not available.
+  const stored = Exit.isFailure(parsed) ? parsed : decodePersistedSettings(file);
+  const withDefaults = Exit.isSuccess(parsed) ? managed.withDefaults(file) : undefined;
+  const decoded =
+    Exit.isFailure(parsed) || withDefaults === file
+      ? stored
+      : decodePersistedSettings(withDefaults);
+  const failure = Exit.isFailure(decoded) ? decoded.cause : undefined;
+  const legacy = Exit.isSuccess(parsed)
+    ? Option.getOrUndefined(decodeLegacySettings(parsed.value))
+    : undefined;
+  const readable = (): ServerSettings | undefined => {
+    if (Exit.isFailure(decoded)) return undefined;
+    const {
+      providers: _providers,
+      bitbucket: _bitbucket,
+      github: _github,
+      ...current
+    } = decoded.value;
+    return current;
+  };
+  const settings: ServerSettings = {
+    ...(readable() ??
+      // The file may hold choices we can no longer read, so opt-in behaviour stays off.
+      {
+        ...managed.defaults,
+        continueThreadsAfterServerUpdate: false,
+        usageHistoryRetentionDays: "unlimited",
+        requireConnectDeviceApproval: true,
+        enablePreviewTunnel: false,
+        enableAgentBrowserAccess: false,
+        defaultRuntimeMode: "approval-required",
+        sidebarAutoSettleAfterDays: null,
+        sidebarAutoSettleOnMerge: false,
+      }),
+    observability: Exit.isSuccess(stored) ? stored.value.observability : unreadableObservability,
+  };
+  return { settings, legacy, failure };
 }
 
 const LEGACY_BITBUCKET_SECRET_NAMES: Readonly<Record<string, string>> = {
@@ -925,7 +813,8 @@ function foldLegacyProjectSettings(
 }
 
 const make = Effect.gen(function* () {
-  const { settingsPath } = yield* ServerConfig.ServerConfig;
+  const { settingsPath, telemetry, legacyWindowsOtlp } = yield* ServerConfig.ServerConfig;
+  const telemetryFile = yield* TelemetrySettingsFile.reader;
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const secretStore = yield* ServerSecretStore.ServerSecretStore;
@@ -949,8 +838,17 @@ const make = Effect.gen(function* () {
   const watcherScope = yield* Scope.make("sequential");
   yield* Effect.addFinalizer(() => Scope.close(watcherScope, Exit.void));
 
-  const emitChange = (settings: ServerSettings) =>
-    PubSub.publish(changesPubSub, settings).pipe(Effect.asVoid);
+  let lastSettings: ServerSettings | undefined;
+  let settingsReadFailed = false;
+  const applyTelemetry = (settings: ServerSettings) => {
+    lastSettings = settings;
+    settingsReadFailed = false;
+    telemetry.update(managed.applyLocks(settings).observability);
+  };
+  const emitChange = (settings: ServerSettings) => {
+    applyTelemetry(settings);
+    return PubSub.publish(changesPubSub, settings).pipe(Effect.asVoid);
+  };
 
   const readConfigExists = fs.exists(settingsPath).pipe(
     Effect.mapError(
@@ -1062,6 +960,7 @@ const make = Effect.gen(function* () {
     let legacyProviders: Readonly<Record<string, unknown>> | undefined;
     let legacySourceControl: Parameters<typeof migrateLegacySourceControlSettings>[1] = {};
     let parseFailure = Option.none<unknown>();
+    let settingsUnavailable = false;
 
     if (yield* readConfigExists) {
       const file = decodeSettingsFile(yield* readRawConfig, managed);
@@ -1078,6 +977,9 @@ const make = Effect.gen(function* () {
           cause: file.failure,
         });
       }
+    } else if (!(yield* telemetryFile.isAbsent(settingsPath))) {
+      settingsUnavailable = true;
+      settings = { ...settings, observability: unreadableObservability };
     }
     // Settings saved by a server that kept the mode in `compactIdleThreads` move
     // it to `idleCompaction`, so that switch goes to clients as a boolean. The
@@ -1085,7 +987,7 @@ const make = Effect.gen(function* () {
     settings = withIdleCompaction(settings, globalIdleCompaction(settings));
 
     // A file that failed to decode must stay on disk for the user to repair.
-    const settingsFileTrusted = Option.isNone(parseFailure);
+    const settingsFileTrusted = !settingsUnavailable && Option.isNone(parseFailure);
     const providerHistory = yield* sql<{
       readonly providerName: string;
       readonly providerInstanceId: string | null;
@@ -1144,8 +1046,29 @@ const make = Effect.gen(function* () {
           : migrateLegacyProviderSettings(settings, legacyProviders, providerHistory),
       ),
     );
+    const { observability } = loaded;
+    const migrateWindowsOtlp =
+      settingsFileTrusted &&
+      legacyWindowsOtlp &&
+      (legacyWindowsOtlp.otlpTracesUrl ||
+        legacyWindowsOtlp.otlpMetricsUrl ||
+        legacyWindowsOtlp.otlpLogsUrl) &&
+      !observability.telemetry &&
+      !observability.otlpLogsUrl &&
+      !observability.otlpMetricsUrl &&
+      !observability.otlpTracesUrl;
+    const withWindowsOtlp = migrateWindowsOtlp
+      ? {
+          ...loaded,
+          observability: {
+            ...observability,
+            ...legacyWindowsOtlp,
+            telemetry: legacyTelemetryPreferences(true),
+          },
+        }
+      : loaded;
     const folded = settingsFileTrusted
-      ? foldLegacyProjectSettings(loaded, legacyProjectRows)
+      ? foldLegacyProjectSettings(withWindowsOtlp, legacyProjectRows)
       : loaded;
     // Remove retired keys only after copying secrets and writing the new file; failures retry on next load.
     const legacySecretsCopied = yield* Effect.forEach(
@@ -1186,7 +1109,16 @@ const make = Effect.gen(function* () {
       }
     }
     return { settings: migrated, parseFailure };
-  });
+  }).pipe(
+    Effect.tapError((error) => {
+      if (error.operation !== "check-exists" && error.operation !== "read-file") return Effect.void;
+      settingsReadFailed = true;
+      telemetry.update(unreadableObservability);
+      return lastSettings
+        ? PubSub.publish(changesPubSub, { ...lastSettings, observability: unreadableObservability })
+        : Effect.void;
+    }),
+  );
 
   const settingsCache = yield* Cache.makeWith((_key: typeof cacheKey) => loadSettingsFromDisk, {
     capacity: 1,
@@ -1195,6 +1127,7 @@ const make = Effect.gen(function* () {
 
   const getSettingsFromCache = Cache.get(settingsCache, cacheKey).pipe(
     Effect.map((loaded) => loaded.settings),
+    Effect.tap((settings) => (settingsReadFailed ? emitChange(settings) : Effect.void)),
   );
   const reloadSettings = Cache.invalidate(settingsCache, cacheKey).pipe(
     Effect.andThen(Cache.get(settingsCache, cacheKey)),
@@ -1496,6 +1429,7 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const { settings: current, parseFailure } = yield* reloadSettings;
         if (Option.isSome(parseFailure)) {
+          yield* emitChange(current);
           return yield* new ServerSettingsError({
             settingsPath,
             operation: "read-file",
@@ -1712,7 +1646,7 @@ const make = Effect.gen(function* () {
 
     const startup = Effect.gen(function* () {
       yield* startWatcher;
-      yield* reloadSettings;
+      applyTelemetry((yield* reloadSettings).settings);
     });
 
     const startupExit = yield* Effect.exit(startup);
@@ -1732,7 +1666,13 @@ const make = Effect.gen(function* () {
     updateSettings: (patch) =>
       updateAndPersistSettings(patch, (current) =>
         ensureSecretProviderWritesAllowed(patch, settingsPath).pipe(
-          Effect.as(applyServerSettingsPatch(current, patch)),
+          Effect.map(() =>
+            applyServerSettingsPatch(
+              current,
+              patch,
+              telemetry.describe(current.observability).telemetry,
+            ),
+          ),
         ),
       ),
     updateProviderInstance: (mutation, patch = {}) =>
@@ -1740,7 +1680,11 @@ const make = Effect.gen(function* () {
         Effect.gen(function* () {
           yield* ensureSecretProviderWritesAllowed(patch, settingsPath);
           yield* ensureProviderInstanceMutationAllowed(current, mutation, settingsPath);
-          const patched = applyServerSettingsPatch(current, patch);
+          const patched = applyServerSettingsPatch(
+            current,
+            patch,
+            telemetry.describe(current.observability).telemetry,
+          );
           return applyProviderInstanceMutation(patched, mutation);
         }),
       ),

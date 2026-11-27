@@ -17984,6 +17984,11 @@
   "ce6972cd8f367f64": ["Nie udało się wysłać ", ["signal"]],
   "ffdd21efa04271ce": "Proces już zakończył działanie",
   "9dc8e988e685158a": "Ten proces nie jest procesem potomnym T3 Server. Mógł już zakończyć działanie.",
+  "890f0ab5c26b55f5": [
+    "Diagnostyka dla ",
+    ["environment"],
+    ". Używane jest pierwsze połączone środowisko z tego wyboru, z pierwszeństwem dla środowiska głównego."
+  ],
   "ed33043f6024489c": "Połącz środowisko, aby zobaczyć diagnostykę.",
   "09dcfad3da6317c4": "Sprawdzanie dostępu do diagnostyki…",
   "3eb589386105b027": "Aktywne procesy",
@@ -21428,49 +21433,42 @@
   "c27287920a7628e6": ["Połączono · ", ["ms"], " ms"],
   "a93110dedc086b1c": ["Odrzucono · HTTP ", ["status"]],
   "1471c1a627424816": "Przekroczono limit czasu",
+  "dfa2cf24e0f91f1e": "Nie skonfigurowano punktu końcowego OTLP",
   "ae8232a856c7a755": "Eksport OpenTelemetry",
-  "56658a30ce5e5c0a": "Wybierz jedno środowisko, aby skonfigurować jego eksporty telemetrii.",
-  "94c6908fba9b107a": "Zapisano. Uruchom serwer ponownie, aby zastosować.",
+  "e17e88edd77c6bc8": "Rozwiń środowisko, aby skonfigurować jego odbiornik OpenTelemetry.",
   "9025be40db4cc87f": [
     "To połączenie nie ma uprawnień do zmiany ustawień na ",
     ["environment"],
     "."
   ],
   "cf24fc99165c6b36": "Podaj punkt końcowy HTTP lub HTTPS albo zostaw puste, aby wyłączyć eksport.",
-  "87fb0a5eaba4f3c3": ["Działa: ", ["url"]],
-  "e5de18ea241cee1e": "Działa: wyłączone",
-  "6d0831556a517821": "Wysyła trace'y, metryki i logi do odbiornika OTLP HTTP. Uruchom serwer ponownie, aby zastosować. Zmienne środowiskowe nadpisują te ustawienia.",
+  "f74b07f11a25268f": ["Skonfigurowany punkt końcowy: ", ["url"]],
+  "6e2b976790364e8b": "Wysyłaj trace'y, metryki i logi do odbiornika OTLP HTTP. Zmienne środowiskowe mają pierwszeństwo przed tymi ustawieniami.",
   "f7c3ae7a79ede728": "Testuj",
-  "32714b603fb8d007": [
-    "Działa: ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " z",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "v": "v"
-      }
-    }
-  ],
-  "8fb3727695864f33": [
-    "Działa: wyłączone z",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ],
   "97585565390197f6": "Odrzuć",
+  "da5d4992002a21f3": "Analityka produktu T3 (PostHog)",
+  "4270fc3cd9ef2dd6": "Śledzenie T3 Connect (Axiom)",
+  "30b15e03a81eedf7": "Mój odbiornik OpenTelemetry",
+  "b447d6cc43e835b5": "Włączone",
+  "4449b5b1ba0e0bd1": "SDK OpenTelemetry wyłączone",
+  "677cd573eb6c464e": "Zablokowane przez zarządzaną politykę",
+  "2132f2061e15bec6": "Wyłączone przez T3CODE_TELEMETRY_ENABLED",
+  "de49f75fe6f7590e": "Oczekiwanie na ustawienia powłoki",
+  "b82b421c9d4bb5df": "Niedostępne w tej kompilacji",
+  "af7051a84b6e174f": "Wszystkie eksportery sygnałów OTLP są wyłączone przez środowisko",
+  "2889f2e0e6a4eeb8": "Niekompatybilny serwer",
+  "829a550dd795943b": "Brak uprawnień",
+  "288681fe2c7311b9": "Zapisano wybór telemetrii",
+  "165944acee80a26a": "Nie potwierdzono wyboru telemetrii",
+  "5eb44d71f4211ddf": "Zablokowane przez ustawienia desktopa",
+  "d2a86a7658add30d": "Wszystkie kanały telemetrii są zablokowane",
+  "590caa418ab2f944": "Tylko mój odbiornik OpenTelemetry",
+  "8f22fa9d102c45bc": ["Aktywne kanały: ", ["count"]],
+  "b0ad5413e2969273": ["Wyłączone przez ", ["variable"]],
+  "dcd578579bd20063": "Wybrane · wysyłanie wstrzymane",
+  "55eca7057749a42a": ["Dotyczy: ", ["scope"]],
+  "1e73fa71a2da0c8e": "Wysyłaj telemetrię",
+  "6fa856fb64e9f888": "Co wysyłać",
   "9d751177d2dfe094": "Połącz",
   "1be0173cb31a7f78": "Użyj tego",
   "55691ca2a2110600": "Tytuły wątków i inny generowany tekst",
@@ -22403,6 +22401,7 @@
   "c3bdc69d53bbc007": "Polityka prywatności",
   "0c46d104588a93ed": "telemetria analityka dane użycia śledzenie kwestie prawne rezygnacja",
   "4a235d1b7925d25e": "OTel OTLP telemetria eksport punkty końcowe logi trace'y metryki Grafana",
+  "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect trace'y metryki logi",
   "ed563ada609c0b4a": "logi trace'y procesy historia zasobów awarie spany cpu pamięć",
   "6d39b0ef101b8992": "zgłoś błąd problem zespół t3 wyślij opinię agenci narzędzia automatycznie kiedy poproszę",
   "5201b8c26ff58c79": "skróty klawiszowe skróty komendy powiązania json",
@@ -23563,6 +23562,7 @@
   "e3b21669ee91d865": "Mieszane komórki zachowują stawkę każdego środowiska, dopóki ich nie edytujesz.",
   "c85fc464592e4a64": ["Niezapisane · ", ["error"]],
   "a88a5f313dac798f": "Zapisane",
+  "580b28ceaf4280ca": "Testy punktów końcowych są dostępne, gdy eksport OTLP jest aktywny.",
   "842d1da3568f931c": ["Zmiany mają zastosowanie do ", ["destination"]],
   "e9c2ea712df2dc1c": "Odrzuć oczekujące zmiany",
   "a96c8598ac960564": "Odrzuć zmiany",

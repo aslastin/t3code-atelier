@@ -16407,6 +16407,11 @@
   "ce6972cd8f367f64": ["Could not send ", ["signal"]],
   "ffdd21efa04271ce": "Process already exited",
   "9dc8e988e685158a": "The process is not a child of the T3 Server. It might already have exited.",
+  "890f0ab5c26b55f5": [
+    "Showing diagnostics for ",
+    ["environment"],
+    ". The first connected environment in this selection is used, with priority given to the primary environment."
+  ],
   "ed33043f6024489c": "Connect an environment to see diagnostics.",
   "09dcfad3da6317c4": "Checking diagnostics access…",
   "3eb589386105b027": "Live Processes",
@@ -19739,49 +19744,42 @@
   "c27287920a7628e6": ["Connected · ", ["ms"], " ms"],
   "a93110dedc086b1c": ["Rejected · HTTP ", ["status"]],
   "1471c1a627424816": "Timed out",
+  "dfa2cf24e0f91f1e": "No OTLP endpoint configured",
   "ae8232a856c7a755": "OpenTelemetry export",
-  "56658a30ce5e5c0a": "Choose one environment to configure its telemetry exports.",
-  "94c6908fba9b107a": "Saved. Restart the server to apply.",
+  "e17e88edd77c6bc8": "Expand an environment to configure its OpenTelemetry receiver.",
   "9025be40db4cc87f": [
     "This connection lacks permission to change settings on ",
     ["environment"],
     "."
   ],
   "cf24fc99165c6b36": "Enter an HTTP or HTTPS endpoint, or leave empty to disable export.",
-  "87fb0a5eaba4f3c3": ["Running: ", ["url"]],
-  "e5de18ea241cee1e": "Running: Disabled",
-  "6d0831556a517821": "Send traces, metrics, and logs to an OTLP HTTP receiver. Restart the server to apply. Environment variables override these settings.",
+  "f74b07f11a25268f": ["Configured endpoint: ", ["url"]],
+  "6e2b976790364e8b": "Send traces, metrics, and logs to an OTLP HTTP receiver. Environment variables override these settings.",
   "f7c3ae7a79ede728": "Test",
-  "32714b603fb8d007": [
-    "Running: ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " from",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "v": "v"
-      }
-    }
-  ],
-  "8fb3727695864f33": [
-    "Running: Disabled from",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ],
   "97585565390197f6": "Discard",
+  "da5d4992002a21f3": "T3 product analytics (PostHog)",
+  "4270fc3cd9ef2dd6": "T3 Connect tracing (Axiom)",
+  "30b15e03a81eedf7": "My OpenTelemetry receiver",
+  "b447d6cc43e835b5": "On",
+  "4449b5b1ba0e0bd1": "OpenTelemetry SDK disabled",
+  "677cd573eb6c464e": "Blocked by managed policy",
+  "2132f2061e15bec6": "Disabled by T3CODE_TELEMETRY_ENABLED",
+  "de49f75fe6f7590e": "Waiting for shell settings",
+  "b82b421c9d4bb5df": "Unavailable in this build",
+  "af7051a84b6e174f": "All OTLP signal exporters are disabled by the environment",
+  "2889f2e0e6a4eeb8": "Incompatible server",
+  "829a550dd795943b": "Permission denied",
+  "288681fe2c7311b9": "Telemetry choice saved",
+  "165944acee80a26a": "Telemetry choice not confirmed",
+  "5eb44d71f4211ddf": "Blocked by desktop settings",
+  "d2a86a7658add30d": "All telemetry channels are blocked",
+  "590caa418ab2f944": "Only my OpenTelemetry receiver",
+  "8f22fa9d102c45bc": ["Active channels: ", ["count"]],
+  "b0ad5413e2969273": ["Disabled by ", ["variable"]],
+  "dcd578579bd20063": "Selected · sending paused",
+  "55eca7057749a42a": ["Applies to ", ["scope"]],
+  "1e73fa71a2da0c8e": "Send telemetry",
+  "6fa856fb64e9f888": "What to send",
   "9d751177d2dfe094": "Connect",
   "1be0173cb31a7f78": "Use it",
   "55691ca2a2110600": "Thread titles and other generated text",
@@ -20651,6 +20649,7 @@
   "c3bdc69d53bbc007": "Privacy policy",
   "0c46d104588a93ed": "telemetry analytics usage data tracking legal opt out",
   "4a235d1b7925d25e": "OTel OTLP telemetry export endpoints logs traces metrics Grafana",
+  "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect traces metrics logs",
   "ed563ada609c0b4a": "logs traces processes resource history failures spans cpu memory",
   "6d39b0ef101b8992": "report bug problem t3 team send feedback agents tools automatic when i ask",
   "5201b8c26ff58c79": "keyboard shortcuts hotkeys commands bindings json",
@@ -21662,6 +21661,7 @@
   "e3b21669ee91d865": "Mixed cells keep each environment’s rate until you edit them.",
   "c85fc464592e4a64": ["Not saved · ", ["error"]],
   "a88a5f313dac798f": "Saved",
+  "580b28ceaf4280ca": "Endpoint tests are available when OTLP export is active.",
   "842d1da3568f931c": ["Changes apply to ", ["destination"]],
   "e9c2ea712df2dc1c": "Discard pending changes",
   "a96c8598ac960564": "Discard changes",

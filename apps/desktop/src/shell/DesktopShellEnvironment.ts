@@ -94,8 +94,9 @@ export class DesktopShellEnvironment extends Context.Service<
     readonly awaitDiscovery: Effect.Effect<boolean>;
     /** Whether the user's own login shell, not a fallback, gave the PATH a new terminal gets. */
     readonly awaitUserShellDiscovery: Effect.Effect<boolean>;
-    /** Whether discovery has settled (the user's shell answered or retries ran out), without waiting. */
+    /** Whether the shell that owns the user's telemetry preference has answered. */
     readonly discoveryFinished: Effect.Effect<boolean>;
+    readonly awaitSettledDiscovery: Effect.Effect<void>;
     readonly updates: Stream.Stream<DesktopShellEnvironmentSnapshot>;
   }
 >()("@t3tools/desktop/shell/DesktopShellEnvironment") {}
@@ -831,9 +832,11 @@ export const make = Effect.gen(function* () {
           ...Object.fromEntries(keptValues),
           ...(Option.isSome(path) ? { PATH: path.value } : {}),
         };
-        yield* publish(next, prepared);
+        yield* publish(next, final);
       } else if (prepared || Option.isNone(yield* Ref.get(latest))) {
-        yield* publish(patch, prepared);
+        // `discovered` also clears the backend's pending telemetry consent, which only the shell
+        // that owns the user's preference can establish.
+        yield* publish(patch, final);
       }
       if (prepared && (Option.isNone(kept) || !kept.value.pathTrusted)) {
         const cached = Object.fromEntries(
@@ -947,7 +950,12 @@ export const make = Effect.gen(function* () {
       Effect.andThen(Deferred.await(discovered)),
       Effect.map(({ fromUserShell }) => fromUserShell),
     ),
-    discoveryFinished: Deferred.isDone(settledDiscovery),
+    discoveryFinished: Ref.get(latest).pipe(
+      Effect.map((snapshot) => Option.isSome(snapshot) && snapshot.value.discovered === true),
+    ),
+    awaitSettledDiscovery: installIntoProcess.pipe(
+      Effect.andThen(Deferred.await(settledDiscovery)),
+    ),
     updates,
   });
 });

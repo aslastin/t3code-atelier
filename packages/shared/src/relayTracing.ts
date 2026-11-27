@@ -1,3 +1,4 @@
+import { bindExporter, switchingTracer, type ExportChannel } from "./telemetryConsent.ts";
 import * as Cause from "effect/Cause";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
@@ -8,7 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Tracer from "effect/Tracer";
 import { HttpClient, HttpClientResponse } from "effect/http";
-import { OtlpSerialization, OtlpTracer } from "effect/observability";
+import { OtlpExporter, OtlpSerialization, OtlpTracer } from "effect/observability";
 
 export interface RelayClientTracingConfig {
   readonly tracesUrl: string;
@@ -166,13 +167,17 @@ function gatedTracer(delegate: Tracer.Tracer, isEnabled: () => boolean): Tracer.
 export function layer(
   config: RelayClientTracingConfig | null,
   resource: RelayClientTracingResource,
-  options?: { readonly isEnabled?: () => boolean },
+  options?: {
+    readonly isEnabled?: () => boolean;
+    readonly channel?: ExportChannel;
+    readonly refresh?: Effect.Effect<void>;
+  },
 ): Layer.Layer<never, never, HttpClient.HttpClient> {
   if (config === null) {
     return Layer.succeed(RelayClientTracer, Option.none());
   }
 
-  const layerTracer = OtlpTracer.layer({
+  const settings = {
     url: config.tracesUrl,
     headers: {
       Authorization: `Bearer ${config.tracesToken}`,
@@ -190,7 +195,19 @@ export function layer(
         ...resource.attributes,
       },
     },
-  }).pipe(
+  };
+  const layerTracer = (
+    options?.channel
+      ? Layer.effect(
+          Tracer.Tracer,
+          bindExporter(
+            options.channel,
+            (url) => OtlpTracer.make({ ...settings, url }),
+            options.refresh,
+          ).pipe(Effect.map(switchingTracer)),
+        ).pipe(Layer.provide(OtlpExporter.layerFlusher))
+      : OtlpTracer.layer(settings)
+  ).pipe(
     Layer.provide(OtlpSerialization.layerJson),
     // An operator's OTEL_RESOURCE_ATTRIBUTES describe their machines for their own receiver.
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),

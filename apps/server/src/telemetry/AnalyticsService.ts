@@ -1,10 +1,8 @@
 // T3 ingest retains events and deduplicates retries by UUID.
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { isCiEnvironment, isDoNotTrackSet } from "@t3tools/shared/otelEnvironment";
 import type { ClientOs } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
-import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -74,7 +72,6 @@ const TelemetryEnvConfig = Config.all({
   ingestHost: Config.String("T3CODE_TELEMETRY_HOST").pipe(
     Config.withDefault("https://ingest.t3.codes"),
   ),
-  enabled: Config.Boolean("T3CODE_TELEMETRY_ENABLED").pipe(Config.option),
   flushBatchSize: Config.Number("T3CODE_TELEMETRY_FLUSH_BATCH_SIZE").pipe(Config.withDefault(20)),
   maxBufferedEvents: Config.Number("T3CODE_TELEMETRY_MAX_BUFFERED_EVENTS").pipe(
     Config.withDefault(1_000),
@@ -110,7 +107,7 @@ const wslDistroFamily = (distroName: string): string | undefined => {
 export class AnalyticsService extends Context.Service<
   AnalyticsService,
   {
-    /** Whether the event was queued to send; false when telemetry is off. */
+    /** Whether the event was queued to send; false while product analytics is off or paused. */
     readonly record: (
       event: string,
       properties?: Readonly<Record<string, unknown>>,
@@ -147,50 +144,37 @@ function serverOsFromNodePlatform(platform: string): ClientOs {
 }
 
 /** @public */
-/** @public */
 export const make = Effect.gen(function* () {
   const telemetryConfig = yield* TelemetryEnvConfig;
-  const hostEnvironment = yield* HostProcess.Environment;
-  const awaitingShellConsent = hostEnvironment.T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING === "1";
-  const enabledByDefault = !isCiEnvironment(hostEnvironment);
-  const enabledAtStartup = Option.getOrElse(telemetryConfig.enabled, () => enabledByDefault);
-  // A managed policy can switch analytics off over the environment, never on.
-  const policyAllows =
-    ManagedPolicy.deniedBy(yield* ManagedPolicy.ManagedPolicy, "telemetry") === undefined;
-  // A cached PATH does not establish consent from the current login shell.
-  const telemetryEnabled = Effect.suspend(() => {
-    if (!enabledAtStartup || !policyAllows || isDoNotTrackSet(hostEnvironment))
-      return Effect.succeed(false);
-    if (!awaitingShellConsent) return Effect.succeed(true);
-    if (hostEnvironment.T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING === "1")
-      return Effect.succeed(false);
-    const preference = hostEnvironment.T3CODE_TELEMETRY_ENABLED;
-    return Config.Boolean("T3CODE_TELEMETRY_ENABLED").pipe(
-      Config.withDefault(enabledByDefault),
-      Effect.provideService(
-        ConfigProvider.ConfigProvider,
-        ConfigProvider.fromEnv({
-          env: preference === undefined ? {} : { T3CODE_TELEMETRY_ENABLED: preference },
-        }),
-      ),
-      Effect.orElseSucceed(() => false),
-    );
-  });
+  const policy = yield* ManagedPolicy.ManagedPolicy;
   const httpClient = yield* HttpClient.HttpClient;
   const serverConfig = yield* ServerConfig.ServerConfig;
   const { distinctId, installId } = yield* getTelemetryIdentity;
   const crypto = yield* SecureRandom.SecureRandom;
-  const bufferRef = yield* Ref.make<ReadonlyArray<BufferedAnalyticsEvent>>([]);
-  const deliveryRef = yield* Ref.make<DeliveryState>({
-    failedBatch: [],
-    batchAttempts: 0,
-    firstFailedAt: 0,
-    failures: 0,
-    retryAt: 0,
+  const channel = serverConfig.telemetry.analytics;
+  serverConfig.telemetry.setManaged(ManagedPolicy.deniedBy(policy, "telemetry") !== undefined);
+  let bufferRef = Ref.makeUnsafe<ReadonlyArray<BufferedAnalyticsEvent>>([]);
+  const newDelivery = () =>
+    Ref.makeUnsafe<DeliveryState>({
+      failedBatch: [],
+      batchAttempts: 0,
+      firstFailedAt: 0,
+      failures: 0,
+      retryAt: 0,
+    });
+  let deliveryRef = newDelivery();
+  const newOwners = () =>
+    Ref.makeUnsafe<Readonly<Record<"server" | "client", ReadonlySet<string>>>>({
+      server: new Set(),
+      client: new Set(),
+    });
+  let recordedOwnersRef = newOwners();
+  const unsubscribe = channel.subscribe(() => {
+    bufferRef = Ref.makeUnsafe<ReadonlyArray<BufferedAnalyticsEvent>>([]);
+    deliveryRef = newDelivery();
+    recordedOwnersRef = newOwners();
   });
-  const recordedOwnersRef = yield* Ref.make<
-    Readonly<Record<"server" | "client", ReadonlySet<string>>>
-  >({ server: new Set(), client: new Set() });
+  yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
   // The background flush and the shutdown flush must not send the same batch at once.
   const flushLock = yield* Semaphore.make(1);
   const clientType = serverConfig.mode === "desktop" ? "desktop-app" : "cli-web-client";
@@ -201,6 +185,7 @@ export const make = Effect.gen(function* () {
   );
 
   const enqueueBufferedEvent = (
+    lease: typeof channel.current,
     uuid: string,
     event: string,
     properties: Readonly<Record<string, unknown>> | undefined,
@@ -208,6 +193,8 @@ export const make = Effect.gen(function* () {
   ) =>
     Effect.flatMap(DateTime.now, (now) =>
       Ref.modify(bufferRef, (current) => {
+        if (channel.current !== lease)
+          return [{ size: current.length, dropped: false }, current] as const;
         const appended = [
           ...current,
           {
@@ -236,8 +223,9 @@ export const make = Effect.gen(function* () {
 
   const sendBatch = Effect.fn("AnalyticsService.sendBatch")(function* (
     events: ReadonlyArray<BufferedAnalyticsEvent>,
+    lease: typeof channel.current,
   ) {
-    if (!(yield* telemetryEnabled) || !distinctId) return;
+    if (!lease || channel.current !== lease || !distinctId) return;
 
     const payload = {
       api_key: telemetryConfig.ingestKey,
@@ -281,26 +269,30 @@ export const make = Effect.gen(function* () {
   });
 
   // An anonymous event goes out alone, or the ingest could link it to the other events by request.
-  const takeBatch = Ref.modify(bufferRef, (current) => {
-    const next = current.findIndex((event) => event.anonymous);
-    if (next === 0) return [current.slice(0, 1), current.slice(1)] as const;
-    const linked = current.slice(0, next === -1 ? current.length : next);
-    const batch = linked.slice(0, telemetryConfig.flushBatchSize);
-    return [batch, current.slice(batch.length)] as const;
-  });
+  const takeBatch = () =>
+    Ref.modify(bufferRef, (current) => {
+      const next = current.findIndex((event) => event.anonymous);
+      if (next === 0) return [current.slice(0, 1), current.slice(1)] as const;
+      const linked = current.slice(0, next === -1 ? current.length : next);
+      const batch = linked.slice(0, telemetryConfig.flushBatchSize);
+      return [batch, current.slice(batch.length)] as const;
+    });
 
   // Back off even after dropping rejected batches so bad API keys cannot drain the queue in a tight loop.
   const flush: AnalyticsService["Service"]["flush"] = Effect.gen(function* () {
     while (true) {
-      const delivery = yield* Ref.get(deliveryRef);
-      const batch = delivery.failedBatch.length > 0 ? delivery.failedBatch : yield* takeBatch;
+      const lease = channel.current;
+      if (!lease) return;
+      const destination = deliveryRef;
+      const delivery = yield* Ref.get(destination);
+      const batch = delivery.failedBatch.length > 0 ? delivery.failedBatch : yield* takeBatch();
       if (batch.length === 0) {
         return;
       }
 
-      const sent = yield* Effect.result(sendBatch(batch));
+      const sent = yield* Effect.result(sendBatch(batch, lease));
       if (Result.isSuccess(sent)) {
-        yield* Ref.set(deliveryRef, {
+        yield* Ref.set(destination, {
           failedBatch: [],
           batchAttempts: 0,
           firstFailedAt: 0,
@@ -321,7 +313,7 @@ export const make = Effect.gen(function* () {
         error.reason._tag === "StatusCodeError" &&
         REJECTED_BATCH_STATUSES.has(error.reason.response.status);
       if (!rejected && now - firstFailedAt < MAX_BATCH_RETRY_MS) {
-        yield* Ref.set(deliveryRef, {
+        yield* Ref.set(destination, {
           failedBatch: batch,
           batchAttempts,
           firstFailedAt,
@@ -334,7 +326,7 @@ export const make = Effect.gen(function* () {
         });
         return;
       }
-      yield* Ref.set(deliveryRef, {
+      yield* Ref.set(destination, {
         failedBatch: [],
         batchAttempts: 0,
         firstFailedAt: 0,
@@ -360,13 +352,15 @@ export const make = Effect.gen(function* () {
 
   const record: AnalyticsService["Service"]["record"] = Effect.fn("AnalyticsService.record")(
     function* (event, properties, options) {
-      if (!(yield* telemetryEnabled) || !distinctId) return false;
+      const lease = channel.current;
+      if (!lease || !distinctId) return false;
 
       // Catch Node UUID defects too; best-effort telemetry drops events without UUIDs.
       const uuid = yield* Effect.exit(crypto.uuidV7());
       if (Exit.isFailure(uuid)) return false;
 
       const enqueueResult = yield* enqueueBufferedEvent(
+        lease,
         uuid.value,
         event,
         properties,
@@ -385,24 +379,26 @@ export const make = Effect.gen(function* () {
   const recordOwners: AnalyticsService["Service"]["recordOwners"] = Effect.fn(
     "AnalyticsService.recordOwners",
   )((owners, observedBy) =>
-    Effect.forEach(
-      owners,
-      ({ source, ownerId }) =>
-        Ref.modify(recordedOwnersRef, (recorded) => {
-          const key = `${source}:${ownerId}`;
-          const seen = recorded[observedBy];
-          return seen.has(key) || seen.size >= MAX_RECORDED_OWNERS
-            ? [false, recorded]
-            : [true, { ...recorded, [observedBy]: new Set(seen).add(key) }];
-        }).pipe(
-          Effect.flatMap((isNew) =>
-            isNew
-              ? record("install.owner_observed", { ownerSource: source, ownerId, observedBy })
-              : Effect.void,
-          ),
+    !channel.current
+      ? Effect.void
+      : Effect.forEach(
+          owners,
+          ({ source, ownerId }) =>
+            Ref.modify(recordedOwnersRef, (recorded) => {
+              const key = `${source}:${ownerId}`;
+              const seen = recorded[observedBy];
+              return seen.has(key) || seen.size >= MAX_RECORDED_OWNERS
+                ? [false, recorded]
+                : [true, { ...recorded, [observedBy]: new Set(seen).add(key) }];
+            }).pipe(
+              Effect.flatMap((isNew) =>
+                isNew
+                  ? record("install.owner_observed", { ownerSource: source, ownerId, observedBy })
+                  : Effect.void,
+              ),
+            ),
+          { discard: true },
         ),
-      { discard: true },
-    ),
   );
 
   yield* Effect.forever(Effect.sleep(FLUSH_INTERVAL_MS).pipe(Effect.andThen(flushWhenDue)), {

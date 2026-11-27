@@ -8,9 +8,9 @@ const load = (env: Record<string, string>) =>
   OtelEnvironment.load.pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))));
 
 const SPEC_OFF =
-  "OTEL_SDK_DISABLED is set, so no telemetry is exported, whatever configured it; set T3CODE_OTEL_SDK_DISABLED=false to export anyway";
+  "OTEL_SDK_DISABLED is set, so OpenTelemetry export is disabled, whatever configured it; set T3CODE_OTEL_SDK_DISABLED=false to export anyway";
 const T3_OFF =
-  "T3CODE_OTEL_SDK_DISABLED is set, so no telemetry is exported, whatever configured it";
+  "T3CODE_OTEL_SDK_DISABLED is set, so OpenTelemetry export is disabled, whatever configured it";
 
 describe("OtelEnvironment", () => {
   it.effect.each([
@@ -155,7 +155,7 @@ describe("OtelEnvironment", () => {
     it.each([
       {
         name: "T3CODE_OTLP_*_URL wins over a signal the OTEL variables turned off",
-        otel: withLogs(OtelEnvironment.OtelSignal.Off()),
+        otel: withLogs(OtelEnvironment.OtelSignal.Off({ variable: "OTEL_LOGS_EXPORTER" })),
         t3Url: "http://t3:4318/v1/logs",
         expected: {
           url: "http://t3:4318/v1/logs",
@@ -181,7 +181,7 @@ describe("OtelEnvironment", () => {
       },
       {
         name: "a signal the OTEL variables turned off does not fall through",
-        otel: withLogs(OtelEnvironment.OtelSignal.Off()),
+        otel: withLogs(OtelEnvironment.OtelSignal.Off({ variable: "OTEL_LOGS_EXPORTER" })),
         t3Url: undefined,
         expected: undefined,
       },
@@ -206,6 +206,17 @@ describe("OtelEnvironment", () => {
           source: "bootstrap" as const,
         },
       },
+      {
+        name: "a desktop bootstrap URL keeps precedence when the saved setting has the same value",
+        otel: withLogs(OtelEnvironment.OtelSignal.Unset()),
+        t3Url: undefined,
+        bootstrapUrl: " http://settings:4318/v1/logs ",
+        expected: {
+          url: "http://settings:4318/v1/logs",
+          export: t3Export,
+          source: "bootstrap" as const,
+        },
+      },
     ])("$name", ({ otel, t3Url, bootstrapUrl = "", expected }) => {
       assert.deepStrictEqual(
         OtelEnvironment.resolveSignalEndpoint(
@@ -221,6 +232,18 @@ describe("OtelEnvironment", () => {
 });
 
 describe("isRelayTracingEnabled", () => {
+  it("names the variable that keeps T3 telemetry off", () => {
+    const blockedBy = OtelEnvironment.t3TelemetryBlockedBy;
+    assert.isUndefined(blockedBy({}));
+    assert.equal(blockedBy({ T3CODE_TELEMETRY_ENABLED: "off" }), "T3CODE_TELEMETRY_ENABLED");
+    assert.equal(blockedBy({ GITHUB_ACTIONS: "true" }), "GITHUB_ACTIONS");
+    assert.isUndefined(blockedBy({ CI: "1", T3CODE_TELEMETRY_ENABLED: "true" }));
+    assert.equal(
+      blockedBy({ DO_NOT_TRACK: "1", T3CODE_TELEMETRY_ENABLED: "true" }),
+      "DO_NOT_TRACK",
+    );
+  });
+
   it("turns off for DO_NOT_TRACK, even when T3 telemetry is on", () => {
     assert.isFalse(OtelEnvironment.isRelayTracingEnabled({ DO_NOT_TRACK: "1" }));
     assert.isFalse(

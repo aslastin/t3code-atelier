@@ -14,11 +14,14 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 
 import {
+  DEFAULT_SERVER_SETTINGS,
   DesktopBackendBootstrap,
   type DesktopBackendBootstrap as DesktopBackendBootstrapValue,
 } from "@t3tools/contracts";
+import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import * as NetService from "@t3tools/shared/Net";
 import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
 import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
@@ -39,6 +42,22 @@ import { resolveServerConfig } from "./config.ts";
 
 const deriveExplicitServerPaths = (baseDir: string, devUrl: URL | undefined) =>
   deriveServerPaths(baseDir, devUrl, { baseDirIsExplicit: true });
+
+const minimalDesktopFlags = (baseDir: string) => ({
+  mode: Option.some("desktop" as const),
+  port: Option.some(4888),
+  host: Option.none<string>(),
+  baseDir: Option.some(baseDir),
+  cwd: Option.none<string>(),
+  devUrl: Option.none<URL>(),
+  noBrowser: Option.none<boolean>(),
+  bootstrapFd: Option.none<number>(),
+  autoBootstrapProjectFromCwd: Option.none<boolean>(),
+  logWebSocketEvents: Option.none<boolean>(),
+  tailscaleServeEnabled: Option.none<boolean>(),
+  tailscaleServePort: Option.none<number>(),
+  lan: Option.none<boolean>(),
+});
 
 const encodeDesktopBootstrap = Schema.encodeEffect(Schema.fromJsonString(DesktopBackendBootstrap));
 const encodeUnknownJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
@@ -90,11 +109,14 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
     devAllowedOrigins: [],
   } as const;
 
-  const openBootstrapFd = Effect.fn(function* (payload: DesktopBackendBootstrapValue) {
+  const openBootstrapFd = Effect.fn(function* (
+    payload: DesktopBackendBootstrapValue,
+    trailingLines = "",
+  ) {
     const fs = yield* FileSystem.FileSystem;
     const filePath = yield* fs.makeTempFileScoped({ prefix: "t3-bootstrap-", suffix: ".ndjson" });
     const encoded = yield* encodeDesktopBootstrap(payload);
-    yield* fs.writeFileString(filePath, `${encoded}\n`);
+    yield* fs.writeFileString(filePath, `${encoded}\n${trailingLines}`);
     return yield* Effect.acquireRelease(
       Effect.sync(() => NodeFS.openSync(filePath, "r")),
       // Windows cannot reopen the fd through /proc or /dev/fd, so the reader closes it.
@@ -334,6 +356,7 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
       );
 
       expect(resolved).toEqual({
+        telemetry: expect.anything(),
         logLevel: "Debug",
         ...defaultObservabilityConfig,
         mode: "web",
@@ -353,6 +376,109 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
         tailscaleServePort: 443,
       });
     }),
+  );
+
+  it.effect("uses the final desktop shell preference and reports disabled signal exporters", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const base = yield* fs.makeTempDirectoryScoped({ prefix: "t3-telemetry-limits-" });
+      const startupEnv = {
+        T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING: "1",
+        T3CODE_TELEMETRY_ENABLED: "false",
+        OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318",
+        OTEL_TRACES_EXPORTER: "none",
+        OTEL_METRICS_EXPORTER: "none",
+        OTEL_LOGS_EXPORTER: "none",
+      };
+      const env: NodeJS.ProcessEnv = { ...startupEnv };
+      const config = yield* resolveServerConfig(minimalDesktopFlags(base), Option.none()).pipe(
+        Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: startupEnv }))),
+        Effect.provideService(HostProcess.Environment, env),
+        Effect.provide(NetService.layer),
+      );
+      const control = config.telemetry;
+      const legacyStatus = control.describe().telemetry;
+      expect(legacyStatus.preferences.otlp).toBe(true);
+      expect(
+        applyServerSettingsPatch(
+          DEFAULT_SERVER_SETTINGS,
+          { observability: { telemetry: { analytics: true } } },
+          legacyStatus,
+        ).observability.telemetry?.otlp,
+      ).toBe(true);
+      control.setManaged(false);
+      control.update({
+        telemetry: { enabled: true, analytics: true, connect: false, otlp: true },
+        otlpTracesUrl: "http://localhost:4318/v1/traces",
+      });
+      expect(control.describe().telemetry.analytics).toBe("pending");
+      delete env.T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING;
+      env.T3CODE_TELEMETRY_ENABLED = "true";
+      control.refresh();
+      expect(control.describe().telemetry.analytics).toBe("on");
+      expect(control.describe().telemetry.otlp).toBe("exporters");
+    }),
+  );
+
+  it.effect("keeps the operator's OTLP headers off an endpoint saved after startup", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cli-config-otlp-late-" });
+      const resolved = yield* resolveServerConfig(minimalDesktopFlags(baseDir), Option.none()).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            ConfigProvider.layer(
+              ConfigProvider.fromEnv({ env: { T3CODE_OTLP_HEADERS: "x-key=secret" } }),
+            ),
+            NetService.layer,
+          ),
+        ),
+      );
+      // No endpoint is configured yet, so these exports can only serve one saved in Settings.
+      for (const signal of ["Traces", "Metrics", "Logs"] as const) {
+        expect(resolved[`otlp${signal}Url`]).toBeUndefined();
+        expect(resolved[`otlp${signal}Export`].headers).toBeUndefined();
+      }
+    }),
+  );
+
+  it.effect.each([
+    { line: "false\n", distroSetting: undefined, expected: "environment" },
+    { line: "true\n", distroSetting: undefined, expected: "on" },
+    { line: "true\n", distroSetting: "false", expected: "environment" },
+    { line: "", distroSetting: undefined, expected: "environment" },
+    { line: "unexpected\n", distroSetting: undefined, expected: "environment" },
+  ])(
+    "applies the WSL host decision $line with distro setting $distroSetting",
+    ({ line, distroSetting, expected }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const base = yield* fs.makeTempDirectoryScoped({ prefix: "t3-wsl-telemetry-" });
+        const fd = yield* openBootstrapFd(
+          makeDesktopBootstrap({ pendingHostTelemetry: true }),
+          line,
+        );
+        const env: NodeJS.ProcessEnv = {
+          T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING: "1",
+          ...(distroSetting && { T3CODE_TELEMETRY_ENABLED: distroSetting }),
+        };
+        const config = yield* resolveServerConfig(
+          { ...minimalDesktopFlags(base), bootstrapFd: Option.some(fd) },
+          Option.none(),
+        ).pipe(
+          Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
+          Effect.provideService(HostProcess.Environment, env),
+          Effect.provide(NetService.layer),
+        );
+        config.telemetry.setManaged(false);
+        config.telemetry.update({
+          telemetry: { enabled: true, analytics: true, connect: false, otlp: false },
+        });
+        const limits = yield* config.telemetry.subscribeLimitChanges;
+        if (config.telemetry.describe().telemetry.analytics === "pending")
+          yield* Stream.runHead(limits);
+        expect(config.telemetry.describe().telemetry.analytics).toBe(expected);
+      }),
   );
 
   it.effect("forces noBrowser and disables auto-bootstrap for headless startup presentation", () =>
@@ -398,6 +524,7 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
       );
 
       expect(resolved).toEqual({
+        telemetry: expect.anything(),
         logLevel: "Info",
         ...defaultObservabilityConfig,
         mode: "web",

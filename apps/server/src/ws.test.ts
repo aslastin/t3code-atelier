@@ -1026,6 +1026,7 @@ it.effect.each([
   "direct-cached",
   "direct-failed",
   "direct-interrupted",
+  "telemetry",
 ] as const)(
   "%s endpoint discovery preserves initial config and updates through discovery and ACK",
   (discovery) =>
@@ -1200,6 +1201,18 @@ it.effect.each([
       );
       assert.isFalse(snapshot.config.settings.defaultAutoPull);
       assert.deepEqual(snapshot.config.keybindings, omitKeybindings ? [] : initialKeybindings);
+      if (discovery === "telemetry") {
+        const { telemetry } = yield* ServerConfigModule.ServerConfig;
+        const blocked = snapshot.config.observability.telemetry?.analytics === "policy";
+        telemetry.setManaged(!blocked);
+        yield* acknowledge;
+        const update = yield* Queue.take(responses);
+        assert.equal(update.type, "settingsUpdated");
+        if (update.type === "settingsUpdated") {
+          assert.equal(update.payload.observability?.telemetry?.analytics === "policy", !blocked);
+        }
+        return yield* server.write(0, { _tag: "Interrupt", requestId, interruptors: [] });
+      }
       const duringDiscovery = yield* settings.updateSettings({ defaultAutoPull: true });
       const duringAck = yield* keybindings.upsertKeybindingRule({
         key: "mod+alt+y",

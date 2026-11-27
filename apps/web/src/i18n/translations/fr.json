@@ -16691,6 +16691,11 @@
   "ce6972cd8f367f64": ["Impossible d’envoyer ", ["signal"]],
   "ffdd21efa04271ce": "Le processus est déjà terminé",
   "9dc8e988e685158a": "Le processus n’est pas un enfant du serveur T3. Il est peut-être déjà terminé.",
+  "890f0ab5c26b55f5": [
+    "Les données de diagnostic affichées proviennent de ",
+    ["environment"],
+    ". Le premier environnement connecté de la sélection est utilisé, avec priorité à l’environnement principal."
+  ],
   "ed33043f6024489c": "Connectez un environnement pour voir les diagnostics.",
   "09dcfad3da6317c4": "Vérification de l’accès aux diagnostics…",
   "3eb589386105b027": "Processus actifs",
@@ -20064,49 +20069,42 @@
   "c27287920a7628e6": ["Connecté · ", ["ms"], " ms"],
   "a93110dedc086b1c": ["Refusé · HTTP ", ["status"]],
   "1471c1a627424816": "Délai dépassé",
+  "dfa2cf24e0f91f1e": "Aucune adresse OTLP configurée",
   "ae8232a856c7a755": "Export OpenTelemetry",
-  "56658a30ce5e5c0a": "Choisissez un environnement pour configurer ses exports de télémétrie.",
-  "94c6908fba9b107a": "Enregistré. Redémarrez le serveur pour appliquer.",
+  "e17e88edd77c6bc8": "Développez un environnement pour configurer son récepteur OpenTelemetry.",
   "9025be40db4cc87f": [
     "Cette connexion n’est pas autorisée à modifier les paramètres sur ",
     ["environment"],
     "."
   ],
   "cf24fc99165c6b36": "Saisissez un point de terminaison HTTP ou HTTPS, ou laissez vide pour désactiver l’export.",
-  "87fb0a5eaba4f3c3": ["En cours : ", ["url"]],
-  "e5de18ea241cee1e": "Exécution : désactivée",
-  "6d0831556a517821": "Envoie les traces, métriques et journaux à un récepteur OTLP HTTP. Redémarrez le serveur pour appliquer. Les variables d’environnement remplacent ces paramètres.",
+  "f74b07f11a25268f": ["Point de terminaison configuré : ", ["url"]],
+  "6e2b976790364e8b": "Envoyez les traces, les métriques et les journaux vers un récepteur HTTP OTLP. Les variables d’environnement ont priorité sur ces paramètres.",
   "f7c3ae7a79ede728": "Tester",
-  "32714b603fb8d007": [
-    "En cours : ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " depuis",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "v": "v"
-      }
-    }
-  ],
-  "8fb3727695864f33": [
-    "Exécution : désactivée depuis",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ],
   "97585565390197f6": "Abandonner",
+  "da5d4992002a21f3": "Analyse de l’utilisation de T3 (PostHog)",
+  "4270fc3cd9ef2dd6": "Traçage de T3 Connect (Axiom)",
+  "30b15e03a81eedf7": "Mon récepteur OpenTelemetry",
+  "b447d6cc43e835b5": "Activé",
+  "4449b5b1ba0e0bd1": "SDK OpenTelemetry désactivé",
+  "677cd573eb6c464e": "Bloqué par la politique de l’organisation",
+  "2132f2061e15bec6": "Désactivé par T3CODE_TELEMETRY_ENABLED",
+  "de49f75fe6f7590e": "En attente des paramètres du shell",
+  "b82b421c9d4bb5df": "Indisponible dans cette version",
+  "af7051a84b6e174f": "L’environnement désactive tous les exportateurs de signaux OTLP",
+  "2889f2e0e6a4eeb8": "Serveur incompatible",
+  "829a550dd795943b": "Autorisation refusée",
+  "288681fe2c7311b9": "Choix de télémétrie enregistré",
+  "165944acee80a26a": "Choix de télémétrie non confirmé",
+  "5eb44d71f4211ddf": "Bloqué par les paramètres de l’application de bureau",
+  "d2a86a7658add30d": "Tous les canaux de télémétrie sont bloqués",
+  "590caa418ab2f944": "Uniquement mon récepteur OpenTelemetry",
+  "8f22fa9d102c45bc": ["Canaux actifs : ", ["count"]],
+  "b0ad5413e2969273": ["Désactivé par ", ["variable"]],
+  "dcd578579bd20063": "Sélectionné · envoi en pause",
+  "55eca7057749a42a": ["S’applique à ", ["scope"]],
+  "1e73fa71a2da0c8e": "Envoyer la télémétrie",
+  "6fa856fb64e9f888": "Données à envoyer",
   "9d751177d2dfe094": "Connexion",
   "1be0173cb31a7f78": "L’utiliser",
   "55691ca2a2110600": "Titres des fils et autres textes générés",
@@ -21025,6 +21023,7 @@
   "c3bdc69d53bbc007": "Politique de confidentialité",
   "0c46d104588a93ed": "télémétrie analytique données d’utilisation suivi mentions légales refuser",
   "4a235d1b7925d25e": "OTel OTLP télémétrie export points de terminaison journaux traces métriques Grafana",
+  "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect traces métriques journaux",
   "ed563ada609c0b4a": "journaux traces processus historique des ressources échecs spans cpu mémoire",
   "6d39b0ef101b8992": "rapport bug problème t3 équipe envoyer retour agents outils automatique à ma demande",
   "5201b8c26ff58c79": "raccourcis clavier touches commandes associations json",
@@ -22048,6 +22047,7 @@
   "e3b21669ee91d865": "Les cellules mixtes gardent le tarif de chaque environnement jusqu’à ce que vous les modifiiez.",
   "c85fc464592e4a64": ["Non enregistré · ", ["error"]],
   "a88a5f313dac798f": "Enregistré",
+  "580b28ceaf4280ca": "Les points de terminaison peuvent être testés lorsque l’export OTLP est actif.",
   "842d1da3568f931c": ["Les modifications s’appliquent à ", ["destination"]],
   "e9c2ea712df2dc1c": "Abandonner les modifications en attente",
   "a96c8598ac960564": "Abandonner les modifications",

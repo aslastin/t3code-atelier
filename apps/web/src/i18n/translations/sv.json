@@ -16528,6 +16528,11 @@
   "ce6972cd8f367f64": ["Kunde inte skicka ", ["signal"]],
   "ffdd21efa04271ce": "Processen har redan avslutats",
   "9dc8e988e685158a": "Processen är inte en underprocess till T3-servern. Den kan redan ha avslutats.",
+  "890f0ab5c26b55f5": [
+    "Visar diagnostik för ",
+    ["environment"],
+    ". Den första anslutna miljön i urvalet används. Den primära miljön har företräde om den ingår och är ansluten."
+  ],
   "ed33043f6024489c": "Anslut en miljö för att se diagnostik.",
   "09dcfad3da6317c4": "Kontrollerar åtkomst till diagnostik…",
   "3eb589386105b027": "Aktiva processer",
@@ -19859,49 +19864,42 @@
   "c27287920a7628e6": ["Ansluten · ", ["ms"], " ms"],
   "a93110dedc086b1c": ["Avvisad · HTTP ", ["status"]],
   "1471c1a627424816": "Tidsgränsen överskreds",
+  "dfa2cf24e0f91f1e": "Ingen OTLP-adress har angetts",
   "ae8232a856c7a755": "OpenTelemetry-export",
-  "56658a30ce5e5c0a": "Välj en miljö för att konfigurera dess telemetriexport.",
-  "94c6908fba9b107a": "Sparat. Starta om servern för att tillämpa.",
+  "e17e88edd77c6bc8": "Fäll ut en miljö för att konfigurera dess OpenTelemetry-mottagare.",
   "9025be40db4cc87f": [
     "Den här anslutningen saknar behörighet att ändra inställningar på ",
     ["environment"],
     "."
   ],
   "cf24fc99165c6b36": "Ange en HTTP- eller HTTPS-slutpunkt, eller lämna tomt för att inaktivera export.",
-  "87fb0a5eaba4f3c3": ["Körs: ", ["url"]],
-  "e5de18ea241cee1e": "Körning: inaktiverad",
-  "6d0831556a517821": "Skicka spårningar, mätvärden och loggar till en OTLP HTTP-mottagare. Starta om servern för att tillämpa. Miljövariabler åsidosätter de här inställningarna.",
+  "f74b07f11a25268f": ["Konfigurerad slutpunkt: ", ["url"]],
+  "6e2b976790364e8b": "Skicka spår, mätvärden och loggar till en OTLP-mottagare över HTTP. Miljövariabler har företräde framför dessa inställningar.",
   "f7c3ae7a79ede728": "Testa",
-  "32714b603fb8d007": [
-    "Körs: ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " från",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "v": "v"
-      }
-    }
-  ],
-  "8fb3727695864f33": [
-    "Körning: inaktiverad från",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ],
   "97585565390197f6": "Kasta",
+  "da5d4992002a21f3": "Produktanalys för T3 (PostHog)",
+  "4270fc3cd9ef2dd6": "Spårning för T3 Connect (Axiom)",
+  "30b15e03a81eedf7": "Min OpenTelemetry-mottagare",
+  "b447d6cc43e835b5": "På",
+  "4449b5b1ba0e0bd1": "OpenTelemetry SDK är avstängt",
+  "677cd573eb6c464e": "Blockerat av organisationens policy",
+  "2132f2061e15bec6": "Avstängt via T3CODE_TELEMETRY_ENABLED",
+  "de49f75fe6f7590e": "Väntar på skalinställningar",
+  "b82b421c9d4bb5df": "Inte tillgängligt i den här versionen",
+  "af7051a84b6e174f": "Miljön har inaktiverat export av alla OTLP-signaler",
+  "2889f2e0e6a4eeb8": "Inkompatibel server",
+  "829a550dd795943b": "Behörighet saknas",
+  "288681fe2c7311b9": "Telemetrivalet har sparats",
+  "165944acee80a26a": "Telemetrivalet har inte bekräftats",
+  "5eb44d71f4211ddf": "Blockerat av skrivbordsappens inställningar",
+  "d2a86a7658add30d": "Alla telemetrikanaler är blockerade",
+  "590caa418ab2f944": "Endast min OpenTelemetry-mottagare",
+  "8f22fa9d102c45bc": ["Aktiva kanaler: ", ["count"]],
+  "b0ad5413e2969273": ["Inaktiverad av ", ["variable"]],
+  "dcd578579bd20063": "Vald · sändningen är pausad",
+  "55eca7057749a42a": ["Gäller ", ["scope"]],
+  "1e73fa71a2da0c8e": "Skicka telemetri",
+  "6fa856fb64e9f888": "Vad ska skickas?",
   "9d751177d2dfe094": "Anslut",
   "1be0173cb31a7f78": "Använd den",
   "55691ca2a2110600": "Trådtitlar och annan genererad text",
@@ -20800,6 +20798,7 @@
   "c3bdc69d53bbc007": "Integritetspolicy",
   "0c46d104588a93ed": "telemetri analys användningsdata spårning juridiskt avböj",
   "4a235d1b7925d25e": "OTel OTLP telemetri export slutpunkter loggar spår mätvärden Grafana",
+  "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect spår mätvärden loggar",
   "ed563ada609c0b4a": "loggar spår processer resurshistorik fel spans cpu minne",
   "6d39b0ef101b8992": "rapport bugg problem t3 team skicka återkoppling agenter verktyg automatiskt när jag ber om det",
   "5201b8c26ff58c79": "kortkommandon snabbtangenter kommandon tangentbindningar json",
@@ -21793,6 +21792,7 @@
   "e3b21669ee91d865": "Blandade celler behåller varje miljös pris tills du redigerar dem.",
   "c85fc464592e4a64": ["Inte sparat · ", ["error"]],
   "a88a5f313dac798f": "Sparat",
+  "580b28ceaf4280ca": "Slutpunkter kan testas när OTLP-exporten är aktiv.",
   "842d1da3568f931c": ["Ändringarna gäller ", ["destination"]],
   "e9c2ea712df2dc1c": "Kasta väntande ändringar",
   "a96c8598ac960564": "Kasta ändringar",

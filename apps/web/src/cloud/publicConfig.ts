@@ -65,9 +65,13 @@ export function resolveCloudPublicConfig(): CloudPublicConfig {
 
 let desktopRelayTelemetry: boolean | null = null;
 let serverRelayTelemetry: boolean | null = null;
+let pendingDesktopRelayTelemetry: Promise<boolean> | undefined;
+const serverRelayTelemetryListeners = new Set<() => void>();
 
 export function setServerRelayTelemetry(allowed: boolean | null): void {
+  if (serverRelayTelemetry === allowed) return;
   serverRelayTelemetry = allowed;
+  for (const notify of serverRelayTelemetryListeners) notify();
 }
 
 export function relayTelemetryEnabled(): boolean | null {
@@ -79,11 +83,43 @@ export function relayTelemetryEnabled(): boolean | null {
   return serverRelayTelemetry ?? (isHostedStaticApp() ? true : null);
 }
 
+export function subscribeRelayTelemetryEnabled(notify: () => void) {
+  const bridge = typeof window !== "undefined" ? window.desktopBridge : undefined;
+  if (!bridge) {
+    // A browser follows its server, whose answer arrives with the session's own config.
+    serverRelayTelemetryListeners.add(notify);
+    return () => {
+      serverRelayTelemetryListeners.delete(notify);
+    };
+  }
+  if (
+    !bridge.waitForRelayTelemetryEnabled ||
+    desktopRelayTelemetry !== null ||
+    !relayTracingDestination()
+  ) {
+    return () => {};
+  }
+  let subscribed = true;
+  const finish = (enabled: boolean) => {
+    desktopRelayTelemetry ??= enabled === true;
+    if (subscribed) notify();
+  };
+  pendingDesktopRelayTelemetry ??= bridge.waitForRelayTelemetryEnabled();
+  void pendingDesktopRelayTelemetry.then(finish, () => finish(false));
+  return () => {
+    subscribed = false;
+  };
+}
+
 export function resolveRelayTracingConfig() {
   // The relay exporter is created during module initialization, so this must be synchronous.
   if (relayTelemetryEnabled() === false) {
     return null;
   }
+  return relayTracingDestination();
+}
+
+export function relayTracingDestination() {
   const { relayTracing } = resolveCloudPublicConfig();
   return relayTracing.tracesUrl && relayTracing.tracesDataset && relayTracing.tracesToken
     ? {

@@ -1,5 +1,6 @@
 import type { ManagedPolicySummary } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as TelemetrySettingsFile from "@t3tools/shared/telemetrySettingsFile";
 import {
   nodeProcessRuntimeAttributes,
   processServiceInstanceId,
@@ -9,10 +10,8 @@ import * as RelayTracing from "@t3tools/shared/relayTracing";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import * as ServerConfig from "../config.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
-import { resolveRelayClientTracingConfig } from "./publicConfig.ts";
-
-const relayClientTracingConfig = resolveRelayClientTracingConfig();
 
 /**
  * `false` once the environment or a managed policy opted out. Until the desktop has read the
@@ -29,18 +28,31 @@ export const allowedFor = (
 /** Relay traces leave the machine for T3 Connect, so a policy with `telemetry: false` stops them. */
 export const relayLayer = (
   resource: Omit<RelayTracing.RelayClientTracingResource, "serviceInstanceId">,
-  tracingConfig = relayClientTracingConfig,
 ) =>
   Layer.unwrap(
     Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const tracingConfig = config.telemetry.relayDestination;
       const policy = yield* ManagedPolicy.ManagedPolicy;
+      const denied = ManagedPolicy.deniedBy(policy, "telemetry") !== undefined;
+      config.telemetry.setManaged(denied);
       // Desktop shell discovery updates this record in place, so it is reread per span.
       const environment = yield* HostProcess.Environment;
+      const refresh =
+        resource.client === "headless-cli" && tracingConfig
+          ? yield* TelemetrySettingsFile.follow(config.settingsPath, (settings) =>
+              config.telemetry.update(settings),
+            )
+          : Effect.void;
       return RelayTracing.layer(
-        ManagedPolicy.deniedBy(policy, "telemetry") === undefined ? tracingConfig : null,
+        denied ? null : tracingConfig,
         // Never the operator's own `service.instance.id`: it names their machine for their receiver.
         { ...resource, serviceInstanceId: processServiceInstanceId() },
-        { isEnabled: () => allowedFor(environment, undefined) },
+        {
+          channel: config.telemetry.connect,
+          refresh,
+          isEnabled: () => allowedFor(environment, undefined),
+        },
       );
     }),
   );
