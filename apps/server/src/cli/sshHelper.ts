@@ -78,7 +78,16 @@ export const servesOwnBuild = (descriptorJson: string, ownVersion: string) =>
   });
 
 const probe = (port: number, probeTimeoutMs: number) =>
-  new Promise<"ready" | "refused" | "not-ready" | "foreign">((resolve) => {
+  new Promise<"ready" | "refused" | "not-ready" | "foreign">((settle) => {
+    // The socket timeout only measures idle time; a slow body or an upgrade must not outlast it.
+    const timer = setTimeout(() => {
+      request.destroy();
+      settle("not-ready");
+    }, probeTimeoutMs);
+    const resolve = (result: "ready" | "refused" | "not-ready" | "foreign") => {
+      clearTimeout(timer);
+      settle(result);
+    };
     const request = NodeHttp.get(
       {
         hostname: "127.0.0.1",

@@ -20,6 +20,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
@@ -1397,6 +1398,34 @@ const readRemoteServerLogTail = Effect.fn("ssh/tunnel.readRemoteServerLogTail")(
   return result.stdout.trim();
 });
 
+const ATELIER_VERSION = /\+atelier\.[1-9]\d*$/u;
+const decodeDescriptorVersion = Schema.decodeUnknownOption(
+  Schema.Struct({ serverVersion: Schema.String }),
+);
+
+// Atelier: a cached forward can outlive the fork's server, and the official one can take its
+// port. Only a descriptor naming another build replaces the forward; a slow or failed one keeps it.
+const forwardServesOtherBuild = Effect.fn("ssh/tunnel.forwardServesOtherBuild")(function* (
+  httpBaseUrl: string,
+  runner: RemoteT3RunnerOptions | undefined,
+) {
+  if (!ATELIER_VERSION.test(runner?.archiveVersion?.trim() ?? "")) return false;
+  const client = yield* HttpClient.HttpClient;
+  const body = yield* client
+    .get(new URL("/.well-known/t3/environment", httpBaseUrl).toString())
+    .pipe(
+      Effect.flatMap((response) =>
+        response.status >= 200 && response.status < 300 ? response.json : Effect.succeed(null),
+      ),
+      Effect.timeoutOption(Duration.millis(SSH_TUNNEL_READY_PROBE_TIMEOUT_MS)),
+      Effect.orElseSucceed(() => Option.none()),
+    );
+  return Option.exists(
+    Option.flatMap(body, decodeDescriptorVersion),
+    ({ serverVersion }) => !ATELIER_VERSION.test(serverVersion),
+  );
+});
+
 const waitForHttpReady = (input: {
   readonly baseUrl: string;
   readonly timeoutMs?: number;
@@ -2133,7 +2162,10 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
         });
         return entry;
       }
-      if (Exit.isSuccess(readinessExit)) {
+      const otherBuild =
+        Exit.isSuccess(readinessExit) &&
+        (yield* forwardServesOtherBuild(entry.httpBaseUrl, runner));
+      if (Exit.isSuccess(readinessExit) && !otherBuild) {
         yield* Effect.logDebug("ssh.environment.tunnel.reused", {
           ...sshTargetLogFields(resolvedTarget),
           key,
@@ -2147,7 +2179,9 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
         key,
         localPort: entry.localPort,
         remotePort: entry.remotePort,
-        cause: readinessExit.cause,
+        cause: Exit.isFailure(readinessExit)
+          ? readinessExit.cause
+          : "another build's server answers",
       });
       // Closing a stale forward must not run the manager-owned remote stop.
       tunnels.delete(key);

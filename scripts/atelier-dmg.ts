@@ -37,6 +37,12 @@ const buildAtelierDmg = Effect.fn("atelier-dmg.build")(function* () {
   yield* Console.log(`[atelier-dmg] building T3 Code (Atelier) ${version}`);
 
   const extraArgs = (yield* HostProcess.Arguments).slice(2);
+  // The web client compiles its version in, and pairs only with a matching fork server.
+  if (extraArgs.some((arg) => arg === "--skip-build" || arg.startsWith("--skip-build="))) {
+    return yield* new AtelierDmgError({
+      reason: "--skip-build would package a client built without the Atelier version.",
+    });
+  }
   const exitCode = yield* ChildProcess.make(
     yield* HostProcess.ExecutablePath,
     [
