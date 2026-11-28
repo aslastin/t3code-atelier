@@ -90,6 +90,9 @@ describe("vcsCapabilities", () => {
     const uncommitted = { kind: "working-tree", baseRef: null } as const;
     const commit = { kind: "commit", baseRef: "parent" } as const;
     expect(vcsExpandsDiffContext(git, commit)).toBe(true);
+    expect(vcsExpandsDiffContext(null, uncommitted)).toBe(false);
+    // A server that reports no capabilities is Git.
+    expect(vcsExpandsDiffContext({}, uncommitted)).toBe(true);
     expect(vcsExpandsDiffContext(workingTree, uncommitted)).toBe(false);
     const expands = plugin({ expandableReviewSources: ["working-tree", "commit"] });
     expect(vcsExpandsDiffContext(expands, uncommitted)).toBe(true);

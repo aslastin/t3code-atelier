@@ -75,7 +75,9 @@ export function vcsExpandsDiffContext(
     readonly baseRef: string | null;
   },
 ): boolean {
-  const capabilities = status?.capabilities;
+  // Until the repository's status arrives, its VCS is unknown: a plugin may not offer it.
+  if (status == null) return false;
+  const capabilities = status.capabilities;
   if (capabilities !== undefined && capabilities.kind !== GIT_VCS_KIND) {
     // A plugin's branch view without a base shows the uncommitted changes.
     const view =

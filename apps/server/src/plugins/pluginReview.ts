@@ -365,8 +365,11 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     else {
       yield* checkArgument("mergeBase", cwd, "base branch", baseRef);
       revision = (yield* input.mergeBase(cwd, baseRef)).trim();
-      if (revision === "")
-        return yield* refuse("mergeBase", cwd, `mergeBase printed no revision for ${baseRef}.`);
+      if (revision === "") {
+        const detail = `mergeBase printed no revision for ${baseRef}.`;
+        yield* input.reportError("mergeBase", detail);
+        return yield* refuse("mergeBase", cwd, detail);
+      }
     }
     const [oldContents, newContents] = yield* Effect.all(
       [
