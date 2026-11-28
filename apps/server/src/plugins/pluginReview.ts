@@ -53,6 +53,7 @@ export interface PluginReviewInput {
   readonly readPatch: (
     cwd: string,
     target: PluginPatchTarget,
+    ignoreWhitespace: boolean,
   ) => Effect.Effect<string, GitCommandError>;
   readonly listCommits: (
     cwd: string,
@@ -82,8 +83,9 @@ function boundPatch(patch: string, limit: number) {
 }
 
 // The cache's key: a string, so equal requests share an entry.
-const patchKey = (cwd: string, target: PluginPatchTarget) => JSON.stringify([cwd, target]);
-const fromPatchKey = (key: string) => JSON.parse(key) as [string, PluginPatchTarget];
+const patchKey = (cwd: string, target: PluginPatchTarget, ignoreWhitespace: boolean) =>
+  JSON.stringify([cwd, target, ignoreWhitespace]);
+const fromPatchKey = (key: string) => JSON.parse(key) as [string, PluginPatchTarget, boolean];
 
 const digest = (text: string) => NodeCrypto.createHash("sha256").update(text).digest("hex");
 
@@ -110,8 +112,12 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
       : Effect.void;
 
   // A patch is read and indexed once; a file's request takes its sections from there.
-  const load = Effect.fnUntraced(function* (cwd: string, target: PluginPatchTarget) {
-    const text = yield* input.readPatch(cwd, target);
+  const load = Effect.fnUntraced(function* (
+    cwd: string,
+    target: PluginPatchTarget,
+    ignoreWhitespace: boolean,
+  ) {
+    const text = yield* input.readPatch(cwd, target, ignoreWhitespace);
     const read = readReviewPatch(text);
     // A part no file names would drop out of the list, and the view would look empty.
     if (read.unreadable > 0) {
@@ -147,12 +153,13 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     target: PluginPatchTarget,
     request: Parameters<VcsReviewOps["getDiffPreview"]>[0],
   ) {
-    const key = patchKey(cwd, target);
+    const ignoreWhitespace = request.ignoreWhitespace === true;
+    const key = patchKey(cwd, target, ignoreWhitespace);
     // A preview reads afresh; a file read during it waits for its own fresh read, not the last.
     const patch =
       request.file === undefined
         ? yield* Cache.invalidate(patches, key).pipe(
-            Effect.andThen(load(cwd, target)),
+            Effect.andThen(load(cwd, target, ignoreWhitespace)),
             Effect.tap((read) => Cache.set(patches, key, read)),
           )
         : yield* Cache.get(patches, key);

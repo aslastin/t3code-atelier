@@ -88,13 +88,15 @@ const copyTree = (from, to) => {
     fs.copyFileSync(path.join(from, file), path.join(to, file));
   }
 };
-const patch = (fromDir, toDir) => {
+// "true" leaves out files whose only change is whitespace, as a VCS's diff -w would.
+const patch = (fromDir, toDir, ignoreWhitespace = "false") => {
   const names = new Set([...walk(fromDir), ...walk(toDir)]);
   let text = "";
   for (const file of [...names].sort()) {
     const a = fs.existsSync(path.join(fromDir, file)) ? fs.readFileSync(path.join(fromDir, file), "utf8") : null;
     const b = fs.existsSync(path.join(toDir, file)) ? fs.readFileSync(path.join(toDir, file), "utf8") : null;
     if (a === b) continue;
+    if (ignoreWhitespace === "true" && (a ?? "").replace(/\s/g, "") === (b ?? "").replace(/\s/g, "")) continue;
     const lines = (value) => (value === null || value === "" ? [] : value.replace(/\n$/, "").split("\n"));
     const before = lines(a);
     const after = lines(b);
@@ -299,14 +301,14 @@ switch (command) {
     const number = Number(/^kite-(\d+)$/.exec(revision)?.[1] ?? 0);
     const commits = path.join(kite, "commits");
     if (number < 1 || !fs.existsSync(path.join(commits, revision))) fail("unknown revision " + revision);
-    process.stdout.write(patch(path.join(commits, "kite-" + (number - 1)), path.join(commits, revision)));
+    process.stdout.write(patch(path.join(commits, "kite-" + (number - 1)), path.join(commits, revision), args[1]));
     break;
   }
   case "branch-diff": {
     const [baseRef] = args;
     if (![...new Set(["main", ...readRefs()])].includes(baseRef)) fail("unknown ref " + baseRef);
     const start = path.join(kite, "commits", "kite-0");
-    process.stdout.write(patch(fs.existsSync(start) ? start : path.join(kite, "base"), root));
+    process.stdout.write(patch(fs.existsSync(start) ? start : path.join(kite, "base"), root, args[1]));
     break;
   }
   // The remote is the repository itself here: the fetched base is the branch as it is.
@@ -330,7 +332,7 @@ switch (command) {
     break;
   }
   case "diff":
-    process.stdout.write(patch(path.join(kite, "base"), root));
+    process.stdout.write(patch(path.join(kite, "base"), root, args[0]));
     break;
   // Pushing and pulling have no remote here; a test can make the push fail with a reason.
   case "push":
@@ -399,14 +401,14 @@ export function writeFakeVcsPlugin(directory: string, options: FakeVcsPluginOpti
           push: [kite, "push"],
           pull: [kite, "pull"],
           commit: [kite, "commit", "{messageFile}", "{pathsFile}"],
-          diff: [kite, "diff"],
+          diff: [kite, "diff", "{ignoreWhitespace}"],
           log: [kite, "log"],
           branchCreate: [kite, "branch-create", "{newRef}"],
           branchRename: [kite, "branch-rename", "{oldRef}", "{newRef}"],
           fetchBase: [kite, "fetch-base", "{ref}"],
-          branchDiff: [kite, "branch-diff", "{baseRef}"],
+          branchDiff: [kite, "branch-diff", "{baseRef}", "{ignoreWhitespace}"],
           commitList: [kite, "commit-list", "{baseRef}"],
-          commitDiff: [kite, "commit-diff", "{revision}"],
+          commitDiff: [kite, "commit-diff", "{revision}", "{ignoreWhitespace}"],
           worktreeCreate: [kite, "worktree-add", "{worktreePath}", "{newRef}", "{baseRef}"],
           worktreeRemove: [kite, "worktree-remove", "{worktreePath}", "{force}"],
           worktreeAttach: [kite, "worktree-attach", "{worktreePath}", "{ref}"],

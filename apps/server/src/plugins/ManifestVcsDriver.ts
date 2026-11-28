@@ -478,7 +478,8 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
         if (request.filePaths?.length === 0) return "";
         const patch = yield* withTextFile(
           (yield* pathsFileText(request.filePaths, request.cwd)) ?? "",
-          (pathsFile) => text("diff", request.cwd, { pathsFile }),
+          // A commit message is written from every change, whitespace too.
+          (pathsFile) => text("diff", request.cwd, { pathsFile, ignoreWhitespace: "false" }),
         );
         // A diff that takes no file list prints every change; only the selected ones may go on.
         return request.filePaths && !usesPlaceholder(commands.diff, "pathsFile")
@@ -669,11 +670,18 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
   const review = yield* makePluginReview({
     manifest,
     reportError: input.reportError,
-    readPatch: (cwd, target) => {
+    readPatch: (cwd, target, ignoreWhitespace) => {
       const read = (
         command: "diff" | "branchDiff" | "commitDiff",
         values: Record<string, string>,
-      ) => text(command, cwd, values, PATCH_TIMEOUT_MS, VcsDriver.CHECKPOINT_DIFF_MAX_OUTPUT_BYTES);
+      ) =>
+        text(
+          command,
+          cwd,
+          { ...values, ignoreWhitespace: ignoreWhitespace ? "true" : "false" },
+          PATCH_TIMEOUT_MS,
+          VcsDriver.CHECKPOINT_DIFF_MAX_OUTPUT_BYTES,
+        );
       switch (target.kind) {
         // An empty {pathsFile} asks for every change.
         case "working-tree":

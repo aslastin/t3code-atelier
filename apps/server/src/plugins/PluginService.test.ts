@@ -588,7 +588,7 @@ describe("ManifestVcsDriver", () => {
       assert.include(file.sources[0]!.diff, "+changed");
       assert.notInclude(file.sources[0]!.diff, "new.txt");
       assert.strictEqual(fakeCalls(repository).length, runs);
-      assert.include(fakeCalls(repository), "branch-diff main");
+      assert.include(fakeCalls(repository), "branch-diff main false");
 
       const commits = yield* review.getBranchCommits({ cwd: repository });
       assert.deepStrictEqual(
@@ -600,6 +600,15 @@ describe("ManifestVcsDriver", () => {
       assert.strictEqual(commit.sources[0]?.headRef, "kite-1");
       assert.include(commit.sources[0]!.diff, "+changed");
       assert.notInclude(commit.sources[0]!.diff, "new.txt");
+
+      // Ignore whitespace reaches the plugin, which leaves out a file only reindented.
+      NodeFS.writeFileSync(`${repository}/sub/b.txt`, "  two\n");
+      const spaced = (ignoreWhitespace: boolean) =>
+        review
+          .getDiffPreview({ cwd: repository, sourceKind: "working-tree", ignoreWhitespace })
+          .pipe(Effect.map((result) => result.sources[0]?.files?.map((entry) => entry.path)));
+      assert.deepStrictEqual(yield* spaced(false), ["new.txt", "sub/b.txt"]);
+      assert.deepStrictEqual(yield* spaced(true), ["new.txt"]);
 
       // A plugin CLI could take a value that starts with a dash for one of its options.
       const optionLike = yield* review

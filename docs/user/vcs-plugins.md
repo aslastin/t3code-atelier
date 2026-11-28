@@ -118,14 +118,14 @@ Commands print JSON only where the result is structured. Optional fields are mar
 | `commit`            | `{messageFile}`, `{pathsFile}`            | Anything, or `{ "commitSha"?, "subject"? }`. `{pathsFile}` lists the files to commit, one per line: the selected ones, or every changed file. Without it, only "commit all" works.   |
 | `push`              |                                           | Anything, or `{ "branch"?, "upstreamBranch"? }`.                                                                                                                                     |
 | `pull`              |                                           | Anything, or `{ "status"?: "pulled" \| "skipped_up_to_date", "ref"?, "upstreamRef"? }`.                                                                                              |
-| `diff`              | `{pathsFile}`                             | The uncommitted changes as a Git-format patch, only of the files `{pathsFile}` lists; an empty one means every change.                                                               |
+| `diff`              | `{pathsFile}`, `{ignoreWhitespace}`       | The uncommitted changes as a Git-format patch, only of the files `{pathsFile}` lists; an empty one means every change.                                                               |
 | `log`               |                                           | Recent commit subjects, one per line, newest first.                                                                                                                                  |
 | `branchCreate`      | `{newRef}`                                | Anything. Start `{newRef}` from the checkout and switch to it, keeping uncommitted changes.                                                                                          |
 | `branchRename`      | `{oldRef}`, `{newRef}`                    | Anything. Rename branch `{oldRef}` to `{newRef}`. T3 Code picks a `{newRef}` that `refList` does not list.                                                                           |
 | `fetchBase`         | `{ref}`                                   | The ref or revision a worktree should start from, such as a remote-tracking ref. Bring `{ref}` up to date from the remote without changing the checkout or its files.                |
-| `branchDiff`        | `{baseRef}`                               | A Git-format patch from the merge base with `{baseRef}` to the files in the checkout, so uncommitted changes count too.                                                              |
+| `branchDiff`        | `{baseRef}`, `{ignoreWhitespace}`         | A Git-format patch from the merge base with `{baseRef}` to the files in the checkout, so uncommitted changes count too.                                                              |
 | `commitList`        | `{baseRef}`                               | `{ "commits": [{ "revision", "subject", "time" }] }`: the commits made on the branch since it left `{baseRef}`, newest first. `time` is an ISO 8601 date.                            |
-| `commitDiff`        | `{revision}`                              | A Git-format patch of what the commit changed.                                                                                                                                       |
+| `commitDiff`        | `{revision}`, `{ignoreWhitespace}`        | A Git-format patch of what the commit changed.                                                                                                                                       |
 | `worktreeCreate`    | `{worktreePath}`, `{newRef}`, `{baseRef}` | Anything, or `{ "ref" }` when the VCS named the branch other than `{newRef}`. Create the checkout at `{worktreePath}`; T3 Code chooses it, as it does for Git.                       |
 | `worktreeRemove`    | `{worktreePath}`, `{force}`               | Anything. `{force}` is `true` when local changes may be discarded, as with `git worktree remove --force`, and `false` otherwise.                                                     |
 | `worktreeAttach`    | `{worktreePath}`, `{ref}`                 | Anything. Check out the existing `{ref}` at `{worktreePath}`.                                                                                                                        |
@@ -167,9 +167,10 @@ The diff panel shows each turn's diff, and these views when their commands exist
 
 A patch prints nothing but file sections, each with Git's `a/` and `b/` path prefixes, up to
 10 MB; anything else fails the view and shows on the plugin's row.
-The panel reads only these patches, so **Ignore whitespace** does not change them and the
-unchanged lines around a change cannot be expanded. A base or revision that starts with `-` is
-refused. The mobile app shows Uncommitted and Changes, as it does for Git.
+`{ignoreWhitespace}` is `true` while the panel's **Ignore whitespace** is on, as with
+`git diff --ignore-all-space`, and `false` otherwise; without it the setting changes nothing.
+The panel reads only these patches, so the unchanged lines around a change cannot be expanded. A
+base or revision that starts with `-` is refused. The mobile app shows Uncommitted and Changes, as it does for Git.
 
 Within `t3-plugin/1`, new versions of T3 Code only add optional commands, optional output fields,
 and placeholders for new commands, so a plugin keeps working as T3 Code updates.
