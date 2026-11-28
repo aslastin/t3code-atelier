@@ -1836,17 +1836,19 @@ const canBind = (port) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const { connect, home, stateDir } = yield* prepareLaunch(["0.1.6"]);
-      const port = Number((yield* fs.readFileString(`${stateDir}/port`)).trim());
-      yield* fs.writeFileString(`${stateDir}/managed`, "external\n");
-      yield* Effect.acquireRelease(
+      const official = yield* Effect.acquireRelease(
         Effect.callback<NodeNet.Server>((resume) => {
-          const official = NodeNet.createServer((socket) =>
+          const server = NodeNet.createServer((socket) =>
             socket.end("HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"),
           );
-          official.listen(port, "127.0.0.1", () => resume(Effect.succeed(official)));
+          server.listen(0, "127.0.0.1", () => resume(Effect.succeed(server)));
         }),
-        (official) => Effect.sync(() => official.close()),
+        (server) => Effect.sync(() => server.close()),
       );
+      const address = official.address();
+      const port = typeof address === "object" && address ? address.port : 0;
+      yield* fs.writeFileString(`${stateDir}/port`, `${port}\n`);
+      yield* fs.writeFileString(`${stateDir}/managed`, "external\n");
       yield* fs.makeDirectory(`${home}/.t3/userdata`, { recursive: true });
       yield* fs.writeFileString(
         `${home}/.t3/userdata/server-runtime.json`,
