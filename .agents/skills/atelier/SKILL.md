@@ -46,6 +46,8 @@ Use when the user says a fork feature is done or ready, or asks to land it.
 5. Run `vp run check:changed`, then commit steps 3 and 4 together as
    `chore(atelier): feature <N>: <short name>`.
 
+6. Once that commit is on `main`, offer to publish CLI archives for the new version.
+
 Tests, fixes, refactors, and follow-up commits to a feature that already has a number do not
 raise `N`. A finished feature raises it once, however many commits it took.
 
@@ -192,4 +194,21 @@ Use when the user asks to update the fork from upstream T3 Code.
 
 4. Leave `atelier-build-number` unchanged. Pushing a rebased branch needs a force push; ask the
    user before pushing anything, including the tag.
-5. Offer to build and install the updated app afterwards.
+5. After the push, list the fork's workflows with
+   `gh workflow list -R aslastin/t3code-atelier --all`. Any active one other than "Atelier release"
+   came from upstream; ask the user to disable it (`gh workflow disable <id>`) before it runs.
+6. Offer to build and install the updated app afterwards. If the sync changed the version in
+   `apps/desktop/package.json`, also offer to publish CLI archives.
+
+## Publish CLI archives
+
+Use when the user asks to publish a release, or after a version change as offered above. SSH
+environments of an installed build download the archive of its exact version, so the release must
+match what the user builds. "SSH environments" in `ATELIER.md` describes it.
+
+1. Make sure the commit the user builds from is on `origin/main` and print the version it yields:
+   `<apps/desktop/package.json version>+atelier.<atelier-build-number>`.
+2. Ask before running it, since it publishes:
+   `gh workflow run atelier-release.yml -R aslastin/t3code-atelier --ref main`.
+3. Report the run's link. The workflow fails if that version already has a release; never delete
+   a published release to rerun it without asking.

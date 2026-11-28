@@ -5,7 +5,8 @@
 T3 Code Atelier is an unofficial personal fork of [T3 Code](https://github.com/pingdotgg/t3code).
 It is not affiliated with or endorsed by T3 Tools Inc.
 
-There are no prebuilt binaries. Build it from source.
+There are no prebuilt app binaries. Build the app from source. The fork's releases carry only the
+`t3` CLI archives that [SSH environments](#ssh-environments) download.
 
 ## Differences from upstream
 
@@ -139,6 +140,43 @@ A build can migrate the database forward, so an older build may not open the new
 big update, quit the app and back up the data with `cp -R ~/.t3-atelier ~/.t3-atelier.bak`. Old
 DMGs pile up in `release/`; delete the ones you no longer need.
 
+## SSH environments
+
+An SSH environment added in T3 Code (Atelier) runs the fork's server on the remote host, so fork
+features work there too. The host needs the same tools as for upstream (see
+[Desktop-managed SSH](./docs/user/remote-access.md#desktop-managed-ssh)): Linux on x64 or arm64
+with glibc, or an Apple Silicon Mac.
+
+On the first connect after an update the app downloads the `t3` CLI archive of its exact version
+from this repository's [releases](https://github.com/aslastin/t3code-atelier/releases). The
+server's data and its downloaded runtimes live in `~/.t3-atelier` on the host, so an official
+T3 Code server can run on the same host with its own `~/.t3`.
+
+### Publish CLI archives
+
+An installed build finds its archive only after a release of the same version exists. Publish one
+whenever the version changes: after finishing a feature (`N` grows), and after a sync that brings a
+new upstream version (the upstream part grows, `N` stays). Release from the same `main` commit you
+build the app from:
+
+```sh
+gh workflow run atelier-release.yml -R aslastin/t3code-atelier --ref main
+```
+
+The **Atelier release** workflow builds the archives for linux-x64, linux-arm64 and darwin-arm64 on
+GitHub's runners, smoke-tests them, and publishes `v<upstream version>+atelier.<N>` with
+`SHA256SUMS`. It refuses a version that already has a release. Run from another branch, it only
+builds and tests, without publishing. Archives are unsigned; the macOS one is signed ad hoc.
+
+The fork runs no other workflows. Upstream's need runners and secrets the fork does not have, and
+its bots would label and close the fork's issues, so they are disabled in **Actions**. A sync can
+bring new upstream workflows; disable them too:
+
+```sh
+gh workflow list -R aslastin/t3code-atelier --all   # anything active except "Atelier release"
+gh workflow disable <name or id> -R aslastin/t3code-atelier
+```
+
 ## Development mode
 
 ```sh
@@ -228,6 +266,9 @@ waiting to go upstream.
   neither to work in an unsigned Atelier build. For remote access, use your local network or
   Tailscale.
 - The mobile app is not supported.
+- Run by hand on a host, the fork's `t3` uses `~/.t3` like the official one unless you pass
+  `--base-dir ~/.t3-atelier`, and `t3 service install` replaces the official boot service. SSH
+  environments are not affected.
 - Thread topics don't merge across environments. When one repository is open on several
   machines, same-named topics show twice in its folder, and a thread can't join another
   machine's topic. Setting the project's grouping to **Keep separate** gives each machine its own
