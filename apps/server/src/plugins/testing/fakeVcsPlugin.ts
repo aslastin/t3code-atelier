@@ -170,7 +170,14 @@ switch (command) {
       deletions: 0,
       ...(file.status === "added" ? { untracked: true } : {}),
     }));
-    out({ ref: fs.readFileSync(path.join(kite, "HEAD"), "utf8").trim(), default: true, files });
+    // A test gives the checkout commits that are not pushed by writing their count to a file named ahead.
+    const ahead = path.join(kite, "ahead");
+    out({
+      ref: fs.readFileSync(path.join(kite, "HEAD"), "utf8").trim(),
+      default: true,
+      files,
+      ...(fs.existsSync(ahead) ? { aheadCount: Number(fs.readFileSync(ahead, "utf8")) } : {}),
+    });
     break;
   }
   case "bad-status":

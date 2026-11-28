@@ -88,7 +88,16 @@ describe("definitionFromManifest", () => {
       repository: "team/review/7/app",
       number: 12,
     });
+    // A name with a URL delimiter in it is written so the link still reads back.
+    const delimited = definition.changeRequestUrl({ host: "", repository: "team/a#b", number: 3 });
+    expect(delimited).toBe("https://perch.example/team/a%23b/review/3");
+    expect(definition.parseChangeRequestUrl(new URL(delimited!))).toMatchObject({
+      repository: "team/a%23b",
+      number: 3,
+    });
     for (const other of [
+      // A sibling file, not a query of the link: this template has no query of its own.
+      "https://perch.example/team/app/review/12&notes.pdf",
       "https://perch.example/team/app/review/12x",
       "https://perch.example/team/app/reviews/12",
       "https://perch.example/review/12",

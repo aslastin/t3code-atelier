@@ -117,12 +117,19 @@ export interface VcsCheckpointOps {
 
 type WorkflowOperation<Input, Output> = (input: Input) => Effect.Effect<Output, GitCommandError>;
 
+/** What cleanup found in a checkout, for a driver to find again right before it removes it. */
+export interface UnchangedCheckout {
+  /** The branch it is on. */
+  readonly refName: string | null;
+}
+
 /**
- * Atelier fork: `keepTrackedChanges` limits a forced removal to untracked files. The driver looks
- * at the checkout right before it removes, and refuses when a tracked file has changed.
+ * Atelier fork: with `onlyIfUnchanged`, a VCS plugin's driver looks at the checkout once more
+ * right before it removes it, and refuses when it is on another branch, has a commit that is not
+ * pushed, or has a changed file that is not untracked. `force` then lets only untracked files go.
  */
 export type RemoveWorktreeRequest = VcsRemoveWorktreeInput & {
-  readonly keepTrackedChanges?: boolean;
+  readonly onlyIfUnchanged?: UnchangedCheckout;
 };
 
 export interface VcsWorkflowOps {

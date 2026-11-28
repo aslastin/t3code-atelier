@@ -836,6 +836,8 @@ export const make = Effect.gen(function* () {
     yield* Effect.serviceOption(PluginChangeRequests),
   );
   const hostPlugins = Option.getOrUndefined(yield* Effect.serviceOption(HostPluginDrivers));
+  const hostPluginLabel = (kind: string) =>
+    hostPlugins?.entries().find((entry) => entry.kind === kind)?.data.label ?? kind;
   const changeRequestAuthoringHint = (kind: string) =>
     hostPlugins?.entries().find((entry) => entry.kind === kind)?.authoringHint ?? undefined;
   // Git fetches from a remote's first URL; `config --get` returns the last of several.
@@ -2752,6 +2754,21 @@ export const make = Effect.gen(function* () {
       pushRemoteRef ? { branch, ...pushRemoteRef } : { branch, upstreamRef: details.upstreamRef },
     );
 
+    // Atelier fork: a host plugin's commands take a branch name and no repository, so a branch
+    // pushed to another repository than the one its host serves would name the wrong one.
+    if (
+      pluginChangeRequests?.hostCreates(provider.kind) !== undefined &&
+      (headContext.isCrossRepository ||
+        (headContext.headRemoteUrlKey !== null &&
+          headContext.targetRemoteUrlKey !== null &&
+          headContext.headRemoteUrlKey !== headContext.targetRemoteUrlKey))
+    )
+      return yield* new GitManagerError({
+        operation: "runPrStep",
+        cwd,
+        detail: `The ${hostPluginLabel(provider.kind)} plugin cannot open a change request from a branch pushed to another repository.`,
+      });
+
     const existing = yield* findOpenPr(cwd, headContext);
     if (existing) {
       return {
@@ -2906,17 +2923,18 @@ export const make = Effect.gen(function* () {
   // refuse is refused before anything is committed or pushed for it.
   const ensureHostPluginCreates = Effect.fn("GitManager.ensureHostPluginCreates")(function* (
     cwd: string,
-    branch: string | null,
     draft: boolean,
   ) {
     if (pluginChangeRequests === undefined || (hostPlugins?.entries().length ?? 0) === 0) return;
-    const host = yield* resolveHostingProvider(cwd, branch);
-    const creates = host === null ? undefined : pluginChangeRequests.hostCreates(host.kind);
-    if (host === null || creates === undefined) return;
+    // The host the create itself goes to, not the one status names for the branch's remote.
+    const provider = yield* sourceControlProvider(cwd);
+    const creates = pluginChangeRequests.hostCreates(provider.kind);
+    if (creates === undefined) return;
+    const label = hostPluginLabel(provider.kind);
     const detail = !creates
-      ? `The ${host.name} plugin has no createChangeRequest command.`
-      : draft && (yield* sourceControlProvider(cwd)).createsDraftChangeRequests !== true
-        ? `The ${host.name} plugin cannot open a draft.`
+      ? `The ${label} plugin has no createChangeRequest command.`
+      : draft && provider.createsDraftChangeRequests !== true
+        ? `The ${label} plugin cannot open a draft.`
         : null;
     if (detail !== null)
       return yield* new GitManagerError({ operation: "createPullRequest", cwd, detail });
@@ -2930,7 +2948,7 @@ export const make = Effect.gen(function* () {
         .pushAndCreate(input)
         .pipe(Effect.ensuring(invalidateStatus(input.cwd)));
     const status = yield* gitCore.statusDetails(input.cwd);
-    yield* ensureHostPluginCreates(input.cwd, status.branch, input.draft === true);
+    yield* ensureHostPluginCreates(input.cwd, input.draft === true);
     const needsPush = yield* createPrNeedsPush(input.cwd, status);
     if (needsPush && status.branch) {
       yield* ensurePrHeadIsNotBase(
@@ -4018,7 +4036,7 @@ export const make = Effect.gen(function* () {
           (input.action === "create_pr" &&
             (!initialStatus.hasUpstream || (yield* createPrNeedsPush(input.cwd, initialStatus))));
         const wantsPr = input.action === "create_pr" || input.action === "commit_push_pr";
-        if (wantsPr) yield* ensureHostPluginCreates(input.cwd, initialStatus.branch, false);
+        if (wantsPr) yield* ensureHostPluginCreates(input.cwd, false);
 
         if (input.featureBranch && !wantsCommit) {
           return yield* new GitManagerError({

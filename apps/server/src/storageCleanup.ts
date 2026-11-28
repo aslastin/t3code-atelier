@@ -1349,7 +1349,14 @@ const make = Effect.gen(function* () {
           if (lastReason !== null)
             return { keep: lastReason, force: false, bytes: inspection.bytes };
           // Checked as the sweep checks it, so the plugin is not asked to keep untracked files.
-          return { keep: null, force: last.force, bytes: inspection.bytes };
+          // Other checkouts are looked at before this one is removed, so the driver holds what
+          // was found here on its own last look.
+          return {
+            keep: null,
+            force: last.force,
+            bytes: inspection.bytes,
+            onlyIfUnchanged: { refName: branch },
+          };
         }
         const reason =
           (yield* worktreePathReason(checkoutPath)) ??
@@ -1857,8 +1864,9 @@ const make = Effect.gen(function* () {
                 cwd: project.workspaceRoot,
                 path: worktreePath,
                 force: last.force,
-                // Forced only for files the rule lets go: a tracked edit saved since is kept.
-                keepTrackedChanges: true,
+                // Held on the driver's own last look: a commit, a branch change or a tracked
+                // edit since keeps the checkout.
+                onlyIfUnchanged: { refName: thread.branch },
               });
               entries.push({
                 ...entry,

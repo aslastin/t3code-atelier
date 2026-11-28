@@ -643,18 +643,24 @@ describe("ManifestVcsDriver", () => {
       }).pipe(Effect.flip);
       assert.include(dirty.message, "uncommitted changes");
       assert.isTrue(NodeFS.existsSync(`${worktree.path}/a.txt`));
-      // Forced for untracked files only: the tracked edit still keeps it, beside a new file.
+      // Cleanup's forced removal lets only untracked files go, and holds what it found on the
+      // driver's own last look: a tracked edit, another branch or an unpushed commit keeps it.
       NodeFS.writeFileSync(`${worktree.path}/scratch.tmp`, "scratch\n");
-      const tracked = yield* workflow.removeWorktree!({
-        cwd: `${repository}/sub`,
-        path: worktree.projectPath!,
-        force: true,
-        keepTrackedChanges: true,
-      }).pipe(Effect.flip);
-      assert.include(tracked.message, "uncommitted changes (1 file)");
+      const guarded = (refName: string) =>
+        workflow.removeWorktree!({
+          cwd: `${repository}/sub`,
+          path: worktree.projectPath!,
+          force: true,
+          onlyIfUnchanged: { refName },
+        }).pipe(Effect.flip);
+      assert.include((yield* guarded("t3code/feature")).message, "uncommitted changes (1 file)");
+      NodeFS.writeFileSync(`${worktree.path}/a.txt`, original);
+      assert.include((yield* guarded("t3code/other")).message, "is on another branch");
+      NodeFS.writeFileSync(`${worktree.path}/.kite/ahead`, "1\n");
+      assert.include((yield* guarded("t3code/feature")).message, "commits that are not pushed");
+      NodeFS.rmSync(`${worktree.path}/.kite/ahead`);
       assert.isTrue(NodeFS.existsSync(`${worktree.path}/a.txt`));
       NodeFS.rmSync(`${worktree.path}/scratch.tmp`);
-      NodeFS.writeFileSync(`${worktree.path}/a.txt`, original);
 
       // A folder put where a listed checkout was is not removed, even forced.
       NodeFS.renameSync(worktree.path, `${worktree.path}-moved`);

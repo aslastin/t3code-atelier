@@ -278,10 +278,12 @@ such as `github`, or another installed plugin's.
   that serve the same VCS from matching the same remote: which of them gets the repository is
   then not defined. A host T3 Code ships keeps the remotes it recognizes, whatever a plugin's
   pattern matches. On Git, the remote named `origin` decides the host, as it does for those
-  hosts.
+  hosts, and a remote is matched only when it names a host: a URL or `user@host:path`.
 - `webUrl` is the host's address in the browser. Links come from it and from `changeRequestUrl`,
   never from the remote's address or from what a command prints, and the repository is listed
-  under its host name. One host name has one host plugin: a second plugin for it is refused.
+  under its host name. One host name has one host: a second plugin for it is refused, and a
+  plugin must not take the host name of a forge T3 Code serves itself, such as a self-hosted
+  GitLab.
 - `changeRequestUrl` starts with `{webUrl}`, contains `{number}`, and may contain
   `{repository}`. T3 Code builds a pull request's link from it and recognizes a pasted link by
   it. Leave `{repository}` out when the host numbers pull requests across repositories. With
@@ -296,7 +298,8 @@ such as `github`, or another installed plugin's.
   request"; any other name reads as "pull request" there.
 - `body.authoringHint` names a Markdown file in the plugin folder, at most 16 KB, that says how
   to write in the host's format. T3 Code gives it to the model that writes a pull request's
-  title and body, next to the repository's own template.
+  title and body, next to the repository's own template. T3 Code knows no place to read a
+  pull request template from for a plugin host, so describe the expected shape in the hint.
 
 | Command               | Placeholders                                                   | Prints                                                                                                              |
 | --------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |

@@ -280,7 +280,9 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
   const { writeCommitMessage } = gitManager;
   const opensChangeRequest = action === "create_pr" || action === "commit_push_pr";
   // A change request needs a host plugin that serves the repository and can create one.
-  const host = opensChangeRequest ? yield* changeRequests?.host(cwd) ?? Effect.succeed(null) : null;
+  const host = opensChangeRequest
+    ? yield* changeRequests?.host(cwd, { refresh: true }) ?? Effect.succeed(null)
+    : null;
   if (opensChangeRequest && (changeRequests === undefined || host?.creates !== true))
     return yield* unsupported(handle, "create_pr");
   const ops = handle.driver.workflow;

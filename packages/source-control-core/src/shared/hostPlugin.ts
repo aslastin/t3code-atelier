@@ -105,7 +105,10 @@ function templateMatcher(template: string, base: string, exact: boolean): RegExp
     else source += name === "number" ? "(?<number>\\d+)" : `(?<${name}>[^?#]+${exact ? "" : "?"})`;
     if (name !== undefined) seen.add(name);
   }
-  source += `${escapeRegExp(template.slice(last))}(?:[${exact ? "" : "/"}?#&].*)?$`;
+  // What may follow the link: a query or a fragment, one more query field when the template
+  // has a query of its own, and a page below it unless the link must be exact.
+  const after = `${exact ? "" : "/"}?#${template.includes("?") ? "&" : ""}`;
+  source += `${escapeRegExp(template.slice(last))}(?:[${after}].*)?$`;
   try {
     return new RegExp(source);
   } catch {
@@ -193,7 +196,8 @@ export function definitionFromManifest(data: HostPluginDefinitionData): SourceCo
         : renderTemplate(data.changeRequestUrl, {
             webUrl: web.base,
             number: String(number),
-            repository,
+            // A name with a URL delimiter in it would cut the link short.
+            repository: repository.replace(/[#?\s]/g, encodeURIComponent),
           }),
     parseChangeRequestUrl,
     changeRequestUrlFromReferenceAutolink: () => null,

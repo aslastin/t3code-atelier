@@ -45,8 +45,14 @@ export class PluginChangeRequests extends Context.Service<
   {
     /** Whether `cwd` is in a VCS plugin's repository, whose change requests are read here. */
     readonly handles: (cwd: string) => Effect.Effect<boolean>;
-    /** The host plugin serving the repository at `cwd`, and whether it can create. */
-    readonly host: (cwd: string) => Effect.Effect<{
+    /**
+     * The host plugin serving the repository at `cwd`, and whether it can create. `refresh` reads
+     * the folder's remotes again, as before anything is pushed for a change request.
+     */
+    readonly host: (
+      cwd: string,
+      options?: { readonly refresh?: boolean },
+    ) => Effect.Effect<{
       readonly provider: SourceControlProviderInfo;
       readonly creates: boolean;
     } | null>;
@@ -237,8 +243,10 @@ const make = Effect.gen(function* () {
   });
 
   const host: PluginChangeRequests["Service"]["host"] = Effect.fn("PluginChangeRequests.host")(
-    function* (cwd) {
-      const handle = yield* providers.resolveHandle({ cwd }).pipe(Effect.orElseSucceed(() => null));
+    function* (cwd, options) {
+      const handle = yield* providers
+        .resolveHandle({ cwd, ...(options?.refresh === true ? { refresh: true } : {}) })
+        .pipe(Effect.orElseSucceed(() => null));
       const context = handle?.context ?? null;
       if (context === null) return null;
       return { provider: context.provider, creates: hostCreates(context.provider.kind) === true };
@@ -261,7 +269,7 @@ const make = Effect.gen(function* () {
       if (ops?.status === undefined)
         return yield* failure(operation, input.cwd, "No VCS plugin answers for this folder.");
       // Refused before the push: a host that only finds change requests cannot open one.
-      const serving = yield* host(input.cwd);
+      const serving = yield* host(input.cwd, { refresh: true });
       if (serving?.creates !== true)
         return yield* failure(
           operation,

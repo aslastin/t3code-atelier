@@ -579,6 +579,18 @@ describe("host plugins", () => {
         assert.include(cannotCreate.message, "has no createChangeRequest command");
         assert.isFalse(fakeCalls(findOnly.repository).some((call) => call.startsWith("push")));
 
+        // The host is asked again before the push: a remote changed a moment ago to one no host
+        // serves is not answered from the host of a moment ago.
+        const moved = yield* setup();
+        NodeFS.writeFileSync(`${moved.repository}/.kite/HEAD`, "feature\n");
+        assert.isNotNull(yield* moved.changeRequests.host(moved.repository));
+        NodeFS.writeFileSync(`${moved.repository}/.kite/remote`, "other://nest\n");
+        const noHost = yield* moved.changeRequests
+          .pushAndCreate({ cwd: moved.repository, title: "T", body: "B" })
+          .pipe(Effect.flip);
+        assert.include(noHost.message, "No host plugin serves this repository");
+        assert.isFalse(fakeCalls(moved.repository).some((call) => call.startsWith("push")));
+
         // A remote that matches without naming the repository the link needs: nothing is
         // created, so a retry cannot open a second change request.
         const optional = yield* setup({
