@@ -156,7 +156,25 @@ On the first connect after an update the app downloads the `t3` CLI archive of i
 from this repository's [releases](https://github.com/aslastin/t3code-atelier/releases). The
 server's data and its downloaded runtimes live in `~/.t3-atelier` on the host, so an official
 T3 Code server can run on the same host with its own `~/.t3`. The fork's server listens from port
-4773 up, away from the official launcher's 3773.
+4773 up, away from the official launcher's 3773, and the app connects only to a server that reports
+a `+atelier.N` version.
+
+### Rolling back
+
+A reconnect replaces the host's server only with a newer version, because a newer server may
+already have migrated the database. Installing an older app therefore leaves the newer server
+running. To get rid of a bad version:
+
+- **Roll forward (preferred).** Revert the bad commit on `main`, finish it as a feature so `N`
+  grows, publish the release, and install the app built from that commit. The next connect
+  replaces the bad server.
+- **Quick rollback.** Install the older app, switch the environment off in
+  **Settings → Environments**, which stops the host's server, and switch it back on to start the
+  older one. Rows the newer server wrote
+  are skipped, but a fork feature that changed its own tables may not read them back cleanly.
+
+A bad upstream version (after a sync) can only be rolled back the quick way: a build with a lower
+upstream version never counts as newer, whatever its `N`.
 
 A bare `t3` on the host is the official one and works on `~/.t3`. To manage the fork's server there,
 for example to list or revoke sessions, run the downloaded executable with its home:

@@ -62,15 +62,38 @@ const pickPort = Command.make("pick-port", {
   ),
 );
 
+const ATELIER_VERSION = /\+atelier\.[1-9]\d*$/;
+const decodeDescriptorVersion = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ serverVersion: Schema.String })),
+);
+
+/** Atelier: a fork build answers only for a fork server, never the official one beside it. */
+export const servesOwnBuild = (descriptorJson: string, ownVersion: string) =>
+  !ATELIER_VERSION.test(ownVersion) ||
+  Option.match(decodeDescriptorVersion(descriptorJson), {
+    onNone: () => false,
+    onSome: ({ serverVersion }) => ATELIER_VERSION.test(serverVersion),
+  });
+
 const probe = (port: number, probeTimeoutMs: number) =>
-  new Promise<"ready" | "refused" | "not-ready">((resolve) => {
+  new Promise<"ready" | "refused" | "not-ready" | "foreign">((resolve) => {
     const request = NodeHttp.get(
-      { hostname: "127.0.0.1", port, path: "/", timeout: probeTimeoutMs },
+      {
+        hostname: "127.0.0.1",
+        port,
+        path: "/.well-known/t3/environment",
+        timeout: probeTimeoutMs,
+      },
       (response) => {
-        response.resume();
+        let body = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk: string) => {
+          body += chunk;
+        });
         response.once("end", () => {
           const status = response.statusCode ?? 0;
-          resolve(status >= 200 && status < 300 ? "ready" : "not-ready");
+          if (status < 200 || status >= 300) return resolve("not-ready");
+          resolve(servesOwnBuild(body, packageJson.version) ? "ready" : "foreign");
         });
       },
     );
@@ -95,6 +118,11 @@ const waitReady = Command.make("wait-ready", {
       while (Date.now() < deadline) {
         const result = await probe(port, probeTimeoutMs);
         if (result === "ready") return;
+        // The launcher reads 3 as "another build's server owns this port".
+        if (result === "foreign") {
+          process.exitCode = 3;
+          return;
+        }
         refusedOnly &&= result === "refused";
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
