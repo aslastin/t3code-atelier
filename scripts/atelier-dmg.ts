@@ -39,7 +39,7 @@ const buildAtelierDmg = Effect.fn("atelier-dmg.build")(function* () {
   const extraArgs = (yield* HostProcess.Arguments).slice(2);
   // The web client compiles its version in, and pairs only with a matching fork server.
   // --wizard could choose to skip the build after this check.
-  if (extraArgs.some((arg) => /^--(skip-build|wizard)(=|$)/u.test(arg))) {
+  if (extraArgs.some((arg) => /^--(skip-build|(no-)?wizard)(=|$)/u.test(arg))) {
     return yield* new AtelierDmgError({
       reason: "--skip-build and --wizard could package a client built without the Atelier version.",
     });

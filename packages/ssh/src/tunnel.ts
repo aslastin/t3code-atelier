@@ -1404,30 +1404,42 @@ const decodeDescriptorVersion = Schema.decodeUnknownOption(
 );
 // The renderer's descriptor budget (client-runtime environment/descriptor.ts), so both see one answer.
 const SSH_DESCRIPTOR_TIMEOUT_MS = 10_000;
+const SSH_DESCRIPTOR_MAX_BYTES = 64 * 1024;
 
-// Atelier: a cached forward can outlive the fork's server, and the official one can take its
-// port. Only a descriptor naming another build replaces the forward; a slow or failed one keeps it.
+// Atelier: a cached forward can outlive the fork's server, and another server can take its
+// port. A 2xx that is not an Atelier descriptor replaces the forward; a slow or failed one keeps it.
 const forwardServesOtherBuild = Effect.fn("ssh/tunnel.forwardServesOtherBuild")(function* (
   httpBaseUrl: string,
   runner: RemoteT3RunnerOptions | undefined,
 ) {
   if (!ATELIER_VERSION.test(runner?.archiveVersion?.trim() ?? "")) return false;
   const client = yield* HttpClient.HttpClient;
-  const body = yield* client
+  const answer = yield* client
     .get(new URL("/.well-known/t3/environment", httpBaseUrl).toString())
     .pipe(
-      // Read every body, so a failed response does not hold the SSH channel open.
-      Effect.flatMap((response) =>
-        response.text.pipe(
-          Effect.map((text) => (response.status >= 200 && response.status < 300 ? text : "")),
-        ),
-      ),
+      // Read a bounded body to its end, so neither memory nor the SSH channel is held.
+      Effect.flatMap((response) => {
+        let size = 0;
+        return response.stream.pipe(
+          Stream.takeUntil((chunk) => (size += chunk.length) > SSH_DESCRIPTOR_MAX_BYTES),
+          Stream.decodeText(),
+          Stream.mkString,
+          Effect.map((body) => ({
+            ok: response.status >= 200 && response.status < 300,
+            body: size > SSH_DESCRIPTOR_MAX_BYTES ? "" : body,
+          })),
+        );
+      }),
       Effect.timeoutOption(Duration.millis(SSH_DESCRIPTOR_TIMEOUT_MS)),
       Effect.orElseSucceed(() => Option.none()),
     );
   return Option.exists(
-    Option.flatMap(body, decodeDescriptorVersion),
-    ({ serverVersion }) => !ATELIER_VERSION.test(serverVersion),
+    answer,
+    ({ ok, body }) =>
+      ok &&
+      !Option.exists(decodeDescriptorVersion(body), ({ serverVersion }) =>
+        ATELIER_VERSION.test(serverVersion),
+      ),
   );
 });
 

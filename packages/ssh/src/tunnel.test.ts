@@ -876,6 +876,7 @@ describe("ssh tunnel scripts", () => {
     { condition: "server is gone", reconnectResponseMs: 0, serverGone: true },
     // Atelier: the fork's server exited and the official one took its remote port.
     { condition: "port now serves the official server", reconnectResponseMs: 0, official: true },
+    { condition: "port now serves another web app", reconnectResponseMs: 0, html: true },
   ])("connects and reuses a tunnel whose $condition", ({ reconnectResponseMs, ...row }) =>
     Effect.gen(function* () {
       const RESPONSE_MS = 2_500;
@@ -908,10 +909,9 @@ describe("ssh tunnel scripts", () => {
           }
           const serverVersion =
             connected && row.official ? "0.1.11" : ATELIER_ARCHIVE.archiveVersion;
-          return HttpClientResponse.fromWeb(
-            request,
-            new Response(JSON.stringify({ serverVersion }), { status: 200 }),
-          );
+          const body =
+            connected && row.html ? "<!doctype html>" : JSON.stringify({ serverVersion });
+          return HttpClientResponse.fromWeb(request, new Response(body, { status: 200 }));
         }),
       );
       const layer = Layer.mergeAll(
@@ -954,7 +954,7 @@ describe("ssh tunnel scripts", () => {
           Fiber.join(reconnect).pipe(Effect.map((environment) => environment.httpBaseUrl)),
           Deferred.await(forwardReplaced).pipe(Effect.as("replaced the forward")),
         );
-        const replaced = row.serverGone || row.official;
+        const replaced = row.serverGone || row.official || row.html;
         assert.equal(outcome, replaced ? "replaced the forward" : result.success.httpBaseUrl);
       }).pipe(Effect.provide(layer), Effect.scoped);
     }),

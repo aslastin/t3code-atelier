@@ -77,13 +77,17 @@ export const servesOwnBuild = (descriptorJson: string, ownVersion: string) =>
     onSome: ({ serverVersion }) => ATELIER_VERSION.test(serverVersion),
   });
 
-const probe = (port: number, probeTimeoutMs: number) =>
+const probe = (port: number, probeTimeoutMs: number, remainingMs: number) =>
   new Promise<"ready" | "refused" | "not-ready" | "foreign">((settle) => {
-    // The socket timeout only measures idle time; a slow body or an upgrade must not outlast it.
-    const timer = setTimeout(() => {
-      request.destroy();
-      settle("not-ready");
-    }, probeTimeoutMs);
+    // The socket timeout only measures idle time; a slow body or an upgrade must not outlast
+    // the readiness deadline.
+    const timer = setTimeout(
+      () => {
+        request.destroy();
+        settle("not-ready");
+      },
+      Math.max(probeTimeoutMs, remainingMs),
+    );
     const resolve = (result: "ready" | "refused" | "not-ready" | "foreign") => {
       clearTimeout(timer);
       settle(result);
@@ -140,7 +144,7 @@ const waitReady = Command.make("wait-ready", {
       const deadline = Date.now() + timeoutMs;
       let refusedOnly = true;
       while (Date.now() < deadline) {
-        const result = await probe(port, probeTimeoutMs);
+        const result = await probe(port, probeTimeoutMs, deadline - Date.now());
         if (result === "ready") return;
         // The launcher reads 3 as "another build's server owns this port".
         if (result === "foreign") {
