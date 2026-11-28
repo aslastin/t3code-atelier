@@ -330,6 +330,28 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
         )
       : effect;
 
+  const selected = input.filePaths ? new Set(input.filePaths) : null;
+  type ChangedFile = VcsStatusResult["workingTree"]["files"][number];
+  const selectedFiles = (status: VcsStatusResult) =>
+    status.workingTree.files.filter((file) => selected === null || selected.has(file.path));
+  // What the action commits, read once before it is committed: the commit message is written
+  // from it, and so is a change request opened by the same action, which has no other diff.
+  let changes: { readonly summary: string; readonly patch: string } | undefined;
+  const describeChanges = Effect.fnUntraced(function* (files: ReadonlyArray<ChangedFile>) {
+    if (changes !== undefined) return changes;
+    // The files to describe are always named, so a diff that takes a file list gets one.
+    const patch = yield* (
+      ops?.workingDiff?.({ cwd, filePaths: files.map((file) => file.path) }) ?? Effect.succeed("")
+    ).pipe(Effect.orElseSucceed(() => ""));
+    changes = {
+      summary: files
+        .map((file) => `${file.path} (+${file.insertions} -${file.deletions})`)
+        .join("\n"),
+      patch,
+    };
+    return changes;
+  });
+
   // The message, and for a new branch its name, written as for Git from what the driver says
   // changed. Null when nothing selected changed.
   const writeMessage = Effect.fn("GitWorkflowService.writeDriverCommitMessage")(function* (
@@ -337,15 +359,16 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
   ) {
     const typed = input.commitMessage?.trim();
     const status = yield* driverStatus(handle, { cwd });
-    const selected = input.filePaths ? new Set(input.filePaths) : null;
-    const files = status.workingTree.files.filter(
-      (file) => selected === null || selected.has(file.path),
-    );
+    const files = selectedFiles(status);
     if (files.length === 0) return null;
     // Checked before a branch is started: a plugin may list every file one per line.
     if (includeBranch && files.some((file) => /[\r\n]/.test(file.path)))
       return yield* unsupported(handle, "commit a file whose name has a line break");
-    if (typed) return { commitMessage: typed };
+    // A typed message needs no diff, but the change request this action opens still does.
+    if (typed) {
+      if (opensChangeRequest) yield* describeChanges(files);
+      return { commitMessage: typed };
+    }
     if (reporter)
       yield* reporter.publish({
         ...context,
@@ -353,10 +376,7 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
         phase: includeBranch ? "branch" : "commit",
         label: "Generating commit message...",
       });
-    // The files to describe are always named, so a diff that takes a file list gets one.
-    const patch = yield* (
-      ops?.workingDiff?.({ cwd, filePaths: files.map((file) => file.path) }) ?? Effect.succeed("")
-    ).pipe(Effect.orElseSucceed(() => ""));
+    const { summary, patch } = yield* describeChanges(files);
     const subjects = yield* (
       ops?.recentCommitSubjects?.({ cwd }) ?? Effect.succeed<ReadonlyArray<string>>([])
     ).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
@@ -365,9 +385,7 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
       threadId: input.threadId,
       projectId: input.projectId,
       branch: status.refName,
-      summary: files
-        .map((file) => `${file.path} (+${file.insertions} -${file.deletions})`)
-        .join("\n"),
+      summary,
       patch,
       subjects,
       includeBranch,
@@ -476,6 +494,9 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
               baseBranch,
               headBranch,
               subjects,
+              ...(changes === undefined
+                ? {}
+                : { diffSummary: changes.summary, diffPatch: changes.patch }),
             });
             if (reporter)
               yield* reporter.publish({

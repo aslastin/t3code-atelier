@@ -673,8 +673,6 @@ export const makeEnvironmentServerConfigState = Effect.fn("EnvironmentServerConf
       ...(subscription.providerCatalogsOnDemand === true ? { providerCatalogsOnDemand: true } : {}),
       ...(subscription.providerCatalogDigests === true ? { providerCatalogDigests: true } : {}),
       ...(subscription.providerStatusDeltas === true ? { providerStatusDeltas: true } : {}),
-      // Atelier fork: every client of this fork reads `hostPluginsUpdated`.
-      hostPlugins: true,
     }).pipe(
       Stream.map((event): Update => (current) => {
         const next = applyServerConfigProjection(current, event);

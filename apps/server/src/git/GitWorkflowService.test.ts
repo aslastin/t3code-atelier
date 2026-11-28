@@ -382,13 +382,18 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       };
       const calls: string[] = [];
       let pushed = false;
+      let committed = false;
       const status = (): VcsStatusResult => ({
         isRepo: true,
         isDefaultRef: false,
         refName: "feature",
         hasPrimaryRemote: true,
-        hasWorkingTreeChanges: false,
-        workingTree: { files: [], insertions: 0, deletions: 0 },
+        hasWorkingTreeChanges: !committed,
+        workingTree: {
+          files: committed ? [] : [{ path: "a.txt", insertions: 1, deletions: 0 }],
+          insertions: committed ? 0 : 1,
+          deletions: 0,
+        },
         hasUpstream: pushed,
         aheadCount: 0,
         behindCount: 0,
@@ -400,6 +405,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           capabilities,
           workflow: {
             status: () => Effect.sync(status),
+            workingDiff: () => Effect.succeed("diff --git a/a.txt b/a.txt"),
+            commit: (input) =>
+              Effect.sync(() => {
+                calls.push(`commit ${input.commitMessage}`);
+                committed = true;
+                return { status: "created" as const, commitSha: "abc" };
+              }),
             push: () =>
               Effect.sync(() => {
                 calls.push("push");
@@ -481,7 +493,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
 
       const phases: string[] = [];
       const result = yield* workflow.runStackedAction(
-        { cwd, actionId: "pr", action: "create_pr", projectId: ProjectId.make("project-1") },
+        {
+          cwd,
+          actionId: "pr",
+          action: "commit_push_pr",
+          commitMessage: "Land softly",
+          projectId: ProjectId.make("project-1"),
+        },
         {
           progressReporter: {
             publish: (event) =>
@@ -491,13 +509,20 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           },
         },
       );
-      // An unpushed branch is pushed first; the body is written from the driver's log.
-      assert.deepEqual(phases, ["push", "pr"]);
-      assert.deepEqual(calls, ["push", "create feature -> trunk: Teach kites to land"]);
+      // The body is written from the driver's log and the changes this action committed, which
+      // are read before the commit takes them out of the working tree.
+      assert.deepEqual(phases, ["commit", "push", "pr"]);
+      assert.deepEqual(calls, [
+        "commit Land softly",
+        "push",
+        "create feature -> trunk: Teach kites to land",
+      ]);
       assert.deepInclude(contentInputs[0], {
         baseBranch: "trunk",
         headBranch: "feature",
         subjects: ["Teach kites to land"],
+        diffSummary: "a.txt (+1 -0)",
+        diffPatch: "diff --git a/a.txt b/a.txt",
         projectId: "project-1",
       });
       assert.deepInclude(result.pr, { status: "created", number: 41 });
@@ -520,7 +545,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
         action: "create_pr",
       });
       assert.deepInclude(again.pr, { status: "opened_existing", number: 41 });
-      assert.strictEqual(calls.length, 2);
+      assert.strictEqual(calls.length, 3);
       found = pullRequest("merged");
       assert.strictEqual((yield* workflow.remoteStatus({ cwd }))?.pr?.state, "merged");
 

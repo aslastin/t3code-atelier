@@ -284,7 +284,8 @@ such as `github`, or another installed plugin's.
   optional and marks links to its pull requests and a thread's pull request rows. Both follow
   the rules for a VCS plugin's icon.
 - `changeRequest` names what the host calls a pull request. Without it, T3 Code says "pull
-  request" and "PR".
+  request" and "PR". T3 Code's own sentences know "pull request", "merge request" and "change
+  request"; any other name reads as "pull request" there.
 - `body.authoringHint` names a Markdown file in the plugin folder, at most 16 KB, that says how
   to write in the host's format. T3 Code gives it to the model that writes a pull request's
   title and body, next to the repository's own template.
@@ -302,7 +303,8 @@ branch name T3 Code knows for a VCS plugin: map it in your script if the remote 
 differently. `findByBranch` is asked again as the thread works, so keep it quick.
 
 For a VCS plugin's repository, **Create PR** pushes the branch when it has unpushed work, then
-opens the pull request against the branch `refList` marks as default. Its title and body are
-written from the thread and the `log` subjects, since T3 Code cannot read the branch's diff there.
+opens the pull request against the branch `refList` marks as default. T3 Code cannot read a
+branch's diff there, so the title and body are written from the thread, the `log` subjects, and
+the changes the same action commits.
 Report `aheadOfDefaultCount` in `status` to offer **Create PR** only when the branch has commits
 of its own; without it, the action is offered on every branch but the default one.

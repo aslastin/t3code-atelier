@@ -56,21 +56,22 @@ export function HostPluginIconRasterizer() {
   return queue.map((svg) => <IconCapture key={svg} svg={svg} />);
 }
 
+const CAPTURE_SIZE = Platform.OS === "ios" ? { width: TILE_SIZE, height: TILE_SIZE } : undefined;
+
+function captureIcon(view: Svg, svg: string) {
+  try {
+    view.toDataURL((base64?: string) => finish(svg, base64), CAPTURE_SIZE);
+  } catch {
+    finish(svg, undefined);
+  }
+}
+
 function IconCapture(props: { readonly svg: string }) {
   const started = useRef(false);
-  const capture = (svg: Svg | null) => {
-    if (!svg || started.current) return;
+  const capture = (view: Svg | null) => {
+    if (!view || started.current) return;
     started.current = true;
-    requestAnimationFrame(() => {
-      try {
-        svg.toDataURL(
-          (base64?: string) => finish(props.svg, base64),
-          Platform.OS === "ios" ? { width: TILE_SIZE, height: TILE_SIZE } : undefined,
-        );
-      } catch {
-        finish(props.svg, undefined);
-      }
-    });
+    requestAnimationFrame(() => captureIcon(view, props.svg));
   };
   return (
     <View

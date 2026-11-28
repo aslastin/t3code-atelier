@@ -17,7 +17,9 @@ import {
 const ICON = '<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>';
 const CHANGE_REQUEST_ICON = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>';
 
-const data = (fields: Partial<HostPluginDefinitionData> = {}): HostPluginDefinitionData =>
+const data = (
+  fields: Partial<Omit<HostPluginDefinitionData, "id">> & { readonly id?: string } = {},
+): HostPluginDefinitionData =>
   ({
     id: "perch",
     label: "Perch",
@@ -133,12 +135,12 @@ describe("definitionFromManifest", () => {
 });
 
 describe("makeHostPluginDefinitionRegistry", () => {
-  const builtIn = { ...definitionFromManifest(data({ id: "builtin" })), vcs: undefined };
+  const { vcs: _vcs, ...builtIn } = definitionFromManifest(data({ id: "builtin" }));
   const make = () => {
     const conflicts: Array<{ id: string; source: string }> = [];
     const registry = makeHostPluginDefinitionRegistry(
       (plugins: ReadonlyArray<SourceControlDefinition>) =>
-        makeSourceControlDefinitionRegistry([builtIn as SourceControlDefinition, ...plugins]),
+        makeSourceControlDefinitionRegistry([builtIn, ...plugins]),
     );
     const set = (source: string, plugins: ReadonlyArray<HostPluginDefinitionData>) => {
       conflicts.push(...registry.setHostPlugins(source, plugins));

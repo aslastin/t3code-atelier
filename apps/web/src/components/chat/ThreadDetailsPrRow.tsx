@@ -1,5 +1,9 @@
 import { resolvePullRequestDetailChecks } from "@t3tools/client-runtime/pull-request-checks";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import {
+  hostPluginChangeRequestIconSvg,
+  sourceControlClients,
+} from "@t3tools/client-runtime/source-control-clients";
+import { HostPluginIcon } from "../HostPluginIcon";
 import { changeRequestTermKind } from "../pullRequest/changeRequestTerm";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { PullRequestChangeBreakdownRows } from "../pullRequest/PullRequestChangeBreakdownStat";
@@ -116,8 +120,15 @@ export function ThreadDetailsPrRow({
   const serverConfigs = useServerConfigs();
   const supportsPullRequests = serverConfigs.get(environmentId) !== undefined;
   const repository = sourceControlClients.repositorySelector(project?.repositoryIdentity);
+  // Atelier fork: a host plugin's pull request cannot be read by the server, only found by its
+  // branch, so the row shows what status found and asks for no detail. Its icon marks the row.
+  const pluginHost =
+    (pr ? sourceControlClients.findByChangeRequestUrl(pr.url) : undefined) ??
+    sourceControlClients.find(project?.repositoryIdentity?.provider ?? "");
+  const opensInBrowser = pluginHost?.changeRequestsOpenInBrowser === true;
+  const hostPluginIcon = pluginHost ? hostPluginChangeRequestIconSvg(pluginHost) : null;
   const reference: PullRequestRef | null =
-    supportsPullRequests && project !== null
+    supportsPullRequests && project !== null && !opensInBrowser
       ? linkedReference
         ? { ...linkedReference, projectId: project.id as ProjectId }
         : repository !== null
@@ -509,6 +520,9 @@ export function ThreadDetailsPrRow({
         }
       >
         {icon}
+        {hostPluginIcon === null ? null : (
+          <HostPluginIcon svg={hostPluginIcon} className="size-3.5" />
+        )}
         <span
           className={cn(
             "min-w-0 flex-1 text-left",
