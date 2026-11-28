@@ -2,6 +2,7 @@ import type { HostPluginDefinitionData, SourceControlProviderKind } from "@t3too
 import type { SourceControlDriverInstance } from "@t3tools/source-control-core/server/driver";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
+import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
 
 export interface HostPluginEntry {
@@ -26,5 +27,7 @@ export class HostPluginDrivers extends Context.Service<
     readonly ready: Effect.Effect<void>;
     /** Emits after a plugin is checked, imported, turned on or off, or removed. */
     readonly changes: Stream.Stream<void>;
+    /** `changes` from this moment on, for a reader that must not miss one while it sets up. */
+    readonly subscribeChanges: Effect.Effect<Stream.Stream<void>, never, Scope.Scope>;
   }
 >()("t3/plugins/HostPluginDrivers") {}

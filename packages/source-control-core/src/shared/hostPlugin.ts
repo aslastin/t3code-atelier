@@ -296,25 +296,35 @@ export function makeHostPluginDefinitionRegistry(
   >();
   const listeners = new Set<() => void>();
   const reported = new Set<string>();
+  // The source that first supplied each id, kept while it still supplies it.
+  const owners = new Map<string, string>();
   let current = builtIn;
   let version = 0;
 
   const rebuild = () => {
-    const taken = new Map<string, string>();
+    for (const [id, source] of owners)
+      if (sources.get(source)?.plugins.some((plugin) => plugin.id === id) !== true)
+        owners.delete(id);
+    for (const [source, { plugins }] of sources)
+      for (const plugin of plugins)
+        if (!owners.has(plugin.id) && builtIn.find(plugin.id) === undefined)
+          owners.set(plugin.id, source);
+    const owned = (id: string) =>
+      sources.get(owners.get(id) ?? "")?.plugins.find((plugin) => plugin.id === id);
     const definitions: SourceControlDefinition[] = [];
     const conflicts: HostPluginConflict[] = [];
     for (const [source, { plugins }] of sources) {
       for (const plugin of plugins) {
-        const fingerprint = JSON.stringify(plugin);
-        const owner = builtIn.find(plugin.id) === undefined ? taken.get(plugin.id) : "";
-        if (owner === undefined) {
-          taken.set(plugin.id, fingerprint);
+        if (owners.get(plugin.id) === source) {
           definitions.push(definitionFromManifest(plugin));
           continue;
         }
+        const fingerprint = JSON.stringify(plugin);
+        const owner = owned(plugin.id);
         const key = `${source}\0${plugin.id}\0${fingerprint}`;
         // The same plugin installed on two environments is one host, not a conflict.
-        if (owner === fingerprint || reported.has(key)) continue;
+        if ((owner !== undefined && JSON.stringify(owner) === fingerprint) || reported.has(key))
+          continue;
         reported.add(key);
         conflicts.push({ id: plugin.id, source });
       }
@@ -353,4 +363,26 @@ export function makeHostPluginDefinitionRegistry(
       ]),
     ),
   ) as HostPluginDefinitionRegistry;
+}
+
+/**
+ * Whether a link the manifest's `changeRequestUrl` builds reads back as the same change request.
+ * A template that puts the number in a fragment, say, builds links nothing could recognize.
+ */
+export function changeRequestUrlReadsBack(data: HostPluginDefinitionData): boolean {
+  const definition = definitionFromManifest(data);
+  // A repository ending in a digit, so a number written right after it does not read back.
+  const repository = "team/app2";
+  const built = definition.changeRequestUrl({ host: "", repository, number: 17 });
+  if (built === null) return false;
+  try {
+    const link = definition.parseChangeRequestUrl(new URL(built));
+    return (
+      link?.number === 17 &&
+      (!templatePlaceholders(data.changeRequestUrl).includes("repository") ||
+        link.repository === repository)
+    );
+  } catch {
+    return false;
+  }
 }

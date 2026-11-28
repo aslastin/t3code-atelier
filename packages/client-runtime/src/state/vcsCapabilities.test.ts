@@ -51,6 +51,33 @@ describe("vcsCapabilities", () => {
     expect(vcsAllows(plugin({ kind: VcsDriverKind.make("git") }), "featureBranch")).toBe(true);
   });
 
+  it("offers a change request where a host can create one, and a checkout only on Git", () => {
+    const items = [{ id: "commit" as const }, { id: "push" as const }, { id: "pr" as const }];
+    // A host plugin serving the plugin's repository adds change requests, with or without push.
+    const served = plugin({ supportsChangeRequests: true });
+    expect(limitGitMenuItems(items, served)).toEqual([{ id: "commit" }, { id: "pr" }]);
+    expect(vcsAllows(served, "pullRequestCheckout")).toBe(false);
+    // Committing and opening one in a single action still needs the push in between.
+    expect(limitGitQuickAction(run("commit_push_pr"), served, copy).action).toBe("commit");
+    expect(
+      limitGitQuickAction(
+        run("commit_push_pr"),
+        plugin({ supportsChangeRequests: true, supportsPush: true }),
+        copy,
+      ).action,
+    ).toBe("commit_push_pr");
+    // Git's host is a plugin that only finds change requests: none can be created there.
+    const git = plugin({ kind: VcsDriverKind.make("git"), supportsPush: true });
+    expect(vcsAllows(git, "pullRequest")).toBe(true);
+    expect(vcsAllows(git, "pullRequestCheckout")).toBe(true);
+    expect(
+      vcsAllows(
+        { capabilities: { ...git.capabilities, supportsChangeRequests: false } },
+        "pullRequest",
+      ),
+    ).toBe(false);
+  });
+
   it("offers publishing and pulling only where the VCS can", () => {
     const git = plugin({ kind: VcsDriverKind.make("git") });
     const publish = { label: "Publish", disabled: false, kind: "open_publish" };

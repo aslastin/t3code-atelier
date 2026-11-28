@@ -143,6 +143,7 @@ import * as TopicService from "./topics/TopicService.ts";
 import * as PluginService from "./plugins/PluginService.ts";
 import { makePluginRepositoryIdentity } from "./plugins/pluginRepositoryIdentity.ts";
 import * as PluginChangeRequests from "./plugins/PluginChangeRequests.ts";
+import { HostPluginDrivers } from "./plugins/HostPluginDrivers.ts";
 import * as KnownWorkspaces from "./workspace/KnownWorkspaces.ts";
 import * as WorkspaceFileSystem from "./workspace/WorkspaceFileSystem.ts";
 import * as WorkspacePaths from "./workspace/WorkspacePaths.ts";
@@ -438,8 +439,10 @@ const layerRepositoryIdentityResolver = Layer.effect(
   RepositoryIdentityResolver.RepositoryIdentityResolver,
   Effect.gen(function* () {
     const registry = yield* SourceControlProviderRegistry.SourceControlProviderRegistry;
+    const hostPlugins = yield* Effect.serviceOption(HostPluginDrivers);
     return yield* RepositoryIdentityResolver.make({
       foreign: yield* makePluginRepositoryIdentity,
+      ...(Option.isSome(hostPlugins) ? { invalidations: hostPlugins.value.changes } : {}),
       refine: Effect.fn(function* (identity: RepositoryIdentity) {
         for (const { kind } of BUILT_IN_SOURCE_CONTROL_DRIVER_LIST) {
           const provider = yield* registry.get(kind);
@@ -686,7 +689,7 @@ const layerIdleCompactionWorker = Layer.effectDiscard(
 
 const layerThreadPullRequestWorker = Layer.effectDiscard(
   ThreadPullRequestService.make.pipe(Effect.flatMap((service) => service.start())),
-).pipe(Layer.provide(layerPullRequestService));
+).pipe(Layer.provide(layerPullRequestService), Layer.provide(layerPluginChangeRequests));
 
 const layerProviderInstallationRefresh = Layer.effectDiscard(
   Effect.gen(function* () {

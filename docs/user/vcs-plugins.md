@@ -296,7 +296,8 @@ such as `github`, or another installed plugin's.
 | `createChangeRequest` | `{base}`, `{title}`, `{bodyFile}`, `{remoteBranch}`, `{draft}` | `{ "number", "url" }`. `{bodyFile}` holds the body. `{draft}` is `true` or `false`; without it, drafts are refused. |
 | `findByBranch`        | `{remoteBranch}`                                               | `{ "number", "url", "state": "open" \| "merged" \| "closed", "title"?, "base"? }` for the branch, or `null`.        |
 
-Both commands run in the thread's folder and are optional: without `createChangeRequest` the
+Both commands run in the thread's worktree, or in the project folder when the thread has none,
+and are optional: without `createChangeRequest` the
 host only finds pull requests, and without `findByBranch` T3 Code does not know a branch's pull
 request or whether it merged. `{remoteBranch}` is the branch's name on the remote for Git, and the
 branch name T3 Code knows for a VCS plugin: map it in your script if the remote names it

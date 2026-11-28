@@ -586,10 +586,16 @@ export const makeEnvironmentServerConfigState = Effect.fn("EnvironmentServerConf
     );
     // Atelier fork: this environment's host plugins join the client's host registry, from the
     // cached config too, and leave it when the environment's state is dropped.
+    // Provider status pushes arrive often and leave the list as it was, so it is compared by
+    // identity before its text.
+    let syncedHostPlugins: ServerConfig["hostPlugins"] | null = null;
     const syncHostPlugins = (config: ServerConfig | undefined) =>
-      Effect.sync(() =>
-        sourceControlClients.setHostPlugins(environmentId, config?.hostPlugins ?? []),
-      ).pipe(
+      Effect.sync(() => {
+        const hostPlugins = config?.hostPlugins;
+        if (hostPlugins === syncedHostPlugins) return [];
+        syncedHostPlugins = hostPlugins;
+        return sourceControlClients.setHostPlugins(environmentId, hostPlugins ?? []);
+      }).pipe(
         Effect.flatMap(
           Effect.forEach(
             ({ id }) =>

@@ -685,6 +685,7 @@ function makeManager(input?: {
           ],
           ready: Effect.void,
           changes: Stream.empty,
+          subscribeChanges: Effect.succeed(Stream.empty),
         });
   const textGeneration = createTextGeneration(input?.textGeneration);
   const layerServerConfig = ServerConfig.layerTest(process.cwd(), {

@@ -46,6 +46,7 @@ import {
   hostPluginChangeRequestIconSvg,
   sourceControlClients,
 } from "@t3tools/client-runtime/source-control-clients";
+import { changeRequestOpensInBrowser } from "@t3tools/client-runtime/change-request-links";
 import { HostPluginIcon } from "./HostPluginIcon";
 import {
   pullRequestMatchesSearchQuery,
@@ -102,7 +103,12 @@ export function useLinkedThreadPullRequest(
   const fallback =
     current === null ? ((!supportsLinks ? linkedPullRequest : null) ?? branchPullRequest) : null;
   // Preserve reference identity so sidebar renders do not touch the summary cache.
-  const reference = fallback == null ? null : linkedPullRequestReference(fallback);
+  // Atelier fork: the server cannot read a host plugin's change request by number, so none is
+  // asked for; the thread's link snapshot or its branch status shows it instead.
+  const reference =
+    fallback == null || changeRequestOpensInBrowser(fallback.url)
+      ? null
+      : linkedPullRequestReference(fallback);
   // Mounted for its answers, which land in the shared summary read below.
   useEnvironmentQuery(
     !enabled || environmentId === null || reference === null

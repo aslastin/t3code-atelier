@@ -379,16 +379,15 @@ export function HostPluginRows({ environmentId }: { readonly environmentId: Envi
     useMessages(),
   );
   const canManage = useAtomValue(pluginEnvironment.importFolder.permissionAtom(environmentId));
-  return (list.data ?? EMPTY).plugins
-    .filter((plugin) => plugin.kind === "host")
-    .map((plugin) => (
-      <PluginRow
-        key={plugin.id}
-        environmentId={environmentId}
-        plugin={plugin}
-        canManage={canManage}
-      />
-    ));
+  // Host plugins come in a list of their own, which a client older than them never reads.
+  return ((list.data ?? EMPTY).hosts ?? []).map((plugin) => (
+    <PluginRow
+      key={plugin.id}
+      environmentId={environmentId}
+      plugin={plugin}
+      canManage={canManage}
+    />
+  ));
 }
 
 /** Settings → Source control: VCS plugins on one environment. */
@@ -406,7 +405,7 @@ export function VcsPluginSettings({
   );
   const canManage = useAtomValue(pluginEnvironment.importFolder.permissionAtom(environmentId));
   const result = list.data ?? EMPTY;
-  const vcsPlugins = result.plugins.filter((plugin) => plugin.kind === "vcs");
+  const vcsPlugins = result.plugins;
 
   return (
     <SettingsSection

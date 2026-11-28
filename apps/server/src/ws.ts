@@ -415,6 +415,9 @@ export const withLateConfigDiscovery = <E, R>(
             return [{ ...current, providers: event.payload.providers }, [event]];
           case "settingsUpdated":
             return [{ ...current, ...event.payload }, [event]];
+          // Atelier fork: a later snapshot must carry the host plugins this event brought.
+          case "hostPluginsUpdated":
+            return [{ ...current, hostPlugins: event.payload.hostPlugins }, [event]];
           // Themes and usage-limit sources survive snapshots because snapshots never include them.
           default:
             return [current, [event]];
@@ -3460,6 +3463,10 @@ export const layerWsRpc = (
               const keybindingsChanges = yield* keybindings.subscribeChanges;
               const settingsChanges = yield* serverSettings.subscribeChanges;
               const telemetryLimitChanges = yield* telemetry.subscribeLimitChanges;
+              const hostPluginChanges =
+                input.hostPlugins === true && hostPlugins !== undefined
+                  ? yield* hostPlugins.subscribeChanges
+                  : Stream.empty;
               const remoteTargets = yield* Effect.forkScoped(remoteOpenTargets.resolveTargets(), {
                 startImmediately: true,
               });
@@ -3563,22 +3570,19 @@ export const layerWsRpc = (
               );
 
               // Atelier fork: gated like the events above, which older clients reject.
-              const hostPluginUpdates =
-                input.hostPlugins === true && hostPlugins !== undefined
-                  ? hostPlugins.changes.pipe(
-                      Stream.map(hostPluginData),
-                      (updates) => Stream.concat(rpcInitialItems([config.hostPlugins]), updates),
-                      Stream.changesWith(
-                        (previous, next) => JSON.stringify(previous) === JSON.stringify(next),
-                      ),
-                      Stream.drop(1),
-                      Stream.map((plugins) => ({
-                        version: 1 as const,
-                        type: "hostPluginsUpdated" as const,
-                        payload: { hostPlugins: plugins },
-                      })),
-                    )
-                  : Stream.empty;
+              const hostPluginUpdates = hostPluginChanges.pipe(
+                Stream.map(hostPluginData),
+                (updates) => Stream.concat(rpcInitialItems([config.hostPlugins]), updates),
+                Stream.changesWith(
+                  (previous, next) => JSON.stringify(previous) === JSON.stringify(next),
+                ),
+                Stream.drop(1),
+                Stream.map((plugins) => ({
+                  version: 1 as const,
+                  type: "hostPluginsUpdated" as const,
+                  payload: { hostPlugins: plugins },
+                })),
+              );
               const liveUpdates = Stream.merge(
                 keybindingsUpdates,
                 Stream.merge(

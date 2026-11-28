@@ -27,6 +27,7 @@ import * as SourceControlHost from "@t3tools/source-control-core/server/SourceCo
 
 import * as ServerConfig from "../config.ts";
 import { HostPluginDrivers } from "../plugins/HostPluginDrivers.ts";
+import { recognizeRemoteForVcs } from "../plugins/recognizeRemoteForVcs.ts";
 import { VcsPluginDrivers } from "../plugins/VcsPluginDrivers.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
@@ -148,9 +149,8 @@ function selectProviderContext(
 ): SourceControlProvider.SourceControlProviderContext | null {
   const candidates: Array<SourceControlProvider.SourceControlProviderContext> = [];
   for (const remote of remotes) {
-    const provider = sourceControlDefinitions.recognizeRemote(remote.url);
-    const serves = provider ? sourceControlDefinitions.find(provider.kind)?.vcs : undefined;
-    if (provider && (serves === undefined ? !vcs.plugin : serves.includes(vcs.kind))) {
+    const provider = recognizeRemoteForVcs(remote.url, vcs);
+    if (provider) {
       candidates.push({
         provider,
         remoteName: remote.name,

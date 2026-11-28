@@ -452,6 +452,7 @@ const make = Effect.gen(function* () {
         host: yield* makeManifestSourceControlDriver({
           directory: entry.directory,
           manifest,
+          data: hostData({ ...entry, manifest })!,
           reportError: reportError(entry.folder),
         }),
       } satisfies PluginEntry;
@@ -471,10 +472,17 @@ const make = Effect.gen(function* () {
     Effect.orElseSucceed((): string[] => []),
   );
 
-  const snapshot = (): PluginListResult => ({
-    plugins: [...entries.values()].map(summarize),
-    directory,
-  });
+  // Host plugins go in a field of their own: a client older than them rejects a row whose kind
+  // it does not know, and would lose the whole list.
+  const snapshot = (): PluginListResult => {
+    const plugins = [...entries.values()].map(summarize);
+    const hosts = plugins.filter((plugin) => plugin.kind === "host");
+    return {
+      plugins: plugins.filter((plugin) => plugin.kind !== "host"),
+      ...(hosts.length > 0 ? { hosts } : {}),
+      directory,
+    };
+  };
 
   // An import interrupted mid-swap leaves the old copy aside: put it back, then drop leftovers.
   for (const name of yield* fs
@@ -588,17 +596,19 @@ const make = Effect.gen(function* () {
     if (preview.manifest === null) return yield* failure(operation, preview.errors.join(" "));
     yield* walkSource(source);
     const id = preview.manifest.id;
-    // One folder per id: a host plugin must not silently replace a VCS plugin, nor the reverse.
-    const installedKind = entries.get(id)?.kind;
-    if (installedKind !== undefined && installedKind !== preview.manifest.kind)
-      return yield* failure(
-        operation,
-        `A ${installedKind === "vcs" ? "VCS" : "host"} plugin with the id "${id}" is installed. Remove it first, or give this plugin another id.`,
-        id,
-      );
+    const kind = preview.manifest.kind;
 
     return yield* lock.withPermits(1)(
       Effect.gen(function* () {
+        // One folder per id: a host plugin must not silently replace a VCS plugin, nor the
+        // reverse. Checked under the lock, so no other import installs one meanwhile.
+        const installedKind = entries.get(id)?.kind;
+        if (installedKind !== undefined && installedKind !== kind)
+          return yield* failure(
+            operation,
+            `A ${installedKind === "vcs" ? "VCS" : "host"} plugin with the id "${id}" is installed. Remove it first, or give this plugin another id.`,
+            id,
+          );
         yield* fs
           .makeDirectory(directory, { recursive: true })
           .pipe(Effect.mapError((cause) => failure(operation, cause.message, id)));
@@ -619,7 +629,7 @@ const make = Effect.gen(function* () {
           return yield* failure(operation, staged.manifestErrors.join(" "), id);
         }
         // The source can change after the preview; the copy installs under the id it carries.
-        if (staged.manifest.id !== id) {
+        if (staged.manifest.id !== id || staged.manifest.kind !== kind) {
           yield* cleanupStaging;
           return yield* failure(operation, "The plugin's id changed while it was imported.", id);
         }
@@ -804,6 +814,7 @@ const make = Effect.gen(function* () {
       Effect.asVoid,
     ),
     changes: Stream.fromPubSub(changes),
+    subscribeChanges: PubSub.subscribe(changes).pipe(Effect.map(Stream.fromSubscription)),
   });
 
   // Read when asked, from the caller's services: the project list is not this service's own.

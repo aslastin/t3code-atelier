@@ -169,7 +169,8 @@ describe("resolveChangeRequestLinkTarget", () => {
         vcs: ["kite"],
         remoteMatch: "^kite://(?<repository>.+)$",
         webUrl: "https://perch.example",
-        changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+        // GitHub reads this route on any hostname; the plugin's own address comes first.
+        changeRequestUrl: "{webUrl}/{repository}/pull/{number}",
         iconSvg: null,
         changeRequestIconSvg: null,
       },
@@ -184,7 +185,7 @@ describe("resolveChangeRequestLinkTarget", () => {
         locator: { source: "git-remote", remoteName: "origin", remoteUrl: "kite://nest" },
       } satisfies RepositoryIdentity,
     };
-    const perchUrl = "https://perch.example/nest/review/7";
+    const perchUrl = "https://perch.example/nest/pull/7";
     // The link is one of the project's own change requests, so only the host keeps it out.
     expect(sourceControlClients.findByChangeRequestUrl(perchUrl)?.kind).toBe("perch");
     expect(

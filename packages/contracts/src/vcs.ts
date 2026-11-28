@@ -43,7 +43,10 @@ export const VcsDriverCapabilities = Schema.Struct({
   supportsPull: Schema.optionalKey(Schema.Boolean),
   /** Atelier fork: whether a VCS plugin can fetch a worktree's base, for "Start from remote". */
   supportsFetchBase: Schema.optionalKey(Schema.Boolean),
-  /** Atelier fork: a host plugin serves this VCS plugin's repository and can create change requests. */
+  /**
+   * Atelier fork: whether the repository's host plugin can create change requests. True makes
+   * them available in a VCS plugin's repository; false withholds creating in a Git one.
+   */
   supportsChangeRequests: Schema.optionalKey(Schema.Boolean),
 });
 export type VcsDriverCapabilities = typeof VcsDriverCapabilities.Type;

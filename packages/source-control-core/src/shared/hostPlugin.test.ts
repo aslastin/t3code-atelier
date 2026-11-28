@@ -192,5 +192,10 @@ describe("makeHostPluginDefinitionRegistry", () => {
     // Once the first environment goes, the next one's definition stands.
     set("laptop", []);
     expect(registry.find("perch")?.label).toBe("Other Perch");
+    // An environment that connected earlier does not take an id another one sent first.
+    set("laptop", [data({ id: "alpha" })]);
+    set("laptop", [data({ id: "alpha" }), data({ label: "Late Perch" })]);
+    expect(registry.find("perch")?.label).toBe("Other Perch");
+    expect(conflicts.at(-1)).toEqual({ id: "perch", source: "laptop" });
   });
 });

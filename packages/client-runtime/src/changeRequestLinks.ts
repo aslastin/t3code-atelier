@@ -172,3 +172,17 @@ export function projectCommitUrl(
     }) ?? null
   );
 }
+
+/**
+ * Atelier fork: whether a change request named by a link, or one on the host of that kind, has
+ * no view in the app: a host plugin's. Such a one opens in the browser and cannot be checked out.
+ */
+export function changeRequestOpensInBrowser(
+  reference: string,
+  hostKind?: string | null | undefined,
+): boolean {
+  const host =
+    sourceControlClients.findByChangeRequestUrl(reference) ??
+    (hostKind == null ? undefined : sourceControlClients.find(hostKind));
+  return host?.changeRequestsOpenInBrowser === true;
+}

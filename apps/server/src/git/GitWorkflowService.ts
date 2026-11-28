@@ -301,6 +301,32 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
   if (action !== "push" && action !== "create_pr" && !commit)
     return yield* unsupported(handle, "commit");
   if (!commitsOnly && needsPush && !push) return yield* unsupported(handle, "push");
+  // A change request from the base branch is refused before anything is committed or pushed,
+  // unless the action starts a branch of its own or the branch's one is already open.
+  if (opensChangeRequest && changeRequests !== undefined && !createBranch) {
+    const head = (yield* driverStatus(handle, { cwd })).refName;
+    const base = yield* changeRequests.defaultBranch(cwd);
+    const blocked =
+      head === null
+        ? "Check out a branch first."
+        : base === null
+          ? "The repository's default branch is unknown, so there is no branch to merge into."
+          : base === head
+            ? `${base} is the base branch. Check out a feature branch first.`
+            : null;
+    if (
+      blocked !== null &&
+      (head === null ||
+        (yield* changeRequests.find({ cwd, branch: head, refresh: true }))?.state !== "open")
+    )
+      return yield* new GitCommandError({
+        vcs: handle.kind,
+        operation: `${handle.kind}.createChangeRequest`,
+        command: "createChangeRequest",
+        cwd,
+        detail: blocked,
+      });
+  }
   // Refused before a branch is started, so a failed request leaves the checkout as it was.
   if (commit && input.filePaths && handle.driver.capabilities?.supportsPartialCommit === false)
     return yield* unsupported(handle, "commit selected files");
@@ -585,7 +611,19 @@ export const make = Effect.gen(function* () {
     status: A,
   ) {
     const local = withCapabilities(handle, status);
-    if (changeRequests === undefined || !(yield* changeRequests.handles(cwd))) return local;
+    if (changeRequests === undefined) return local;
+    if (handle.kind === GIT_VCS_KIND) {
+      // Git's own status names its host; a host plugin without `createChangeRequest` cannot
+      // open a change request, which the client learns here.
+      const creates =
+        local.sourceControlProvider === undefined
+          ? undefined
+          : changeRequests.hostCreates(local.sourceControlProvider.kind);
+      return creates === false && local.capabilities !== undefined
+        ? { ...local, capabilities: { ...local.capabilities, supportsChangeRequests: false } }
+        : local;
+    }
+    if (!(yield* changeRequests.handles(cwd))) return local;
     const host = yield* changeRequests.host(cwd);
     if (host === null) return local;
     return {

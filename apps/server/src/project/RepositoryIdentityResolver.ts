@@ -12,6 +12,7 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Stream from "effect/Stream";
 
 import * as ProcessRunner from "../processRunner.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
@@ -33,6 +34,8 @@ export interface RepositoryIdentityResolverOptions {
    * Undefined leaves the folder to Git.
    */
   readonly foreign?: (cwd: string) => Effect.Effect<RepositoryIdentity | null | undefined>;
+  /** Atelier fork: emits when plugins change, which can change any repository's host. */
+  readonly invalidations?: Stream.Stream<void>;
 }
 
 export class RepositoryIdentityResolver extends Context.Service<
@@ -421,6 +424,15 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
       }),
     },
   );
+
+  if (options.invalidations !== undefined)
+    yield* Stream.runForEach(options.invalidations, () =>
+      Effect.all([
+        Cache.invalidateAll(foreignIdentityCache),
+        Cache.invalidateAll(repositoryRootCache),
+        Cache.invalidateAll(repositoryIdentityCache),
+      ]),
+    ).pipe(Effect.forkScoped);
 
   const resolve: RepositoryIdentityResolver["Service"]["resolve"] = Effect.fnUntraced(
     function* (cwd, options) {

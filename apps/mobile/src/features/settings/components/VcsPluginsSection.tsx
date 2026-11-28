@@ -59,7 +59,8 @@ function usePlugins(environment: SettingsTarget, kind: PluginSummary["kind"]) {
       ? pluginEnvironment.list({ environmentId: environment.environmentId, input: {} })
       : null,
   );
-  return (list.data?.plugins ?? []).filter((plugin) => plugin.kind === kind);
+  // Host plugins come in a list of their own, which a client older than them never reads.
+  return (kind === "host" ? list.data?.hosts : list.data?.plugins) ?? [];
 }
 
 function PluginRow(props: { readonly plugin: PluginSummary; readonly separated: boolean }) {

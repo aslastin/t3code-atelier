@@ -38,6 +38,9 @@ export function makeBuiltInSourceControlDefinitions(options: {
     ],
     {
       claimChangeRequestUrlsFirst: [
+        // Atelier fork: a host plugin reads only links under its own web address, so it claims
+        // them before GitHub and Forgejo, which read their routes on any hostname.
+        ...(options.plugins ?? []).map((definition) => definition.kind),
         GitCafe.definition.kind,
         ...tanStackSource.map((definition) => definition.kind),
         CursorOrigin.definition.kind,

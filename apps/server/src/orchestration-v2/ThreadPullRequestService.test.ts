@@ -34,6 +34,8 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { EventId } from "@t3tools/contracts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ThreadPullRequestService from "./ThreadPullRequestService.ts";
+import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
+import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 
 describe("ThreadPullRequestServiceV2 project guard", () => {
   it("rejects a pull-request result when the project root changes before dispatch", () => {
@@ -415,10 +417,43 @@ describe("ThreadPullRequestServiceV2 reads", () => {
       unreadablePaths: [],
       cwd: "/workspace/project",
     },
-  ] as const)(
+    // A VCS plugin's worktree has no .git; its host plugin is asked there, and the open change
+    // request it finds becomes a thread link, the only way clients can show its state.
+    {
+      worktree: "a VCS plugin's worktree",
+      existingPaths: ["/workspace/worktree"],
+      unreadablePaths: [],
+      cwd: "/workspace/worktree",
+      plugin: true,
+    },
+  ] as ReadonlyArray<{
+    readonly worktree: string;
+    readonly existingPaths: ReadonlyArray<string>;
+    readonly unreadablePaths: ReadonlyArray<string>;
+    readonly cwd: string;
+    readonly plugin?: boolean;
+  }>)(
     "looks up a branch whose worktree is $worktree in $cwd",
-    ({ existingPaths, unreadablePaths, cwd }) =>
+    ({ existingPaths, unreadablePaths, cwd, plugin = false }) =>
       Effect.gen(function* () {
+        const linked: Array<Record<string, unknown>> = [];
+        if (plugin) {
+          sourceControlDefinitions.setHostPlugins("test", [
+            {
+              id: SourceControlProviderKind.make("perch"),
+              label: "Perch",
+              vcs: ["kite"],
+              remoteMatch: "^kite://(?<repository>.+)$",
+              webUrl: "https://perch.example",
+              changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+              iconSvg: null,
+              changeRequestIconSvg: null,
+            },
+          ]);
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => sourceControlDefinitions.setHostPlugins("test", [])),
+          );
+        }
         const thread = {
           ...threadShell("worktree-thread"),
           settledOverride: "settled" as const,
@@ -441,6 +476,11 @@ describe("ThreadPullRequestServiceV2 reads", () => {
         const dependencies = Layer.mergeAll(
           Layer.mock(Orchestrator.OrchestratorV2)({
             streamDomainEvents: Stream.never,
+            dispatch: (command) =>
+              Effect.sync(() => {
+                linked.push(command);
+                return { sequence: 1, storedEvents: [] };
+              }),
             getPullRequestSnapshot: () =>
               Deferred.succeed(sweepStarted, undefined).pipe(
                 Effect.as({
@@ -455,11 +495,26 @@ describe("ThreadPullRequestServiceV2 reads", () => {
             listShells: () => Effect.succeed([project]),
             getShell: () => Effect.succeedSome(project),
           }),
+          Layer.mock(PluginChangeRequests)({
+            hostCreates: () => undefined,
+            handles: () => Effect.succeed(plugin),
+          }),
           Layer.mock(GitManager.GitManager)({
             branchPullRequest: (input) =>
               Effect.sync(() => {
                 lookupCwds.push(input.cwd);
-                return null;
+                return plugin
+                  ? {
+                      number: 41,
+                      title: "Teach kites to land",
+                      url: "https://perch.example/nest/review/41",
+                      baseRef: "trunk",
+                      headRef: "feature/worktree",
+                      state: "open" as const,
+                      updatedAt: null,
+                      repositoryKey: "perch.example/nest",
+                    }
+                  : null;
               }),
           }),
           Layer.mock(PullRequestService.PullRequestService)({
@@ -467,17 +522,30 @@ describe("ThreadPullRequestServiceV2 reads", () => {
           }),
           Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
             resolve: () =>
-              Effect.succeed({
-                canonicalKey: "github.com/acme/project",
-                locator: {
-                  source: "git-remote" as const,
-                  remoteName: "origin",
-                  remoteUrl: "git@github.com:acme/project.git",
-                },
-                provider: SourceControlProviderKind.make("github"),
-                owner: "acme",
-                name: "project",
-              }),
+              Effect.succeed(
+                plugin
+                  ? {
+                      canonicalKey: "perch.example/nest",
+                      locator: {
+                        source: "git-remote" as const,
+                        remoteName: "origin",
+                        remoteUrl: "kite://nest",
+                      },
+                      provider: SourceControlProviderKind.make("perch"),
+                      displayName: "nest",
+                    }
+                  : {
+                      canonicalKey: "github.com/acme/project",
+                      locator: {
+                        source: "git-remote" as const,
+                        remoteName: "origin",
+                        remoteUrl: "git@github.com:acme/project.git",
+                      },
+                      provider: SourceControlProviderKind.make("github"),
+                      owner: "acme",
+                      name: "project",
+                    },
+              ),
           }),
           Layer.mock(BackgroundPolicy.BackgroundPolicy)({}),
           Layer.succeed(ServerActivation.ServerActivation, Deferred.await(activation)),
@@ -508,8 +576,24 @@ describe("ThreadPullRequestServiceV2 reads", () => {
           yield* service.drain;
         }).pipe(Effect.provide(dependencies));
 
-        expect(lookupCwds).toEqual([cwd]);
-      }),
+        expect([...new Set(lookupCwds)]).toEqual([cwd]);
+        expect(
+          linked.filter((command) => command.type === "thread.pull-request.link"),
+        ).toMatchObject(
+          plugin
+            ? [
+                {
+                  threadId: thread.id,
+                  host: "perch.example",
+                  repository: "nest",
+                  number: 41,
+                  url: "https://perch.example/nest/review/41",
+                  source: "created",
+                },
+              ]
+            : [],
+        );
+      }).pipe(Effect.scoped),
   );
 
   it.effect.each([

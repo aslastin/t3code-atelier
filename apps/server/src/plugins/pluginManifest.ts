@@ -12,6 +12,7 @@ import {
 } from "@t3tools/contracts";
 import {
   CHANGE_REQUEST_URL_PLACEHOLDERS,
+  changeRequestUrlReadsBack,
   compileRemoteMatch,
   hostPluginWebUrl,
   templatePlaceholders,
@@ -66,6 +67,9 @@ const RESERVED_IDS = new Set(["git", "jj", "unknown", "auto"]);
 /** The hosts T3 Code ships, whose kinds a host plugin cannot take. */
 const BUILT_IN_HOST_IDS = new Set<string>(
   builtInSourceControlDefinitions.definitions.map((definition) => definition.kind),
+);
+const BUILT_IN_PUBLIC_HOSTS = new Set<string>(
+  builtInSourceControlDefinitions.definitions.flatMap((definition) => definition.publicHost ?? []),
 );
 
 // `{{` and `}}` are a literal brace, so an argument such as `@{{upstream}}` stays as written.
@@ -127,7 +131,7 @@ export const manifestCommands = (manifest: PluginManifest) =>
 
 /** The named groups of a host's `remotes.match`, which its commands take as placeholders. */
 export const remoteMatchGroupNames = (pattern: string): ReadonlyArray<string> =>
-  [...pattern.matchAll(/\(\?<([A-Za-z]+)>/g)].map((match) => match[1]!);
+  [...pattern.matchAll(/\(\?<([A-Za-z_$][\w$]*)>/g)].map((match) => match[1]!);
 
 const pluginFile = (file: string) => file.replace(/^\.\//, "");
 
@@ -191,14 +195,38 @@ function validateHostManifest(manifest: HostPluginManifest): ReadonlyArray<strin
     errors.push("vcs: each VCS can be listed once.");
   if (compileRemoteMatch(manifest.remotes.match) === null)
     errors.push("remotes.match: is not a valid regular expression.");
-  if (hostPluginWebUrl(manifest.webUrl) === null)
+  // A placeholder is letters only, so a group named otherwise could never be one.
+  for (const group of remoteMatchGroupNames(manifest.remotes.match))
+    if (!/^[A-Za-z]+$/.test(group))
+      errors.push(`remotes.match: name the group "${group}" with letters only.`);
+  const web = hostPluginWebUrl(manifest.webUrl);
+  if (web === null)
     errors.push("webUrl: must be an http or https address, without a query or a sign-in.");
+  else if (BUILT_IN_PUBLIC_HOSTS.has(web.url.hostname.toLowerCase()))
+    errors.push(`webUrl: ${web.url.hostname} is a host T3 Code already ships.`);
   const placeholders = templatePlaceholders(manifest.changeRequestUrl);
   for (const placeholder of placeholders)
     if (!CHANGE_REQUEST_URL_PLACEHOLDERS.includes(placeholder))
       errors.push(`changeRequestUrl: {${placeholder}} is not available here.`);
   if (!manifest.changeRequestUrl.startsWith("{webUrl}") || !placeholders.includes("number"))
     errors.push("changeRequestUrl: must start with {webUrl} and contain {number}.");
+  else if (
+    web !== null &&
+    placeholders.every((placeholder) => CHANGE_REQUEST_URL_PLACEHOLDERS.includes(placeholder)) &&
+    !changeRequestUrlReadsBack({
+      id: manifest.id,
+      label: manifest.label,
+      vcs: manifest.vcs,
+      remoteMatch: manifest.remotes.match,
+      webUrl: manifest.webUrl,
+      changeRequestUrl: manifest.changeRequestUrl,
+      iconSvg: null,
+      changeRequestIconSvg: null,
+    })
+  )
+    errors.push(
+      "changeRequestUrl: T3 Code cannot read back the links this builds. Keep {number} and {repository} in the path or the query, apart from each other.",
+    );
   const hint = manifest.body?.authoringHint;
   if (
     hint !== undefined &&

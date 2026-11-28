@@ -748,14 +748,15 @@ describe("PullRequestSyncReactor", () => {
       let state: "open" | "merged" = "open";
       const fixture = yield* makeHarness({
         snapshot: makeSnapshot([
-          // The first thread's branch moved on to another change request; the second still has it.
+          // The first thread's branch has the same number in another repository; the second
+          // thread's branch has the linked change request itself.
           makeThread("moved", { pullRequests: [link] }),
           makeThread("owner", { pullRequests: [link] }),
         ]),
         threadBranchPullRequest: (threadId) => ({
-          number: threadId === "moved" ? 77 : 41,
-          title: "Teach kites to land",
-          url: link.url,
+          number: 41,
+          title: threadId === "moved" ? "Another repository's" : "Teach kites to land",
+          url: threadId === "moved" ? "https://perch.example/other/review/41" : link.url,
           baseRef: "trunk",
           headRef: "feature",
           state,

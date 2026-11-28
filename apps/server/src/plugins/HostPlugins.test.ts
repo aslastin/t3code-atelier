@@ -9,6 +9,7 @@ import { SourceControlProviderKind } from "@t3tools/contracts";
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
@@ -78,6 +79,7 @@ const setup = Effect.fn("test.setup")(function* (host: FakeHostPluginOptions = {
   NodeFS.writeFileSync(`${repository}/.kite/remote`, "kite://nest\n");
   return {
     context,
+    home,
     imported,
     plugins,
     repository,
@@ -89,6 +91,28 @@ const setup = Effect.fn("test.setup")(function* (host: FakeHostPluginOptions = {
   };
 });
 
+/**
+ * The staging folder of an import whose held check has started, found by the folder's change
+ * events rather than a timer.
+ */
+const stagedCheckStarted = (pluginsDirectory: string) =>
+  Effect.callback<string>((resume) => {
+    const started = () =>
+      NodeFS.readdirSync(pluginsDirectory)
+        .filter((name) => name.startsWith(".import-"))
+        .map((name) => `${pluginsDirectory}/${name}`)
+        .find((folder) => NodeFS.existsSync(`${folder}/check-started`));
+    const check = () => {
+      const folder = started();
+      if (folder === undefined) return;
+      watcher.close();
+      resume(Effect.succeed(folder));
+    };
+    const watcher = NodeFS.watch(pluginsDirectory, { recursive: true }, check);
+    check();
+    return Effect.sync(() => watcher.close());
+  });
+
 const layer = Layer.merge(NodeServices.layer, PlatformNodeCrypto.layer);
 const run = <A, E>(effect: Effect.Effect<A, E, any>) =>
   effect.pipe(Effect.provide(layer), Effect.scoped) as Effect.Effect<A, E>;
@@ -98,7 +122,12 @@ describe("host plugins", () => {
     run(
       Effect.gen(function* () {
         const { imported, hosts, plugins } = yield* setup();
-        const summary = imported.plugins.find((plugin) => plugin.id === "perch");
+        // Hosts are listed apart, so a client older than them still reads the VCS plugins.
+        assert.deepStrictEqual(
+          imported.plugins.map((plugin) => plugin.id),
+          ["kite"],
+        );
+        const summary = imported.hosts?.find((plugin) => plugin.id === "perch");
         assert.deepInclude(summary, { kind: "host", status: "available", version: "0.4.0" });
         assert.include(summary?.host?.changeRequestIconSvg ?? "", "<svg");
         assert.strictEqual(hosts.entries()[0]?.authoringHint, FAKE_HOST_AUTHORING_HINT);
@@ -124,6 +153,7 @@ describe("host plugins", () => {
           left.plugins.map((plugin) => plugin.id),
           ["kite"],
         );
+        assert.isUndefined(left.hosts);
         assert.isUndefined(sourceControlDefinitions.find("perch"));
       }),
     ),
@@ -155,6 +185,23 @@ describe("host plugins", () => {
           yield* errors({ extraManifest: { body: { authoringHint: "../hint.md" } } }),
           ["body.authoringHint: must be an .md file inside the plugin folder."],
         );
+        // A group that could never be a placeholder, a host T3 Code ships, and templates whose
+        // own links would not read back.
+        assert.deepStrictEqual(yield* errors({ remoteMatch: "^kite://(?<repo_id>.+)$" }), [
+          "commands.createChangeRequest: {repository} is not available here.",
+          'remotes.match: name the group "repo_id" with letters only.',
+        ]);
+        assert.deepStrictEqual(yield* errors({ extraManifest: { webUrl: "https://github.com" } }), [
+          "webUrl: github.com is a host T3 Code already ships.",
+        ]);
+        for (const changeRequestUrl of [
+          "{webUrl}/#/review/{number}",
+          "{webUrl}/review/{{draft}}/{number}",
+          "{webUrl}/{repository}{number}",
+        ])
+          assert.deepStrictEqual(yield* errors({ changeRequestUrl }), [
+            "changeRequestUrl: T3 Code cannot read back the links this builds. Keep {number} and {repository} in the path or the query, apart from each other.",
+          ]);
       }),
     ),
   );
@@ -162,7 +209,14 @@ describe("host plugins", () => {
   it.live("serves a VCS plugin's repository through the remote its plugin lists", () =>
     run(
       Effect.gen(function* () {
-        const { context, providers, repository } = yield* setup();
+        const { context, plugins, providers, repository, temp } = yield* setup();
+        // Another host claims the same remotes but serves only Git, and is asked first.
+        yield* plugins.remove("perch");
+        yield* plugins.importFolder(
+          writeFakeHostPlugin(yield* temp("t3-alpha-source-"), { id: "alpha", vcs: ["git"] }),
+        );
+        yield* plugins.importFolder(writeFakeHostPlugin(yield* temp("t3-perch-again-")));
+        assert.strictEqual(sourceControlDefinitions.recognizeRemote("kite://nest")?.kind, "alpha");
         const handle = yield* providers.resolveHandle({ cwd: repository });
         assert.deepInclude(handle.context, { remoteName: "origin", remoteUrl: "kite://nest" });
         assert.strictEqual(handle.provider.kind, PERCH);
@@ -284,6 +338,90 @@ describe("host plugins", () => {
           "open",
         );
       }).pipe(Effect.provide(TestClock.layer())),
+    ),
+  );
+
+  it.live("builds links from the manifest, whatever the commands print", () =>
+    run(
+      Effect.gen(function* () {
+        const { changeRequests, installed, repository } = yield* setup();
+        NodeFS.writeFileSync(`${repository}/.kite/HEAD`, "feature\n");
+        yield* changeRequests.pushAndCreate({ cwd: repository, title: "T", body: "B" });
+        const store = `${installed}/changes.json`;
+        const changes = JSON.parse(NodeFS.readFileSync(store, "utf8"));
+        // Another host and another number in the printed link: the manifest's template stands.
+        changes.feature.url = "https://git.example/nest/pull/8";
+        NodeFS.writeFileSync(store, JSON.stringify(changes));
+        const found = yield* changeRequests.find({
+          cwd: repository,
+          branch: "feature",
+          refresh: true,
+        });
+        assert.strictEqual(found?.url, "https://perch.example/nest/review/41");
+      }),
+    ),
+  );
+
+  it.live("keeps the change request it created when the host cannot find it yet", () =>
+    run(
+      Effect.gen(function* () {
+        // A host with no `findByBranch` still links what its `createChangeRequest` printed.
+        const createOnly = yield* setup({ createOnly: true });
+        NodeFS.writeFileSync(`${createOnly.repository}/.kite/HEAD`, "feature\n");
+        assert.deepInclude(
+          yield* createOnly.changeRequests.pushAndCreate({
+            cwd: createOnly.repository,
+            title: "T",
+            body: "B",
+          }),
+          { status: "created", number: 41, url: "https://perch.example/nest/review/41" },
+        );
+      }),
+    ),
+  );
+
+  it.live("does not take a branch's earlier change request for the one just created", () =>
+    run(
+      Effect.gen(function* () {
+        const { changeRequests, installed, repository } = yield* setup();
+        NodeFS.writeFileSync(`${repository}/.kite/HEAD`, "feature\n");
+        // The host still answers with the branch's closed change request after the create.
+        NodeFS.writeFileSync(
+          `${installed}/lagging.json`,
+          JSON.stringify({
+            number: 7,
+            url: "https://perch.example/nest/review/7",
+            state: "closed",
+          }),
+        );
+        assert.deepInclude(
+          yield* changeRequests.pushAndCreate({ cwd: repository, title: "New", body: "B" }),
+          { status: "created", number: 41, title: "New" },
+        );
+      }),
+    ),
+  );
+
+  it.live("refuses a plugin of another kind under an id whose import is still running", () =>
+    run(
+      Effect.gen(function* () {
+        const { home, plugins, temp } = yield* setup();
+        const held = writeFakeVcsPlugin(yield* temp("t3-held-source-"), { id: "swift" });
+        NodeFS.writeFileSync(`${held}/hold-check`, "");
+        const first = yield* plugins.importFolder(held).pipe(Effect.forkScoped);
+        // The first import holds the lock inside its check; the second passes its preview meanwhile.
+        const staging = yield* stagedCheckStarted(`${home}/plugins`);
+        const second = yield* plugins
+          .importFolder(writeFakeHostPlugin(yield* temp("t3-clash-source-"), { id: "swift" }))
+          .pipe(Effect.flip, Effect.forkScoped);
+        NodeFS.writeFileSync(`${staging}/release-check`, "");
+        yield* Fiber.join(first);
+        assert.include((yield* Fiber.join(second)).detail, 'A VCS plugin with the id "swift"');
+        assert.deepStrictEqual(
+          (yield* plugins.list).plugins.map((plugin) => plugin.id),
+          ["kite", "swift"],
+        );
+      }),
     ),
   );
 

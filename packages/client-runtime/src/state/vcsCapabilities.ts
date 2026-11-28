@@ -7,6 +7,7 @@ export type VcsCapability =
   | "commit"
   | "push"
   | "pullRequest"
+  | "pullRequestCheckout"
   | "worktree"
   | "reviewDiff"
   | "featureBranch"
@@ -26,12 +27,16 @@ export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): 
       return capabilities.supportsCommit;
     case "push":
       return capabilities.supportsPush;
-    // Change requests come from a host: Git's, or a host plugin serving a VCS plugin's repository.
+    // Creating a change request needs a host that can: Git's own unless it is a host plugin
+    // without the command, or a host plugin serving a VCS plugin's repository. A branch that is
+    // pushed already needs no push, so a VCS plugin without one can still open its change request.
     case "pullRequest":
-      return (
-        (capabilities.kind === GIT_VCS_KIND || capabilities.supportsChangeRequests === true) &&
-        capabilities.supportsPush
-      );
+      return capabilities.kind === GIT_VCS_KIND
+        ? capabilities.supportsPush && capabilities.supportsChangeRequests !== false
+        : capabilities.supportsChangeRequests === true;
+    // Checking a change request out reads it from the host, which only Git's hosts can.
+    case "pullRequestCheckout":
+      return capabilities.kind === GIT_VCS_KIND && capabilities.supportsPush;
     case "worktree":
       return capabilities.supportsWorktrees;
     case "reviewDiff":
@@ -79,8 +84,11 @@ const runs = (status: CapabilityStatus, action: GitStackedAction) => {
       return vcsAllows(status, "push");
     case "commit_push":
       return vcsAllows(status, "commit") && vcsAllows(status, "push");
+    // Commits made by the action are not pushed yet, so this one always pushes.
     case "commit_push_pr":
-      return vcsAllows(status, "commit") && vcsAllows(status, "pullRequest");
+      return (
+        vcsAllows(status, "commit") && vcsAllows(status, "push") && vcsAllows(status, "pullRequest")
+      );
     case "create_pr":
       return vcsAllows(status, "pullRequest");
   }

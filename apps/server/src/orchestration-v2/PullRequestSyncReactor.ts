@@ -519,7 +519,12 @@ export const make = Effect.gen(function* () {
       let found: GitManager.GitBranchPullRequest | null = null;
       for (const { thread, link } of entries) {
         const pullRequest = yield* git.threadBranchPullRequest(thread.id, { refresh: true });
-        if (pullRequest?.number !== link.number) continue;
+        // The same change request, not merely the same number in another repository.
+        if (
+          pullRequest === null ||
+          !sourceControlDefinitions.isSameChangeRequest(link.url, pullRequest.url)
+        )
+          continue;
         found = pullRequest;
         break;
       }

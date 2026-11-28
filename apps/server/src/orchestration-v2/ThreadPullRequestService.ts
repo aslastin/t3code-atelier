@@ -23,6 +23,7 @@ import * as Stream from "effect/Stream";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as GitManager from "../git/GitManager.ts";
+import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
@@ -128,6 +129,9 @@ export const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const backgroundPolicy = yield* BackgroundPolicy.BackgroundPolicy;
+  const pluginChangeRequests = Option.getOrUndefined(
+    yield* Effect.serviceOption(PluginChangeRequests),
+  );
   const pendingBackfill = new Map<ThreadId, number>();
   const noPullRequestRechecks = makeNoPullRequestRechecks();
 
@@ -220,6 +224,42 @@ export const make = Effect.gen(function* () {
     );
   });
 
+  // Atelier fork: a host plugin's pull request cannot be read by number, so clients show it
+  // from a thread link's snapshot, which the sync reactor keeps by branch. An open one found
+  // for a thread's branch therefore becomes a link, as one the thread created does.
+  const linkPluginHostPullRequest = Effect.fn(
+    "ThreadPullRequestServiceV2.linkPluginHostPullRequest",
+  )(function* (
+    group: ReadonlyArray<
+      Pick<OrchestrationV2ThreadShell, "id" | "archivedAt" | "pullRequests" | "linkedPullRequest">
+    >,
+    detected: GitManager.GitBranchPullRequest,
+  ) {
+    if (detected.state !== "open") return;
+    const parsed = sourceControlDefinitions.parseChangeRequestUrl(detected.url);
+    if (parsed?.definition.changeRequestsOpenInBrowser !== true) return;
+    const key = parsed.link;
+    for (const thread of group) {
+      // A thread that has the link already, or dismissed it from a stack, is left as it is.
+      if (
+        thread.archivedAt !== null ||
+        threadPullRequestsOf(thread).some((link) => threadPullRequestKeysEqual(link, key))
+      )
+        continue;
+      const uuid = yield* random.uuidV4();
+      yield* orchestrator.dispatch({
+        type: "thread.pull-request.link",
+        commandId: CommandId.make(`server:thread-plugin-pull-request:${thread.id}:${uuid}`),
+        threadId: thread.id,
+        host: key.host,
+        repository: key.repository,
+        number: key.number,
+        url: detected.url,
+        source: "created",
+      });
+    }
+  });
+
   const synchronize = Effect.fn("ThreadPullRequestServiceV2.synchronize")(function* (
     request: RefreshRequest,
   ) {
@@ -300,11 +340,14 @@ export const make = Effect.gen(function* () {
           if (first.branch !== null && repository === null) return finishBackfill(group);
           // A worktree folder can outlive its .git, and git there fails with not_a_repository.
           // An unreadable .git keeps the worktree rather than failing the whole group.
+          // Atelier fork: a VCS plugin's worktree has no .git, and is asked about itself too.
           const cwd =
             first.worktreePath !== null &&
-            (yield* fileSystem
+            ((yield* fileSystem
               .exists(path.join(first.worktreePath, ".git"))
-              .pipe(Effect.orElseSucceed(() => true)))
+              .pipe(Effect.orElseSucceed(() => true))) ||
+              (pluginChangeRequests !== undefined &&
+                (yield* pluginChangeRequests.handles(first.worktreePath))))
               ? first.worktreePath
               : project.workspaceRoot;
           // A detected PR is confirmed against fresh git state before it is saved.
@@ -319,6 +362,7 @@ export const make = Effect.gen(function* () {
           if (detected !== null && !pullRequestMatchesProject(detected, resolvedProject)) {
             return finishBackfill(group);
           }
+          if (detected !== null) yield* linkPluginHostPullRequest(group, detected);
           const detectedReference =
             detected !== null && repository !== null
               ? {

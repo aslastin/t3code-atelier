@@ -18,6 +18,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Stream from "effect/Stream";
 
 import type { GitBranchPullRequest, GitCreatePullRequestResult } from "../git/GitManager.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
@@ -48,6 +49,11 @@ export class PluginChangeRequests extends Context.Service<
       readonly provider: SourceControlProviderInfo;
       readonly creates: boolean;
     } | null>;
+    /**
+     * Whether the host of that kind is a host plugin that can create a change request. Undefined
+     * for a host T3 Code ships.
+     */
+    readonly hostCreates: (kind: string) => boolean | undefined;
     /** The branch the repository's VCS marks as default, to open a change request against. */
     readonly defaultBranch: (cwd: string) => Effect.Effect<string | null>;
     /** The branch's change request as its host finds it, in any state. */
@@ -97,6 +103,13 @@ const make = Effect.gen(function* () {
       : null;
   });
 
+  const hostCreates = (kind: string) => {
+    const entry = hostPlugins?.entries().find((host) => host.kind === kind);
+    return entry === undefined
+      ? undefined
+      : entry.instance !== null && entry.commands.includes("createChangeRequest");
+  };
+
   const failure = (operation: string, cwd: string, detail: string) =>
     new GitManagerError({ operation, cwd, detail });
 
@@ -131,6 +144,11 @@ const make = Effect.gen(function* () {
     capacity: LOOKUP_CAPACITY,
     timeToLive: (exit) => (Exit.isSuccess(exit) ? LOOKUP_TTL : Duration.zero),
   });
+  // A plugin imported, removed or turned off changes which host answers, or whether one does.
+  if (hostPlugins !== undefined)
+    yield* Stream.runForEach(hostPlugins.changes, () => Cache.invalidateAll(lookups)).pipe(
+      Effect.forkScoped,
+    );
 
   const find: PluginChangeRequests["Service"]["find"] = Effect.fn("PluginChangeRequests.find")(
     function* (input) {
@@ -214,12 +232,9 @@ const make = Effect.gen(function* () {
       const handle = yield* providers.resolveHandle({ cwd }).pipe(Effect.orElseSucceed(() => null));
       const context = handle?.context ?? null;
       if (context === null) return null;
-      const entry = hostPlugins?.entries().find((host) => host.kind === context.provider.kind);
-      return {
-        provider: context.provider,
-        creates: entry?.instance != null && entry.commands.includes("createChangeRequest"),
-      };
+      return { provider: context.provider, creates: hostCreates(context.provider.kind) === true };
     }),
+    hostCreates,
     defaultBranch,
     find,
     create,

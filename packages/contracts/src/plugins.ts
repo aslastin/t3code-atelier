@@ -319,7 +319,10 @@ export const PluginSummary = Schema.Struct({
 export type PluginSummary = typeof PluginSummary.Type;
 
 export const PluginListResult = Schema.Struct({
+  /** VCS plugins. */
   plugins: Schema.Array(PluginSummary),
+  /** Host plugins, apart from `plugins` so a client that predates them still reads that list. */
+  hosts: Schema.optionalKey(Schema.Array(PluginSummary)),
   /** Where the server keeps plugins, so Settings can say where they went. */
   directory: Schema.String,
 });

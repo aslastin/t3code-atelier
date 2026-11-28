@@ -4,6 +4,7 @@ import * as Option from "effect/Option";
 
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { VcsDriverRegistry } from "../vcs/VcsDriverRegistry.ts";
+import { recognizeRemoteForVcs } from "./recognizeRemoteForVcs.ts";
 import { VcsPluginDrivers } from "./VcsPluginDrivers.ts";
 
 /**
@@ -25,11 +26,12 @@ export const makePluginRepositoryIdentity = Effect.gen(function* () {
       Effect.orElseSucceed(() => []),
     );
     for (const remote of remotes) {
-      const provider = sourceControlDefinitions.recognizeRemote(remote.url);
+      const provider = recognizeRemoteForVcs(remote.url, { kind: handle.kind, plugin: true });
       if (provider === null) continue;
-      if (sourceControlDefinitions.find(provider.kind)?.vcs?.includes(handle.kind) !== true)
-        continue;
-      const canonicalKey = sourceControlDefinitions.repositoryKeyFromRemote(remote.url);
+      // Keyed by the host that serves it, which another host claiming the remote may not be.
+      const canonicalKey =
+        sourceControlDefinitions.find(provider.kind)?.repositoryKeyFromRemoteUrl?.(remote.url) ??
+        sourceControlDefinitions.repositoryKeyFromRemote(remote.url);
       const segments = canonicalKey.split("/").slice(1).filter(Boolean);
       const repository = segments.join("/");
       if (repository === "") continue;

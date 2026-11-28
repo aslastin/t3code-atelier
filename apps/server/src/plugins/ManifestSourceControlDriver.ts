@@ -4,6 +4,7 @@ import {
   SourceControlProviderError,
   SourceControlProviderKind,
   type ChangeRequest,
+  type HostPluginDefinitionData,
   type HostPluginManifest,
   type VcsError,
 } from "@t3tools/contracts";
@@ -12,6 +13,7 @@ import type { SourceControlDriverInstance } from "@t3tools/source-control-core/s
 import * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider";
 import {
   compileRemoteMatch,
+  definitionFromManifest,
   remoteMatchGroups,
 } from "@t3tools/source-control-core/shared/hostPlugin";
 import * as Clock from "effect/Clock";
@@ -33,6 +35,8 @@ const CREATED_VISIBLE_FOR_MS = 2 * 60_000;
 export interface ManifestSourceControlDriverInput {
   readonly directory: string;
   readonly manifest: HostPluginManifest;
+  /** The manifest as clients get it, which the host's links are built from. */
+  readonly data: HostPluginDefinitionData;
   readonly reportError: (operation: string, message: string) => Effect.Effect<void>;
 }
 
@@ -60,6 +64,45 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
       `${context?.remoteUrl ?? cwd}\0${branch}`;
     const groupsOf = (context: Context) =>
       (context === undefined ? null : remoteMatchGroups(pattern, context.remoteUrl)) ?? {};
+    const definition = definitionFromManifest(input.data);
+    /**
+     * A change request's link, built from the manifest's `webUrl` and template, never taken from
+     * the remote. What the command printed is used only when the template needs a repository the
+     * remote did not name, and then only if it reads as this host's link to the same number.
+     */
+    const linkOf = (number: number, printed: string, context: Context): string | null => {
+      const built = definition.changeRequestUrl({
+        host: "",
+        repository: groupsOf(context).repository ?? "",
+        number,
+      });
+      if (built !== null) return built;
+      try {
+        return definition.parseChangeRequestUrl(new URL(printed))?.number === number
+          ? printed
+          : null;
+      } catch {
+        return null;
+      }
+    };
+    const foreignLink = (operation: string, cwd: string, printed: string) =>
+      input
+        .reportError(
+          operation,
+          `Printed the link ${printed.slice(0, 200)}, which is not one changeRequestUrl builds.`,
+        )
+        .pipe(
+          Effect.andThen(
+            Effect.fail(
+              new SourceControlProviderError({
+                provider: kind,
+                operation,
+                cwd,
+                detail: `The ${manifest.label} plugin printed a link that is not on ${manifest.webUrl}.`,
+              }),
+            ),
+          ),
+        );
 
     const failed =
       (operation: string, cwd: string) =>
@@ -81,22 +124,36 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
 
     const listChangeRequests: SourceControlProvider.SourceControlProvider["Service"]["listChangeRequests"] =
       Effect.fn("ManifestSourceControlDriver.listChangeRequests")(function* (request) {
-        if (!runner.has("findByBranch")) return [];
         const branch = SourceControlProvider.sourceBranch(request);
-        const found = yield* runner
-          .runJson("findByBranch", HostPluginFindByBranchOutput, {
-            cwd: request.cwd,
-            values: { ...groupsOf(request.context), remoteBranch: branch },
-          })
-          .pipe(Effect.mapError(failed("listChangeRequests", request.cwd)));
+        // Without the command, the host still knows the change request it just created.
+        const printed = runner.has("findByBranch")
+          ? yield* runner
+              .runJson("findByBranch", HostPluginFindByBranchOutput, {
+                cwd: request.cwd,
+                values: { ...groupsOf(request.context), remoteBranch: branch },
+              })
+              .pipe(Effect.mapError(failed("listChangeRequests", request.cwd)))
+          : null;
         const key = branchKey(request.cwd, request.context, branch);
         const remembered = created.get(key);
         const now = yield* Clock.currentTimeMillis;
         if (remembered !== undefined && now - remembered.atMs > CREATED_VISIBLE_FOR_MS)
           created.delete(key);
         const fresh = remembered !== undefined && now - remembered.atMs <= CREATED_VISIBLE_FOR_MS;
+        // A host that still lists the branch's earlier, finished change request has not caught
+        // up with the one just created.
+        const found =
+          printed !== null &&
+          fresh &&
+          printed.number !== remembered.number &&
+          printed.state !== "open"
+            ? null
+            : printed;
+        const url = found === null ? null : linkOf(found.number, found.url, request.context);
+        if (found !== null && url === null)
+          return yield* foreignLink("findByBranch", request.cwd, found.url);
         const changeRequest: ChangeRequest | null =
-          found !== null
+          found !== null && url !== null
             ? {
                 provider: kind,
                 number: found.number,
@@ -104,7 +161,7 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
                   found.title?.trim() ||
                   (remembered?.number === found.number ? remembered.title : "") ||
                   `${shortLabel} #${found.number}`,
-                url: found.url,
+                url,
                 baseRefName:
                   found.base ??
                   (remembered?.number === found.number ? remembered.base : UNKNOWN_BASE_BRANCH),
@@ -142,7 +199,8 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
             ),
           ),
         ].slice(0, 1),
-        limit: 1,
+        // Above the one answer a lookup gives, so it never reads as a full page.
+        limit: 2,
       }),
       listChangeRequests,
       getChangeRequest: (request) => unsupported("getChangeRequest", request.cwd),
@@ -179,8 +237,11 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
               timeoutMs: null,
             })
             .pipe(Effect.mapError(failed(operation, request.cwd)));
+          const url = linkOf(out.number, out.url, request.context);
+          if (url === null) return yield* foreignLink(operation, request.cwd, out.url);
           created.set(branchKey(request.cwd, request.context, branch), {
-            ...out,
+            number: out.number,
+            url,
             title: request.title.trim() || `${shortLabel} #${out.number}`,
             base: request.baseRefName,
             atMs: yield* Clock.currentTimeMillis,

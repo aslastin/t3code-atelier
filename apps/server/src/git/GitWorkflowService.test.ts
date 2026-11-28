@@ -434,6 +434,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       };
       const provider = { kind: "perch", name: "Perch", baseUrl: "https://perch.example" } as never;
       let creates = true;
+      let base = "trunk";
       let found: GitManager.GitBranchPullRequest | null = null;
       const pullRequest = (state: "open" | "merged"): GitManager.GitBranchPullRequest => ({
         number: 41,
@@ -464,8 +465,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
             }),
             Layer.mock(PluginChangeRequests)({
               handles: () => Effect.succeed(true),
+              hostCreates: () => creates,
               host: () => Effect.sync(() => ({ provider, creates })),
-              defaultBranch: () => Effect.succeed("trunk"),
+              defaultBranch: () => Effect.sync(() => base),
               find: () => Effect.sync(() => found),
               create: (input) =>
                 Effect.sync(() => {
@@ -548,6 +550,17 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       assert.strictEqual(calls.length, 3);
       found = pullRequest("merged");
       assert.strictEqual((yield* workflow.remoteStatus({ cwd }))?.pr?.state, "merged");
+
+      // From the base branch the request is refused before the branch is pushed.
+      found = null;
+      pushed = false;
+      base = "feature";
+      const fromBase = yield* workflow
+        .runStackedAction({ cwd, actionId: "base", action: "create_pr" })
+        .pipe(Effect.flip);
+      assert.include(fromBase.message, "feature is the base branch");
+      assert.strictEqual(calls.length, 3);
+      base = "trunk";
 
       // A host that cannot create leaves the action unsupported, before anything runs.
       creates = false;

@@ -453,7 +453,9 @@ switch (command) {
     break;
   }
   case "find": {
-    const found = read()[args[0]];
+    // A test makes the host lag by writing what it should still answer to lagging.json.
+    const lagging = path.join(dir, "lagging.json");
+    const found = fs.existsSync(lagging) ? JSON.parse(fs.readFileSync(lagging, "utf8")) : read()[args[0]];
     out(found ? { number: found.number, url: found.url, state: found.state, title: found.title, base: found.base } : null);
     break;
   }
@@ -469,6 +471,8 @@ export interface FakeHostPluginOptions {
   readonly vcs?: ReadonlyArray<string>;
   readonly remoteMatch?: string;
   readonly changeRequestUrl?: string;
+  /** Leaves `findByBranch` out, for a host that only creates. */
+  readonly createOnly?: boolean;
   readonly extraManifest?: Record<string, unknown>;
 }
 
@@ -516,7 +520,7 @@ export function writeFakeHostPlugin(directory: string, options: FakeHostPluginOp
             "{remoteBranch}",
             "{repository}",
           ],
-          findByBranch: [perch, "find", "{remoteBranch}"],
+          ...(options.createOnly ? {} : { findByBranch: [perch, "find", "{remoteBranch}"] }),
         },
         ...options.extraManifest,
       },
