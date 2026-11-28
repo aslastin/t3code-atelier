@@ -39,6 +39,12 @@ export const VcsPluginCommands = Schema.Struct({
   branchRename: Schema.optionalKey(PluginArgv),
   /** Fetches a branch from the remote without touching the checkout, for "Start from remote". */
   fetchBase: Schema.optionalKey(PluginArgv),
+  /** The patch from the merge base with `{baseRef}` to the checkout, for the diff panel. */
+  branchDiff: Schema.optionalKey(PluginArgv),
+  /** The branch's commits since `{baseRef}`, newest first, for the diff panel. */
+  commitList: Schema.optionalKey(PluginArgv),
+  /** One commit's patch, for the diff panel. */
+  commitDiff: Schema.optionalKey(PluginArgv),
   /** Checks an existing ref out into a new worktree, to bring back one that was removed. */
   worktreeAttach: Schema.optionalKey(PluginArgv),
   worktreeList: Schema.optionalKey(PluginArgv),
@@ -150,6 +156,16 @@ export const VcsPluginWorktreeListOutput = Schema.Struct({
       path: PluginPath,
       /** The ref checked out there, so its branch can name the worktree. */
       ref: Schema.optionalKey(TrimmedNonEmptyString),
+    }),
+  ),
+});
+
+export const VcsPluginCommitListOutput = Schema.Struct({
+  commits: Schema.Array(
+    Schema.Struct({
+      revision: TrimmedNonEmptyString,
+      subject: Schema.String,
+      time: IsoDateTime,
     }),
   ),
 });

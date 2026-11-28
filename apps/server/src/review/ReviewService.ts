@@ -102,10 +102,11 @@ export const make = Effect.gen(function* () {
     const handle = yield* vcsRegistry.detect({ cwd: input.cwd, requestedKind: "auto" });
     if (!handle) return { commits: [], truncated: false };
     if (handle.kind !== "git") {
+      if (handle.driver.review) return yield* handle.driver.review.getBranchCommits(input);
       return yield* new VcsUnsupportedOperationError({
         operation: "ReviewService.getBranchCommits",
         kind: handle.kind,
-        detail: "Review commit lists require a Git repository.",
+        detail: "This repository's VCS has no commit list.",
       });
     }
     return yield* git.getReviewBranchCommits(input);
@@ -126,10 +127,11 @@ export const make = Effect.gen(function* () {
     }
 
     if (handle.kind !== "git") {
+      if (handle.driver.review) return yield* handle.driver.review.getDiffPreview(input);
       return yield* new VcsUnsupportedOperationError({
         operation: "ReviewService.getDiffPreview",
         kind: handle.kind,
-        detail: "Review diffs require a Git repository.",
+        detail: "This repository's VCS has no diffs beyond each turn's.",
       });
     }
     return yield* git.getReviewDiffPreview(input);

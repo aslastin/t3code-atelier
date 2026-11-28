@@ -8,6 +8,7 @@ import {
   VcsPluginOutputError,
   VcsUnsupportedOperationError,
   type CheckpointRef,
+  type ReviewDiffFileStat,
   type VcsError,
   type VcsPluginChangedFileStatus,
   type VcsPluginCheckpointStrategy,
@@ -1628,28 +1629,55 @@ export function filterPatch(patch: string, paths: ReadonlySet<string>): string {
     .join("");
 }
 
-/** `git diff --numstat -z` records for a Git patch, for plugins that only print patches. */
-export function patchToNumstat(patch: string): string {
-  const records: string[] = [];
-  for (const section of patch.split(/(?<![^\n])(?=diff --git )/)) {
+/** Each file section of a Git patch, with its paths and line counts. */
+function patchSections(patch: string) {
+  return patch.split(/(?<![^\n])(?=diff --git )/).flatMap((section) => {
     const header = diffHeaderPaths(section);
-    if (header === null) continue;
+    if (header === null) return [];
     const binary = section
       .split("\n")
       .some((line) => line === "GIT binary patch" || /^Binary files [\s\S]* differ$/.test(line));
-    let added = 0;
-    let deleted = 0;
+    let additions = 0;
+    let deletions = 0;
     // Header lines come before the first hunk; inside one, "+++i;" is an added "++i;".
     let inHunk = false;
     for (const line of section.split("\n")) {
       if (line.startsWith("@@")) inHunk = true;
       else if (!inHunk) continue;
-      else if (line.startsWith("+")) added++;
-      else if (line.startsWith("-")) deleted++;
+      else if (line.startsWith("+")) additions++;
+      else if (line.startsWith("-")) deletions++;
     }
-    const counts = binary ? "-\t-" : `${added}\t${deleted}`;
     const [from, to] = header;
-    records.push(from === to ? `${counts}\t${to}` : `${counts}\t\0${from}\0${to}`);
-  }
+    return [{ from, to, header: headerLines(section), binary, additions, deletions }];
+  });
+}
+
+/** Each file a Git patch changes, for the diff panel of plugins that only print patches. */
+export function patchFileStats(patch: string): ReviewDiffFileStat[] {
+  return patchSections(patch).map(({ from, to, header, binary, additions, deletions }) => ({
+    path: to,
+    previousPath: from === to ? null : from,
+    changeType:
+      header.some((line) => line.startsWith("new file mode ")) || header.includes("--- /dev/null")
+        ? "new"
+        : header.some((line) => line.startsWith("deleted file mode ")) ||
+            header.includes("+++ /dev/null")
+          ? "deleted"
+          : from === to
+            ? "change"
+            : header.includes("similarity index 100%")
+              ? "rename-pure"
+              : "rename-changed",
+    additions: binary ? 0 : additions,
+    deletions: binary ? 0 : deletions,
+  }));
+}
+
+/** `git diff --numstat -z` records for a Git patch, for plugins that only print patches. */
+export function patchToNumstat(patch: string): string {
+  const records = patchSections(patch).map(({ from, to, binary, additions, deletions }) => {
+    const counts = binary ? "-\t-" : `${additions}\t${deletions}`;
+    return from === to ? `${counts}\t${to}` : `${counts}\t\0${from}\0${to}`;
+  });
   return records.length === 0 ? "" : `${records.join("\0")}\0`;
 }

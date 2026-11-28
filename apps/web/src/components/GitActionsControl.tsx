@@ -1090,7 +1090,7 @@ function CheckoutGitActionsControl({
         gitStatusForActions.branchChanges?.deletions,
       ])
     : null;
-  // A VCS plugin's driver has no branch review diff; its turn diffs come from checkpoints.
+  // Changes opens the diff panel; a VCS plugin may offer some of its views, or none.
   const offersReviewDiff = vcsAllows(gitStatusForActions, "reviewDiff");
   // A VCS plugin's commit starts no branch of its own.
   const offersFeatureBranch = vcsAllows(gitStatusForActions, "featureBranch");
@@ -1103,7 +1103,7 @@ function CheckoutGitActionsControl({
   const changesPreview = useEnvironmentQuery(
     showChanges &&
       isRepo &&
-      offersReviewDiff &&
+      vcsAllows(gitStatusForActions, "branchDiff") &&
       canReadFiles &&
       changesRevision !== null &&
       activeEnvironmentId !== null &&

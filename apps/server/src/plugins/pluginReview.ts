@@ -1,0 +1,234 @@
+// @effect-diagnostics nodeBuiltinImport:off -- Synchronous digests of patches.
+import * as NodeCrypto from "node:crypto";
+
+import {
+  GitCommandError,
+  type ReviewDiffPreviewSource,
+  type ReviewDiffPreviewSourceKind,
+  type VcsPluginCommitListOutput,
+  type VcsPluginManifest,
+} from "@t3tools/contracts";
+import * as Cache from "effect/Cache";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+
+import type { VcsReviewOps } from "../vcs/VcsDriver.ts";
+import { filterPatch, patchFileStats } from "./pluginCheckpoints.ts";
+
+// As Git's review previews: a bounded patch for a whole view, a larger one for a single file.
+const PREVIEW_PATCH_MAX_BYTES = 120_000;
+const FILE_PATCH_MAX_BYTES = 1024 * 1024;
+const COMMIT_LIMIT = 100;
+const SUBJECT_LIMIT = 300;
+
+export type PluginPatchTarget =
+  | { readonly kind: "working-tree" }
+  | { readonly kind: "branch-range"; readonly baseRef: string }
+  | { readonly kind: "commit"; readonly revision: string };
+
+/** The diff panel views a manifest's commands allow. */
+export const pluginReviewSources = (
+  manifest: VcsPluginManifest,
+): ReadonlyArray<ReviewDiffPreviewSourceKind> => [
+  ...(manifest.commands.diff ? (["working-tree"] as const) : []),
+  ...(manifest.commands.branchDiff ? (["branch-range"] as const) : []),
+  ...(manifest.commands.commitList && manifest.commands.commitDiff ? (["commit"] as const) : []),
+];
+
+export interface PluginReviewInput {
+  readonly manifest: VcsPluginManifest;
+  /** Prints the patch `diff`, `branchDiff` or `commitDiff` gives for the target. */
+  readonly readPatch: (
+    cwd: string,
+    target: PluginPatchTarget,
+  ) => Effect.Effect<string, GitCommandError>;
+  readonly listCommits: (
+    cwd: string,
+    baseRef: string,
+  ) => Effect.Effect<typeof VcsPluginCommitListOutput.Type, GitCommandError>;
+  readonly listRefs: (
+    cwd: string,
+  ) => Effect.Effect<
+    ReadonlyArray<{ readonly name: string; readonly default?: boolean; readonly remote?: boolean }>,
+    GitCommandError
+  >;
+}
+
+/** Whole file sections up to `limit` bytes; a single section too large is cut at a line. */
+function boundPatch(patch: string, limit: number) {
+  if (Buffer.byteLength(patch) <= limit) return { diff: patch, truncated: false };
+  let kept = "";
+  for (const section of patch.split(/(?<![^\n])(?=diff --git )/)) {
+    if (Buffer.byteLength(kept + section) > limit) break;
+    kept += section;
+  }
+  if (kept === "") {
+    const head = Buffer.from(patch).subarray(0, limit).toString("utf8");
+    kept = head.slice(0, head.lastIndexOf("\n") + 1);
+  }
+  return { diff: kept, truncated: true };
+}
+
+// The cache's key: a string, so equal requests share an entry.
+const patchKey = (cwd: string, target: PluginPatchTarget) => JSON.stringify([cwd, target]);
+const fromPatchKey = (key: string) => JSON.parse(key) as [string, PluginPatchTarget];
+
+const digest = (text: string) => NodeCrypto.createHash("sha256").update(text).digest("hex");
+
+export const makePluginReview = Effect.fn("pluginReview.make")(function* (
+  input: PluginReviewInput,
+) {
+  const { manifest } = input;
+  const kind = manifest.id;
+  const sources = pluginReviewSources(manifest);
+  if (sources.length === 0) return undefined;
+
+  const refuse = (operation: string, cwd: string, detail: string) =>
+    new GitCommandError({
+      vcs: kind,
+      operation: `${kind}.${operation}`,
+      command: operation,
+      cwd,
+      detail,
+    });
+  // A plugin CLI could read a value that starts with a dash as one of its options.
+  const checkArgument = (operation: string, cwd: string, name: string, value: string) =>
+    value.startsWith("-")
+      ? Effect.fail(refuse(operation, cwd, `A ${name} cannot start with "-".`))
+      : Effect.void;
+
+  // A view's per-file requests reuse the patch its preview just read, instead of running the
+  // plugin once per file. A preview always reads afresh.
+  const patches = yield* Cache.makeWith((key: string) => input.readPatch(...fromPatchKey(key)), {
+    capacity: 4,
+    timeToLive: (exit) => (Exit.isSuccess(exit) ? "1 minute" : 0),
+  });
+
+  // As Git's automatic base: the default branch, its remote-tracking copy first since a local
+  // one may be behind.
+  const defaultBaseRef = Effect.fnUntraced(function* (cwd: string) {
+    const refs = yield* input.listRefs(cwd);
+    return (
+      (
+        refs.find((ref) => ref.default === true && ref.remote === true) ??
+        refs.find((ref) => ref.default === true)
+      )?.name ?? null
+    );
+  });
+
+  const readSource = Effect.fnUntraced(function* (
+    cwd: string,
+    sourceKind: ReviewDiffPreviewSourceKind,
+    target: PluginPatchTarget,
+    request: Parameters<VcsReviewOps["getDiffPreview"]>[0],
+  ) {
+    const key = patchKey(cwd, target);
+    const patch =
+      request.file === undefined
+        ? yield* input
+            .readPatch(cwd, target)
+            .pipe(Effect.tap((read) => Cache.set(patches, key, read)))
+        : yield* Cache.get(patches, key);
+    const scoped =
+      request.file === undefined
+        ? patch
+        : filterPatch(
+            patch,
+            new Set([
+              request.file.path,
+              ...(request.file.previousPath ? [request.file.previousPath] : []),
+            ]),
+          );
+    const deferred = request.metadataOnly === true && request.file === undefined;
+    const bounded = deferred
+      ? { diff: "", truncated: false }
+      : boundPatch(scoped, request.file ? FILE_PATCH_MAX_BYTES : PREVIEW_PATCH_MAX_BYTES);
+    const baseRef = target.kind === "branch-range" ? target.baseRef : null;
+    return {
+      id: target.kind === "commit" ? target.revision : sourceKind,
+      kind: sourceKind,
+      title:
+        target.kind === "commit"
+          ? `Commit ${target.revision.slice(0, 7)}`
+          : sourceKind === "working-tree"
+            ? "Uncommitted"
+            : baseRef
+              ? `Changes vs ${baseRef}`
+              : "Changes",
+      baseRef,
+      headRef: target.kind === "commit" ? target.revision : null,
+      diff: bounded.diff,
+      files: patchFileStats(scoped),
+      diffHash: digest(scoped),
+      truncated: bounded.truncated,
+      ...(deferred ? { patchesDeferred: true } : {}),
+    } satisfies ReviewDiffPreviewSource;
+  });
+
+  const unsupported = (cwd: string, view: string) =>
+    refuse("review", cwd, `${manifest.label} has no command for the ${view} view.`);
+
+  const getDiffPreview: VcsReviewOps["getDiffPreview"] = Effect.fn("pluginReview.getDiffPreview")(
+    function* (request) {
+      const { cwd } = request;
+      if (request.sourceKind && request.file && request.file.sourceKind !== request.sourceKind)
+        return yield* refuse("review", cwd, "Review source selectors must agree.");
+      const generatedAt = yield* DateTime.now;
+      if (request.commitSha !== undefined || request.file?.sourceKind === "commit") {
+        if (!request.commitSha || (request.file && request.file.sourceKind !== "commit"))
+          return yield* refuse("commitDiff", cwd, "Selected commit request is invalid.");
+        if (!sources.includes("commit")) return yield* unsupported(cwd, "commit");
+        yield* checkArgument("commitDiff", cwd, "revision", request.commitSha);
+        const target = { kind: "commit", revision: request.commitSha } as const;
+        return { cwd, generatedAt, sources: [yield* readSource(cwd, "commit", target, request)] };
+      }
+      const requested = request.file?.sourceKind ?? request.sourceKind;
+      if (requested !== undefined && !sources.includes(requested))
+        return yield* unsupported(cwd, requested === "working-tree" ? "uncommitted" : "branch");
+      const kinds = requested ? [requested] : sources.filter((source) => source !== "commit");
+      const read = Effect.fnUntraced(function* (sourceKind: ReviewDiffPreviewSourceKind) {
+        if (sourceKind !== "branch-range")
+          return yield* readSource(cwd, sourceKind, { kind: "working-tree" }, request);
+        const baseRef = request.baseRef ?? (yield* defaultBaseRef(cwd));
+        if (baseRef !== null) {
+          yield* checkArgument("branchDiff", cwd, "base branch", baseRef);
+          return yield* readSource(cwd, sourceKind, { kind: "branch-range", baseRef }, request);
+        }
+        // As Git does without a base: the uncommitted changes.
+        if (sources.includes("working-tree"))
+          return yield* readSource(cwd, sourceKind, { kind: "working-tree" }, request);
+        return yield* refuse(
+          "branchDiff",
+          cwd,
+          `Choose a base branch: ${manifest.label} marks no branch as the default.`,
+        );
+      });
+      return {
+        cwd,
+        generatedAt,
+        sources: yield* Effect.forEach(kinds, read, { concurrency: "unbounded" }),
+      };
+    },
+  );
+
+  const getBranchCommits: VcsReviewOps["getBranchCommits"] = Effect.fn(
+    "pluginReview.getBranchCommits",
+  )(function* (request) {
+    if (!sources.includes("commit")) return yield* unsupported(request.cwd, "commit");
+    const baseRef = request.baseRef ?? (yield* defaultBaseRef(request.cwd));
+    if (baseRef === null) return { commits: [], truncated: false };
+    yield* checkArgument("commitList", request.cwd, "base branch", baseRef);
+    const { commits } = yield* input.listCommits(request.cwd, baseRef);
+    return {
+      commits: commits.slice(0, COMMIT_LIMIT).map((commit) => ({
+        sha: commit.revision,
+        subject: commit.subject.slice(0, SUBJECT_LIMIT),
+        committedAt: commit.time,
+      })),
+      truncated: commits.length > COMMIT_LIMIT,
+    };
+  });
+
+  return { getDiffPreview, getBranchCommits } satisfies VcsReviewOps;
+});

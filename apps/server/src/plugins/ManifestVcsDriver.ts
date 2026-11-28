@@ -4,6 +4,7 @@ import * as NodeOS from "node:os";
 
 import {
   GitCommandError,
+  VcsPluginCommitListOutput,
   VcsPluginCommitOutput,
   VcsPluginPullOutput,
   VcsPluginPushOutput,
@@ -29,6 +30,7 @@ import { worktreeProjectFolder } from "../workspace/worktreeProjectPath.ts";
 import { filterPatch, makePluginCheckpoints } from "./pluginCheckpoints.ts";
 import { pluginMarksBeforeGit, withoutFirmlink } from "./VcsPluginDrivers.ts";
 import { makePluginCommandRunner, type PluginCommandRunner } from "./pluginCommandRunner.ts";
+import { makePluginReview, pluginReviewSources } from "./pluginReview.ts";
 import { checkpointStrategies, supportsWorktrees, usesPlaceholder } from "./pluginManifest.ts";
 
 export interface ManifestVcsDriverInput {
@@ -43,6 +45,8 @@ export interface ManifestVcsDriverInput {
    * stay serialized. */
   readonly locks?: { readonly native: Semaphore.Semaphore; readonly creating: Semaphore.Semaphore };
 }
+
+const PATCH_TIMEOUT_MS = 120_000;
 
 /** Marker probes only: detection never starts a process. */
 const detectMarkerRoot = Effect.fn("ManifestVcsDriver.detectMarkerRoot")(function* (
@@ -185,6 +189,7 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     cwd: string,
     values: Readonly<Record<string, string | undefined>> = {},
     timeoutMs?: number | null,
+    maxOutputBytes?: number,
   ) =>
     repositoryRoot(cwd).pipe(
       Effect.flatMap((root) =>
@@ -192,6 +197,7 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
           cwd,
           values: { repositoryRoot: root, ...values },
           ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+          ...(maxOutputBytes !== undefined ? { maxOutputBytes } : {}),
         }),
       ),
       Effect.map((output) => output.stdout),
@@ -659,6 +665,28 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     }),
   };
 
+  // The diff panel's patches may be as large and slow as a checkpoint's.
+  const review = yield* makePluginReview({
+    manifest,
+    readPatch: (cwd, target) => {
+      const read = (
+        command: "diff" | "branchDiff" | "commitDiff",
+        values: Record<string, string>,
+      ) => text(command, cwd, values, PATCH_TIMEOUT_MS, VcsDriver.CHECKPOINT_DIFF_MAX_OUTPUT_BYTES);
+      switch (target.kind) {
+        // An empty {pathsFile} asks for every change.
+        case "working-tree":
+          return withTextFile("", (pathsFile) => read("diff", pathsFile ? { pathsFile } : {}));
+        case "branch-range":
+          return read("branchDiff", { baseRef: target.baseRef });
+        case "commit":
+          return read("commitDiff", { revision: target.revision });
+      }
+    },
+    listCommits: (cwd, baseRef) => json("commitList", VcsPluginCommitListOutput, cwd, { baseRef }),
+    listRefs: listRefNames,
+  });
+
   const checkpoints = yield* makePluginCheckpoints({
     runner,
     strategies: checkpointStrategies(manifest),
@@ -689,12 +717,13 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
 
   return VcsDriver.VcsDriver.of({
     workflow,
+    ...(review && { review }),
     capabilities: {
       kind,
       supportsWorktrees: supportsWorktrees(manifest),
       supportsCommit: commands.commit !== undefined,
       supportsPush: commands.push !== undefined,
-      supportsReviewDiff: false,
+      supportsReviewDiff: review !== undefined,
       supportsSparseCheckout: false,
       supportsBookmarks: false,
       supportsAtomicSnapshot: false,
@@ -704,6 +733,7 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
       supportsPartialCommit: usesPlaceholder(commands.commit, "pathsFile"),
       supportsPull: commands.pull !== undefined,
       supportsFetchBase: commands.fetchBase !== undefined,
+      reviewSources: pluginReviewSources(manifest),
     },
     execute: Effect.fn("ManifestVcsDriver.execute")(function* () {
       return yield* unsupported("execute", "Plugins run only their own commands.");

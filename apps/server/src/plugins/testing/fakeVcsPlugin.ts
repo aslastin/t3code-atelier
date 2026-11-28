@@ -251,6 +251,9 @@ switch (command) {
     const message = fs.readFileSync(messageFile, "utf8").trim();
     const only = pathsFile ? fs.readFileSync(pathsFile, "utf8").split("\n").filter(Boolean) : null;
     const base = path.join(kite, "base");
+    // Each commit keeps the tree it made, after the one the branch started from.
+    const commits = path.join(kite, "commits");
+    if (!fs.existsSync(path.join(commits, "kite-0"))) copyTree(base, path.join(commits, "kite-0"));
     for (const change of changes()) {
       if (only && !only.includes(change.path)) continue;
       const from = path.join(root, change.path);
@@ -265,6 +268,7 @@ switch (command) {
     const log = path.join(kite, "commits.log");
     fs.appendFileSync(log, message.split("\n")[0] + "\n");
     const count = fs.readFileSync(log, "utf8").split("\n").filter(Boolean).length;
+    copyTree(base, path.join(commits, "kite-" + count));
     // A test makes the commit print what a CLI prints for people, not JSON.
     if (fs.existsSync(path.join(kite, "plain-commit"))) process.stdout.write("{main} committed.\n");
     else out({ commitSha: "kite-" + count, subject: message.split("\n")[0] });
@@ -274,6 +278,35 @@ switch (command) {
     const log = path.join(kite, "commits.log");
     const subjects = fs.existsSync(log) ? fs.readFileSync(log, "utf8").split("\n").filter(Boolean) : [];
     process.stdout.write(subjects.reverse().join("\n") + "\n");
+    break;
+  }
+  // Every commit is on the branch, since it left the base it was asked about.
+  case "commit-list": {
+    const [baseRef] = args;
+    if (![...new Set(["main", ...readRefs()])].includes(baseRef)) fail("unknown ref " + baseRef);
+    const log = path.join(kite, "commits.log");
+    const subjects = fs.existsSync(log) ? fs.readFileSync(log, "utf8").split("\n").filter(Boolean) : [];
+    const commits = subjects.map((subject, index) => ({
+      revision: "kite-" + (index + 1),
+      subject,
+      time: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(),
+    }));
+    out({ commits: commits.reverse() });
+    break;
+  }
+  case "commit-diff": {
+    const [revision] = args;
+    const number = Number(/^kite-(\d+)$/.exec(revision)?.[1] ?? 0);
+    const commits = path.join(kite, "commits");
+    if (number < 1 || !fs.existsSync(path.join(commits, revision))) fail("unknown revision " + revision);
+    process.stdout.write(patch(path.join(commits, "kite-" + (number - 1)), path.join(commits, revision)));
+    break;
+  }
+  case "branch-diff": {
+    const [baseRef] = args;
+    if (![...new Set(["main", ...readRefs()])].includes(baseRef)) fail("unknown ref " + baseRef);
+    const start = path.join(kite, "commits", "kite-0");
+    process.stdout.write(patch(fs.existsSync(start) ? start : path.join(kite, "base"), root));
     break;
   }
   // The remote is the repository itself here: the fetched base is the branch as it is.
@@ -371,6 +404,9 @@ export function writeFakeVcsPlugin(directory: string, options: FakeVcsPluginOpti
           branchCreate: [kite, "branch-create", "{newRef}"],
           branchRename: [kite, "branch-rename", "{oldRef}", "{newRef}"],
           fetchBase: [kite, "fetch-base", "{ref}"],
+          branchDiff: [kite, "branch-diff", "{baseRef}"],
+          commitList: [kite, "commit-list", "{baseRef}"],
+          commitDiff: [kite, "commit-diff", "{revision}"],
           worktreeCreate: [kite, "worktree-add", "{worktreePath}", "{newRef}", "{baseRef}"],
           worktreeRemove: [kite, "worktree-remove", "{worktreePath}", "{force}"],
           worktreeAttach: [kite, "worktree-attach", "{worktreePath}", "{ref}"],

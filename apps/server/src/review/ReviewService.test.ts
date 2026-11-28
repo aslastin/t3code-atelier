@@ -4,13 +4,16 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
-import { ProjectId } from "@t3tools/contracts";
+import { ProjectId, VcsDriverKind } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 
 import * as ServerConfig from "../config.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import type * as VcsDriver from "../vcs/VcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as KnownWorkspaces from "../workspace/KnownWorkspaces.ts";
 import * as ReviewService from "./ReviewService.ts";
@@ -26,6 +29,8 @@ function layer(input: {
   readonly trackedFolders?: ReadonlyArray<string>;
   readonly threadWorktrees?: ReadonlyArray<{ worktreePath: string; deleted?: boolean }>;
   readonly gitWorktrees?: ReadonlyArray<string>;
+  /** What detection finds at every folder. */
+  readonly handle?: VcsDriverRegistry.VcsDriverHandle;
 }) {
   const projectRoots = input.projectRoots ?? [];
   return ReviewService.layer.pipe(
@@ -86,7 +91,7 @@ function layer(input: {
         detect: (request) =>
           Effect.sync(() => {
             input.detectCalls?.push({ cwd: request.cwd });
-            return null;
+            return input.handle ?? null;
           }),
       }),
     ),
@@ -107,6 +112,40 @@ function layer(input: {
 }
 
 describe("ReviewService", () => {
+  it.effect("serves a VCS plugin's views through its driver, and refuses them without one", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-review-workspace-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-review-base-" });
+      const kind = VcsDriverKind.make("kite");
+      const commits = { commits: [], truncated: false };
+      const observedAt = yield* DateTime.now;
+      const handle = (review?: VcsDriver.VcsReviewOps): VcsDriverRegistry.VcsDriverHandle => ({
+        kind,
+        repository: {
+          kind,
+          rootPath: workspaceRoot,
+          metadataPath: null,
+          freshness: { source: "live-local", observedAt, expiresAt: Option.none() },
+        },
+        driver: { ...(review && { review }) } as VcsDriver.VcsDriver["Service"],
+      });
+      const read = (review?: VcsDriver.VcsReviewOps) =>
+        Effect.gen(function* () {
+          const service = yield* ReviewService.ReviewService;
+          return yield* service.getBranchCommits({ cwd: workspaceRoot });
+        }).pipe(Effect.provide(layer({ workspaceRoot, baseDir, handle: handle(review) })));
+
+      const served = yield* read({
+        getBranchCommits: () => Effect.succeed(commits),
+        getDiffPreview: () => Effect.die("unexpected diff preview"),
+      });
+      assert.strictEqual(served, commits);
+      const refused = yield* read().pipe(Effect.flip);
+      assert.strictEqual(refused._tag, "VcsUnsupportedOperationError");
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
   it.effect("rejects diff preview cwd outside the configured workspace roots", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

@@ -9,6 +9,10 @@ export type VcsCapability =
   | "pullRequest"
   | "worktree"
   | "reviewDiff"
+  | "workingTreeDiff"
+  | "branchDiff"
+  | "commitDiff"
+  | "expandDiffContext"
   | "featureBranch"
   | "publish"
   | "pull"
@@ -17,6 +21,12 @@ export type VcsCapability =
   | "startFromRemote";
 
 type CapabilityStatus = Pick<VcsStatusLocalResult, "capabilities"> | null | undefined;
+type Capabilities = NonNullable<VcsStatusLocalResult["capabilities"]>;
+
+const offersReviewSource = (
+  capabilities: Capabilities,
+  source: NonNullable<Capabilities["reviewSources"]>[number],
+) => capabilities.supportsReviewDiff && (capabilities.reviewSources?.includes(source) ?? true);
 
 export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): boolean {
   const capabilities = status?.capabilities;
@@ -31,8 +41,18 @@ export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): 
       return capabilities.kind === GIT_VCS_KIND && capabilities.supportsPush;
     case "worktree":
       return capabilities.supportsWorktrees;
+    // Any of the diff panel's uncommitted, branch and commit views.
     case "reviewDiff":
       return capabilities.supportsReviewDiff;
+    case "workingTreeDiff":
+      return offersReviewSource(capabilities, "working-tree");
+    case "branchDiff":
+      return offersReviewSource(capabilities, "branch-range");
+    case "commitDiff":
+      return offersReviewSource(capabilities, "commit");
+    // Unchanged lines around a hunk are read from Git; a plugin has no command for them.
+    case "expandDiffContext":
+      return capabilities.kind === GIT_VCS_KIND;
     // "Commit on a new branch": Git, or a plugin that can start a branch from the checkout.
     case "featureBranch":
       return capabilities.kind === GIT_VCS_KIND || capabilities.supportsBranchCreate === true;

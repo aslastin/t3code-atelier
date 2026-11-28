@@ -540,6 +540,100 @@ describe("ManifestVcsDriver", () => {
     }).pipe(Effect.provide(layer), Effect.scoped),
   );
 
+  it.live("serves the diff panel's uncommitted, branch and commit views", () =>
+    Effect.gen(function* () {
+      const { driver, repository } = yield* setup();
+      const review = driver!.review!;
+      assert.deepStrictEqual(driver!.capabilities?.reviewSources, [
+        "working-tree",
+        "branch-range",
+        "commit",
+      ]);
+      NodeFS.writeFileSync(`${repository}/a.txt`, "changed\n");
+      yield* driver!.workflow!.commit!({ cwd: repository, commitMessage: "Change a" });
+      NodeFS.writeFileSync(`${repository}/new.txt`, "new\n");
+
+      // Without a base, the default branch; file lists come with the patches deferred.
+      const preview = yield* review.getDiffPreview({ cwd: repository, metadataOnly: true });
+      assert.deepStrictEqual(
+        preview.sources.map((source) => [
+          source.kind,
+          source.baseRef,
+          source.diff,
+          source.patchesDeferred,
+          source.files?.map((file) => [file.path, file.changeType, file.additions]),
+        ]),
+        [
+          ["working-tree", null, "", true, [["new.txt", "new", 1]]],
+          [
+            "branch-range",
+            "main",
+            "",
+            true,
+            [
+              ["a.txt", "change", 1],
+              ["new.txt", "new", 1],
+            ],
+          ],
+        ],
+      );
+      // A file's patch comes from the one its view just read, not from another run.
+      const runs = fakeCalls(repository).length;
+      const file = yield* review.getDiffPreview({
+        cwd: repository,
+        baseRef: "main",
+        file: { path: "a.txt", previousPath: null, sourceKind: "branch-range" },
+      });
+      assert.include(file.sources[0]!.diff, "+changed");
+      assert.notInclude(file.sources[0]!.diff, "new.txt");
+      assert.strictEqual(fakeCalls(repository).length, runs);
+
+      const commits = yield* review.getBranchCommits({ cwd: repository });
+      assert.deepStrictEqual(
+        commits.commits.map((commit) => [commit.sha, commit.subject, commit.committedAt]),
+        [["kite-1", "Change a", "2026-01-01T00:00:00.000Z"]],
+      );
+      const commit = yield* review.getDiffPreview({ cwd: repository, commitSha: "kite-1" });
+      assert.strictEqual(commit.sources[0]?.headRef, "kite-1");
+      assert.include(commit.sources[0]!.diff, "+changed");
+      assert.notInclude(commit.sources[0]!.diff, "new.txt");
+
+      // A plugin CLI could take a value that starts with a dash for one of its options.
+      const optionLike = yield* review
+        .getDiffPreview({ cwd: repository, baseRef: "--output=x", sourceKind: "branch-range" })
+        .pipe(Effect.flip);
+      assert.include(optionLike.message, 'cannot start with "-"');
+    }).pipe(Effect.provide(layer), Effect.scoped),
+  );
+
+  it.live("offers only the diff panel views a plugin has commands for", () =>
+    Effect.gen(function* () {
+      const { driver, repository } = yield* setup({
+        extraManifest: {
+          commands: { status: ["./bin/kite.mjs", "status"], diff: ["./bin/kite.mjs", "diff"] },
+        },
+      });
+      assert.deepStrictEqual(driver!.capabilities?.reviewSources, ["working-tree"]);
+      NodeFS.writeFileSync(`${repository}/a.txt`, "changed\n");
+      const preview = yield* driver!.review!.getDiffPreview({ cwd: repository });
+      assert.deepStrictEqual(
+        preview.sources.map((source) => source.kind),
+        ["working-tree"],
+      );
+      assert.include(preview.sources[0]!.diff, "+changed");
+      const branch = yield* driver!
+        .review!.getDiffPreview({ cwd: repository, sourceKind: "branch-range" })
+        .pipe(Effect.flip);
+      assert.include(branch.message, "no command for the branch view");
+
+      const bare = yield* setup({
+        extraManifest: { commands: { status: ["./bin/kite.mjs", "status"] } },
+      });
+      assert.isUndefined(bare.driver!.review);
+      assert.isFalse(bare.driver!.capabilities?.supportsReviewDiff);
+    }).pipe(Effect.provide(layer), Effect.scoped),
+  );
+
   it.live(
     "runs a diff that names {pathsFile} with an empty file for every change, none for no files",
     () =>

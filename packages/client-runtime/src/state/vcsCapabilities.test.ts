@@ -71,6 +71,19 @@ describe("vcsCapabilities", () => {
     expect(vcsAllows(git, "startFromRemote")).toBe(true);
   });
 
+  it("offers each diff panel view only where the plugin declared it", () => {
+    const git = plugin({ kind: VcsDriverKind.make("git"), supportsReviewDiff: true });
+    const workingTree = plugin({ supportsReviewDiff: true, reviewSources: ["working-tree"] });
+    expect(vcsAllows(workingTree, "workingTreeDiff")).toBe(true);
+    expect(vcsAllows(workingTree, "branchDiff")).toBe(false);
+    expect(vcsAllows(workingTree, "commitDiff")).toBe(false);
+    expect(vcsAllows(workingTree, "expandDiffContext")).toBe(false);
+    expect(vcsAllows(plugin(), "workingTreeDiff")).toBe(false);
+    // Git lists no views: it has them all.
+    expect(vcsAllows(git, "commitDiff")).toBe(true);
+    expect(vcsAllows(git, "expandDiffContext")).toBe(true);
+  });
+
   it("narrows a quick action to the steps the plugin supports", () => {
     expect(limitGitQuickAction(run("commit_push_pr"), plugin(), copy)).toMatchObject({
       action: "commit",

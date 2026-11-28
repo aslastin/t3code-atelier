@@ -42,7 +42,7 @@ import { useCheckpointDiff, useTurnItemDetail } from "~/state/queries";
 import { revisionedQuery } from "~/state/revisionedQuery";
 import { cn } from "~/lib/utils";
 import {
-  type DiffPanelSelection,
+  resolveOfferedDiffSelection,
   resolveToolCallDiffTarget,
   selectThreadBranchBaseRef,
   selectThreadDiffPanelSelection,
@@ -350,10 +350,9 @@ export default function DiffPanel({
   const hasRepositoryChanges = turnDiffSummaries.some(
     (summary) => summary.repositories !== undefined,
   );
-  // A plain folder holding tracked repositories has no branch or working tree of its own; every
-  // way into the panel lands on its latest turn.
-  // A VCS plugin's repository has turn diffs, but no Git branch, working-tree or commit views.
-  // A selected repository answers for itself: it may belong to a plugin the thread's folder does not.
+  // A plain folder holding tracked repositories has no branch or working tree: every way in lands
+  // on its latest turn. A VCS plugin offers only the views its commands allow. A selected
+  // repository answers for itself: it may belong to a plugin the thread's folder does not.
   const selectedRepositoryStatusQuery = useEnvironmentQuery(
     activeThread != null && gitRepository !== null
       ? vcsEnvironment.status({
@@ -362,18 +361,22 @@ export default function DiffPanel({
         })
       : null,
   );
-  const offersGitScopes = vcsAllows(
-    gitRepository === null ? gitStatusQuery.data : selectedRepositoryStatusQuery.data,
-    "reviewDiff",
-  );
+  const scopeStatus =
+    gitRepository === null ? gitStatusQuery.data : selectedRepositoryStatusQuery.data;
+  const offersGitScopes = vcsAllows(scopeStatus, "reviewDiff");
+  const offersBranchScope = vcsAllows(scopeStatus, "branchDiff");
+  const offersUncommittedScope = vcsAllows(scopeStatus, "workingTreeDiff");
+  const offersCommitScopes = vcsAllows(scopeStatus, "commitDiff");
   const turnDiffsOnly = (!isGitRepo && hasRepositoryChanges) || (isGitRepo && !offersGitScopes);
-  const diffSelection: DiffPanelSelection =
-    turnDiffsOnly &&
-    latestTurn !== undefined &&
-    storedDiffSelection.kind !== "turn" &&
-    storedDiffSelection.kind !== "tool-call"
-      ? { kind: "turn", turnId: latestTurn.runId, filePath: null, revealRequestId: 0 }
-      : storedDiffSelection;
+  const diffSelection = resolveOfferedDiffSelection(storedDiffSelection, {
+    turnDiffsOnly,
+    latestTurnId: latestTurn?.runId ?? null,
+    offers: {
+      branch: offersBranchScope,
+      unstaged: offersUncommittedScope,
+      commit: offersCommitScopes,
+    },
+  });
   const rememberedBaseRef = useDiffPanelStore((state) =>
     selectThreadBranchBaseRef(state, routeThreadRef),
   );
@@ -488,7 +491,7 @@ export default function DiffPanel({
     messages,
   );
   const branchCommitsQuery = useEnvironmentQuery(
-    visible && isGitRepo && offersGitScopes && canReadFiles && activeThread && gitCwd
+    visible && isGitRepo && offersCommitScopes && canReadFiles && activeThread && gitCwd
       ? reviewEnvironment.branchCommits({
           environmentId: activeThread.environmentId,
           input: {
@@ -655,7 +658,12 @@ export default function DiffPanel({
         )
       : null;
   const currentLoadDiffFiles =
-    isGitSelection && activeThread && preview && selectedGitSource && canReadFiles
+    isGitSelection &&
+    vcsAllows(scopeStatus, "expandDiffContext") &&
+    activeThread &&
+    preview &&
+    selectedGitSource &&
+    canReadFiles
       ? createGitDiffFileContentsLoader(getDiffFileContents, {
           environmentId: activeThread.environmentId,
           cwd: preview.cwd,
@@ -857,7 +865,14 @@ export default function DiffPanel({
     if (revealDiffFile(selectedFilePath)) {
       externalRevealRef.current = key;
     }
-  }, [collapseScopeKey, selectedFilePath, selectedFileRevealRequestId, revealDiffFile]);
+    // The compiler cannot tell this ref is stable once the selection comes from a helper.
+  }, [
+    collapseScopeKey,
+    selectedFilePath,
+    selectedFileRevealRequestId,
+    revealDiffFile,
+    externalRevealRef,
+  ]);
 
   // A tracked repository's file is named from the thread's folder; on disk it belongs to the
   // repository's own folder, which may sit outside the thread's.
@@ -1037,16 +1052,20 @@ export default function DiffPanel({
             <DropdownMenuRadioGroup value={selectedScopeValue} onValueChange={selectScopeValue}>
               {turnDiffsOnly ? null : (
                 <>
-                  <DropdownMenuRadioItem value="branch" closeOnClick>
-                    <span>
-                      <T>Changes</T>
-                    </span>
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="unstaged" closeOnClick>
-                    <span>
-                      <T>Uncommitted</T>
-                    </span>
-                  </DropdownMenuRadioItem>
+                  {offersBranchScope ? (
+                    <DropdownMenuRadioItem value="branch" closeOnClick>
+                      <span>
+                        <T>Changes</T>
+                      </span>
+                    </DropdownMenuRadioItem>
+                  ) : null}
+                  {offersUncommittedScope ? (
+                    <DropdownMenuRadioItem value="unstaged" closeOnClick>
+                      <span>
+                        <T>Uncommitted</T>
+                      </span>
+                    </DropdownMenuRadioItem>
+                  ) : null}
                 </>
               )}
               <DropdownMenuRadioItem value="latest" closeOnClick>
@@ -1085,7 +1104,7 @@ export default function DiffPanel({
                 </DropdownMenuRadioGroup>
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-            {turnDiffsOnly ? null : (
+            {turnDiffsOnly || !offersCommitScopes ? null : (
               <DropdownMenuSub
                 onOpenChange={(open) => {
                   setOpenCommitMenu(open ? (branchCommitsQuery.data ?? null) : null);
