@@ -524,9 +524,12 @@ export default function DiffPanel({
     selectedGitSource?.baseRef ??
     selectedBaseRef ??
     gt("Automatic", { $context: "compare against the default base ref" });
+  // A VCS plugin's commit patch carries no subject; the branch's commit list has it.
   const selectedCommitSubject =
     selectedCommitSha !== null && selectedGitSource?.headRef === selectedCommitSha
-      ? selectedGitSource.commitSubject
+      ? (selectedGitSource.commitSubject ??
+        (branchCommits?.commits.find((commit) => commit.sha === selectedCommitSha)?.subject ||
+          undefined))
       : undefined;
   const selectedGitScopeLabel =
     selectedCommitSha !== null
