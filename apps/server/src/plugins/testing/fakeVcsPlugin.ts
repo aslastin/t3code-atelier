@@ -290,6 +290,7 @@ switch (command) {
     const subjects = fs.existsSync(log) ? fs.readFileSync(log, "utf8").split("\n").filter(Boolean) : [];
     const commits = subjects.map((subject, index) => ({
       revision: "kite-" + (index + 1),
+      parent: "kite-" + index,
       subject,
       time: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(),
     }));
@@ -302,6 +303,13 @@ switch (command) {
     const commits = path.join(kite, "commits");
     if (number < 1 || !fs.existsSync(path.join(commits, revision))) fail("unknown revision " + revision);
     process.stdout.write(patch(path.join(commits, "kite-" + (number - 1)), path.join(commits, revision), args[1]));
+    break;
+  }
+  // Where the branch left its base: the tree before its first commit, or the base itself.
+  case "merge-base": {
+    const [baseRef] = args;
+    if (![...new Set(["main", ...readRefs()])].includes(baseRef)) fail("unknown ref " + baseRef);
+    process.stdout.write((fs.existsSync(path.join(kite, "commits", "kite-0")) ? "kite-0" : baseRevision()) + "\n");
     break;
   }
   case "branch-diff": {
@@ -350,8 +358,10 @@ switch (command) {
   case "show": {
     if (fs.existsSync(path.join(kite, "broken-show"))) fail("the store is unavailable");
     const [revision, file] = args;
-    const target = path.join(kite, "base", file);
-    if (revision !== baseRevision() || !fs.existsSync(target)) fail("no such file");
+    // The base's revision, or a commit's tree.
+    const isCommit = /^kite-\d+$/.test(revision);
+    const target = path.join(kite, isCommit ? path.join("commits", revision) : "base", file);
+    if ((!isCommit && revision !== baseRevision()) || !fs.existsSync(target)) fail("no such file");
     process.stdout.write(
       fs.lstatSync(target).isSymbolicLink() ? fs.readlinkSync(target) : fs.readFileSync(target),
     );
@@ -409,6 +419,7 @@ export function writeFakeVcsPlugin(directory: string, options: FakeVcsPluginOpti
           branchDiff: [kite, "branch-diff", "{baseRef}", "{ignoreWhitespace}"],
           commitList: [kite, "commit-list", "{baseRef}"],
           commitDiff: [kite, "commit-diff", "{revision}", "{ignoreWhitespace}"],
+          mergeBase: [kite, "merge-base", "{baseRef}"],
           worktreeCreate: [kite, "worktree-add", "{worktreePath}", "{newRef}", "{baseRef}"],
           worktreeRemove: [kite, "worktree-remove", "{worktreePath}", "{force}"],
           worktreeAttach: [kite, "worktree-attach", "{worktreePath}", "{ref}"],

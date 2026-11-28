@@ -144,10 +144,11 @@ export const make = Effect.gen(function* () {
 
     const handle = yield* vcsRegistry.detect({ cwd: input.cwd, requestedKind: "auto" });
     if (handle?.kind !== "git") {
+      if (handle?.driver.review) return yield* handle.driver.review.getDiffFileContents(input);
       return yield* new VcsUnsupportedOperationError({
         operation: "ReviewService.getDiffFileContents",
         kind: handle?.kind ?? VcsDriverKind.make("unknown"),
-        detail: "Unchanged diff expansion currently requires a Git repository.",
+        detail: "This repository's VCS cannot show the unchanged lines around a change.",
       });
     }
 

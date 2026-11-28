@@ -45,6 +45,8 @@ export const VcsPluginCommands = Schema.Struct({
   commitList: Schema.optionalKey(PluginArgv),
   /** One commit's patch, for the diff panel. */
   commitDiff: Schema.optionalKey(PluginArgv),
+  /** The revision the branch left `{baseRef}` at, for the unchanged lines around a change. */
+  mergeBase: Schema.optionalKey(PluginArgv),
   /** Checks an existing ref out into a new worktree, to bring back one that was removed. */
   worktreeAttach: Schema.optionalKey(PluginArgv),
   worktreeList: Schema.optionalKey(PluginArgv),
@@ -164,6 +166,8 @@ export const VcsPluginCommitListOutput = Schema.Struct({
   commits: Schema.Array(
     Schema.Struct({
       revision: TrimmedNonEmptyString,
+      /** The revision the commit's patch starts from, for the unchanged lines around a change. */
+      parent: Schema.optionalKey(TrimmedNonEmptyString),
       subject: Schema.String,
       /** ISO 8601, so the commit menu can say how long ago. */
       time: Schema.String.check(Schema.makeFilter((time) => !Number.isNaN(Date.parse(time)))),

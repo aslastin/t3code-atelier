@@ -50,6 +50,10 @@ export const VcsDriverCapabilities = Schema.Struct({
   reviewSources: Schema.optionalKey(
     Schema.Array(Schema.Literals(["working-tree", "branch-range", "commit"])),
   ),
+  /** Atelier fork: the views whose unchanged lines a VCS plugin can show; Git's all. */
+  expandableReviewSources: Schema.optionalKey(
+    Schema.Array(Schema.Literals(["working-tree", "branch-range", "commit"])),
+  ),
 });
 export type VcsDriverCapabilities = typeof VcsDriverCapabilities.Type;
 

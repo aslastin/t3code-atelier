@@ -7,6 +7,8 @@ import type {
   GitRunStackedActionResult,
   ReviewBranchCommitsInput,
   ReviewBranchCommitsResult,
+  ReviewDiffFileContentsInput,
+  ReviewDiffFileContentsResult,
   ReviewDiffPreviewInput,
   ReviewDiffPreviewResult,
   VcsCreateRefInput,
@@ -183,6 +185,10 @@ export interface VcsReviewOps {
   readonly getDiffPreview: (
     input: ReviewDiffPreviewInput,
   ) => Effect.Effect<ReviewDiffPreviewResult, GitCommandError>;
+  /** The whole file before and after, so the panel can show the unchanged lines too. */
+  readonly getDiffFileContents: (
+    input: ReviewDiffFileContentsInput,
+  ) => Effect.Effect<ReviewDiffFileContentsResult, GitCommandError>;
 }
 
 export class VcsDriver extends Context.Service<

@@ -1,7 +1,12 @@
 import { VcsDriverKind, type VcsDriverCapabilities } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { limitGitMenuItems, limitGitQuickAction, vcsAllows } from "./vcsCapabilities.ts";
+import {
+  limitGitMenuItems,
+  limitGitQuickAction,
+  vcsAllows,
+  vcsExpandsDiffContext,
+} from "./vcsCapabilities.ts";
 
 const plugin = (overrides: Partial<VcsDriverCapabilities> = {}) => ({
   capabilities: {
@@ -79,11 +84,18 @@ describe("vcsCapabilities", () => {
     expect(vcsAllows(workingTree, "workingTreeDiff")).toBe(true);
     expect(vcsAllows(workingTree, "branchDiff")).toBe(false);
     expect(vcsAllows(workingTree, "commitDiff")).toBe(false);
-    expect(vcsAllows(workingTree, "expandDiffContext")).toBe(false);
     expect(vcsAllows(plugin(), "workingTreeDiff")).toBe(false);
     // Git lists no views: it has them all.
     expect(vcsAllows(git, "commitDiff")).toBe(true);
-    expect(vcsAllows(git, "expandDiffContext")).toBe(true);
+    const uncommitted = { kind: "working-tree", baseRef: null } as const;
+    const commit = { kind: "commit", baseRef: "parent" } as const;
+    expect(vcsExpandsDiffContext(git, commit)).toBe(true);
+    expect(vcsExpandsDiffContext(workingTree, uncommitted)).toBe(false);
+    const expands = plugin({ expandableReviewSources: ["working-tree", "commit"] });
+    expect(vcsExpandsDiffContext(expands, uncommitted)).toBe(true);
+    expect(vcsExpandsDiffContext(expands, commit)).toBe(true);
+    // Without its parent, a commit has nothing to read the unchanged lines at.
+    expect(vcsExpandsDiffContext(expands, { kind: "commit", baseRef: null })).toBe(false);
   });
 
   it("narrows a quick action to the steps the plugin supports", () => {

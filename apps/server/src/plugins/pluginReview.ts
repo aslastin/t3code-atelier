@@ -45,6 +45,20 @@ export const pluginReviewSources = (
     : []),
 ];
 
+/** The views whose unchanged lines the commands can read: each needs `readFile` and its base. */
+export const pluginExpandableReviewSources = (
+  manifest: VcsPluginManifest,
+): ReadonlyArray<ReviewDiffPreviewSourceKind> =>
+  manifest.commands.readFile === undefined
+    ? []
+    : pluginReviewSources(manifest).filter((source) =>
+        source === "working-tree"
+          ? manifest.commands.changedFiles !== undefined
+          : source === "branch-range"
+            ? manifest.commands.mergeBase !== undefined
+            : true,
+      );
+
 export interface PluginReviewInput {
   readonly manifest: VcsPluginManifest;
   /** Shows a broken patch on the plugin's row in Settings. */
@@ -55,6 +69,18 @@ export interface PluginReviewInput {
     target: PluginPatchTarget,
     ignoreWhitespace: boolean,
   ) => Effect.Effect<string, GitCommandError>;
+  /** `readFile`: a file at a revision. */
+  readonly readFileAt: (
+    cwd: string,
+    revision: string,
+    path: string,
+  ) => Effect.Effect<string, GitCommandError>;
+  /** A file in the checkout, by its path from the repository root. */
+  readonly readCheckoutFile: (cwd: string, path: string) => Effect.Effect<string, GitCommandError>;
+  /** The revision `changedFiles` reports the checkout's changes from. */
+  readonly checkoutRevision: (cwd: string) => Effect.Effect<string, GitCommandError>;
+  /** `mergeBase`: where the branch left `baseRef`. */
+  readonly mergeBase: (cwd: string, baseRef: string) => Effect.Effect<string, GitCommandError>;
   readonly listCommits: (
     cwd: string,
     baseRef: string,
@@ -147,6 +173,13 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     );
   });
 
+  const expandable = pluginExpandableReviewSources(manifest);
+  // Reading the checkout's revision can be slow; a view's files share one, until it refreshes.
+  const checkoutRevisions = yield* Cache.makeWith((cwd: string) => input.checkoutRevision(cwd), {
+    capacity: 4,
+    timeToLive: (exit) => (Exit.isSuccess(exit) ? "1 minute" : 0),
+  });
+
   const readSource = Effect.fnUntraced(function* (
     cwd: string,
     sourceKind: ReviewDiffPreviewSourceKind,
@@ -154,6 +187,8 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     request: Parameters<VcsReviewOps["getDiffPreview"]>[0],
   ) {
     const ignoreWhitespace = request.ignoreWhitespace === true;
+    if (target.kind === "working-tree" && request.file === undefined)
+      yield* Cache.invalidate(checkoutRevisions, cwd);
     const key = patchKey(cwd, target, ignoreWhitespace);
     // A preview reads afresh; a file read during it waits for its own fresh read, not the last.
     const patch =
@@ -210,7 +245,22 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
         if (!sources.includes("commit")) return yield* unsupported(cwd, "commit");
         yield* checkArgument("commitDiff", cwd, "revision", request.commitSha);
         const target = { kind: "commit", revision: request.commitSha } as const;
-        return { cwd, generatedAt, sources: [yield* readSource(cwd, "commit", target, request)] };
+        const commitSha = request.commitSha;
+        // The parent names where the unchanged lines are read; without it they cannot be.
+        const parent =
+          request.file === undefined && expandable.includes("commit")
+            ? Effect.gen(function* () {
+                const baseRef = request.baseRef ?? (yield* defaultBaseRef(cwd));
+                if (baseRef === null || baseRef.startsWith("-")) return null;
+                const { commits } = yield* input.listCommits(cwd, baseRef);
+                return commits.find((commit) => commit.revision === commitSha)?.parent ?? null;
+              }).pipe(Effect.orElseSucceed(() => null))
+            : Effect.succeed(null);
+        const [source, parentRevision] = yield* Effect.all(
+          [readSource(cwd, "commit", target, request), parent],
+          { concurrency: 2 },
+        );
+        return { cwd, generatedAt, sources: [{ ...source, baseRef: parentRevision }] };
       }
       const requested = request.file?.sourceKind ?? request.sourceKind;
       if (requested !== undefined && !sources.includes(requested))
@@ -259,5 +309,67 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     };
   });
 
-  return { getDiffPreview, getBranchCommits } satisfies VcsReviewOps;
+  const getDiffFileContents: VcsReviewOps["getDiffFileContents"] = Effect.fn(
+    "pluginReview.getDiffFileContents",
+  )(function* (request) {
+    const { cwd } = request;
+    if (!expandable.includes(request.sourceKind))
+      return yield* refuse(
+        "readFile",
+        cwd,
+        `${manifest.label} cannot show the unchanged lines around a change here.`,
+      );
+    const text = (content: string, path: string) =>
+      content.includes("\0")
+        ? Effect.fail(refuse("readFile", cwd, `Cannot expand binary file '${path}'.`))
+        : Effect.succeed(content);
+    const atRevision = (revision: string, path: string) =>
+      checkArgument("readFile", cwd, "revision", revision).pipe(
+        Effect.andThen(input.readFileAt(cwd, revision, path)),
+        Effect.flatMap((content) => text(content, path)),
+      );
+    const oldAt = (revision: string) =>
+      request.changeType === "new" ? Effect.succeed("") : atRevision(revision, request.oldPath);
+    if (request.sourceKind === "commit") {
+      if (request.headRef === null || request.baseRef === null)
+        return yield* refuse("readFile", cwd, "Selected commit is no longer available.");
+      const [oldContents, newContents] = yield* Effect.all(
+        [
+          oldAt(request.baseRef),
+          request.changeType === "deleted"
+            ? Effect.succeed("")
+            : atRevision(request.headRef, request.newPath),
+        ],
+        { concurrency: 2 },
+      );
+      return { oldContents, newContents };
+    }
+    // As the views' own patches: from the checkout's revision, or where the branch left its base.
+    const baseRef =
+      request.sourceKind === "branch-range"
+        ? (request.baseRef ?? (yield* defaultBaseRef(cwd)))
+        : null;
+    let revision: string;
+    if (baseRef === null) revision = yield* Cache.get(checkoutRevisions, cwd);
+    else {
+      yield* checkArgument("mergeBase", cwd, "base branch", baseRef);
+      revision = (yield* input.mergeBase(cwd, baseRef)).trim();
+      if (revision === "")
+        return yield* refuse("mergeBase", cwd, `mergeBase printed no revision for ${baseRef}.`);
+    }
+    const [oldContents, newContents] = yield* Effect.all(
+      [
+        oldAt(revision),
+        request.changeType === "deleted"
+          ? Effect.succeed("")
+          : input
+              .readCheckoutFile(cwd, request.newPath)
+              .pipe(Effect.flatMap((content) => text(content, request.newPath))),
+      ],
+      { concurrency: 2 },
+    );
+    return { oldContents, newContents };
+  });
+
+  return { getDiffPreview, getBranchCommits, getDiffFileContents } satisfies VcsReviewOps;
 });

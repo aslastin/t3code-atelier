@@ -610,6 +610,49 @@ describe("ManifestVcsDriver", () => {
       assert.deepStrictEqual(yield* spaced(false), ["new.txt", "sub/b.txt"]);
       assert.deepStrictEqual(yield* spaced(true), ["new.txt"]);
 
+      // The whole file around a change: from each view's own base, then the checkout or commit.
+      assert.deepStrictEqual(driver!.capabilities?.expandableReviewSources, [
+        "working-tree",
+        "branch-range",
+        "commit",
+      ]);
+      assert.strictEqual(commit.sources[0]?.baseRef, "kite-0");
+      const contents = (
+        sourceKind: "working-tree" | "branch-range" | "commit",
+        newPath: string,
+        refs: { baseRef: string | null; headRef: string | null } = {
+          baseRef: null,
+          headRef: null,
+        },
+        changeType: "change" | "new" = "change",
+      ) =>
+        review.getDiffFileContents({
+          cwd: repository,
+          sourceKind,
+          changeType,
+          ...refs,
+          oldPath: newPath,
+          newPath,
+        });
+      assert.deepStrictEqual(
+        yield* contents("commit", "a.txt", { baseRef: "kite-0", headRef: "kite-1" }),
+        { oldContents: "one\n", newContents: "changed\n" },
+      );
+      assert.deepStrictEqual(yield* contents("branch-range", "a.txt"), {
+        oldContents: "one\n",
+        newContents: "changed\n",
+      });
+      assert.deepStrictEqual(yield* contents("working-tree", "sub/b.txt"), {
+        oldContents: "two\n",
+        newContents: "  two\n",
+      });
+      assert.deepStrictEqual(yield* contents("working-tree", "new.txt", undefined, "new"), {
+        oldContents: "",
+        newContents: "new\n",
+      });
+      const escaped = yield* contents("working-tree", "../outside.txt").pipe(Effect.flip);
+      assert.include(escaped.message, "outside the repository");
+
       // A plugin CLI could take a value that starts with a dash for one of its options.
       const optionLike = yield* review
         .getDiffPreview({ cwd: repository, baseRef: "--output=x", sourceKind: "branch-range" })
@@ -639,6 +682,20 @@ describe("ManifestVcsDriver", () => {
         .review!.getDiffPreview({ cwd: repository, sourceKind: "branch-range" })
         .pipe(Effect.flip);
       assert.include(branch.message, "no command for the branch view");
+      // Without readFile, the unchanged lines around a change cannot be read.
+      assert.deepStrictEqual(driver!.capabilities?.expandableReviewSources, []);
+      const expand = yield* driver!
+        .review!.getDiffFileContents({
+          cwd: repository,
+          sourceKind: "working-tree",
+          changeType: "change",
+          baseRef: null,
+          headRef: null,
+          oldPath: "a.txt",
+          newPath: "a.txt",
+        })
+        .pipe(Effect.flip);
+      assert.include(expand.message, "cannot show the unchanged lines");
 
       const bare = yield* setup({
         extraManifest: { commands: { status: ["./bin/kite.mjs", "status"] } },

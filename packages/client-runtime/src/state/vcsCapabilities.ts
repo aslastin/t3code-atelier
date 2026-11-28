@@ -12,7 +12,6 @@ export type VcsCapability =
   | "workingTreeDiff"
   | "branchDiff"
   | "commitDiff"
-  | "expandDiffContext"
   | "featureBranch"
   | "publish"
   | "pull"
@@ -50,9 +49,6 @@ export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): 
       return offersReviewSource(capabilities, "branch-range");
     case "commitDiff":
       return offersReviewSource(capabilities, "commit");
-    // Unchanged lines around a hunk are read from Git; a plugin has no command for them.
-    case "expandDiffContext":
-      return capabilities.kind === GIT_VCS_KIND;
     // "Commit on a new branch": Git, or a plugin that can start a branch from the checkout.
     case "featureBranch":
       return capabilities.kind === GIT_VCS_KIND || capabilities.supportsBranchCreate === true;
@@ -69,6 +65,25 @@ export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): 
     case "partialCommit":
       return capabilities.supportsPartialCommit !== false;
   }
+}
+
+/** Whether the diff panel can show the unchanged lines around a change in this view. */
+export function vcsExpandsDiffContext(
+  status: CapabilityStatus,
+  source: {
+    readonly kind: NonNullable<Capabilities["reviewSources"]>[number];
+    readonly baseRef: string | null;
+  },
+): boolean {
+  const capabilities = status?.capabilities;
+  if (
+    capabilities !== undefined &&
+    capabilities.kind !== GIT_VCS_KIND &&
+    !(capabilities.expandableReviewSources?.includes(source.kind) ?? false)
+  )
+    return false;
+  // A commit's unchanged lines are read at its parent.
+  return source.kind !== "commit" || source.baseRef !== null;
 }
 
 /** Drops menu items the repository's VCS cannot run. */

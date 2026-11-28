@@ -1,4 +1,4 @@
-import { vcsAllows } from "@t3tools/client-runtime/state/vcs-capabilities";
+import { vcsAllows, vcsExpandsDiffContext } from "@t3tools/client-runtime/state/vcs-capabilities";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { useAtomValue } from "@effect/atom-react";
@@ -669,10 +669,10 @@ export default function DiffPanel({
       : null;
   const currentLoadDiffFiles =
     isGitSelection &&
-    vcsAllows(scopeStatus, "expandDiffContext") &&
     activeThread &&
     preview &&
     selectedGitSource &&
+    vcsExpandsDiffContext(scopeStatus, selectedGitSource) &&
     canReadFiles
       ? createGitDiffFileContentsLoader(getDiffFileContents, {
           environmentId: activeThread.environmentId,

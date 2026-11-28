@@ -4,6 +4,7 @@ import * as NodeOS from "node:os";
 
 import {
   GitCommandError,
+  VcsPluginChangedFilesOutput,
   VcsPluginCommitListOutput,
   VcsPluginCommitOutput,
   VcsPluginPullOutput,
@@ -25,12 +26,17 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Semaphore from "effect/Semaphore";
 
+import { makeIsServerInternalPath } from "../auth/serverInternalPaths.ts";
 import * as VcsDriver from "../vcs/VcsDriver.ts";
 import { worktreeProjectFolder } from "../workspace/worktreeProjectPath.ts";
 import { filterPatch, makePluginCheckpoints } from "./pluginCheckpoints.ts";
 import { pluginMarksBeforeGit, withoutFirmlink } from "./VcsPluginDrivers.ts";
 import { makePluginCommandRunner, type PluginCommandRunner } from "./pluginCommandRunner.ts";
-import { makePluginReview, pluginReviewSources } from "./pluginReview.ts";
+import {
+  makePluginReview,
+  pluginExpandableReviewSources,
+  pluginReviewSources,
+} from "./pluginReview.ts";
 import { checkpointStrategies, supportsWorktrees, usesPlaceholder } from "./pluginManifest.ts";
 
 export interface ManifestVcsDriverInput {
@@ -47,6 +53,8 @@ export interface ManifestVcsDriverInput {
 }
 
 const PATCH_TIMEOUT_MS = 120_000;
+// As Git's: a file shown whole around a change.
+const EXPAND_FILE_MAX_BYTES = 1024 * 1024;
 
 /** Marker probes only: detection never starts a process. */
 const detectMarkerRoot = Effect.fn("ManifestVcsDriver.detectMarkerRoot")(function* (
@@ -666,6 +674,51 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     }),
   };
 
+  const isServerInternalPath = yield* makeIsServerInternalPath;
+  const isInside = (parent: string, child: string) => {
+    const relative = path.relative(parent, child);
+    return (
+      relative === "" ||
+      (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+    );
+  };
+  // As Git reads a checkout file for the diff panel: inside the repository, however linked.
+  const readCheckoutFile = Effect.fn("ManifestVcsDriver.readCheckoutFile")(function* (
+    cwd: string,
+    relativePath: string,
+  ) {
+    const refuse = (detail: string) =>
+      new GitCommandError({
+        vcs: kind,
+        operation: `${kind}.readCheckoutFile`,
+        command: "readCheckoutFile",
+        cwd,
+        detail,
+      });
+    const root = yield* repositoryRoot(cwd).pipe(
+      Effect.mapError(toCommandError("readCheckoutFile", cwd)),
+    );
+    const requested = path.resolve(root, relativePath);
+    const outside = refuse(`Diff file '${relativePath}' resolves outside the repository.`);
+    if (!isInside(root, requested)) return yield* outside;
+    const [realRoot, realTarget] = yield* Effect.all([
+      fs.realPath(root),
+      fs.realPath(requested),
+    ]).pipe(Effect.mapError(() => refuse(`Could not resolve diff file '${relativePath}'.`)));
+    if (!isInside(realRoot, realTarget)) return yield* outside;
+    if (yield* isServerInternalPath(realTarget))
+      return yield* refuse(`Diff file '${relativePath}' is not available.`);
+    const info = yield* fs
+      .stat(realTarget)
+      .pipe(Effect.mapError(() => refuse(`Could not inspect diff file '${relativePath}'.`)));
+    if (info.type !== "File") return yield* refuse(`Diff path '${relativePath}' is not a file.`);
+    if (info.size > BigInt(EXPAND_FILE_MAX_BYTES))
+      return yield* refuse(`Diff file '${relativePath}' exceeds the 1 MB expansion limit.`);
+    return yield* fs
+      .readFileString(realTarget)
+      .pipe(Effect.mapError(() => refuse(`Could not read diff file '${relativePath}'.`)));
+  });
+
   // The diff panel's patches may be as large and slow as a checkpoint's.
   const review = yield* makePluginReview({
     manifest,
@@ -693,6 +746,14 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
       }
     },
     listCommits: (cwd, baseRef) => json("commitList", VcsPluginCommitListOutput, cwd, { baseRef }),
+    readFileAt: (cwd, revision, filePath) =>
+      text("readFile", cwd, { revision, path: filePath }, undefined, EXPAND_FILE_MAX_BYTES),
+    readCheckoutFile,
+    checkoutRevision: (cwd) =>
+      json("changedFiles", VcsPluginChangedFilesOutput, cwd, {}, PATCH_TIMEOUT_MS).pipe(
+        Effect.map((out) => out.revision),
+      ),
+    mergeBase: (cwd, baseRef) => text("mergeBase", cwd, { baseRef }),
     listRefs: listRefNames,
   });
 
@@ -744,6 +805,7 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
       supportsPull: commands.pull !== undefined,
       supportsFetchBase: commands.fetchBase !== undefined,
       reviewSources: pluginReviewSources(manifest),
+      expandableReviewSources: pluginExpandableReviewSources(manifest),
     },
     execute: Effect.fn("ManifestVcsDriver.execute")(function* () {
       return yield* unsupported("execute", "Plugins run only their own commands.");

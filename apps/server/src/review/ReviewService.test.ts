@@ -139,6 +139,7 @@ describe("ReviewService", () => {
       const served = yield* read({
         getBranchCommits: () => Effect.succeed(commits),
         getDiffPreview: () => Effect.die("unexpected diff preview"),
+        getDiffFileContents: () => Effect.die("unexpected diff file contents"),
       });
       assert.strictEqual(served, commits);
       const refused = yield* read().pipe(Effect.flip);
