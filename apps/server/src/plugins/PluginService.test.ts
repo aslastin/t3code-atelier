@@ -601,6 +601,19 @@ describe("ManifestVcsDriver", () => {
       assert.include(commit.sources[0]!.diff, "+changed");
       assert.notInclude(commit.sources[0]!.diff, "new.txt");
 
+      // The panel and the Changes row ask for the same patch at once; the plugin runs once.
+      const before = fakeCalls(repository).filter((call) => call.startsWith("branch-diff")).length;
+      const branchPreview = review.getDiffPreview({
+        cwd: repository,
+        sourceKind: "branch-range",
+        metadataOnly: true,
+      });
+      yield* Effect.all([branchPreview, branchPreview], { concurrency: 2 });
+      assert.strictEqual(
+        fakeCalls(repository).filter((call) => call.startsWith("branch-diff")).length,
+        before + 1,
+      );
+
       // Ignore whitespace reaches the plugin, which leaves out a file only reindented.
       NodeFS.writeFileSync(`${repository}/sub/b.txt`, "  two\n");
       const spaced = (ignoreWhitespace: boolean) =>

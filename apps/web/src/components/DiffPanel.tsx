@@ -361,8 +361,8 @@ export default function DiffPanel({
         })
       : null,
   );
-  const scopeStatus =
-    gitRepository === null ? gitStatusQuery.data : selectedRepositoryStatusQuery.data;
+  const scopeStatusQuery = gitRepository === null ? gitStatusQuery : selectedRepositoryStatusQuery;
+  const scopeStatus = scopeStatusQuery.data;
   const offersGitScopes = vcsAllows(scopeStatus, "reviewDiff");
   const offersBranchScope = vcsAllows(scopeStatus, "branchDiff");
   const offersUncommittedScope = vcsAllows(scopeStatus, "workingTreeDiff");
@@ -672,7 +672,8 @@ export default function DiffPanel({
     activeThread &&
     preview &&
     selectedGitSource &&
-    vcsExpandsDiffContext(scopeStatus, selectedGitSource) &&
+    // A status that failed names no VCS: expand as for Git; the server refuses a plugin.
+    vcsExpandsDiffContext(scopeStatus ?? (scopeStatusQuery.error ? {} : null), selectedGitSource) &&
     canReadFiles
       ? createGitDiffFileContentsLoader(getDiffFileContents, {
           environmentId: activeThread.environmentId,

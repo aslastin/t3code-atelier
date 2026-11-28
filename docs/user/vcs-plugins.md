@@ -164,7 +164,8 @@ The diff panel shows each turn's diff, and these views when their commands exist
 - **Changes**, with `branchDiff` and `refList`: the branch against the base you pick from
   `refList`, or by default the branch it marks `default`, a remote one first.
 - **Commits**, with `commitList`, `commitDiff` and `refList`: up to 100 of the branch's commits
-  since the same base, each with its patch. Without a default branch, only a base picked in
+  since the same base, each with its patch. Print at most 101: one more than T3 Code shows says the
+  list goes on, and `commitList` may print up to 1 MB. Without a default branch, only a base picked in
   Changes lists any.
 
 A patch prints nothing but file sections, each with Git's `a/` and `b/` path prefixes, up to
