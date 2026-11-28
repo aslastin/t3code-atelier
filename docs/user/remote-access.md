@@ -277,8 +277,10 @@ running is left alone.
 
 Each desktop app keeps one session on the host for its SSH connection and reuses
 it when it reconnects. Revoke sessions you no longer use in **Settings →
-Sharing & access** on the host, or on a headless host with `t3 auth session list` and
-`t3 auth session revoke <id>`. A desktop that can still sign in over SSH pairs
+Sharing & access** on the host, or on a headless host with the server's own executable and
+home, since a bare `t3` there may be the official one:
+`~/.t3-atelier/runtime/versions/<version>/t3 auth session list --base-dir ~/.t3-atelier`, and
+`auth session revoke <id>` the same way. A desktop that can still sign in over SSH pairs
 again on its next connect.
 
 For Antigravity's Google callback on a remote host, see

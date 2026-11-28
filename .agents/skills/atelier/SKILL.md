@@ -210,8 +210,8 @@ match what the user builds. "SSH environments" in `ATELIER.md` describes it.
    user builds or built the app from is exactly that tip; if `main` moved, say so and offer to build
    the app from the new tip. Print the version it yields:
    `<apps/desktop/package.json version>+atelier.<atelier-build-number>`.
-2. Ask before running it, since it publishes:
-   `gh workflow run atelier-release.yml -R aslastin/t3code-atelier --ref main`.
-3. Report the run's link and check that its head SHA (`gh run view <id> --json headSha`) is the
-   commit from step 1. The workflow fails if that version already has a release; never delete a
+2. Ask before running it, since it publishes, and pass that commit's full SHA:
+   `gh workflow run atelier-release.yml -R aslastin/t3code-atelier --ref main -f sha=<sha>`.
+   The workflow refuses to publish when `main` is no longer at it.
+3. Report the run's link. The workflow fails if that version already has a release; never delete a
    published release to rerun it without asking.

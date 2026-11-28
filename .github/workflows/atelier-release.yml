@@ -6,6 +6,11 @@ name: Atelier release
 
 on:
   workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit the installed app was built from. Publishing requires it to be the tip of main."
+        required: false
+        type: string
   pull_request:
     paths:
       - .github/workflows/atelier-release.yml
@@ -40,6 +45,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.sha }}
         run: |
           set -euo pipefail
           # Same check as scripts/atelier-dmg.ts, so both name the same version.
@@ -54,6 +60,15 @@ jobs:
           publish=false
           if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$GITHUB_REF" == "refs/heads/main" ]]; then
             publish=true
+            if [[ "$EXPECTED_SHA" != "$GITHUB_SHA" ]]; then
+              echo "main is at $GITHUB_SHA, not the app's commit '${EXPECTED_SHA}'. Pass -f sha=<the commit you built the app from>, and rebuild the app if main moved." >&2
+              exit 1
+            fi
+            tag_sha="$(git ls-remote origin "refs/tags/v$version" | cut -f1)"
+            if [[ -n "$tag_sha" && "$tag_sha" != "$GITHUB_SHA" ]]; then
+              echo "Tag v$version already points at $tag_sha, not $GITHUB_SHA." >&2
+              exit 1
+            fi
             if gh release view "v$version" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               echo "Release v$version already exists. Finish a feature or sync with upstream to get a new version." >&2
               exit 1

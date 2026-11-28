@@ -166,7 +166,7 @@ fi`,
     executable(
       "ps",
       `if [ "$*" = "-ww -o args= -p $TEST_SERVER_PID" ]; then
-  printf '/bin/sh %s/.t3-atelier/ssh-launch/test-target/run-t3.sh serve --host 127.0.0.1 --port 5999 --base-dir %s/${options.recordedHome ?? ".t3-atelier"}\\n' "$HOME" "$HOME"
+  printf '/bin/sh %s/.t3-atelier/ssh-launch/test-target/run-t3.sh serve --base-dir %s/${options.recordedHome ?? ".t3-atelier"} --host 127.0.0.1 --port 5999\\n' "$HOME" "$HOME"
   exit 0
 fi
 PATH=/usr/bin:/bin exec ps "$@"`,

@@ -370,8 +370,8 @@ describe("ssh tunnel scripts", () => {
       reuses: false,
     },
     { requested: ARCHIVE.archiveVersion, installed: "9.9.9", status: 0, reuses: false },
-    { requested: "0.1.11+atelier.7", installed: "0.1.11+atelier.7", status: 0, reuses: true },
-    { requested: "0.1.11+atelier.7", installed: "0.1.11", status: 0, reuses: false },
+    // A host's t3 is the official one, so an Atelier version never runs or probes it.
+    { requested: "0.1.11+atelier.7", installed: "0.1.11+atelier.7", status: 0, reuses: false },
   ])(
     "reuses a host t3 only at exactly the requested version: requested $requested, installed $installed, status $status",
     ({ requested, installed, status, reuses }) => {
@@ -388,7 +388,7 @@ describe("ssh tunnel scripts", () => {
         );
         NodeFS.writeFileSync(
           NodePath.join(bin, "t3"),
-          `#!/bin/sh\ncase "$1" in --version) echo "t3 v${installed}"; exit ${status} ;; *) echo "host t3 $*" ;; esac\n`,
+          `#!/bin/sh\ncase "$1" in --version) : >"$HOME/probed"; echo "t3 v${installed}"; exit ${status} ;; *) echo "host t3 $*" ;; esac\n`,
           { mode: 0o755 },
         );
         const runner = NodePath.join(root, "run-t3.sh");
@@ -400,6 +400,10 @@ describe("ssh tunnel scripts", () => {
           encoding: "utf8",
           env: { HOME: NodePath.join(root, "home"), PATH: `${bin}:${process.env.PATH ?? ""}` },
         });
+        assert.equal(
+          NodeFS.existsSync(NodePath.join(root, "home", "probed")),
+          !requested.includes("+atelier."),
+        );
         if (reuses) {
           assert.equal(result.status, 0);
           assert.equal(result.stdout, "host t3 serve\n");

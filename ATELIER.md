@@ -164,16 +164,17 @@ for example to list or revoke sessions, run the downloaded executable with its h
 
 An installed build finds its archive only after a release of the same version exists. Publish one
 whenever the version changes: after finishing a feature (`N` grows), and after a sync that brings a
-new upstream version (the upstream part grows, `N` stays). The workflow builds the tip of `main`, so
-build the app from that same commit:
+new upstream version (the upstream part grows, `N` stays). The workflow builds the tip of `main` and
+publishes only when it is the commit you built the app from. From the checkout you built:
 
 ```sh
-gh workflow run atelier-release.yml -R aslastin/t3code-atelier --ref main
+gh workflow run atelier-release.yml -R aslastin/t3code-atelier --ref main -f sha="$(git rev-parse HEAD)"
 ```
 
 The **Atelier release** workflow builds the archives for linux-x64, linux-arm64 and darwin-arm64 on
 GitHub's runners, smoke-tests them, and publishes `v<upstream version>+atelier.<N>` with
-`SHA256SUMS`. It refuses a version that already has a release. Run from another branch, it only
+`SHA256SUMS`. It refuses a version that already has a release, and a `sha` that `main` has moved
+past; then rebuild the app from the new tip. Run from another branch, it only
 builds and tests, without publishing. Archives are unsigned; the macOS one is signed ad hoc.
 
 The fork runs no other workflows. Upstream's need runners and secrets the fork does not have, and

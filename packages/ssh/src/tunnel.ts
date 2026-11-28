@@ -488,7 +488,12 @@ if [ -z "$T3_ARCHIVE_VERSION" ]; then
   printf 'No t3 release version was provided for the remote runtime.\\n' >&2
   exit 1
 fi
-T3_SYSTEM_EXECUTABLE="$(command -v t3 2>/dev/null || true)"
+# Atelier: a host's t3 is the official one, and probing its npm launcher can download
+# an official runtime into ~/.t3. An Atelier version only ever runs the fork's archive.
+case "$T3_ARCHIVE_VERSION" in
+  *+atelier.*) T3_SYSTEM_EXECUTABLE="" ;;
+  *) T3_SYSTEM_EXECUTABLE="$(command -v t3 2>/dev/null || true)" ;;
+esac
 if [ -n "$T3_SYSTEM_EXECUTABLE" ] && T3_SYSTEM_VERSION="$("$T3_SYSTEM_EXECUTABLE" --version 2>/dev/null)" && [ "$T3_SYSTEM_VERSION" = "t3 v$T3_ARCHIVE_VERSION" ]; then
   # A matching host-provided runtime supports platforms such as musl Linux,
   # where the portable release archive cannot run.
@@ -593,14 +598,14 @@ exec "$T3_RUNTIME_DIR/t3" "$@"
 `;
 
 // kill -0 also passes for a zombie, a reused PID and, on Linux, a thread ID,
-// which ps does not list. Only the serve command the launcher started counts,
-// on this home, so a reused PID of an official server is not ours; where ps
-// cannot look up a PID at all, trust kill -0.
+// which ps does not list. Only the serve command the launcher started counts;
+// where ps cannot look up a PID at all, trust kill -0. Atelier names its home
+// first, so neither this check nor the official one accepts the other's server.
 const REMOTE_MANAGED_SERVER_RUNNING_SCRIPT = `managed_server_running() {
   [ -n "$1" ] && kill -0 "$1" 2>/dev/null || return 1
   if MANAGED_ARGS="$(ps -ww -o args= -p "$1" 2>/dev/null)"; then
     case "$MANAGED_ARGS" in
-      *" serve --host 127.0.0.1 --port "[0-9]*" --base-dir $HOME/${REMOTE_T3_HOME}") return 0 ;;
+      *" serve --base-dir $HOME/${REMOTE_T3_HOME} --host 127.0.0.1 --port "[0-9]*) return 0 ;;
     esac
     return 1
   fi
@@ -1019,7 +1024,7 @@ if [ -z "$REMOTE_PORT" ]; then
   # Start this launch's log empty. Unlink rather than truncate: a process from an
   # earlier launch can still hold the old log open and keep writing to it.
   rm -f "$LOG_FILE"
-  nohup env T3CODE_NO_BROWSER=1 "$RUNNER_FILE" serve --host 127.0.0.1 --port "$REMOTE_PORT" --base-dir "$DEFAULT_SERVER_HOME" >>"$LOG_FILE" 2>&1 < /dev/null &
+  nohup env T3CODE_NO_BROWSER=1 "$RUNNER_FILE" serve --base-dir "$DEFAULT_SERVER_HOME" --host 127.0.0.1 --port "$REMOTE_PORT" >>"$LOG_FILE" 2>&1 < /dev/null &
   REMOTE_PID="$!"
   printf '%s\\n' "$REMOTE_PID" >"$PID_FILE"
   printf '%s\\n' "$REMOTE_PORT" >"$PORT_FILE"
