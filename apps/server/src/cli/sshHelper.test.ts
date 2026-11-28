@@ -18,4 +18,10 @@ it("keeps a same-or-newer server and replaces an older or unidentified one", () 
   assert.isFalse(keepsRunningServer(runtime({}), 42, "0.1.6"));
   assert.isFalse(keepsRunningServer(runtime({ serverVersion: "latest" }), 42, "0.1.6"));
   assert.isFalse(keepsRunningServer("", 42, "0.1.6"));
+  assert.isFalse(
+    keepsRunningServer(runtime({ serverVersion: "0.1.11+atelier.6" }), 42, "0.1.11+atelier.7"),
+  );
+  assert.isTrue(
+    keepsRunningServer(runtime({ serverVersion: "0.1.11+atelier.8" }), 42, "0.1.11+atelier.7"),
+  );
 });

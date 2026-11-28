@@ -42,7 +42,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          build_number="$(tr -d '[:space:]' < atelier-build-number)"
+          # Same check as scripts/atelier-dmg.ts, so both name the same version.
+          build_number="$(cat atelier-build-number)"
+          build_number="${build_number#"${build_number%%[![:space:]]*}"}"
+          build_number="${build_number%"${build_number##*[![:space:]]}"}"
           if [[ ! "$build_number" =~ ^[1-9][0-9]*$ ]]; then
             echo "atelier-build-number must hold a positive integer, found '$build_number'." >&2
             exit 1
@@ -218,7 +221,15 @@ jobs:
         working-directory: release-assets
         run: |
           set -euo pipefail
-          sha256sum t3-*.tar.gz > SHA256SUMS
+          archives=()
+          for key in linux-x64 linux-arm64 darwin-arm64; do
+            archives+=("t3-$VERSION-$key.tar.gz")
+          done
+          if [[ "$(ls | sort)" != "$(printf '%s\n' "${archives[@]}" | sort)" ]]; then
+            printf 'Expected exactly %s, found:\n%s\n' "${archives[*]}" "$(ls)" >&2
+            exit 1
+          fi
+          sha256sum "${archives[@]}" > SHA256SUMS
           cat SHA256SUMS
 
       # A draft first, so a release never appears with missing or renamed assets.

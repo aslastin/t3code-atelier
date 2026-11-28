@@ -72,6 +72,8 @@ export function runLauncher(
     readonly archive?: boolean;
     readonly clearMarkerOnReady?: boolean;
     readonly recordedKind?: "managed" | "external";
+    // The home the recorded PID's serve command names; another one makes the PID not ours.
+    readonly recordedHome?: string;
     readonly clockJump?: number;
     readonly readyAt?: number;
     readonly initialPort?: number;
@@ -164,7 +166,7 @@ fi`,
     executable(
       "ps",
       `if [ "$*" = "-ww -o args= -p $TEST_SERVER_PID" ]; then
-  printf '/bin/sh %s/.t3-atelier/ssh-launch/test-target/run-t3.sh serve --host 127.0.0.1 --port 5999\\n' "$HOME"
+  printf '/bin/sh %s/.t3-atelier/ssh-launch/test-target/run-t3.sh serve --host 127.0.0.1 --port 5999 --base-dir %s/${options.recordedHome ?? ".t3-atelier"}\\n' "$HOME" "$HOME"
   exit 0
 fi
 PATH=/usr/bin:/bin exec ps "$@"`,

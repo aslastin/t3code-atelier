@@ -53,7 +53,8 @@ import {
   SshReadinessError,
 } from "./errors.ts";
 
-const DEFAULT_REMOTE_PORT = 3773;
+// Atelier: away from the official launcher's 3773 range, so neither picks the port the other just took.
+const DEFAULT_REMOTE_PORT = 4773;
 const REMOTE_PORT_SCAN_WINDOW = 200;
 const SSH_READY_TIMEOUT_MS = 20_000;
 const SSH_READY_PROBE_TIMEOUT_MS = 1_000;
@@ -551,7 +552,8 @@ if ! t3_runtime_ready; then
     elif command -v wget >/dev/null 2>&1; then wget -q --timeout=30 --tries=1 "$1" -O "$2"
     else printf 'Remote host needs curl or wget to download %s.\\n' "$T3_ARCHIVE" >&2; exit 1
     fi || {
-      printf 'Could not download t3 %s from %s. If this host cannot reach it, install t3 %s on it with https://t3.codes/install.sh (T3CODE_VERSION=%s; T3CODE_RELEASE_BASE_URL selects a mirror).\\n' "$T3_ARCHIVE_VERSION" "$1" "$T3_ARCHIVE_VERSION" "$T3_ARCHIVE_VERSION" >&2
+      # Atelier: upstream's install.sh would install the official t3 into ~/.t3 instead.
+      printf 'Could not download t3 %s from %s. Check that release v%s is published (see "Publish CLI archives" in ATELIER.md) and that this host can reach it.\\n' "$T3_ARCHIVE_VERSION" "$1" "$T3_ARCHIVE_VERSION" >&2
       exit 1
     }
   }
@@ -591,13 +593,14 @@ exec "$T3_RUNTIME_DIR/t3" "$@"
 `;
 
 // kill -0 also passes for a zombie, a reused PID and, on Linux, a thread ID,
-// which ps does not list. Only the serve command the launcher started counts;
-// where ps cannot look up a PID at all, trust kill -0.
+// which ps does not list. Only the serve command the launcher started counts,
+// on this home, so a reused PID of an official server is not ours; where ps
+// cannot look up a PID at all, trust kill -0.
 const REMOTE_MANAGED_SERVER_RUNNING_SCRIPT = `managed_server_running() {
   [ -n "$1" ] && kill -0 "$1" 2>/dev/null || return 1
   if MANAGED_ARGS="$(ps -ww -o args= -p "$1" 2>/dev/null)"; then
     case "$MANAGED_ARGS" in
-      *" serve --host 127.0.0.1 --port "[0-9]*) return 0 ;;
+      *" serve --host 127.0.0.1 --port "[0-9]*" --base-dir $HOME/${REMOTE_T3_HOME}") return 0 ;;
     esac
     return 1
   fi

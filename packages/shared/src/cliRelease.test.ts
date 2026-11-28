@@ -44,5 +44,10 @@ describe("cliRelease", () => {
         "stable",
       ),
     ).toBe("0.1.11+atelier.7");
+    const atelierNightly = [{ tag_name: "v0.1.11-nightly.20261112.4580+atelier.7" }];
+    expect(newestCliReleaseVersion(atelierNightly, "nightly")).toBe(
+      "0.1.11-nightly.20261112.4580+atelier.7",
+    );
+    expect(newestCliReleaseVersion(atelierNightly, "stable")).toBeUndefined();
   });
 });

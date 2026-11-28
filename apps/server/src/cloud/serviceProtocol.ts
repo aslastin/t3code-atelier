@@ -206,7 +206,18 @@ function decodeServiceUpdate(value: unknown): ServiceUpdateRecord | undefined {
   return undefined;
 }
 
+// Atelier: builds of one upstream version differ only in `+atelier.<N>`, so a higher N is newer.
+const atelierBuildNumber = (version: string) => BigInt(/\+atelier\.(\d+)$/.exec(version)?.[1] ?? 0);
+
 export function compareExactServiceVersions(left: string, right: string): number {
+  const order = compareVersionPrecedence(left, right);
+  if (order !== 0) return order;
+  const a = atelierBuildNumber(left);
+  const b = atelierBuildNumber(right);
+  return a === b ? 0 : a < b ? -1 : 1;
+}
+
+function compareVersionPrecedence(left: string, right: string): number {
   const parse = (version: string) => {
     const withoutBuild = version.split("+", 1)[0] ?? version;
     const separator = withoutBuild.indexOf("-");

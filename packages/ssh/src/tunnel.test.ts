@@ -1913,6 +1913,17 @@ describe("SSH launch during desktop update", () => {
       }),
   );
 
+  it.effect("does not stop or reuse a recorded PID that now serves the official home", () =>
+    Effect.gen(function* () {
+      const result = runLauncher(yield* captureLauncher, {
+        recordedKind: "managed",
+        recordedHome: ".t3",
+      });
+      assert.isFalse(result.events.some((event) => event.startsWith("kill ")));
+      assert.isTrue(result.events.some((event) => event.startsWith("start ")));
+    }),
+  );
+
   it.effect.each([
     ["malformed", "broken"],
     ["future", { startedAt: 1_000, expiresAt: 61_000 }],

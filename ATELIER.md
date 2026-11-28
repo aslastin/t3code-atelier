@@ -150,14 +150,22 @@ with glibc, or an Apple Silicon Mac.
 On the first connect after an update the app downloads the `t3` CLI archive of its exact version
 from this repository's [releases](https://github.com/aslastin/t3code-atelier/releases). The
 server's data and its downloaded runtimes live in `~/.t3-atelier` on the host, so an official
-T3 Code server can run on the same host with its own `~/.t3`.
+T3 Code server can run on the same host with its own `~/.t3`. The fork's server listens from port
+4773 up, away from the official launcher's 3773.
+
+A bare `t3` on the host is the official one and works on `~/.t3`. To manage the fork's server there,
+for example to list or revoke sessions, run the downloaded executable with its home:
+
+```sh
+~/.t3-atelier/runtime/versions/<version>/t3 auth session list --base-dir ~/.t3-atelier
+```
 
 ### Publish CLI archives
 
 An installed build finds its archive only after a release of the same version exists. Publish one
 whenever the version changes: after finishing a feature (`N` grows), and after a sync that brings a
-new upstream version (the upstream part grows, `N` stays). Release from the same `main` commit you
-build the app from:
+new upstream version (the upstream part grows, `N` stays). The workflow builds the tip of `main`, so
+build the app from that same commit:
 
 ```sh
 gh workflow run atelier-release.yml -R aslastin/t3code-atelier --ref main
