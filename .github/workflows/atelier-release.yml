@@ -64,11 +64,6 @@ jobs:
               echo "main is at $GITHUB_SHA, not the app's commit '${EXPECTED_SHA}'. Pass -f sha=<the commit you built the app from>, and rebuild the app if main moved." >&2
               exit 1
             fi
-            tag_sha="$(git ls-remote origin "refs/tags/v$version" | cut -f1)"
-            if [[ -n "$tag_sha" && "$tag_sha" != "$GITHUB_SHA" ]]; then
-              echo "Tag v$version already points at $tag_sha, not $GITHUB_SHA." >&2
-              exit 1
-            fi
             if gh release view "v$version" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               echo "Release v$version already exists. Finish a feature or sync with upstream to get a new version." >&2
               exit 1
@@ -224,6 +219,33 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.version.outputs.version }}
     steps:
+      # Run again right before publishing: main and the tag can move during the build.
+      - name: Write source check
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/check-source.sh" <<'SH'
+          set -euo pipefail
+          url="https://github.com/$GITHUB_REPOSITORY.git"
+          main_sha="$(git ls-remote "$url" refs/heads/main | cut -f1)"
+          if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
+            echo "main moved to $main_sha after this run started at $GITHUB_SHA. Rebuild the app from the new tip and dispatch again." >&2
+            exit 1
+          fi
+          # An annotated tag lists its commit on the peeled ^{} line.
+          tags="$(git ls-remote --tags "$url")"
+          tag_sha="$(awk -v ref="refs/tags/v$VERSION^{}" '$2 == ref { print $1 }' <<<"$tags")"
+          if [[ -z "$tag_sha" ]]; then
+            tag_sha="$(awk -v ref="refs/tags/v$VERSION" '$2 == ref { print $1 }' <<<"$tags")"
+          fi
+          if [[ -n "$tag_sha" && "$tag_sha" != "$GITHUB_SHA" ]]; then
+            echo "Tag v$VERSION points at $tag_sha, not $GITHUB_SHA." >&2
+            exit 1
+          fi
+          SH
+
+      - name: Check source
+        run: bash "$RUNNER_TEMP/check-source.sh"
+
       - name: Download CLI archives
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -265,7 +287,7 @@ jobs:
           fi
 
       - name: Publish release
-        run: gh release edit "v$VERSION" -R "$GITHUB_REPOSITORY" --draft=false
+        run: bash "$RUNNER_TEMP/check-source.sh" && gh release edit "v$VERSION" -R "$GITHUB_REPOSITORY" --draft=false
 
       # The URLs the SSH runner builds (packages/ssh/src/tunnel.ts).
       - name: Verify downloads

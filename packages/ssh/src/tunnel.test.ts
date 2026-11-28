@@ -1828,8 +1828,36 @@ const canBind = (port) =>
           launchedPids.add(pid);
           return pid;
         });
-      return { connect, readManagedPid, readServerVersion };
+      return { connect, readManagedPid, readServerVersion, home, stateDir };
     });
+
+  // Atelier: an external server's port can later be taken by the official server.
+  it.live.skipIf(windowsHost)("never reuses the port the official server published", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { connect, home, stateDir } = yield* prepareLaunch(["0.1.6"]);
+      const port = Number((yield* fs.readFileString(`${stateDir}/port`)).trim());
+      yield* fs.writeFileString(`${stateDir}/managed`, "external\n");
+      yield* Effect.acquireRelease(
+        Effect.callback<NodeNet.Server>((resume) => {
+          const official = NodeNet.createServer((socket) =>
+            socket.end("HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"),
+          );
+          official.listen(port, "127.0.0.1", () => resume(Effect.succeed(official)));
+        }),
+        (official) => Effect.sync(() => official.close()),
+      );
+      yield* fs.makeDirectory(`${home}/.t3/userdata`, { recursive: true });
+      yield* fs.writeFileString(
+        `${home}/.t3/userdata/server-runtime.json`,
+        JSON.stringify({ pid: process.pid, port, origin: `http://127.0.0.1:${port}` }),
+      );
+
+      // connect reads the managed PID, which an adopted external server would not record.
+      yield* connect("0.1.6");
+      assert.notEqual(Number((yield* fs.readFileString(`${stateDir}/port`)).trim()), port);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
 
   it.live.skipIf(windowsHost)(
     "a reconnect from an older client keeps a newer managed server running",

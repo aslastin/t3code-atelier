@@ -797,10 +797,10 @@ NODE
 }
 resolve_default_runtime_port() {
   if [ "$T3_ARCHIVE_MODE" = "1" ]; then
-    "$RUNNER_FILE" __ssh-helper runtime-port "$DEFAULT_RUNTIME_FILE"
+    "$RUNNER_FILE" __ssh-helper runtime-port "\${1:-$DEFAULT_RUNTIME_FILE}"
     return
   fi
-  node - "$DEFAULT_RUNTIME_FILE" <<'NODE'
+  node - "\${1:-$DEFAULT_RUNTIME_FILE}" <<'NODE'
 const fs = require("node:fs");
 const runtimePath = process.argv[2] ?? "";
 try {
@@ -839,6 +839,12 @@ try {
   }
 } catch {}
 NODE
+}
+# Atelier: a live official server on this host publishes its port in ~/.t3, which is
+# only read here. That port is never this home's server.
+official_server_on_port() {
+  OFFICIAL_RUNTIME_INFO="$(resolve_default_runtime_port "$HOME/.t3/userdata/server-runtime.json" 2>/dev/null || true)"
+  [ -n "$OFFICIAL_RUNTIME_INFO" ] && [ "\${OFFICIAL_RUNTIME_INFO#* }" = "$1" ]
 }
 REMOTE_PID="$(cat "$PID_FILE" 2>/dev/null || true)"
 REMOTE_PORT="$(cat "$PORT_FILE" 2>/dev/null || true)"
@@ -917,7 +923,7 @@ if [ "$REMOTE_MANAGED" = "external" ]; then
   # it again could catch a momentary stall and launch a second server beside it.
   if server_running "$ADOPTED_PID"; then
     :
-  elif [ -z "$REMOTE_PORT" ] || ! wait_ready "@@T3_REUSE_READY_TIMEOUT_MS@@"; then
+  elif [ -z "$REMOTE_PORT" ] || official_server_on_port "$REMOTE_PORT" || ! wait_ready "@@T3_REUSE_READY_TIMEOUT_MS@@"; then
     REMOTE_PID=""
     REMOTE_PORT=""
     REMOTE_MANAGED=""
