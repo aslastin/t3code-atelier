@@ -159,7 +159,12 @@ const make = Effect.gen(function* () {
   const find: PluginChangeRequests["Service"]["find"] = Effect.fn("PluginChangeRequests.find")(
     function* (input) {
       const key = `${input.cwd}\0${input.branch}`;
-      if (input.refresh === true) yield* Cache.invalidate(lookups, key);
+      if (input.refresh === true) {
+        // Which host serves the folder is kept for a few seconds too: a remote changed since
+        // must not leave the previous repository answering.
+        yield* providers.resolveHandle({ cwd: input.cwd, refresh: true });
+        yield* Cache.invalidate(lookups, key);
+      }
       return yield* Cache.get(lookups, key);
     },
   );
@@ -231,16 +236,20 @@ const make = Effect.gen(function* () {
         };
   });
 
-  return PluginChangeRequests.of({
-    handles: Effect.fnUntraced(function* (cwd) {
-      return (yield* pluginHandle(cwd)) !== null;
-    }),
-    host: Effect.fn("PluginChangeRequests.host")(function* (cwd) {
+  const host: PluginChangeRequests["Service"]["host"] = Effect.fn("PluginChangeRequests.host")(
+    function* (cwd) {
       const handle = yield* providers.resolveHandle({ cwd }).pipe(Effect.orElseSucceed(() => null));
       const context = handle?.context ?? null;
       if (context === null) return null;
       return { provider: context.provider, creates: hostCreates(context.provider.kind) === true };
+    },
+  );
+
+  return PluginChangeRequests.of({
+    handles: Effect.fnUntraced(function* (cwd) {
+      return (yield* pluginHandle(cwd)) !== null;
     }),
+    host,
     hostCreates,
     defaultBranch,
     find,
@@ -251,6 +260,16 @@ const make = Effect.gen(function* () {
       const ops = handle?.driver.workflow;
       if (ops?.status === undefined)
         return yield* failure(operation, input.cwd, "No VCS plugin answers for this folder.");
+      // Refused before the push: a host that only finds change requests cannot open one.
+      const serving = yield* host(input.cwd);
+      if (serving?.creates !== true)
+        return yield* failure(
+          operation,
+          input.cwd,
+          serving === null
+            ? "No host plugin serves this repository."
+            : `The ${serving.provider.name} plugin has no createChangeRequest command.`,
+        );
       const status = yield* ops.status({ cwd: input.cwd });
       const branch = status.refName;
       if (branch === null)

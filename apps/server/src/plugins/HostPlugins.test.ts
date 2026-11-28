@@ -29,6 +29,7 @@ import { makePluginRepositoryIdentity } from "./pluginRepositoryIdentity.ts";
 import * as PluginService from "./PluginService.ts";
 import { readManifest } from "./pluginManifest.ts";
 import {
+  fakeCalls,
   FAKE_HOST_AUTHORING_HINT,
   fakeChangeRequest,
   makeFakeRepository,
@@ -145,6 +146,11 @@ describe("host plugins", () => {
           .importFolder(writeFakeVcsPlugin(yield* fs.makeTempDirectoryScoped(), { id: "perch" }))
           .pipe(Effect.flip);
         assert.include(clash.detail, 'A host plugin with the id "perch" is installed');
+        // One host name is one host: a second plugin for it would share its links and settings.
+        const sameHost = yield* plugins
+          .importFolder(writeFakeHostPlugin(yield* fs.makeTempDirectoryScoped(), { id: "roost" }))
+          .pipe(Effect.flip);
+        assert.include(sameHost.detail, "perch.example is already the host of the Perch plugin");
         // Turned off, the host is gone from the definitions; removed, from the list too.
         yield* plugins.setEnabled("perch", false);
         assert.isUndefined(sourceControlDefinitions.find("perch"));
@@ -171,6 +177,10 @@ describe("host plugins", () => {
           readManifest(fs, path, writeFakeHostPlugin(directory, options)).pipe(
             Effect.map((read) => read.errors),
           );
+        // Commands that take no remote group, for a manifest whose pattern has none.
+        const noGroup = {
+          commands: { findByBranch: ["./bin/perch.mjs", "find", "{remoteBranch}"] },
+        };
         assert.deepStrictEqual(yield* errors({ id: "github" }), ['id: "github" is reserved.']);
         assert.deepStrictEqual(yield* errors({ remoteMatch: "(" }), [
           "commands.createChangeRequest: {repository} is not available here.",
@@ -193,7 +203,11 @@ describe("host plugins", () => {
           assert.deepStrictEqual(yield* errors({ remoteMatch: `^kite://(?<${group}>.+)$` }), [
             "commands.createChangeRequest: {repository} is not available here.",
             `remotes.match: name the group "${group}" with letters only.`,
+            'changeRequestUrl: {repository} needs a group named "repository" in remotes.match.',
           ]);
+        assert.deepStrictEqual(yield* errors({ remoteMatch: "^kite://", extraManifest: noGroup }), [
+          'changeRequestUrl: {repository} needs a group named "repository" in remotes.match.',
+        ]);
         assert.deepStrictEqual(yield* errors({ extraManifest: { webUrl: "https://github.com" } }), [
           "webUrl: github.com is a host T3 Code already ships.",
         ]);
@@ -216,7 +230,11 @@ describe("host plugins", () => {
         // Another host claims the same remotes but serves only Git, and is asked first.
         yield* plugins.remove("perch");
         yield* plugins.importFolder(
-          writeFakeHostPlugin(yield* temp("t3-alpha-source-"), { id: "alpha", vcs: ["git"] }),
+          writeFakeHostPlugin(yield* temp("t3-alpha-source-"), {
+            id: "alpha",
+            vcs: ["git"],
+            extraManifest: { webUrl: "https://alpha.example" },
+          }),
         );
         yield* plugins.importFolder(writeFakeHostPlugin(yield* temp("t3-perch-again-")));
         assert.strictEqual(sourceControlDefinitions.recognizeRemote("kite://nest")?.kind, "alpha");
@@ -365,44 +383,7 @@ describe("host plugins", () => {
     ),
   );
 
-  it.live("takes only the repository from a printed link the remote does not name", () =>
-    run(
-      Effect.gen(function* () {
-        const perch = "./bin/perch.mjs";
-        const { changeRequests, installed, repository } = yield* setup({
-          remoteMatch: "^kite://",
-          extraManifest: {
-            commands: {
-              createChangeRequest: [
-                perch,
-                "create",
-                "{base}",
-                "{title}",
-                "{bodyFile}",
-                "{remoteBranch}",
-              ],
-              findByBranch: [perch, "find", "{remoteBranch}"],
-            },
-          },
-        });
-        NodeFS.writeFileSync(`${repository}/.kite/HEAD`, "feature\n");
-        yield* changeRequests.pushAndCreate({ cwd: repository, title: "T", body: "B" });
-        const store = `${installed}/changes.json`;
-        const changes = JSON.parse(NodeFS.readFileSync(store, "utf8"));
-        // A page below the change request: the link is built again, without it.
-        changes.feature.url = "https://perch.example/team/nest/review/41/files?tab=1";
-        NodeFS.writeFileSync(store, JSON.stringify(changes));
-        const found = yield* changeRequests.find({
-          cwd: repository,
-          branch: "feature",
-          refresh: true,
-        });
-        assert.strictEqual(found?.url, "https://perch.example/team/nest/review/41");
-      }),
-    ),
-  );
-
-  it.live("reads a branch as it is named, and a fork's branch with its owner", () =>
+  it.live("reads a branch as it is named, and claims no fork's branch", () =>
     run(
       Effect.gen(function* () {
         const { changeRequests, installed, providers, repository } = yield* setup();
@@ -422,24 +403,30 @@ describe("host plugins", () => {
           headRef: "topic:fix",
         });
 
-        // Git asks with the fork owner's selector and matches the answer against that owner.
+        // `findByBranch` knows no owner: Git asks the bare name once, and the answer names no
+        // owner, so Git does not take it for a fork's branch of that name.
         const { provider } = yield* providers.resolveHandle({ cwd: repository });
         const probe = provider.headBranchProbe?.({
           headSelectors: ["octo:feature", "fork:feature", "feature"],
           state: "open",
         });
-        assert.deepStrictEqual(probe, { headSelectors: ["octo:feature"], limit: 2 });
+        assert.deepStrictEqual(probe, { headSelectors: ["feature"], limit: 2 });
         const [found] = yield* provider.listChangeRequests({
           cwd: repository,
           headSelector: "octo:feature",
           state: "open",
           limit: 2,
         });
-        assert.deepInclude(found, {
-          number: 41,
-          headRefName: "feature",
-          headRepositoryOwnerLogin: "octo",
-        });
+        assert.deepInclude(found, { number: 41, headRefName: "feature" });
+        assert.isUndefined(found?.headRepositoryOwnerLogin);
+
+        // A refreshed lookup asks the remote the folder has now, not the one of a moment ago.
+        NodeFS.writeFileSync(`${repository}/.kite/remote`, "kite://other\n");
+        assert.strictEqual(
+          (yield* changeRequests.find({ cwd: repository, branch: "feature", refresh: true }))
+            ?.repositoryKey,
+          "perch.example/other",
+        );
       }),
     ),
   );
@@ -480,19 +467,22 @@ describe("host plugins", () => {
       Effect.gen(function* () {
         const { changeRequests, installed, repository } = yield* setup();
         NodeFS.writeFileSync(`${repository}/.kite/HEAD`, "feature\n");
-        // The host still answers with the branch's closed change request after the create.
-        NodeFS.writeFileSync(
-          `${installed}/lagging.json`,
-          JSON.stringify({
-            number: 7,
-            url: "https://perch.example/nest/review/7",
-            state: "closed",
-          }),
-        );
-        assert.deepInclude(
-          yield* changeRequests.pushAndCreate({ cwd: repository, title: "New", body: "B" }),
-          { status: "created", number: 41, title: "New" },
-        );
+        // The host answers with another change request after the create, finished or open: the
+        // branch had no open one when this one was created, so the create's own answer stands.
+        for (const [state, branch, number] of [
+          ["closed", "feature", 41],
+          ["open", "second", 42],
+        ] as const) {
+          NodeFS.writeFileSync(`${repository}/.kite/HEAD`, `${branch}\n`);
+          NodeFS.writeFileSync(
+            `${installed}/lagging.json`,
+            JSON.stringify({ number: 7, url: "https://perch.example/nest/review/7", state }),
+          );
+          assert.deepInclude(
+            yield* changeRequests.pushAndCreate({ cwd: repository, title: "New", body: "B" }),
+            { status: "created", number, title: "New" },
+          );
+        }
       }),
     ),
   );
@@ -528,6 +518,19 @@ describe("host plugins", () => {
           .pushAndCreate({ cwd: repository, title: "T", body: "B" })
           .pipe(Effect.flip);
         assert.include(refused.message, "main is the base branch");
+
+        // A host that only finds change requests refuses before the branch is pushed.
+        const findOnly = yield* setup({
+          extraManifest: {
+            commands: { findByBranch: ["./bin/perch.mjs", "find", "{remoteBranch}"] },
+          },
+        });
+        NodeFS.writeFileSync(`${findOnly.repository}/.kite/HEAD`, "feature\n");
+        const cannotCreate = yield* findOnly.changeRequests
+          .pushAndCreate({ cwd: findOnly.repository, title: "T", body: "B" })
+          .pipe(Effect.flip);
+        assert.include(cannotCreate.message, "has no createChangeRequest command");
+        assert.isFalse(fakeCalls(findOnly.repository).some((call) => call.startsWith("push")));
       }),
     ),
   );

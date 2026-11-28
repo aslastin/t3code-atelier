@@ -301,16 +301,22 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
   if (action !== "push" && action !== "create_pr" && !commit)
     return yield* unsupported(handle, "commit");
   if (!commitsOnly && needsPush && !push) return yield* unsupported(handle, "push");
-  // A change request from the base branch is refused before anything is committed or pushed,
-  // unless the action starts a branch of its own or the branch's one is already open.
-  if (opensChangeRequest && changeRequests !== undefined && !createBranch) {
-    const head = (yield* driverStatus(handle, { cwd })).refName;
+  // A change request with no base branch, or from the base branch, is refused before anything
+  // is committed or pushed, unless the branch's one is already open. An action that starts a
+  // branch of its own leaves the base branch, so only an unknown one stops it.
+  if (opensChangeRequest && changeRequests !== undefined) {
+    const head = createBranch ? null : (yield* driverStatus(handle, { cwd })).refName;
     const base = yield* changeRequests.defaultBranch(cwd);
-    const blocked =
-      head === null
+    const unknownBase =
+      "The repository's default branch is unknown, so there is no branch to merge into.";
+    const blocked = createBranch
+      ? base === null
+        ? unknownBase
+        : null
+      : head === null
         ? "Check out a branch first."
         : base === null
-          ? "The repository's default branch is unknown, so there is no branch to merge into."
+          ? unknownBase
           : base === head
             ? `${base} is the base branch. Check out a feature branch first.`
             : null;

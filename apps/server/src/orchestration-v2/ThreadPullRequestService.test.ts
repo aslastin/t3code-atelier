@@ -620,19 +620,21 @@ describe("ThreadPullRequestServiceV2 reads", () => {
         }).pipe(Effect.provide(dependencies));
 
         expect([...new Set(lookupCwds)]).toEqual([cwd]);
-        expect(
-          linked.filter((command) => command.type === "thread.pull-request.link"),
-        ).toMatchObject(
+        // The link rides the guarded command that saves the branch's pull request.
+        expect(linked.filter((command) => command.type === "thread.pull-request.link")).toEqual([]);
+        expect(linked.flatMap((command) => (command.link === undefined ? [] : [command]))).toEqual(
           links === true
             ? [
-                {
+                expect.objectContaining({
+                  type: "thread.pull-request.sync",
                   threadId: thread.id,
-                  host: "perch.example",
-                  repository: "nest",
-                  number: 41,
-                  url: "https://perch.example/nest/review/41",
-                  source: "created",
-                },
+                  link: {
+                    host: "perch.example",
+                    repository: "nest",
+                    number: 41,
+                    url: "https://perch.example/nest/review/41",
+                  },
+                }),
               ]
             : [],
         );

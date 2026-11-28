@@ -208,6 +208,15 @@ function validateHostManifest(manifest: HostPluginManifest): ReadonlyArray<strin
   for (const placeholder of placeholders)
     if (!CHANGE_REQUEST_URL_PLACEHOLDERS.includes(placeholder))
       errors.push(`changeRequestUrl: {${placeholder}} is not available here.`);
+  // The link's repository comes from the remote, which is also what the project is listed under.
+  if (
+    placeholders.includes("repository") &&
+    compileRemoteMatch(manifest.remotes.match) !== null &&
+    !remoteMatchGroupNames(manifest.remotes.match).includes("repository")
+  )
+    errors.push(
+      'changeRequestUrl: {repository} needs a group named "repository" in remotes.match.',
+    );
   if (!manifest.changeRequestUrl.startsWith("{webUrl}") || !placeholders.includes("number"))
     errors.push("changeRequestUrl: must start with {webUrl} and contain {number}.");
   else if (

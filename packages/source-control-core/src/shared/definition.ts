@@ -1,4 +1,5 @@
 import {
+  GIT_VCS_KIND,
   type PullRequestAction,
   type PullRequestReviewVerdict,
   type RepositoryIdentity,
@@ -945,6 +946,8 @@ export function makeSourceControlDefinitionRegistry(
     },
     repositoryKeyFromRemote: (remoteUrl) => {
       for (const definition of definitions) {
+        // Atelier fork: this keys a Git remote, which a host plugin for another VCS has no say in.
+        if (definition.vcs !== undefined && !definition.vcs.includes(GIT_VCS_KIND)) continue;
         const claimed = definition.repositoryKeyFromRemoteUrl?.(remoteUrl);
         if (claimed != null) return claimed;
       }

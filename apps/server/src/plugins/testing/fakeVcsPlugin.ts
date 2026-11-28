@@ -453,14 +453,16 @@ switch (command) {
     break;
   }
   case "find": {
-    // A test makes the host lag by writing what it should still answer to lagging.json.
+    // A test makes the host lag by writing to lagging.json what it should answer for a branch
+    // once that branch has a change request.
     const lagging = path.join(dir, "lagging.json");
     // And makes it fail for branches it has a change request for with a file named find-fails.
     if (fs.existsSync(path.join(dir, "find-fails")) && read()[args[0]]) {
       process.stderr.write("perch: the host did not answer\n");
       process.exit(1);
     }
-    const found = fs.existsSync(lagging) ? JSON.parse(fs.readFileSync(lagging, "utf8")) : read()[args[0]];
+    const own = read()[args[0]];
+    const found = own && fs.existsSync(lagging) ? JSON.parse(fs.readFileSync(lagging, "utf8")) : own;
     out(found ? { number: found.number, url: found.url, state: found.state, title: found.title, base: found.base } : null);
     break;
   }

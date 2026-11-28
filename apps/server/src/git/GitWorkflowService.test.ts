@@ -419,6 +419,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
                 return { status: "pushed" as const };
               }),
             recentCommitSubjects: () => Effect.succeed(["Teach kites to land"]),
+            createBranch: (input) =>
+              Effect.sync(() => {
+                calls.push(`branch ${input.refName}`);
+              }),
           },
         }),
         repository: {
@@ -434,7 +438,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       };
       const provider = { kind: "perch", name: "Perch", baseUrl: "https://perch.example" } as never;
       let creates = true;
-      let base = "trunk";
+      let base: string | null = "trunk";
       let found: GitManager.GitBranchPullRequest | null = null;
       const pullRequest = (state: "open" | "merged"): GitManager.GitBranchPullRequest => ({
         number: 41,
@@ -559,6 +563,20 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
         .runStackedAction({ cwd, actionId: "base", action: "create_pr" })
         .pipe(Effect.flip);
       assert.include(fromBase.message, "feature is the base branch");
+      assert.strictEqual(calls.length, 3);
+      // With no default branch, an action starting its own branch is refused before it does.
+      base = null;
+      committed = false;
+      const noBase = yield* workflow
+        .runStackedAction({
+          cwd,
+          actionId: "no-base",
+          action: "commit_push_pr",
+          commitMessage: "Publish me",
+          featureBranch: true,
+        })
+        .pipe(Effect.flip);
+      assert.include(noBase.message, "default branch is unknown");
       assert.strictEqual(calls.length, 3);
       base = "trunk";
 

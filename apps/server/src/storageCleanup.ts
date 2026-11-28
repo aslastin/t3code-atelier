@@ -1835,6 +1835,10 @@ const make = Effect.gen(function* () {
               if (blockedWhileMeasuring !== null) return keep(blockedWhileMeasuring);
               const lastPathReason = yield* worktreePathReason(worktreePath, false);
               if (lastPathReason !== null) return keep(lastPathReason);
+              // No commit pins a plugin's merged pull request, so the host is asked again. It is
+              // asked before the last look at the checkout: nothing slow may run after that.
+              if (mergedBranch !== null && !(yield* hostSaysMerged(mergedBranch)))
+                return keep("pull request changed since check");
               const last = yield* pluginWorktreeState(worktreePath, thread.branch, settings);
               if (
                 last.kind !== pluginKind ||
@@ -1845,9 +1849,6 @@ const make = Effect.gen(function* () {
               if (yield* unrecoverable(last.recreates)) return keep(cannotRecreate);
               if (last.changes !== null) return keep(last.changes);
               if (yield* settingsChangedSinceCheck) return keep("settings changed since check");
-              // No commit pins a plugin's merged pull request, so the host is asked again.
-              if (mergedBranch !== null && !(yield* hostSaysMerged(mergedBranch)))
-                return keep("pull request changed since check");
               yield* gitWorkflow.removeWorktree({
                 cwd: project.workspaceRoot,
                 path: worktreePath,

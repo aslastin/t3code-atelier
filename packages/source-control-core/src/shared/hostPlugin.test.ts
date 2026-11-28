@@ -186,6 +186,19 @@ describe("makeHostPluginDefinitionRegistry", () => {
     unsubscribe();
   });
 
+  it("keys a Git remote without a host plugin that does not serve Git", () => {
+    const { registry, set } = make();
+    const remoteMatch = "^https://github\\.com/(?<repository>.+?)(?:\\.git)?$";
+    set("laptop", [data({ remoteMatch })]);
+    expect(registry.repositoryKeyFromRemote("https://github.com/Acme/App.git")).toBe(
+      "github.com/acme/app",
+    );
+    set("laptop", [data({ remoteMatch, vcs: ["git"] })]);
+    expect(registry.repositoryKeyFromRemote("https://github.com/Acme/App.git")).toBe(
+      "perch.example/acme/app",
+    );
+  });
+
   it("keeps the first environment's definition when two send one id", () => {
     const { registry, set, conflicts } = make();
     set("laptop", [data()]);

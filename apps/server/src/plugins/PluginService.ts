@@ -15,6 +15,7 @@ import {
   type VcsDriverKind,
 } from "@t3tools/contracts";
 import type { SourceControlDriverInstance } from "@t3tools/source-control-core/server/driver";
+import { hostPluginWebUrl } from "@t3tools/source-control-core/shared/hostPlugin";
 import { isCommandAvailable } from "@t3tools/shared/shell";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
@@ -632,6 +633,26 @@ const make = Effect.gen(function* () {
         if (staged.manifest.id !== id || staged.manifest.kind !== kind) {
           yield* cleanupStaging;
           return yield* failure(operation, "The plugin's id changed while it was imported.", id);
+        }
+        // A change request's key and a host's settings go by its host name: one name, one host.
+        const webHost = (manifest: PluginManifest | null) =>
+          manifest?.kind === "host"
+            ? (hostPluginWebUrl(manifest.webUrl)?.url.hostname.toLowerCase() ?? null)
+            : null;
+        const stagedHost = webHost(staged.manifest);
+        const sameHost =
+          stagedHost === null
+            ? undefined
+            : [...entries].find(
+                ([other, entry]) => other !== id && webHost(entry.manifest) === stagedHost,
+              );
+        if (sameHost !== undefined) {
+          yield* cleanupStaging;
+          return yield* failure(
+            operation,
+            `webUrl: ${stagedHost} is already the host of the ${sameHost[1].manifest?.label ?? sameHost[0]} plugin.`,
+            id,
+          );
         }
         // Compared as written: fields T3 Code does not read still configure the plugin.
         const manifestText = (folder: string) =>

@@ -382,6 +382,9 @@ const cleanupFixture = (
     let pluginPullRequest: PluginPullRequestState = null;
     // What it says from the second time it is asked, when that differs.
     let pluginPullRequestLater: PluginPullRequestState | undefined;
+    // Runs while the host is asked the second time, as an edit saved meanwhile would.
+    let duringSecondPluginLookup: (() => void) | undefined;
+    let pluginLookups = 0;
     let pluginStatus = {
       refName: "feature",
       files: [] as ReadonlyArray<{ readonly path: string; readonly untracked?: boolean }>,
@@ -639,6 +642,8 @@ const cleanupFixture = (
           Effect.sync(() => {
             const state = pluginPullRequest;
             if (pluginPullRequestLater !== undefined) pluginPullRequest = pluginPullRequestLater;
+            pluginLookups += 1;
+            if (pluginLookups === 2) duringSecondPluginLookup?.();
             return state !== null && input.cwd === pluginWorktree
               ? {
                   number: 41,
@@ -689,6 +694,9 @@ const cleanupFixture = (
       setPluginPullRequest: (next: PluginPullRequestState, later?: PluginPullRequestState) => {
         pluginPullRequest = next;
         pluginPullRequestLater = later;
+      },
+      duringSecondPluginLookup: (run: () => void) => {
+        duringSecondPluginLookup = run;
       },
       setPluginStatus: (next: typeof pluginStatus) => {
         pluginStatus = next;
@@ -2372,6 +2380,17 @@ describe("VCS plugin worktrees", () => {
       reason: "Pull request changed since check",
     },
     {
+      // An untracked file alone lets the plugin force the removal, so nothing slow may run
+      // between the last look at the checkout and the removal.
+      name: "a worktree whose tracked file was edited while the host was asked again",
+      recreates: true,
+      pullRequest: "merged" as const,
+      keepWhen: "tracked-changes" as const,
+      files: untracked,
+      editedMeanwhile: [...untracked, { path: "tracked.txt" }],
+      reason: "Has uncommitted changes (1 file)",
+    },
+    {
       name: "a worktree whose pull request merged but which holds changes",
       recreates: true,
       pullRequest: "merged" as const,
@@ -2388,6 +2407,7 @@ describe("VCS plugin worktrees", () => {
               worktreeAfterDays: null,
               worktreeSettledAfterDays: null,
               worktreeOnMerge: true,
+              ...(row.keepWhen ? { worktreeKeepWhen: row.keepWhen } : {}),
             }
           : row.keepWhen
             ? {
@@ -2414,6 +2434,16 @@ describe("VCS plugin worktrees", () => {
         aheadCount: row.aheadCount ?? 0,
         repositoryBranches: row.repositoryBranches ?? ["feature"],
       });
+      const editedMeanwhile = row.editedMeanwhile;
+      if (editedMeanwhile)
+        fixture.duringSecondPluginLookup(() =>
+          fixture.setPluginStatus({
+            refName: "feature",
+            files: editedMeanwhile,
+            aheadCount: 0,
+            repositoryBranches: ["feature"],
+          }),
+        );
       const entry = (yield* fixture.service.runNow).entries.find(
         (candidate) => candidate.threadId === thread.id,
       );

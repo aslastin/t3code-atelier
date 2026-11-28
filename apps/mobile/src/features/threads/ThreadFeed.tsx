@@ -1,6 +1,7 @@
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
 import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
+import { changeRequestOpensInBrowser } from "@t3tools/client-runtime/change-request-links";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
@@ -3496,6 +3497,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     if (parseThreadLinkHref(href)) {
       const target = resolveLinkedThread(href);
       if (target) openThreadLink(target);
+      return;
+    }
+    // Atelier fork: a host plugin's pull request link may end like a picture or a PDF.
+    if (/^https?:\/\//i.test(href) && changeRequestOpensInBrowser(href)) {
+      void openPullRequest(href);
       return;
     }
     const media = resolveMarkdownMediaPreview(href, {

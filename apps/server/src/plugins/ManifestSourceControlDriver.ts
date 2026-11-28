@@ -14,7 +14,6 @@ import * as SourceControlProvider from "@t3tools/source-control-core/server/Sour
 import {
   compileRemoteMatch,
   definitionFromManifest,
-  hostPluginWebUrl,
   remoteMatchGroups,
 } from "@t3tools/source-control-core/shared/hostPlugin";
 import * as Clock from "effect/Clock";
@@ -66,65 +65,24 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
     const groupsOf = (context: Context) =>
       (context === undefined ? null : remoteMatchGroups(pattern, context.remoteUrl)) ?? {};
     const definition = definitionFromManifest(input.data);
-    const webBase = hostPluginWebUrl(input.data.webUrl)?.base ?? null;
     /**
-     * The branch a request is about. A VCS plugin's caller names it outright; Git's selector may
-     * carry the fork's owner, which the host's one answer per branch is taken to be about.
+     * A change request's link, built from the manifest's `webUrl` and template and the remote's
+     * `repository` group: never taken from the remote's own address or from what a command
+     * printed.
      */
-    const headOf = (request: {
-      readonly headSelector: string;
-      readonly source?: SourceControlProvider.SourceControlRefSelector;
-    }) => ({
-      branch: SourceControlProvider.sourceBranch(request),
-      owner:
-        request.source === undefined
-          ? SourceControlProvider.parseSourceControlOwnerRef(request.headSelector)?.owner
-          : request.source.owner,
-    });
-    /**
-     * A change request's link, built from the manifest's `webUrl` and template, never taken from
-     * the remote. What the command printed is used only when the template needs a repository the
-     * remote did not name, and then only if it reads as this host's link to the same number.
-     */
-    const linkOf = (number: number, printed: string, context: Context): string | null => {
-      const built = definition.changeRequestUrl({
+    const linkOf = (number: number, context: Context): string | null =>
+      definition.changeRequestUrl({
         host: "",
         repository: groupsOf(context).repository ?? "",
         number,
       });
-      if (built !== null) return built;
-      // The printed link only names the repository: the link itself is built again from it.
-      try {
-        const link = definition.parseChangeRequestUrl(new URL(printed));
-        const repository =
-          webBase === null || link === null
-            ? ""
-            : link.repositoryUrl.slice(webBase.length).replace(/^\/+/, "");
-        return link?.number === number
-          ? definition.changeRequestUrl({ host: "", repository, number })
-          : null;
-      } catch {
-        return null;
-      }
-    };
-    const foreignLink = (operation: string, cwd: string, printed: string) =>
-      input
-        .reportError(
-          operation,
-          `Printed the link ${printed.slice(0, 200)}, which is not one changeRequestUrl builds.`,
-        )
-        .pipe(
-          Effect.andThen(
-            Effect.fail(
-              new SourceControlProviderError({
-                provider: kind,
-                operation,
-                cwd,
-                detail: `The ${manifest.label} plugin printed a link that is not on ${manifest.webUrl}.`,
-              }),
-            ),
-          ),
-        );
+    const noLink = (operation: string, cwd: string) =>
+      new SourceControlProviderError({
+        provider: kind,
+        operation,
+        cwd,
+        detail: `The ${manifest.label} plugin's link needs a repository this folder's remote does not name.`,
+      });
 
     const failed =
       (operation: string, cwd: string) =>
@@ -146,7 +104,7 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
 
     const listChangeRequests: SourceControlProvider.SourceControlProvider["Service"]["listChangeRequests"] =
       Effect.fn("ManifestSourceControlDriver.listChangeRequests")(function* (request) {
-        const { branch, owner } = headOf(request);
+        const branch = SourceControlProvider.sourceBranch(request);
         const key = branchKey(request.cwd, request.context, branch);
         const remembered = created.get(key);
         const now = yield* Clock.currentTimeMillis;
@@ -168,18 +126,12 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
                 ),
               )
           : null;
-        // A host that still lists the branch's earlier, finished change request has not caught
-        // up with the one just created.
+        // The branch had no open change request when this one was created, so a host answering
+        // with another number has not caught up: what the create printed stands meanwhile.
         const found =
-          printed !== null &&
-          fresh &&
-          printed.number !== remembered.number &&
-          printed.state !== "open"
-            ? null
-            : printed;
-        const url = found === null ? null : linkOf(found.number, found.url, request.context);
-        if (found !== null && url === null)
-          return yield* foreignLink("findByBranch", request.cwd, found.url);
+          printed !== null && fresh && printed.number !== remembered.number ? null : printed;
+        const url = found === null ? null : linkOf(found.number, request.context);
+        if (found !== null && url === null) return yield* noLink("findByBranch", request.cwd);
         const changeRequest: ChangeRequest | null =
           found !== null && url !== null
             ? {
@@ -196,7 +148,6 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
                 headRefName: branch,
                 state: found.state,
                 updatedAt: Option.none(),
-                ...(owner === undefined ? {} : { headRepositoryOwnerLogin: owner }),
               }
             : fresh
               ? {
@@ -208,7 +159,6 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
                   headRefName: branch,
                   state: "open",
                   updatedAt: Option.none(),
-                  ...(owner === undefined ? {} : { headRepositoryOwnerLogin: owner }),
                 }
               : null;
         return changeRequest !== null &&
@@ -220,12 +170,16 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
     const sourceControl = SourceControlProvider.SourceControlProvider.of({
       kind,
       createsDraftChangeRequests: usesPlaceholder(commands.createChangeRequest, "draft"),
-      // One branch has one change request here, so one selector is asked. Git puts the fork
-      // owner's first when the branch is a fork's, and matches the answer against that owner.
-      headBranchProbe: ({ headSelectors, ownerHeadSelector }) => ({
-        headSelectors: [ownerHeadSelector ?? headSelectors[0]].flatMap(
-          (selector) => selector ?? [],
-        ),
+      // `findByBranch` takes a branch name and no owner, so the bare name is asked once. The
+      // answer names no owner either: Git does not take it for a fork's branch of that name.
+      headBranchProbe: ({ headSelectors }) => ({
+        headSelectors: [
+          ...new Set(
+            headSelectors.map((headSelector) =>
+              SourceControlProvider.sourceBranch({ headSelector }),
+            ),
+          ),
+        ].slice(0, 1),
         // Above the one answer a lookup gives, so it never reads as a full page.
         limit: 2,
       }),
@@ -248,7 +202,7 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
               cwd: request.cwd,
               detail: `The ${manifest.label} plugin cannot open a draft.`,
             });
-          const { branch } = headOf(request);
+          const branch = SourceControlProvider.sourceBranch(request);
           // Network work: no deadline, as a host's own CLI has none.
           const out = yield* runner
             .runJson("createChangeRequest", HostPluginCreateChangeRequestOutput, {
@@ -264,8 +218,8 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
               timeoutMs: null,
             })
             .pipe(Effect.mapError(failed(operation, request.cwd)));
-          const url = linkOf(out.number, out.url, request.context);
-          if (url === null) return yield* foreignLink(operation, request.cwd, out.url);
+          const url = linkOf(out.number, request.context);
+          if (url === null) return yield* noLink(operation, request.cwd);
           created.set(branchKey(request.cwd, request.context, branch), {
             number: out.number,
             url,
