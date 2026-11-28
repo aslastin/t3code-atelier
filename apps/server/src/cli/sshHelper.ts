@@ -87,6 +87,8 @@ const probe = (port: number, probeTimeoutMs: number) =>
         timeout: probeTimeoutMs,
       },
       (response) => {
+        // A response cut off mid-body closes without "end"; the first outcome wins.
+        response.once("close", () => resolve("not-ready"));
         const status = response.statusCode ?? 0;
         if (status < 200 || status >= 300) {
           response.resume();

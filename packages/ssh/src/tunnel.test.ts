@@ -99,7 +99,6 @@ function commandArgs(command: ChildProcess.Command): ReadonlyArray<string> {
 }
 
 const ARCHIVE = { archiveVersion: "1.2.3-preview.20260911.4" } as const;
-const ATELIER_ARCHIVE = { archiveVersion: "0.1.11+atelier.9" } as const;
 
 // Emulates `t3 serve`: it takes the home owner lock at startup, then binds
 // once a second server has tried the same home (or after 2s), so a concurrent
@@ -874,9 +873,7 @@ describe("ssh tunnel scripts", () => {
     { condition: "server stalls for 20 seconds", reconnectResponseMs: 20_000 },
     // ssh closes the forwarded connection when nothing listens on the remote port.
     { condition: "server is gone", reconnectResponseMs: 0, serverGone: true },
-    // Atelier: the fork's server exited and the official one took its remote port.
-    { condition: "port now serves the official server", reconnectResponseMs: 0, official: true },
-  ])("connects and reuses a tunnel whose $condition", ({ reconnectResponseMs, ...row }) =>
+  ])("connects and reuses a tunnel whose $condition", ({ reconnectResponseMs, serverGone }) =>
     Effect.gen(function* () {
       const RESPONSE_MS = 2_500;
       const tunnelSpawned = yield* Deferred.make<void>();
@@ -898,7 +895,7 @@ describe("ssh tunnel scripts", () => {
         Effect.gen(function* () {
           if (connected) yield* Deferred.succeed(reconnectProbed, undefined);
           yield* Effect.sleep(Duration.millis(connected ? reconnectResponseMs : RESPONSE_MS));
-          if (connected && row.serverGone) {
+          if (connected && serverGone) {
             return yield* new HttpClientError.HttpClientError({
               reason: new HttpClientError.TransportError({
                 request,
@@ -906,12 +903,7 @@ describe("ssh tunnel scripts", () => {
               }),
             });
           }
-          const serverVersion =
-            connected && row.official ? "0.1.11" : ATELIER_ARCHIVE.archiveVersion;
-          return HttpClientResponse.fromWeb(
-            request,
-            new Response(JSON.stringify({ serverVersion }), { status: 200 }),
-          );
+          return HttpClientResponse.fromWeb(request, new Response("", { status: 200 }));
         }),
       );
       const layer = Layer.mergeAll(
@@ -921,9 +913,7 @@ describe("ssh tunnel scripts", () => {
         Layer.succeed(HttpClient.HttpClient, httpClient),
         Layer.succeed(NetService.NetService, testNetService),
         SshAuth.SshPasswordPrompt.disabledLayer,
-        SshTunnel.SshEnvironmentManager.layer({
-          resolveCliRunner: Effect.succeed(ATELIER_ARCHIVE),
-        }),
+        SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE) }),
       );
       yield* Effect.gen(function* () {
         const manager = yield* SshTunnel.SshEnvironmentManager;
@@ -954,8 +944,7 @@ describe("ssh tunnel scripts", () => {
           Fiber.join(reconnect).pipe(Effect.map((environment) => environment.httpBaseUrl)),
           Deferred.await(forwardReplaced).pipe(Effect.as("replaced the forward")),
         );
-        const replaced = row.serverGone || row.official;
-        assert.equal(outcome, replaced ? "replaced the forward" : result.success.httpBaseUrl);
+        assert.equal(outcome, serverGone ? "replaced the forward" : result.success.httpBaseUrl);
       }).pipe(Effect.provide(layer), Effect.scoped);
     }),
   );

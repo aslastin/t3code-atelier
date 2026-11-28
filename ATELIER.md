@@ -156,8 +156,8 @@ On the first connect after an update the app downloads the `t3` CLI archive of i
 from this repository's [releases](https://github.com/aslastin/t3code-atelier/releases). The
 server's data and its downloaded runtimes live in `~/.t3-atelier` on the host, so an official
 T3 Code server can run on the same host with its own `~/.t3`. The fork's server listens from port
-4773 up, away from the official launcher's 3773, and the app's launcher reuses only a server that
-reports a `+atelier.N` version.
+4773 up, away from the official launcher's 3773. The app reuses, pairs with, and sends saved
+credentials only to a server that reports a `+atelier.N` version.
 
 A bare `t3` on the host is the official one and works on `~/.t3`. To manage the fork's server there,
 for example to list or revoke sessions, run the downloaded executable with its home:
