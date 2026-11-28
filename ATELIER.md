@@ -39,6 +39,11 @@ appears in the app version as `+atelier.<N>`.
    pending pull request reviews have **Edit** next to Delete, and saving keeps the comment's place
    in the composer.
 7. **[Telemetry controls](./docs/user/telemetry.md).** Choose product analytics, T3 Connect tracing, or your own OpenTelemetry receiver per environment and pause all exports with one switch.
+8. **[VCS plugins](./docs/user/vcs-plugins.md).** Import a plugin folder in **Settings → Source
+   control & issues** to work with a version control system T3 Code does not ship: branches,
+   commits, push and pull, worktrees, and each turn's diff and rollback. File search stays off in
+   its repositories and in folders with a mount below, so a large or mounted checkout is never
+   read in full.
 
 ### Plan mode
 
@@ -197,7 +202,9 @@ Both run from source with hot reload. In a git worktree, state lives in that wor
 a plain clone uses `~/.t3/dev` unless you pass `--home-dir`. A new worktree's first start seeds a
 read-only copy of recent data from the installed Atelier app (`~/.t3-atelier`), or from the
 official app (`~/.t3`) if Atelier has no data yet. `vp run migrate-dev-db` refreshes it from the
-same source. Dev never writes to either live install. See
+same source. Dev never writes to either live install. That state's worktrees go to
+`~/.t3-dev-worktrees/<repository>/<worktree>`, outside the checkout, so tools that walk the
+repository never reach them (`T3CODE_WORKTREES_DIR` overrides it). See
 [docs/operations/development.md](./docs/operations/development.md). The desktop app shows the
 blue blueprint icon in development mode. This is intentional and keeps it apart from installed
 builds.
