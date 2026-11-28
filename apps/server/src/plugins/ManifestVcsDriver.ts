@@ -723,7 +723,8 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
       supportsWorktrees: supportsWorktrees(manifest),
       supportsCommit: commands.commit !== undefined,
       supportsPush: commands.push !== undefined,
-      supportsReviewDiff: review !== undefined,
+      // Older clients read this one flag as all three views; `reviewSources` lists each.
+      supportsReviewDiff: pluginReviewSources(manifest).length === 3,
       supportsSparseCheckout: false,
       supportsBookmarks: false,
       supportsAtomicSnapshot: false,

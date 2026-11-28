@@ -165,7 +165,8 @@ export const VcsPluginCommitListOutput = Schema.Struct({
     Schema.Struct({
       revision: TrimmedNonEmptyString,
       subject: Schema.String,
-      time: IsoDateTime,
+      /** ISO 8601, so the commit menu can say how long ago. */
+      time: Schema.String.check(Schema.makeFilter((time) => !Number.isNaN(Date.parse(time)))),
     }),
   ),
 });

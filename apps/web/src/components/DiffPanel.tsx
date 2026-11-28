@@ -456,8 +456,15 @@ export default function DiffPanel({
     },
     { enabled: (isGitRepo || hasRepositoryChanges) && selectedTurn !== undefined },
   );
+  // A selection no view backs, as when a plugin offers only commits and none is picked yet.
+  const offersSelectedGitScope =
+    selectedCommitSha !== null
+      ? offersCommitScopes
+      : selectedGitScope === "unstaged"
+        ? offersUncommittedScope
+        : offersBranchScope;
   const branchDiffPreviewInput =
-    canReadFiles && offersGitScopes && isGitSelection && activeThread && gitCwd
+    canReadFiles && offersSelectedGitScope && isGitSelection && activeThread && gitCwd
       ? {
           cwd: gitCwd,
           ...(selectedBaseRef ? { baseRef: selectedBaseRef } : {}),
@@ -475,7 +482,7 @@ export default function DiffPanel({
         }
       : undefined;
   const canRefreshGitDiff =
-    isGitRepo && offersGitScopes && isGitSelection && activeThread != null && gitCwd != null;
+    isGitRepo && offersSelectedGitScope && isGitSelection && activeThread != null && gitCwd != null;
   // Read under the workspace mutation id, so each mutation refetches the diff; the panel stays
   // mounted while hidden, so a mutation made then is already reflected when it shows.
   const branchDiffPreview = useEnvironmentQuery(

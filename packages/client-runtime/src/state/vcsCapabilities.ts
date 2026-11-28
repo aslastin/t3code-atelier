@@ -26,7 +26,7 @@ type Capabilities = NonNullable<VcsStatusLocalResult["capabilities"]>;
 const offersReviewSource = (
   capabilities: Capabilities,
   source: NonNullable<Capabilities["reviewSources"]>[number],
-) => capabilities.supportsReviewDiff && (capabilities.reviewSources?.includes(source) ?? true);
+) => capabilities.reviewSources?.includes(source) ?? capabilities.supportsReviewDiff;
 
 export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): boolean {
   const capabilities = status?.capabilities;
@@ -43,7 +43,7 @@ export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): 
       return capabilities.supportsWorktrees;
     // Any of the diff panel's uncommitted, branch and commit views.
     case "reviewDiff":
-      return capabilities.supportsReviewDiff;
+      return capabilities.supportsReviewDiff || (capabilities.reviewSources?.length ?? 0) > 0;
     case "workingTreeDiff":
       return offersReviewSource(capabilities, "working-tree");
     case "branchDiff":

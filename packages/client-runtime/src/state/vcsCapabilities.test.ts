@@ -73,7 +73,9 @@ describe("vcsCapabilities", () => {
 
   it("offers each diff panel view only where the plugin declared it", () => {
     const git = plugin({ kind: VcsDriverKind.make("git"), supportsReviewDiff: true });
-    const workingTree = plugin({ supportsReviewDiff: true, reviewSources: ["working-tree"] });
+    // The one flag older clients read stays off unless the plugin has every view.
+    const workingTree = plugin({ reviewSources: ["working-tree"] });
+    expect(vcsAllows(workingTree, "reviewDiff")).toBe(true);
     expect(vcsAllows(workingTree, "workingTreeDiff")).toBe(true);
     expect(vcsAllows(workingTree, "branchDiff")).toBe(false);
     expect(vcsAllows(workingTree, "commitDiff")).toBe(false);

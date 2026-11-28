@@ -549,6 +549,7 @@ describe("ManifestVcsDriver", () => {
         "branch-range",
         "commit",
       ]);
+      assert.isTrue(driver!.capabilities?.supportsReviewDiff);
       NodeFS.writeFileSync(`${repository}/a.txt`, "changed\n");
       yield* driver!.workflow!.commit!({ cwd: repository, commitMessage: "Change a" });
       NodeFS.writeFileSync(`${repository}/new.txt`, "new\n");
@@ -587,12 +588,14 @@ describe("ManifestVcsDriver", () => {
       assert.include(file.sources[0]!.diff, "+changed");
       assert.notInclude(file.sources[0]!.diff, "new.txt");
       assert.strictEqual(fakeCalls(repository).length, runs);
+      assert.include(fakeCalls(repository), "branch-diff main");
 
       const commits = yield* review.getBranchCommits({ cwd: repository });
       assert.deepStrictEqual(
         commits.commits.map((commit) => [commit.sha, commit.subject, commit.committedAt]),
         [["kite-1", "Change a", "2026-01-01T00:00:00.000Z"]],
       );
+      assert.include(fakeCalls(repository), "commit-list main");
       const commit = yield* review.getDiffPreview({ cwd: repository, commitSha: "kite-1" });
       assert.strictEqual(commit.sources[0]?.headRef, "kite-1");
       assert.include(commit.sources[0]!.diff, "+changed");
@@ -614,6 +617,8 @@ describe("ManifestVcsDriver", () => {
         },
       });
       assert.deepStrictEqual(driver!.capabilities?.reviewSources, ["working-tree"]);
+      // Older clients read this flag as every view.
+      assert.isFalse(driver!.capabilities?.supportsReviewDiff);
       NodeFS.writeFileSync(`${repository}/a.txt`, "changed\n");
       const preview = yield* driver!.review!.getDiffPreview({ cwd: repository });
       assert.deepStrictEqual(

@@ -1,6 +1,12 @@
 import { assert, it } from "@effect/vitest";
 
-import { filterPatch, patchToNumstat } from "./pluginCheckpoints.ts";
+import {
+  filePatch,
+  filterPatch,
+  patchFileStats,
+  patchToNumstat,
+  unreadablePatchSections,
+} from "./pluginCheckpoints.ts";
 
 it("filters a pure rename whose header splits two ways by its rename lines", () => {
   const rename = [
@@ -53,4 +59,31 @@ it("counts a text line that mentions a binary patch as text", () => {
     "",
   ].join("\n");
   assert.strictEqual(patchToNumstat(patch), "1\t0\ta.txt\0");
+});
+
+it("reads the diff panel's file list from a patch, one file's section at a time", () => {
+  const modified = ["diff --git a/a b/a", "--- a/a", "+++ b/a", "@@ -1 +1 @@", "-x", "+y", ""].join(
+    "\n",
+  );
+  const copied = [
+    "diff --git a/a b/z",
+    "similarity index 100%",
+    "copy from a",
+    "copy to z",
+    "",
+  ].join("\n");
+  const patch = modified + copied;
+  // A copy leaves its source in place: it is no rename.
+  assert.deepStrictEqual(
+    patchFileStats(patch).map((file) => [file.path, file.previousPath, file.changeType]),
+    [
+      ["a", null, "change"],
+      ["z", "a", "change"],
+    ],
+  );
+  assert.strictEqual(filePatch(patch, "z", "a"), copied);
+  assert.strictEqual(filePatch(patch, "a", null), modified);
+  // Custom prefixes leave a section the panel cannot name.
+  assert.strictEqual(unreadablePatchSections(patch), 0);
+  assert.strictEqual(unreadablePatchSections("diff --git old/f new/f\n--- old/f\n+++ new/f\n"), 1);
 });

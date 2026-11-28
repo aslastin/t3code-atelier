@@ -1629,6 +1629,25 @@ export function filterPatch(patch: string, paths: ReadonlySet<string>): string {
     .join("");
 }
 
+/** The section of a Git patch for one file, as the diff panel names it: new path, old path. */
+export function filePatch(patch: string, path: string, previousPath: string | null): string {
+  return patch
+    .split(/(?<![^\n])(?=diff --git )/)
+    .filter((section) => {
+      const header = diffHeaderPaths(section);
+      return header !== null && header[1] === path && header[0] === (previousPath ?? path);
+    })
+    .join("");
+}
+
+/** File sections whose paths cannot be read, such as ones printed with custom prefixes. */
+export function unreadablePatchSections(patch: string): number {
+  return patch
+    .split(/(?<![^\n])(?=diff --git )/)
+    .filter((section) => section.startsWith("diff --git ") && diffHeaderPaths(section) === null)
+    .length;
+}
+
 /** Each file section of a Git patch, with its paths and line counts. */
 function patchSections(patch: string) {
   return patch.split(/(?<![^\n])(?=diff --git )/).flatMap((section) => {
@@ -1663,7 +1682,7 @@ export function patchFileStats(patch: string): ReviewDiffFileStat[] {
         : header.some((line) => line.startsWith("deleted file mode ")) ||
             header.includes("+++ /dev/null")
           ? "deleted"
-          : from === to
+          : from === to || header.some((line) => line.startsWith("copy from "))
             ? "change"
             : header.includes("similarity index 100%")
               ? "rename-pure"

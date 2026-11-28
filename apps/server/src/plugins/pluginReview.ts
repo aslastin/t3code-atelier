@@ -14,13 +14,19 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 
 import type { VcsReviewOps } from "../vcs/VcsDriver.ts";
-import { filterPatch, patchFileStats } from "./pluginCheckpoints.ts";
+import { filePatch, patchFileStats, unreadablePatchSections } from "./pluginCheckpoints.ts";
 
 // As Git's review previews: a bounded patch for a whole view, a larger one for a single file.
 const PREVIEW_PATCH_MAX_BYTES = 120_000;
 const FILE_PATCH_MAX_BYTES = 1024 * 1024;
 const COMMIT_LIMIT = 100;
 const SUBJECT_LIMIT = 300;
+
+const PATCH_COMMANDS = {
+  "working-tree": "diff",
+  "branch-range": "branchDiff",
+  commit: "commitDiff",
+} as const;
 
 export type PluginPatchTarget =
   | { readonly kind: "working-tree" }
@@ -130,16 +136,18 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
             .readPatch(cwd, target)
             .pipe(Effect.tap((read) => Cache.set(patches, key, read)))
         : yield* Cache.get(patches, key);
+    // A file the panel cannot name would drop out of the list, and the view would look empty.
+    const unreadable = unreadablePatchSections(patch);
+    if (unreadable > 0)
+      return yield* refuse(
+        PATCH_COMMANDS[target.kind],
+        cwd,
+        `${PATCH_COMMANDS[target.kind]} printed ${unreadable} file ${unreadable === 1 ? "section" : "sections"} without a/ and b/ path prefixes.`,
+      );
     const scoped =
       request.file === undefined
         ? patch
-        : filterPatch(
-            patch,
-            new Set([
-              request.file.path,
-              ...(request.file.previousPath ? [request.file.previousPath] : []),
-            ]),
-          );
+        : filePatch(patch, request.file.path, request.file.previousPath);
     const deferred = request.metadataOnly === true && request.file === undefined;
     const bounded = deferred
       ? { diff: "", truncated: false }
