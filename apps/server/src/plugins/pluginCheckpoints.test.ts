@@ -1,11 +1,10 @@
 import { assert, it } from "@effect/vitest";
 
 import {
-  filePatch,
   filterPatch,
-  patchFileStats,
   patchToNumstat,
-  unreadablePatchSections,
+  readReviewPatch,
+  reviewFileKey,
 } from "./pluginCheckpoints.ts";
 
 it("filters a pure rename whose header splits two ways by its rename lines", () => {
@@ -61,7 +60,7 @@ it("counts a text line that mentions a binary patch as text", () => {
   assert.strictEqual(patchToNumstat(patch), "1\t0\ta.txt\0");
 });
 
-it("reads the diff panel's file list from a patch, one file's section at a time", () => {
+it("reads the diff panel's file list from a patch, one file's sections at a time", () => {
   const modified = ["diff --git a/a b/a", "--- a/a", "+++ b/a", "@@ -1 +1 @@", "-x", "+y", ""].join(
     "\n",
   );
@@ -72,18 +71,41 @@ it("reads the diff panel's file list from a patch, one file's section at a time"
     "copy to z",
     "",
   ].join("\n");
-  const patch = modified + copied;
+  // A file replaced by a link is a deletion and an addition of one path, as one file.
+  const retyped = [
+    "diff --git a/l b/l",
+    "deleted file mode 100644",
+    "--- a/l",
+    "+++ /dev/null",
+    "@@ -1 +0,0 @@",
+    "-text",
+    "diff --git a/l b/l",
+    "new file mode 120000",
+    "--- /dev/null",
+    "+++ b/l",
+    "@@ -0,0 +1 @@",
+    "+target",
+    "",
+  ].join("\n");
+  const read = readReviewPatch(modified + copied + retyped);
   // A copy leaves its source in place: it is no rename.
   assert.deepStrictEqual(
-    patchFileStats(patch).map((file) => [file.path, file.previousPath, file.changeType]),
+    [...read.files.values()].map((file) => [file.path, file.previousPath, file.changeType]),
     [
       ["a", null, "change"],
       ["z", "a", "change"],
+      ["l", null, "change"],
     ],
   );
-  assert.strictEqual(filePatch(patch, "z", "a"), copied);
-  assert.strictEqual(filePatch(patch, "a", null), modified);
-  // Custom prefixes leave a section the panel cannot name.
-  assert.strictEqual(unreadablePatchSections(patch), 0);
-  assert.strictEqual(unreadablePatchSections("diff --git old/f new/f\n--- old/f\n+++ new/f\n"), 1);
+  assert.strictEqual(read.sections.get(reviewFileKey("z", "a")), copied);
+  assert.strictEqual(read.sections.get(reviewFileKey("a", null)), modified);
+  assert.strictEqual(read.sections.get(reviewFileKey("l", null)), retyped);
+  assert.strictEqual(read.unreadable, 0);
+  // Custom prefixes, or text that is no patch, leave parts no file names.
+  assert.strictEqual(
+    readReviewPatch("diff --git old/f new/f\n--- old/f\n+++ new/f\n").unreadable,
+    1,
+  );
+  assert.strictEqual(readReviewPatch("1 file changed, 1 insertion(+)\n").unreadable, 1);
+  assert.strictEqual(readReviewPatch("\n").unreadable, 0);
 });

@@ -668,6 +668,7 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
   // The diff panel's patches may be as large and slow as a checkpoint's.
   const review = yield* makePluginReview({
     manifest,
+    reportError: input.reportError,
     readPatch: (cwd, target) => {
       const read = (
         command: "diff" | "branchDiff" | "commitDiff",

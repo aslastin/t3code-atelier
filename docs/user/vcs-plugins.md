@@ -159,13 +159,14 @@ from a host, and host plugins are planned in
 The diff panel shows each turn's diff, and these views when their commands exist:
 
 - **Uncommitted**, with `diff`: the patch it prints for an empty `{pathsFile}`.
-- **Changes**, with `branchDiff`: the branch against the base you pick from `refList`, or by
-  default the branch `refList` marks `default`, a remote one first. Without one, pick a base.
-- **Commits**, with `commitList` and `commitDiff`: up to 100 of the branch's commits since the
-  same base, each with its patch. Without a default branch, only a base picked in Changes lists
-  any.
+- **Changes**, with `branchDiff` and `refList`: the branch against the base you pick from
+  `refList`, or by default the branch it marks `default`, a remote one first.
+- **Commits**, with `commitList`, `commitDiff` and `refList`: up to 100 of the branch's commits
+  since the same base, each with its patch. Without a default branch, only a base picked in
+  Changes lists any.
 
-Each patch may be up to 10 MB, and every file section needs Git's `a/` and `b/` path prefixes.
+A patch prints nothing but file sections, each with Git's `a/` and `b/` path prefixes, up to
+10 MB; anything else fails the view and shows on the plugin's row.
 The panel reads only these patches, so **Ignore whitespace** does not change them and the
 unchanged lines around a change cannot be expanded. A base or revision that starts with `-` is
 refused. The mobile app shows Uncommitted and Changes, as it does for Git.

@@ -636,6 +636,16 @@ describe("ManifestVcsDriver", () => {
       });
       assert.isUndefined(bare.driver!.review);
       assert.isFalse(bare.driver!.capabilities?.supportsReviewDiff);
+      // A base comes from refList, so the branch view needs it too.
+      const unlisted = yield* setup({
+        extraManifest: {
+          commands: {
+            status: ["./bin/kite.mjs", "status"],
+            branchDiff: ["./bin/kite.mjs", "branch-diff", "{baseRef}"],
+          },
+        },
+      });
+      assert.deepStrictEqual(unlisted.driver!.capabilities?.reviewSources, []);
     }).pipe(Effect.provide(layer), Effect.scoped),
   );
 

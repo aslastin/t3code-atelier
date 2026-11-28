@@ -14,7 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 
 import type { VcsReviewOps } from "../vcs/VcsDriver.ts";
-import { filePatch, patchFileStats, unreadablePatchSections } from "./pluginCheckpoints.ts";
+import { readReviewPatch, reviewFileKey } from "./pluginCheckpoints.ts";
 
 // As Git's review previews: a bounded patch for a whole view, a larger one for a single file.
 const PREVIEW_PATCH_MAX_BYTES = 120_000;
@@ -38,12 +38,17 @@ export const pluginReviewSources = (
   manifest: VcsPluginManifest,
 ): ReadonlyArray<ReviewDiffPreviewSourceKind> => [
   ...(manifest.commands.diff ? (["working-tree"] as const) : []),
-  ...(manifest.commands.branchDiff ? (["branch-range"] as const) : []),
-  ...(manifest.commands.commitList && manifest.commands.commitDiff ? (["commit"] as const) : []),
+  // The base to compare with comes from `refList`: picked there, or the one it marks default.
+  ...(manifest.commands.refList && manifest.commands.branchDiff ? (["branch-range"] as const) : []),
+  ...(manifest.commands.refList && manifest.commands.commitList && manifest.commands.commitDiff
+    ? (["commit"] as const)
+    : []),
 ];
 
 export interface PluginReviewInput {
   readonly manifest: VcsPluginManifest;
+  /** Shows a broken patch on the plugin's row in Settings. */
+  readonly reportError: (operation: string, message: string) => Effect.Effect<void>;
   /** Prints the patch `diff`, `branchDiff` or `commitDiff` gives for the target. */
   readonly readPatch: (
     cwd: string,
@@ -104,9 +109,22 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
       ? Effect.fail(refuse(operation, cwd, `A ${name} cannot start with "-".`))
       : Effect.void;
 
+  // A patch is read and indexed once; a file's request takes its sections from there.
+  const load = Effect.fnUntraced(function* (cwd: string, target: PluginPatchTarget) {
+    const text = yield* input.readPatch(cwd, target);
+    const read = readReviewPatch(text);
+    // A part no file names would drop out of the list, and the view would look empty.
+    if (read.unreadable > 0) {
+      const command = PATCH_COMMANDS[target.kind];
+      const detail = `${command} printed ${read.unreadable === 1 ? "a part" : `${read.unreadable} parts`} that no file names: print only a Git-format patch, with a/ and b/ path prefixes.`;
+      yield* input.reportError(command, detail);
+      return yield* refuse(command, cwd, detail);
+    }
+    return { ...read, text };
+  });
   // A view's per-file requests reuse the patch its preview just read, instead of running the
-  // plugin once per file. A preview always reads afresh.
-  const patches = yield* Cache.makeWith((key: string) => input.readPatch(...fromPatchKey(key)), {
+  // plugin once per file.
+  const patches = yield* Cache.makeWith((key: string) => load(...fromPatchKey(key)), {
     capacity: 4,
     timeToLive: (exit) => (Exit.isSuccess(exit) ? "1 minute" : 0),
   });
@@ -130,24 +148,20 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     request: Parameters<VcsReviewOps["getDiffPreview"]>[0],
   ) {
     const key = patchKey(cwd, target);
+    // A preview reads afresh; a file read during it waits for its own fresh read, not the last.
     const patch =
       request.file === undefined
-        ? yield* input
-            .readPatch(cwd, target)
-            .pipe(Effect.tap((read) => Cache.set(patches, key, read)))
+        ? yield* Cache.invalidate(patches, key).pipe(
+            Effect.andThen(load(cwd, target)),
+            Effect.tap((read) => Cache.set(patches, key, read)),
+          )
         : yield* Cache.get(patches, key);
-    // A file the panel cannot name would drop out of the list, and the view would look empty.
-    const unreadable = unreadablePatchSections(patch);
-    if (unreadable > 0)
-      return yield* refuse(
-        PATCH_COMMANDS[target.kind],
-        cwd,
-        `${PATCH_COMMANDS[target.kind]} printed ${unreadable} file ${unreadable === 1 ? "section" : "sections"} without a/ and b/ path prefixes.`,
-      );
-    const scoped =
+    const fileKey =
       request.file === undefined
-        ? patch
-        : filePatch(patch, request.file.path, request.file.previousPath);
+        ? undefined
+        : reviewFileKey(request.file.path, request.file.previousPath);
+    const scoped = fileKey === undefined ? patch.text : (patch.sections.get(fileKey) ?? "");
+    const fileStat = fileKey === undefined ? undefined : patch.files.get(fileKey);
     const deferred = request.metadataOnly === true && request.file === undefined;
     const bounded = deferred
       ? { diff: "", truncated: false }
@@ -167,7 +181,7 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
       baseRef,
       headRef: target.kind === "commit" ? target.revision : null,
       diff: bounded.diff,
-      files: patchFileStats(scoped),
+      files: fileKey === undefined ? [...patch.files.values()] : fileStat ? [fileStat] : [],
       diffHash: digest(scoped),
       truncated: bounded.truncated,
       ...(deferred ? { patchesDeferred: true } : {}),

@@ -8,6 +8,7 @@ import {
   VcsPluginOutputError,
   VcsUnsupportedOperationError,
   type CheckpointRef,
+  type ReviewDiffChangeType,
   type ReviewDiffFileStat,
   type VcsError,
   type VcsPluginChangedFileStatus,
@@ -1629,54 +1630,50 @@ export function filterPatch(patch: string, paths: ReadonlySet<string>): string {
     .join("");
 }
 
-/** The section of a Git patch for one file, as the diff panel names it: new path, old path. */
-export function filePatch(patch: string, path: string, previousPath: string | null): string {
-  return patch
-    .split(/(?<![^\n])(?=diff --git )/)
-    .filter((section) => {
-      const header = diffHeaderPaths(section);
-      return header !== null && header[1] === path && header[0] === (previousPath ?? path);
-    })
-    .join("");
-}
-
-/** File sections whose paths cannot be read, such as ones printed with custom prefixes. */
-export function unreadablePatchSections(patch: string): number {
-  return patch
-    .split(/(?<![^\n])(?=diff --git )/)
-    .filter((section) => section.startsWith("diff --git ") && diffHeaderPaths(section) === null)
-    .length;
-}
-
 /** Each file section of a Git patch, with its paths and line counts. */
 function patchSections(patch: string) {
-  return patch.split(/(?<![^\n])(?=diff --git )/).flatMap((section) => {
-    const header = diffHeaderPaths(section);
+  return patch.split(/(?<![^\n])(?=diff --git )/).flatMap((text) => {
+    const header = diffHeaderPaths(text);
     if (header === null) return [];
-    const binary = section
+    const binary = text
       .split("\n")
       .some((line) => line === "GIT binary patch" || /^Binary files [\s\S]* differ$/.test(line));
     let additions = 0;
     let deletions = 0;
     // Header lines come before the first hunk; inside one, "+++i;" is an added "++i;".
     let inHunk = false;
-    for (const line of section.split("\n")) {
+    for (const line of text.split("\n")) {
       if (line.startsWith("@@")) inHunk = true;
       else if (!inHunk) continue;
       else if (line.startsWith("+")) additions++;
       else if (line.startsWith("-")) deletions++;
     }
     const [from, to] = header;
-    return [{ from, to, header: headerLines(section), binary, additions, deletions }];
+    return [{ from, to, header: headerLines(text), binary, additions, deletions, text }];
   });
 }
 
-/** Each file a Git patch changes, for the diff panel of plugins that only print patches. */
-export function patchFileStats(patch: string): ReviewDiffFileStat[] {
-  return patchSections(patch).map(({ from, to, header, binary, additions, deletions }) => ({
-    path: to,
-    previousPath: from === to ? null : from,
-    changeType:
+/** How the diff panel finds one file's sections: by old path, then new path. */
+export const reviewFileKey = (path: string, previousPath: string | null) =>
+  `${previousPath ?? path}\0${path}`;
+
+/**
+ * A Git patch read for the diff panel of plugins that only print patches: one record per file,
+ * as Git's numstat gives, and its sections, both by `reviewFileKey`; and how many parts no file names,
+ * such as a section with custom path prefixes or text that is no patch at all.
+ */
+export function readReviewPatch(patch: string) {
+  const unreadable = patch
+    .split(/(?<![^\n])(?=diff --git )/)
+    .filter((part) =>
+      part.startsWith("diff --git ") ? diffHeaderPaths(part) === null : part.trim() !== "",
+    ).length;
+  const files = new Map<string, ReviewDiffFileStat>();
+  const sections = new Map<string, string>();
+  for (const { from, to, header, binary, additions, deletions, text } of patchSections(patch)) {
+    const previousPath = from === to ? null : from;
+    const key = reviewFileKey(to, previousPath);
+    const changeType: ReviewDiffChangeType =
       header.some((line) => line.startsWith("new file mode ")) || header.includes("--- /dev/null")
         ? "new"
         : header.some((line) => line.startsWith("deleted file mode ")) ||
@@ -1686,10 +1683,24 @@ export function patchFileStats(patch: string): ReviewDiffFileStat[] {
             ? "change"
             : header.includes("similarity index 100%")
               ? "rename-pure"
-              : "rename-changed",
-    additions: binary ? 0 : additions,
-    deletions: binary ? 0 : deletions,
-  }));
+              : "rename-changed";
+    const counted = { additions: binary ? 0 : additions, deletions: binary ? 0 : deletions };
+    const seen = files.get(key);
+    // A file replaced by a link, or the reverse, is a deletion and an addition of one path.
+    files.set(
+      key,
+      seen === undefined
+        ? { path: to, previousPath, changeType, ...counted }
+        : {
+            ...seen,
+            changeType: seen.changeType === changeType ? changeType : "change",
+            additions: seen.additions + counted.additions,
+            deletions: seen.deletions + counted.deletions,
+          },
+    );
+    sections.set(key, (sections.get(key) ?? "") + text);
+  }
+  return { files, sections, unreadable };
 }
 
 /** `git diff --numstat -z` records for a Git patch, for plugins that only print patches. */
