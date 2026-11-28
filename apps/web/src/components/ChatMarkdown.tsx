@@ -1449,7 +1449,11 @@ const CHAT_MARKDOWN_COMPONENTS = {
           }}
         >
           {faviconHost && hasText && !isPullRequestAutolink ? (
-            <MarkdownExternalLinkContent host={faviconHost} plainText={plainHastText(node)}>
+            <MarkdownExternalLinkContent
+              host={faviconHost}
+              href={href}
+              plainText={plainHastText(node)}
+            >
               {linkChildren}
             </MarkdownExternalLinkContent>
           ) : (

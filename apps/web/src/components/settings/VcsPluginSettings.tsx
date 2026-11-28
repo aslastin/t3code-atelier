@@ -30,7 +30,8 @@ import { Switch } from "../ui/switch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SettingsSection } from "./settingsLayout";
 
-// Atelier fork: VCS plugins installed on the environment, with the way in and out.
+// Atelier fork: plugins installed on the environment, with the way in and out. VCS plugins are
+// listed here; host plugins are listed with the other hosts, from the same list.
 
 const STATUS_DOT: Record<PluginSummary["status"], string> = {
   available: "bg-success",
@@ -144,6 +145,10 @@ function PluginRow({
                 <li key={problem}>{problem}</li>
               ))}
             </ul>
+          ) : plugin.kind === "host" ? (
+            <p className="text-xs leading-normal text-muted-foreground/80">
+              <T>Host plugin. Its pull requests open in the browser.</T>
+            </p>
           ) : (
             <p className="text-xs leading-normal text-muted-foreground/80">
               {plugin.checkpoints.length > 0 ? (
@@ -240,12 +245,20 @@ function PluginRow({
               </T>
             </AlertDialogTitle>
             <AlertDialogDescription>
-              <T>
-                Its installed copy is deleted, and its repositories are no longer detected until you
-                import the plugin again. Until then they are plain folders, so file search and the
-                file tree may read every file in them, which on a large or mounted repository can be
-                slow. Turn it off instead to keep it installed and its repositories unread.
-              </T>
+              {plugin.kind === "host" ? (
+                <T>
+                  Its installed copy is deleted. Until you import the plugin again, the repositories
+                  it served have no host, so pull requests cannot be created or found there, and its
+                  links open like any other link.
+                </T>
+              ) : (
+                <T>
+                  Its installed copy is deleted, and its repositories are no longer detected until
+                  you import the plugin again. Until then they are plain folders, so file search and
+                  the file tree may read every file in them, which on a large or mounted repository
+                  can be slow. Turn it off instead to keep it installed and its repositories unread.
+                </T>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -359,6 +372,25 @@ function ImportForm({ environmentId }: { readonly environmentId: EnvironmentId }
 
 const EMPTY: PluginListResult = { plugins: [], directory: "" };
 
+/** Settings → Source control: host plugins on one environment, listed with the other hosts. */
+export function HostPluginRows({ environmentId }: { readonly environmentId: EnvironmentId }) {
+  const list = useEnvironmentQuery(
+    pluginEnvironment.list({ environmentId, input: {} }),
+    useMessages(),
+  );
+  const canManage = useAtomValue(pluginEnvironment.importFolder.permissionAtom(environmentId));
+  return (list.data ?? EMPTY).plugins
+    .filter((plugin) => plugin.kind === "host")
+    .map((plugin) => (
+      <PluginRow
+        key={plugin.id}
+        environmentId={environmentId}
+        plugin={plugin}
+        canManage={canManage}
+      />
+    ));
+}
+
 /** Settings → Source control: VCS plugins on one environment. */
 export function VcsPluginSettings({
   environmentId,
@@ -374,6 +406,7 @@ export function VcsPluginSettings({
   );
   const canManage = useAtomValue(pluginEnvironment.importFolder.permissionAtom(environmentId));
   const result = list.data ?? EMPTY;
+  const vcsPlugins = result.plugins.filter((plugin) => plugin.kind === "vcs");
 
   return (
     <SettingsSection
@@ -399,7 +432,7 @@ export function VcsPluginSettings({
         </Tooltip>
       }
     >
-      {result.plugins.map((plugin) => (
+      {vcsPlugins.map((plugin) => (
         <PluginRow
           key={plugin.id}
           environmentId={environmentId}
@@ -407,7 +440,7 @@ export function VcsPluginSettings({
           canManage={canManage}
         />
       ))}
-      {result.plugins.length === 0 ? (
+      {vcsPlugins.length === 0 ? (
         <p className="px-3 py-3 text-xs text-muted-foreground sm:px-4">
           {list.error ?? (
             <T>

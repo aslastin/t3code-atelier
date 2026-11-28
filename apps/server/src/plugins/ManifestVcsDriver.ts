@@ -8,6 +8,7 @@ import {
   VcsPluginPullOutput,
   VcsPluginPushOutput,
   VcsPluginRefsOutput,
+  VcsPluginRemoteListOutput,
   VcsPluginStatusOutput,
   VcsPluginWorktreeCreateOutput,
   VcsPluginWorktreeListOutput,
@@ -17,6 +18,7 @@ import {
   type VcsRef,
   type VcsStatusResult,
 } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -43,6 +45,8 @@ export interface ManifestVcsDriverInput {
    * stay serialized. */
   readonly locks?: { readonly native: Semaphore.Semaphore; readonly creating: Semaphore.Semaphore };
 }
+
+const REMOTES_TTL_MS = 60_000;
 
 /** Marker probes only: detection never starts a process. */
 const detectMarkerRoot = Effect.fn("ManifestVcsDriver.detectMarkerRoot")(function* (
@@ -257,6 +261,9 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
       hasUpstream: out.hasUpstream ?? false,
       aheadCount: out.aheadCount ?? 0,
       behindCount: out.behindCount ?? 0,
+      ...(out.aheadOfDefaultCount === undefined
+        ? {}
+        : { aheadOfDefaultCount: out.aheadOfDefaultCount }),
       pr: null,
     } satisfies VcsStatusResult;
   });
@@ -670,6 +677,12 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     repositoryRoot,
   });
 
+  // Status asks for the host every few seconds, and a repository's remotes rarely change.
+  const remotesByRoot = new Map<
+    string,
+    { readonly atMs: number; readonly remotes: VcsPluginRemoteListOutput["remotes"] }
+  >();
+
   const detectRepository: VcsDriver.VcsDriver["Service"]["detectRepository"] = Effect.fn(
     "ManifestVcsDriver.detectRepository",
   )(function* (cwd) {
@@ -716,10 +729,29 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     listWorkspaceFiles: Effect.fn("ManifestVcsDriver.listWorkspaceFiles")(function* () {
       return yield* unsupported("listWorkspaceFiles", "Plugins do not list workspace files.");
     }),
-    // Remotes only feed change-request hosts, which plugins do not have yet.
-    listRemotes: Effect.fn("ManifestVcsDriver.listRemotes")(function* () {
+    // Remotes only feed change-request hosts: a host plugin claims the repository by one.
+    listRemotes: Effect.fn("ManifestVcsDriver.listRemotes")(function* (cwd) {
+      const root = yield* repositoryRoot(cwd).pipe(Effect.orElseSucceed(() => cwd));
+      const now = yield* Clock.currentTimeMillis;
+      const cached = remotesByRoot.get(root);
+      // A plugin whose remotes cannot be read has no host, as one that lists none.
+      const listed =
+        cached !== undefined && now - cached.atMs < REMOTES_TTL_MS
+          ? cached.remotes
+          : runner.has("remoteList")
+            ? yield* json("remoteList", VcsPluginRemoteListOutput, cwd).pipe(
+                Effect.map((out) => out.remotes),
+                Effect.orElseSucceed(() => []),
+              )
+            : [];
+      if (cached?.remotes !== listed) remotesByRoot.set(root, { atMs: now, remotes: listed });
       return {
-        remotes: [],
+        remotes: listed.map((remote, index) => ({
+          name: remote.name ?? (index === 0 ? "origin" : `remote-${index + 1}`),
+          url: remote.url,
+          pushUrl: Option.none(),
+          isPrimary: index === 0,
+        })),
         freshness: {
           source: "live-local" as const,
           observedAt: yield* DateTime.now,

@@ -270,6 +270,14 @@ export interface SourceControlDefinition {
   readonly pickerLabel: string;
   /** Null for a host without a mark of its own; clients draw a generic change request glyph. */
   readonly icon: SourceControlIcon | null;
+  /** Atelier fork: a host plugin's mark as SVG markup, drawn as an image. */
+  readonly iconSvg?: string;
+  /** Atelier fork: marks links to a host plugin's change requests; `iconSvg` when absent. */
+  readonly changeRequestIconSvg?: string;
+  /** Atelier fork: the VCS kinds a host plugin serves. Absent means any, as for built-in hosts. */
+  readonly vcs?: ReadonlyArray<string>;
+  /** Atelier fork: true when the host's change requests have no view in the app. */
+  readonly changeRequestsOpenInBrowser?: boolean;
   /** Further words settings search finds this host by, besides its label. */
   readonly searchKeywords?: ReadonlyArray<string>;
   readonly credentials?: SourceControlHostCredentials;
@@ -381,6 +389,11 @@ export interface SourceControlDefinition {
    * Null when the key is not this host's. Persisted keys are built with it: output must not change.
    */
   readonly repositoryKeyFromRemote?: (key: string) => string | null;
+  /**
+   * Atelier fork: the key of a remote this host claims by its whole URL, for a host plugin whose
+   * repositories are keyed by its web address, not by the remote's. Null when it is not its own.
+   */
+  readonly repositoryKeyFromRemoteUrl?: (remoteUrl: string) => string | null;
   /**
    * For a host with more than one spelling of a repository key: the one every spelling compares
    * equal under. Null when the key is not this host's.
@@ -931,6 +944,10 @@ export function makeSourceControlDefinitionRegistry(
       return unknownRemoteProvider(remote);
     },
     repositoryKeyFromRemote: (remoteUrl) => {
+      for (const definition of definitions) {
+        const claimed = definition.repositoryKeyFromRemoteUrl?.(remoteUrl);
+        if (claimed != null) return claimed;
+      }
       const key = normalizeGitRemoteUrl(remoteUrl);
       const written = parseGitRemoteRepository(remoteUrl, { keepGitSuffix: true });
       if (written === null) return key;

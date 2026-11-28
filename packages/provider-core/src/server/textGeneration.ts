@@ -36,6 +36,8 @@ export interface PrContentGenerationInput {
   diffSummary: string;
   diffPatch: string;
   changeRequestTemplate?: string | undefined;
+  /** Atelier fork: a host plugin's guidance for writing in the host's format. */
+  changeRequestAuthoringHint?: string | undefined;
   threadContext?: string | undefined;
   policy?: TextGenerationPolicy | undefined;
   modelSelection: ModelSelection;

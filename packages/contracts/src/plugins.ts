@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
-import { IsoDateTime, NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { IsoDateTime, NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ChangeRequestState, SourceControlProviderKind } from "./sourceControl.ts";
 import { VcsDriverKind } from "./vcs.ts";
 
 // Atelier fork: plugins are folders under `<T3 home>/plugins/<id>/` with a declarative
@@ -9,7 +10,7 @@ import { VcsDriverKind } from "./vcs.ts";
 export const PLUGIN_PROTOCOL = "t3-plugin/1";
 export const PLUGIN_MANIFEST_FILE_NAME = "plugin.json";
 
-export const PluginKind = Schema.Literals(["vcs"]);
+export const PluginKind = Schema.Literals(["vcs", "host"]);
 export type PluginKind = typeof PluginKind.Type;
 
 export const VcsPluginCheckpointStrategy = Schema.Literals(["native", "changed-files", "full"]);
@@ -48,6 +49,8 @@ export const VcsPluginCommands = Schema.Struct({
   checkpointDelete: Schema.optionalKey(PluginArgv),
   changedFiles: Schema.optionalKey(PluginArgv),
   readFile: Schema.optionalKey(PluginArgv),
+  /** The repository's remotes, which a host plugin's `remotes.match` claims it by. */
+  remoteList: Schema.optionalKey(PluginArgv),
 });
 export type VcsPluginCommands = typeof VcsPluginCommands.Type;
 export type VcsPluginCommandName = keyof VcsPluginCommands;
@@ -74,6 +77,70 @@ export const VcsPluginManifest = Schema.Struct({
   commands: VcsPluginCommands,
 });
 export type VcsPluginManifest = typeof VcsPluginManifest.Type;
+
+const PluginSvgFile = TrimmedNonEmptyString;
+
+export const HostPluginCommands = Schema.Struct({
+  createChangeRequest: Schema.optionalKey(PluginArgv),
+  findByBranch: Schema.optionalKey(PluginArgv),
+});
+export type HostPluginCommands = typeof HostPluginCommands.Type;
+export type HostPluginCommandName = keyof HostPluginCommands;
+
+/** How the host names a change request, as "pull request", "pull requests" and "PR". */
+export const HostPluginChangeRequestTerms = Schema.Struct({
+  singular: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
+  plural: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
+  shortLabel: TrimmedNonEmptyString.check(Schema.isMaxLength(16)),
+});
+export type HostPluginChangeRequestTerms = typeof HostPluginChangeRequestTerms.Type;
+
+export const HostPluginManifest = Schema.Struct({
+  protocol: Schema.Literal(PLUGIN_PROTOCOL),
+  kind: Schema.Literal("host"),
+  id: SourceControlProviderKind,
+  label: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
+  icon: Schema.optionalKey(PluginSvgFile),
+  /** Marks links to the host's change requests; without it they use `icon`. */
+  changeRequestIcon: Schema.optionalKey(PluginSvgFile),
+  check: PluginArgv,
+  /** The VCS kinds whose repositories the host serves, such as `git` or a VCS plugin's id. */
+  vcs: Schema.Array(VcsDriverKind).check(Schema.isMinLength(1), Schema.isMaxLength(16)),
+  remotes: Schema.Struct({
+    /** Tested against each remote URL; its named groups become placeholders. */
+    match: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1_024)),
+  }),
+  webUrl: TrimmedNonEmptyString.check(Schema.isMaxLength(1_024)),
+  changeRequestUrl: TrimmedNonEmptyString.check(Schema.isMaxLength(1_024)),
+  changeRequest: Schema.optionalKey(HostPluginChangeRequestTerms),
+  body: Schema.optionalKey(
+    Schema.Struct({
+      /** A Markdown file with guidance for writing in the host's format. */
+      authoringHint: Schema.optionalKey(TrimmedNonEmptyString),
+    }),
+  ),
+  commands: Schema.optionalKey(HostPluginCommands),
+});
+export type HostPluginManifest = typeof HostPluginManifest.Type;
+
+export type PluginManifest = VcsPluginManifest | HostPluginManifest;
+
+/**
+ * What every client needs to recognize a host plugin's remotes and links and to draw its icons:
+ * the manifest without its commands, with the icon files read in.
+ */
+export const HostPluginDefinitionData = Schema.Struct({
+  id: SourceControlProviderKind,
+  label: TrimmedNonEmptyString,
+  vcs: Schema.Array(Schema.String),
+  remoteMatch: Schema.String,
+  webUrl: Schema.String,
+  changeRequestUrl: Schema.String,
+  changeRequest: Schema.optionalKey(HostPluginChangeRequestTerms),
+  iconSvg: Schema.NullOr(Schema.String),
+  changeRequestIconSvg: Schema.NullOr(Schema.String),
+});
+export type HostPluginDefinitionData = typeof HostPluginDefinitionData.Type;
 
 // What each operation prints on stdout, when it is JSON. Fields T3 can infer are optional.
 // Other commands print text: a patch, one subject per line, or a single revision.
@@ -106,6 +173,8 @@ export const VcsPluginStatusOutput = Schema.Struct({
   hasUpstream: Schema.optionalKey(Schema.Boolean),
   aheadCount: Schema.optionalKey(NonNegativeInt),
   behindCount: Schema.optionalKey(NonNegativeInt),
+  /** Commits on the branch that the default branch lacks: whether there is work to review. */
+  aheadOfDefaultCount: Schema.optionalKey(NonNegativeInt),
 });
 export type VcsPluginStatusOutput = typeof VcsPluginStatusOutput.Type;
 
@@ -153,6 +222,36 @@ export const VcsPluginWorktreeListOutput = Schema.Struct({
     }),
   ),
 });
+
+export const VcsPluginRemoteListOutput = Schema.Struct({
+  remotes: Schema.Array(
+    Schema.Struct({
+      /** Defaults to `origin`. */
+      name: Schema.optionalKey(TrimmedNonEmptyString),
+      /** For a VCS without remote URLs, `<vcs id>://<repository>`. */
+      url: TrimmedNonEmptyString,
+    }),
+  ),
+});
+export type VcsPluginRemoteListOutput = typeof VcsPluginRemoteListOutput.Type;
+
+export const HostPluginCreateChangeRequestOutput = Schema.Struct({
+  number: PositiveInt,
+  url: TrimmedNonEmptyString,
+});
+export type HostPluginCreateChangeRequestOutput = typeof HostPluginCreateChangeRequestOutput.Type;
+
+export const HostPluginFindByBranchOutput = Schema.NullOr(
+  Schema.Struct({
+    number: PositiveInt,
+    url: TrimmedNonEmptyString,
+    state: ChangeRequestState,
+    title: Schema.optionalKey(Schema.String),
+    /** The branch the change request targets, when the host says. */
+    base: Schema.optionalKey(TrimmedNonEmptyString),
+  }),
+);
+export type HostPluginFindByBranchOutput = typeof HostPluginFindByBranchOutput.Type;
 
 export const VcsPluginChangedFileStatus = Schema.Literals(["modified", "added", "deleted"]);
 export type VcsPluginChangedFileStatus = typeof VcsPluginChangedFileStatus.Type;
@@ -209,8 +308,12 @@ export const PluginSummary = Schema.Struct({
   ),
   /** SVG markup from the plugin folder, shown as an image. */
   iconSvg: Schema.NullOr(Schema.String),
+  /** A VCS plugin's strategies; empty for a host plugin. */
   checkpoints: Schema.Array(VcsPluginCheckpointStrategy),
+  /** False for a host plugin. */
   supportsWorktrees: Schema.Boolean,
+  /** A host plugin's definition, so the client that changed it knows the host at once. */
+  host: Schema.optionalKey(HostPluginDefinitionData),
   checkedAt: Schema.NullOr(IsoDateTime),
 });
 export type PluginSummary = typeof PluginSummary.Type;

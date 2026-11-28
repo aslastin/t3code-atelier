@@ -11548,6 +11548,7 @@
   "298ff7a5cf4e2568": "Unavailable",
   "f9d3262e4af5fe37": "Invalid manifest",
   "2f534072153fe558": "Turned off",
+  "4421add30153d1af": "Host plugin. Its pull requests open in the browser.",
   "1429bcf7bb4afc35": [
     "Checkpoints: ",
     {
@@ -11581,6 +11582,7 @@
     },
     " again"
   ],
+  "263396f3f6b954de": "Its installed copy is deleted. Until you import the plugin again, the repositories it served have no host, so pull requests cannot be created or found there, and its links open like any other link.",
   "a731cd5884db1089": "Its installed copy is deleted, and its repositories are no longer detected until you import the plugin again. Until then they are plain folders, so file search and the file tree may read every file in them, which on a large or mounted repository can be slow. Turn it off instead to keep it installed and its repositories unread.",
   "3ddf3f96e052bfab": "Import a plugin folder from this machine",
   "2d05b6a0c436fae4": "Import a plugin folder from the server",

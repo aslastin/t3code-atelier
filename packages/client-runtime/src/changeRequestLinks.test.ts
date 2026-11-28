@@ -13,6 +13,7 @@ import {
   resolveChangeRequestLinkTarget,
   resolvePullRequestPreviewTarget,
 } from "./changeRequestLinks.ts";
+import { sourceControlClients } from "./sourceControlClients.ts";
 
 describe("findProjectForChangeRequest", () => {
   const project = (identity: Record<string, unknown>) =>
@@ -158,6 +159,53 @@ describe("resolveChangeRequestLinkTarget", () => {
         lendHostProject: false,
       }),
     ).toBeNull();
+  });
+
+  it("leaves a host plugin's change request to the browser, in its own project too", () => {
+    sourceControlClients.setHostPlugins(local, [
+      {
+        id: SourceControlProviderKind.make("perch"),
+        label: "Perch",
+        vcs: ["kite"],
+        remoteMatch: "^kite://(?<repository>.+)$",
+        webUrl: "https://perch.example",
+        changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+        iconSvg: null,
+        changeRequestIconSvg: null,
+      },
+    ]);
+    const perch = {
+      id: ProjectId.make("perch"),
+      environmentId: local,
+      repositoryIdentity: {
+        canonicalKey: "perch.example/nest",
+        provider: SourceControlProviderKind.make("perch"),
+        displayName: "nest",
+        locator: { source: "git-remote", remoteName: "origin", remoteUrl: "kite://nest" },
+      } satisfies RepositoryIdentity,
+    };
+    const perchUrl = "https://perch.example/nest/review/7";
+    // The link is one of the project's own change requests, so only the host keeps it out.
+    expect(sourceControlClients.findByChangeRequestUrl(perchUrl)?.kind).toBe("perch");
+    expect(
+      resolveChangeRequestLinkTarget({
+        url: perchUrl,
+        projects: [perch],
+        configLoaded: loaded,
+        environmentId: local,
+        projectId: perch.id,
+        lendHostProject: true,
+      }),
+    ).toBeNull();
+    expect(
+      resolvePullRequestPreviewTarget({
+        environmentId: local,
+        projects: [perch],
+        pullRequestsEnabled: true,
+        url: perchUrl,
+      }),
+    ).toBeNull();
+    sourceControlClients.setHostPlugins(local, []);
   });
 });
 

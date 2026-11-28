@@ -1,8 +1,12 @@
 import type { ProjectId, ScopedThreadRef, ThreadPullRequestLink } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
 import {
+  hostPluginChangeRequestIconSvg,
   sourceControlClients,
+  sourceControlClientsVersionAtom,
   UNKNOWN_SOURCE_CONTROL_CLIENT,
 } from "@t3tools/client-runtime/source-control-clients";
+import { HostPluginIcon } from "../HostPluginIcon";
 import {
   type PullRequestListLine,
   pullRequestListLines,
@@ -125,9 +129,12 @@ function LinkRowImpl({
   const snapshot = link.snapshot;
   const open = snapshot === null || snapshot.state === "open";
   const watching = link.watch !== undefined;
+  useAtomValue(sourceControlClientsVersionAtom);
   const linkHost =
     sourceControlClients.findByChangeRequestUrl(link.url) ?? UNKNOWN_SOURCE_CONTROL_CLIENT;
   const linkHostActions = linkHost.changeRequestActions;
+  // Atelier fork: a host plugin marks its change requests with an icon of its own.
+  const hostPluginIcon = hostPluginChangeRequestIconSvg(linkHost);
   const actionEntry =
     projectId !== null && snapshot !== null && snapshot.state !== "merged"
       ? {
@@ -201,14 +208,19 @@ function LinkRowImpl({
       >
         <PullRequestRowLines
           number={
-            <Tooltip>
-              <TooltipTrigger render={<span className={PULL_REQUEST_ROW_NUMBER_CLASS} />}>
-                #{link.number}
-              </TooltipTrigger>
-              <TooltipPopup>
-                {resolve(SOURCE_LABELS[link.source])} · <RelativeTime timestamp={link.linkedAt} />
-              </TooltipPopup>
-            </Tooltip>
+            <>
+              {hostPluginIcon === null ? null : (
+                <HostPluginIcon svg={hostPluginIcon} className="mr-1 inline-block size-3.5" />
+              )}
+              <Tooltip>
+                <TooltipTrigger render={<span className={PULL_REQUEST_ROW_NUMBER_CLASS} />}>
+                  #{link.number}
+                </TooltipTrigger>
+                <TooltipPopup>
+                  {resolve(SOURCE_LABELS[link.source])} · <RelativeTime timestamp={link.linkedAt} />
+                </TooltipPopup>
+              </Tooltip>
+            </>
           }
           title={snapshot?.title ?? link.repository}
           signals={

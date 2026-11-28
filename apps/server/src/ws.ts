@@ -237,6 +237,7 @@ import * as ProjectCloneTracker from "./project/ProjectCloneTracker.ts";
 import * as TopicService from "./topics/TopicService.ts";
 import * as PluginService from "./plugins/PluginService.ts";
 import { VcsPluginDrivers } from "./plugins/VcsPluginDrivers.ts";
+import { HostPluginDrivers } from "./plugins/HostPluginDrivers.ts";
 import * as RepositoryIdentityResolver from "./project/RepositoryIdentityResolver.ts";
 import * as WorktreeSetupTracker from "./project/WorktreeSetupTracker.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
@@ -1540,6 +1541,9 @@ export const layerWsRpc = (
       const projectCloneTracker = yield* ProjectCloneTracker.ProjectCloneTracker;
       const topics = yield* TopicService.TopicService;
       const plugins = yield* PluginService.PluginService;
+      // Absent only where a test builds the routes without the plugin service's context.
+      const hostPlugins = Option.getOrUndefined(yield* Effect.serviceOption(HostPluginDrivers));
+      const hostPluginData = () => hostPlugins?.entries().map((entry) => entry.data) ?? [];
       const withProjectLookup = <A, E>(effect: Effect.Effect<A, E>) =>
         Option.match(vcsRegistry, {
           onNone: () => effect,
@@ -1922,6 +1926,7 @@ export const layerWsRpc = (
           newProjectsRoot: managedFolders.namedProjectsRoot,
           ...(lastEventLoopStall === undefined ? {} : { lastEventLoopStall }),
           serverTime: DateTime.formatIso(yield* DateTime.now),
+          hostPlugins: hostPluginData(),
         };
       });
 
@@ -3557,13 +3562,33 @@ export const layerWsRpc = (
                 })),
               );
 
+              // Atelier fork: gated like the events above, which older clients reject.
+              const hostPluginUpdates =
+                input.hostPlugins === true && hostPlugins !== undefined
+                  ? hostPlugins.changes.pipe(
+                      Stream.map(hostPluginData),
+                      (updates) => Stream.concat(rpcInitialItems([config.hostPlugins]), updates),
+                      Stream.changesWith(
+                        (previous, next) => JSON.stringify(previous) === JSON.stringify(next),
+                      ),
+                      Stream.drop(1),
+                      Stream.map((plugins) => ({
+                        version: 1 as const,
+                        type: "hostPluginsUpdated" as const,
+                        payload: { hostPlugins: plugins },
+                      })),
+                    )
+                  : Stream.empty;
               const liveUpdates = Stream.merge(
                 keybindingsUpdates,
                 Stream.merge(
                   providerStatuses,
                   Stream.merge(
                     settingsUpdates,
-                    Stream.merge(environmentThemeUpdates, usageLimitSourceUpdates),
+                    Stream.merge(
+                      environmentThemeUpdates,
+                      Stream.merge(usageLimitSourceUpdates, hostPluginUpdates),
+                    ),
                   ),
                 ),
               );

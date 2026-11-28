@@ -11538,6 +11538,7 @@
   "298ff7a5cf4e2568": "Indisponível",
   "f9d3262e4af5fe37": "Manifesto inválido",
   "2f534072153fe558": "Desativado",
+  "4421add30153d1af": "Plugin de host. Os pull requests dele abrem no navegador.",
   "1429bcf7bb4afc35": [
     "Checkpoints: ",
     {
@@ -11571,6 +11572,7 @@
     },
     " novamente"
   ],
+  "263396f3f6b954de": "A cópia instalada é excluída. Até você importar o plugin novamente, os repositórios que ele atendia ficam sem host, então não é possível criar nem encontrar pull requests neles, e os links dele abrem como qualquer outro link.",
   "a731cd5884db1089": "A cópia instalada é excluída, e os repositórios dele deixam de ser detectados até você importar o plugin novamente. Até lá, eles são pastas comuns, então a busca de arquivos e a árvore de arquivos podem ler todos os arquivos deles, o que pode ser lento em um repositório grande ou montado. Desative-o em vez disso para mantê-lo instalado e os repositórios dele sem leitura.",
   "3ddf3f96e052bfab": "Importar uma pasta de plugin desta máquina",
   "2d05b6a0c436fae4": "Importar uma pasta de plugin do servidor",

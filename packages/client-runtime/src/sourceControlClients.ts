@@ -1,4 +1,5 @@
-import { builtInSourceControlDefinitions } from "@t3tools/source-control-definitions/registry";
+import { makeBuiltInSourceControlDefinitions } from "@t3tools/source-control-definitions/registry";
+import { makeHostPluginDefinitionRegistry } from "@t3tools/source-control-core/shared/hostPlugin";
 import {
   HostCredentialSettings,
   readSourceControlHostSettings,
@@ -6,6 +7,7 @@ import {
   type SourceControlDefinition,
 } from "@t3tools/source-control-core/shared/definition";
 import type { ServerSettings, SourceControlAppAccessInput } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import { parseGitRemoteRepository } from "@t3tools/shared/git";
 
 export {
@@ -23,7 +25,19 @@ export {
   type SourceControlIcon,
 } from "@t3tools/source-control-core/shared/definition";
 
-export const sourceControlClients = builtInSourceControlDefinitions;
+export {
+  hostPluginChangeRequestIconSvg,
+  hostPluginLinkIconSvg,
+} from "@t3tools/source-control-core/shared/hostPlugin";
+
+/**
+ * Atelier fork: the built-in hosts plus the hosts each connected environment's host plugins add.
+ * Kinds are global: when two environments send different plugins under one id, the first keeps
+ * it. Read its members when used, and subscribe to re-render when an environment's plugins change.
+ */
+export const sourceControlClients = makeHostPluginDefinitionRegistry((plugins) =>
+  makeBuiltInSourceControlDefinitions({ tanStackSource: true, plugins }),
+);
 
 /** The saved per-hostname accounts and tokens of a host whose definition has `credentials`. */
 export function readHostCredentialSettings(
@@ -64,3 +78,12 @@ export function appSignInTargetForRemote(remoteUrl: string): {
     input: { provider: definition.kind, host: parsed.host, repository },
   };
 }
+
+/**
+ * Atelier fork: counts changes to the hosts environments' plugins add. A component that draws a
+ * host's name, icon or links reads it, so it draws again when a plugin comes or goes.
+ */
+export const sourceControlClientsVersionAtom = Atom.make((get) => {
+  get.addFinalizer(sourceControlClients.subscribe(() => get.refreshSelf()));
+  return sourceControlClients.version();
+}).pipe(Atom.keepAlive, Atom.withLabel("source-control-clients:version"));

@@ -5374,6 +5374,7 @@
   "ae49da4c03c3c8e2": "Signed in. {host} requests use the app's higher rate limit, in repositories where the app is installed.",
   "655aaab297ef891e": "Install on an organization",
   "1f01e7c3e6e68c8b": "Enter {code}",
+  "7ed8adb832391d1e": "Host plugin. Its pull requests open in the browser.",
   "8367aa23b6d68e01": "Checkpoints: {strategies}",
   "dc37e42339816cde": "No checkpoints: turns in its repositories cannot be diffed or rolled back.",
   "42a02a4b27828027": "Unavailable",

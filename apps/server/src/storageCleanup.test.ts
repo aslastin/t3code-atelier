@@ -377,6 +377,8 @@ const cleanupFixture = (
       ? `${repo}/kite-feature`
       : `${config.worktreesDir}/kite-feature`;
     let nativeCheckpointRoots: ReadonlyArray<string> = [];
+    // What the host plugin's `findByBranch` says of the plugin worktree's branch.
+    let pluginPullRequest: "open" | "merged" | "closed" | null = null;
     let pluginStatus = {
       refName: "feature",
       files: [] as ReadonlyArray<{ readonly path: string; readonly untracked?: boolean }>,
@@ -630,6 +632,21 @@ const cleanupFixture = (
       ),
       Effect.provideService(GitManager.GitManager, {
         invalidateStatus: () => Effect.void,
+        branchPullRequest: (input: { readonly cwd: string; readonly branch: string }) =>
+          Effect.sync(() =>
+            pluginPullRequest !== null && input.cwd === pluginWorktree
+              ? {
+                  number: 41,
+                  title: "Feature",
+                  url: "https://perch.example/nest/review/41",
+                  baseRef: "?",
+                  headRef: input.branch,
+                  state: pluginPullRequest,
+                  updatedAt: null,
+                  repositoryKey: "perch.example/nest",
+                }
+              : null,
+          ),
       } as unknown as GitManager.GitManager["Service"]),
       Effect.provideService(TerminalManager.TerminalManager, {
         subscribeMetadata: (
@@ -663,6 +680,9 @@ const cleanupFixture = (
       pluginWorktree,
       setNativeCheckpointRoots: (next: ReadonlyArray<string>) => {
         nativeCheckpointRoots = next;
+      },
+      setPluginPullRequest: (next: typeof pluginPullRequest) => {
+        pluginPullRequest = next;
       },
       setPluginStatus: (next: typeof pluginStatus) => {
         pluginStatus = next;
@@ -2318,21 +2338,55 @@ describe("VCS plugin worktrees", () => {
       keepWhen: "tracked-changes" as const,
       removed: true,
     },
+    // The merged rule alone: the host plugin's word on the branch is the only merge signal.
+    {
+      name: "a live thread's worktree whose pull request merged",
+      recreates: true,
+      pullRequest: "merged" as const,
+      removed: true,
+    },
+    {
+      name: "a live thread's worktree whose pull request is still open",
+      recreates: true,
+      pullRequest: "open" as const,
+      reason: "Not merged",
+    },
+    {
+      name: "a live thread's worktree whose pull request closed unmerged",
+      recreates: true,
+      pullRequest: "closed" as const,
+      reason: "Not merged",
+    },
+    {
+      name: "a worktree whose pull request merged but which holds changes",
+      recreates: true,
+      pullRequest: "merged" as const,
+      files: [{ path: "a.txt" }],
+      reason: "Has uncommitted changes (1 file)",
+    },
   ])("removes or keeps $name through the plugin", (row) =>
     Effect.gen(function* () {
       yield* TestClock.setTime(NOW_MS);
       const fixture = yield* cleanupFixture(
-        row.keepWhen
+        row.pullRequest
           ? {
               ...DEFAULT_SERVER_SETTINGS.storageCleanup,
-              worktreeAfterDays: 8,
-              worktreeOnDelete: true,
-              worktreeKeepWhen: row.keepWhen,
+              worktreeAfterDays: null,
+              worktreeSettledAfterDays: null,
+              worktreeOnMerge: true,
             }
-          : undefined,
+          : row.keepWhen
+            ? {
+                ...DEFAULT_SERVER_SETTINGS.storageCleanup,
+                worktreeAfterDays: 8,
+                worktreeOnDelete: true,
+                worktreeKeepWhen: row.keepWhen,
+              }
+            : undefined,
         undefined,
         { recreates: row.recreates === true },
       );
+      fixture.setPluginPullRequest(row.pullRequest ?? null);
       const thread = shell({ branch: "feature", worktreePath: fixture.pluginWorktree });
       if (row.native)
         fixture.setNativeCheckpointRoots([yield* fixture.fs.realPath(fixture.pluginWorktree)]);
@@ -2353,9 +2407,11 @@ describe("VCS plugin worktrees", () => {
         path: fixture.pluginWorktree,
         outcome: row.removed ? "removed" : "kept",
         reason: row.removed
-          ? row.deleted
-            ? "Thread was deleted"
-            : "Inactive for 30 days"
+          ? row.pullRequest
+            ? "Pull request was merged"
+            : row.deleted
+              ? "Thread was deleted"
+              : "Inactive for 30 days"
           : row.reason,
       });
       expect(yield* fixture.fs.exists(fixture.pluginWorktree)).toBe(row.removed !== true);

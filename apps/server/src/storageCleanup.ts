@@ -307,7 +307,11 @@ function worktreeSettlementChain(
   return chain;
 }
 
-/** Squash/rebase merges require the merged PR to name this exact head commit. */
+/**
+ * Squash/rebase merges require the merged PR to name this exact head commit. Atelier fork: a VCS
+ * plugin's worktree has no default branch or head commit the server can read, so null there
+ * leaves the host's word on the branch as the only signal.
+ */
 export function storageCleanupPullRequestMerged(
   pullRequest: Pick<
     GitManager.GitBranchPullRequest,
@@ -315,8 +319,8 @@ export function storageCleanupPullRequestMerged(
   > | null,
   worktree: {
     readonly branch: string;
-    readonly defaultBranch: string;
-    readonly headSha: string;
+    readonly defaultBranch: string | null;
+    readonly headSha: string | null;
     readonly integrated: boolean;
   },
 ): boolean {
@@ -324,8 +328,8 @@ export function storageCleanupPullRequestMerged(
     pullRequest?.state === "merged" &&
     (worktree.integrated ||
       (pullRequest.headRef === worktree.branch &&
-        pullRequest.baseRef === worktree.defaultBranch &&
-        pullRequest.headSha === worktree.headSha))
+        (worktree.defaultBranch === null || pullRequest.baseRef === worktree.defaultBranch) &&
+        (worktree.headSha === null || pullRequest.headSha === worktree.headSha)))
   );
 }
 
@@ -1767,13 +1771,15 @@ const make = Effect.gen(function* () {
             guardedPath,
           );
         }
-        // Atelier fork: a VCS plugin's worktree goes through the plugin. Only age, settling and
-        // deletion apply; the merge and unchanged rules read Git history a plugin does not expose.
+        // Atelier fork: a VCS plugin's worktree goes through the plugin. Age, settling and
+        // deletion apply, and the merge rule when a host plugin says the branch's pull request
+        // merged; the unchanged rule reads Git history a plugin does not expose.
         const pluginKind = yield* pluginWorktreeKind(worktreePath, project.workspaceRoot);
         if (pluginKind === UNVERIFIED_PLUGIN)
           return keep("its VCS plugin is off, did not answer, or does not list it");
         if (pluginKind !== null) {
-          if (!eligible) return keep(notDueReason);
+          const mergeApplies = settings.worktreeOnMerge && thread.branch !== null;
+          if (!eligible && !mergeApplies) return keep(notDueReason);
           const pluginPathReason = yield* worktreePathReason(worktreePath, false);
           if (pluginPathReason !== null) return keep(pluginPathReason);
           const first = yield* pluginWorktreeState(worktreePath, thread.branch, settings);
@@ -1782,6 +1788,20 @@ const make = Effect.gen(function* () {
           if (first.branchChanged) {
             if (!deleted) yield* followBranch(thread.worktreePath!);
             return keep("repository or branch changed");
+          }
+          if (!eligible && thread.branch !== null) {
+            const pullRequest = yield* gitManager.branchPullRequest(
+              { cwd: worktreePath, branch: thread.branch },
+              { refresh: true },
+            );
+            eligible = storageCleanupPullRequestMerged(pullRequest, {
+              branch: thread.branch,
+              defaultBranch: null,
+              headSha: null,
+              integrated: false,
+            });
+            if (!eligible) return keep(notDueReason);
+            removalReason = "pull request was merged";
           }
           // A live thread's next turn brings its checkout back: the plugin checks the branch out
           // again, so the repository must still list it once the worktree is gone.

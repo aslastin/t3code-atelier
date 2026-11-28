@@ -5366,6 +5366,7 @@
   "ae49da4c03c3c8e2": "Sesión iniciada. Las solicitudes a {host} usan el límite de solicitudes más alto de la app en los repositorios donde está instalada.",
   "655aaab297ef891e": "Instalar en una organización",
   "1f01e7c3e6e68c8b": "Introduce {code}",
+  "7ed8adb832391d1e": "Plugin de host. Sus pull requests se abren en el navegador.",
   "8367aa23b6d68e01": "Puntos de control: {strategies}",
   "dc37e42339816cde": "Sin puntos de control: los turnos en sus repositorios no se pueden comparar ni revertir.",
   "42a02a4b27828027": "No disponible",

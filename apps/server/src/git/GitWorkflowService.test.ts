@@ -21,6 +21,7 @@ import * as GitWorkflowService from "./GitWorkflowService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import { testVcsDriver } from "../vcs/testing/testVcsDriver.ts";
+import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowService", (it) => {
   it.effect("finds a name among the refs of every namespace", () =>
@@ -360,6 +361,180 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       // A branch the plugin keeps would be created again on the retry.
       const kept = yield* missingFolder!.discard("trunk").pipe(Effect.flip);
       assert.include(kept.message, "keeps the branch trunk");
+    }),
+  );
+
+  it.effect("opens a change request through the host plugin serving a driver's repository", () =>
+    Effect.gen(function* () {
+      const cwd = "/kite-repo";
+      const kind = VcsDriverKind.make("kite");
+      const capabilities: VcsDriverCapabilities = {
+        kind,
+        supportsWorktrees: false,
+        supportsBookmarks: false,
+        supportsAtomicSnapshot: false,
+        supportsCommit: true,
+        supportsPush: true,
+        supportsPushDefaultRemote: false,
+        supportsReviewDiff: false,
+        supportsSparseCheckout: false,
+        ignoreClassifier: "native",
+      };
+      const calls: string[] = [];
+      let pushed = false;
+      const status = (): VcsStatusResult => ({
+        isRepo: true,
+        isDefaultRef: false,
+        refName: "feature",
+        hasPrimaryRemote: true,
+        hasWorkingTreeChanges: false,
+        workingTree: { files: [], insertions: 0, deletions: 0 },
+        hasUpstream: pushed,
+        aheadCount: 0,
+        behindCount: 0,
+        pr: null,
+      });
+      const handle = {
+        kind,
+        driver: testVcsDriver({
+          capabilities,
+          workflow: {
+            status: () => Effect.sync(status),
+            push: () =>
+              Effect.sync(() => {
+                calls.push("push");
+                pushed = true;
+                return { status: "pushed" as const };
+              }),
+            recentCommitSubjects: () => Effect.succeed(["Teach kites to land"]),
+          },
+        }),
+        repository: {
+          rootPath: cwd,
+          metadataPath: null,
+          kind,
+          freshness: {
+            source: "live-local" as const,
+            observedAt: yield* DateTime.now,
+            expiresAt: Option.none(),
+          },
+        },
+      };
+      const provider = { kind: "perch", name: "Perch", baseUrl: "https://perch.example" } as never;
+      let creates = true;
+      let found: GitManager.GitBranchPullRequest | null = null;
+      const pullRequest = (state: "open" | "merged"): GitManager.GitBranchPullRequest => ({
+        number: 41,
+        title: "Teach kites to land",
+        url: "https://perch.example/nest/review/41",
+        baseRef: "trunk",
+        headRef: "feature",
+        state,
+        updatedAt: null,
+        repositoryKey: "perch.example/nest",
+      });
+      const contentInputs: Array<Record<string, unknown>> = [];
+      const workflow = yield* GitWorkflowService.make.pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({
+              hasAdditionalDrivers: true,
+              detect: () => Effect.succeed(handle),
+              resolve: () => Effect.succeed(handle),
+            }),
+            Layer.mock(GitVcsDriver.GitVcsDriver)({}),
+            Layer.mock(GitManager.GitManager)({
+              writePullRequestContent: (input) =>
+                Effect.sync(() => {
+                  contentInputs.push(input);
+                  return { title: "Teach kites to land", body: "Softer landings." };
+                }),
+            }),
+            Layer.mock(PluginChangeRequests)({
+              handles: () => Effect.succeed(true),
+              host: () => Effect.sync(() => ({ provider, creates })),
+              defaultBranch: () => Effect.succeed("trunk"),
+              find: () => Effect.sync(() => found),
+              create: (input) =>
+                Effect.sync(() => {
+                  calls.push(`create ${input.branch} -> ${input.baseBranch}: ${input.title}`);
+                  found = pullRequest("open");
+                  return {
+                    status: "created" as const,
+                    url: found.url,
+                    number: found.number,
+                    baseBranch: "trunk",
+                    headBranch: "feature",
+                    title: input.title,
+                  };
+                }),
+            }),
+          ),
+        ),
+      );
+
+      // Status names the host and says a change request can be opened from this branch.
+      const before = yield* workflow.status({ cwd });
+      assert.deepInclude(before, { sourceControlProvider: provider, pr: null });
+      assert.strictEqual(before.capabilities?.supportsChangeRequests, true);
+      assert.strictEqual(before.aheadOfDefaultCount, 1);
+
+      const phases: string[] = [];
+      const result = yield* workflow.runStackedAction(
+        { cwd, actionId: "pr", action: "create_pr", projectId: ProjectId.make("project-1") },
+        {
+          progressReporter: {
+            publish: (event) =>
+              Effect.sync(() => {
+                if (event.kind === "action_started") phases.push(...event.phases);
+              }),
+          },
+        },
+      );
+      // An unpushed branch is pushed first; the body is written from the driver's log.
+      assert.deepEqual(phases, ["push", "pr"]);
+      assert.deepEqual(calls, ["push", "create feature -> trunk: Teach kites to land"]);
+      assert.deepInclude(contentInputs[0], {
+        baseBranch: "trunk",
+        headBranch: "feature",
+        subjects: ["Teach kites to land"],
+        projectId: "project-1",
+      });
+      assert.deepInclude(result.pr, { status: "created", number: 41 });
+      // No plugin is installed here, so the host's own terms are the generic ones.
+      assert.deepEqual(result.toast, {
+        title: "Created change request #41",
+        description: "Teach kites to land",
+        cta: {
+          kind: "open_pr",
+          label: "View change request",
+          url: "https://perch.example/nest/review/41",
+        },
+      });
+
+      // The branch's change request then shows in status, and a second request reopens it.
+      assert.deepInclude((yield* workflow.status({ cwd })).pr, { number: 41, state: "open" });
+      const again = yield* workflow.runStackedAction({
+        cwd,
+        actionId: "again",
+        action: "create_pr",
+      });
+      assert.deepInclude(again.pr, { status: "opened_existing", number: 41 });
+      assert.strictEqual(calls.length, 2);
+      found = pullRequest("merged");
+      assert.strictEqual((yield* workflow.remoteStatus({ cwd }))?.pr?.state, "merged");
+
+      // A host that cannot create leaves the action unsupported, before anything runs.
+      creates = false;
+      found = null;
+      const refused = yield* workflow
+        .runStackedAction({ cwd, actionId: "refused", action: "commit_push_pr" })
+        .pipe(Effect.flip);
+      assert.include(refused, { _tag: "VcsUnsupportedOperationError", operation: "create_pr" });
+      assert.strictEqual(
+        (yield* workflow.status({ cwd })).capabilities?.supportsChangeRequests,
+        false,
+      );
     }),
   );
 

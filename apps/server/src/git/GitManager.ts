@@ -66,6 +66,8 @@ import {
 } from "../sourceControl/threadPullRequests.ts";
 import { worktreeProjectFolder } from "../workspace/worktreeProjectPath.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
+import { HostPluginDrivers } from "../plugins/HostPluginDrivers.ts";
+import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
 
 import { GitManagerError, GitPullRequestMaterializationError } from "@t3tools/contracts";
 import {
@@ -171,6 +173,14 @@ export class GitManager extends Context.Service<
         readonly includeHeadRepository?: boolean;
       },
     ) => Effect.Effect<GitBranchPullRequest | null, GitManagerServiceError>;
+    /**
+     * Atelier fork: the pull request of a thread's own branch, read where the thread works: its
+     * worktree while that folder exists, else its project.
+     */
+    readonly threadBranchPullRequest: (
+      threadId: ThreadId,
+      options?: { readonly refresh?: boolean },
+    ) => Effect.Effect<GitBranchPullRequest | null, GitManagerServiceError>;
     /** Whether T3 checked this pull request out onto the branch, which ties it to later threads. */
     readonly checkedOutPullRequest: (input: {
       readonly cwd: string;
@@ -209,6 +219,21 @@ export class GitManager extends Context.Service<
       { readonly commitMessage: string; readonly branch?: string | undefined },
       GitManagerServiceError
     >;
+    /**
+     * Atelier fork: a change request's title and body for a branch another VCS describes, written
+     * as for Git with the same model, style, thread context and host guidance.
+     */
+    readonly writePullRequestContent: (input: {
+      readonly cwd: string;
+      readonly threadId?: ThreadId | undefined;
+      readonly projectId?: ProjectId | undefined;
+      readonly baseBranch: string;
+      readonly headBranch: string;
+      /** The VCS's recent commit subjects, newest first. */
+      readonly subjects?: ReadonlyArray<string> | undefined;
+      readonly diffSummary?: string | undefined;
+      readonly diffPatch?: string | undefined;
+    }) => Effect.Effect<{ readonly title: string; readonly body: string }, GitManagerServiceError>;
     /** Pushes the checkout's branch when needed, then opens its PR or returns the one already open. */
     readonly createPullRequest: (input: {
       readonly cwd: string;
@@ -343,7 +368,11 @@ interface BranchHeadContext {
 }
 
 export function pullRequestRepositoryKey(value: string): string | null {
-  const repositoryUrl = sourceControlDefinitions.parseChangeRequestUrl(value)?.link.repositoryUrl;
+  const parsed = sourceControlDefinitions.parseChangeRequestUrl(value);
+  // Atelier fork: a host plugin keys a repository under its web address, as the link names it.
+  if (parsed?.definition.changeRequestsOpenInBrowser === true)
+    return `${parsed.link.host}/${parsed.link.repository}`;
+  const repositoryUrl = parsed?.link.repositoryUrl;
   return repositoryUrl === undefined
     ? null
     : sourceControlDefinitions.repositoryKeyFromRemote(repositoryUrl);
@@ -800,6 +829,14 @@ export const make = Effect.gen(function* () {
   const path = yield* Path.Path;
 
   const sourceControlProvider = (cwd: string) => sourceControlProviders.resolve({ cwd });
+  // Atelier fork: a VCS plugin's repository reads and opens change requests through its host
+  // plugin, and a host plugin may say how to write for its format.
+  const pluginChangeRequests = Option.getOrUndefined(
+    yield* Effect.serviceOption(PluginChangeRequests),
+  );
+  const hostPlugins = Option.getOrUndefined(yield* Effect.serviceOption(HostPluginDrivers));
+  const changeRequestAuthoringHint = (kind: string) =>
+    hostPlugins?.entries().find((entry) => entry.kind === kind)?.authoringHint ?? undefined;
   // Git fetches from a remote's first URL; `config --get` returns the last of several.
   const readRemoteUrl = (cwd: string, remoteName: string) =>
     gitCore
@@ -2846,6 +2883,7 @@ export const make = Effect.gen(function* () {
                 )
               : undefined;
           const threadContext = yield* readThreadContext(threadId);
+          const authoringHint = changeRequestAuthoringHint(provider.kind);
 
           return yield* textGeneration.generatePrContent({
             cwd,
@@ -2855,6 +2893,7 @@ export const make = Effect.gen(function* () {
             diffSummary: limitContext(rangeContext.diffSummary, 20_000),
             diffPatch: limitContext(rangeContext.diffPatch, 60_000),
             ...(changeRequestTemplate ? { changeRequestTemplate } : {}),
+            ...(authoringHint ? { changeRequestAuthoringHint: authoringHint } : {}),
             ...(threadContext ? { threadContext } : {}),
             ...(policy ? { policy } : {}),
             modelSelection: settings.modelSelection,
@@ -2866,6 +2905,10 @@ export const make = Effect.gen(function* () {
   const createPullRequest: GitManager["Service"]["createPullRequest"] = Effect.fn(
     "GitManager.createPullRequest",
   )(function* (input) {
+    if (pluginChangeRequests !== undefined && (yield* pluginChangeRequests.handles(input.cwd)))
+      return yield* pluginChangeRequests
+        .pushAndCreate(input)
+        .pipe(Effect.ensuring(invalidateStatus(input.cwd)));
     const status = yield* gitCore.statusDetails(input.cwd);
     const needsPush = yield* createPrNeedsPush(input.cwd, status);
     if (needsPush && status.branch) {
@@ -3307,6 +3350,8 @@ export const make = Effect.gen(function* () {
   const branchPullRequest: GitManager["Service"]["branchPullRequest"] = Effect.fn(
     "branchPullRequest",
   )(function* ({ cwd, branch }, options) {
+    if (pluginChangeRequests !== undefined && (yield* pluginChangeRequests.handles(cwd)))
+      return yield* pluginChangeRequests.find({ cwd, branch, refresh: options?.refresh });
     const cacheCwd = yield* normalizeStatusCacheKey(cwd);
     const refresh = options?.refresh === true;
     const freshGitState = refresh || options?.freshGitState === true;
@@ -3357,6 +3402,29 @@ export const make = Effect.gen(function* () {
     }
     return confirmed;
   }, branchPrLookups.withPermits(1));
+
+  const threadBranchPullRequest: GitManager["Service"]["threadBranchPullRequest"] = Effect.fn(
+    "GitManager.threadBranchPullRequest",
+  )(function* (threadId, options) {
+    const thread = yield* threads.getThreadShell(threadId).pipe(Effect.orElseSucceed(() => null));
+    const branch = thread?.branch ?? null;
+    if (thread === null || branch === null) return null;
+    const project = yield* projects.getShell(thread.projectId).pipe(
+      Effect.map(Option.getOrNull),
+      Effect.orElseSucceed(() => null),
+    );
+    const worktree =
+      thread.worktreePath !== null &&
+      (yield* fileSystem.exists(thread.worktreePath).pipe(Effect.orElseSucceed(() => false)))
+        ? thread.worktreePath
+        : null;
+    const cwd = worktree ?? project?.workspaceRoot ?? null;
+    if (cwd === null) return null;
+    return yield* branchPullRequest(
+      { cwd, branch },
+      { refresh: options?.refresh === true, confirmTerminal: false },
+    );
+  });
 
   const checkedOutPullRequest: GitManager["Service"]["checkedOutPullRequest"] = Effect.fn(
     "checkedOutPullRequest",
@@ -4123,12 +4191,38 @@ export const make = Effect.gen(function* () {
     };
   });
 
+  const writePullRequestContent: GitManager["Service"]["writePullRequestContent"] = Effect.fn(
+    "GitManager.writePullRequestContent",
+  )(function* (input) {
+    const settings = yield* textGenerationSettingsFor(input, "writePullRequestContent");
+    const policy = yield* resolveStylePolicy(input.cwd, settings, () =>
+      Effect.succeed(input.subjects ?? []),
+    );
+    const threadContext = yield* readThreadContext(input.threadId);
+    const provider = yield* sourceControlProvider(input.cwd);
+    const authoringHint = changeRequestAuthoringHint(provider.kind);
+    return yield* textGeneration.generatePrContent({
+      cwd: input.cwd,
+      baseBranch: input.baseBranch,
+      headBranch: input.headBranch,
+      commitSummary: limitContext((input.subjects ?? []).join("\n"), 20_000),
+      diffSummary: limitContext(input.diffSummary ?? "", 20_000),
+      diffPatch: limitContext(input.diffPatch ?? "", 60_000),
+      ...(authoringHint ? { changeRequestAuthoringHint: authoringHint } : {}),
+      ...(threadContext ? { threadContext } : {}),
+      ...(policy ? { policy } : {}),
+      modelSelection: settings.modelSelection,
+      projectId: settings.projectId,
+    });
+  });
+
   return GitManager.of({
     createWorktree,
     localStatus,
     remoteStatus,
     status,
     branchPullRequest,
+    threadBranchPullRequest,
     checkedOutPullRequest,
     invalidateLocalStatus,
     invalidateRemoteStatus,
@@ -4137,6 +4231,7 @@ export const make = Effect.gen(function* () {
     preparePullRequestThread,
     runStackedAction,
     writeCommitMessage,
+    writePullRequestContent,
     createPullRequest,
     subscribePullRequestStateChanges: PubSub.subscribe(pullRequestStateChanges).pipe(
       Effect.map((subscription) => Stream.fromSubscription(subscription)),

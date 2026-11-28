@@ -1,0 +1,301 @@
+// @effect-diagnostics nodeBuiltinImport:off - Fixtures write plugin folders and repositories.
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+
+import * as PlatformNodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, describe, it } from "@effect/vitest";
+import { SourceControlProviderKind } from "@t3tools/contracts";
+import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as TestClock from "effect/testing/TestClock";
+
+import * as ServerConfig from "../config.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
+import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
+import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
+import * as VcsProcess from "../vcs/VcsProcess.ts";
+import * as VcsProjectConfig from "../vcs/VcsProjectConfig.ts";
+import { HostPluginDrivers } from "./HostPluginDrivers.ts";
+import * as PluginChangeRequests from "./PluginChangeRequests.ts";
+import { makePluginRepositoryIdentity } from "./pluginRepositoryIdentity.ts";
+import * as PluginService from "./PluginService.ts";
+import { readManifest } from "./pluginManifest.ts";
+import {
+  FAKE_HOST_AUTHORING_HINT,
+  fakeChangeRequest,
+  makeFakeRepository,
+  setFakeChangeRequestState,
+  writeFakeHostPlugin,
+  writeFakeVcsPlugin,
+  type FakeHostPluginOptions,
+} from "./testing/fakeVcsPlugin.ts";
+import * as Path from "effect/Path";
+
+const PERCH = SourceControlProviderKind.make("perch");
+
+/** A T3 home with Kite and the Perch host imported, and the services that read hosts. */
+const setup = Effect.fn("test.setup")(function* (host: FakeHostPluginOptions = {}) {
+  const fs = yield* FileSystem.FileSystem;
+  const temp = (prefix: string) =>
+    fs.makeTempDirectoryScoped({ prefix }).pipe(Effect.flatMap(fs.realPath));
+  const home = yield* temp("t3-host-plugins-home-");
+  const pluginLayer = PluginService.layer.pipe(
+    Layer.provide(VcsProcess.layer),
+    Layer.provideMerge(SqlitePersistence.layerMemory),
+    Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+    Layer.provide(ServerConfig.layerTest(home, home)),
+  );
+  const registryLayer = VcsDriverRegistry.layer.pipe(
+    Layer.provide(Layer.mergeAll(VcsProjectConfig.layer, VcsProcess.layer)),
+    Layer.provideMerge(pluginLayer),
+  );
+  const providersLayer = Layer.effect(
+    SourceControlProviderRegistry.SourceControlProviderRegistry,
+    SourceControlProviderRegistry.makeWithProviders([]),
+  ).pipe(
+    Layer.provide(TestSourceControlHost.layer()),
+    Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+    Layer.provide(ServerConfig.layerTest(home, home)),
+    Layer.provideMerge(registryLayer),
+  );
+  const context = yield* Layer.build(
+    PluginChangeRequests.layer.pipe(Layer.provideMerge(providersLayer)),
+  );
+  const plugins = Context.get(context, PluginService.PluginService);
+  yield* plugins.importFolder(
+    writeFakeVcsPlugin(yield* temp("t3-kite-source-"), { remotes: true }),
+  );
+  const imported = yield* plugins.importFolder(
+    writeFakeHostPlugin(yield* temp("t3-perch-source-"), host),
+  );
+  const repository = makeFakeRepository(yield* temp("t3-kite-repo-"), { "a.txt": "one\n" });
+  NodeFS.writeFileSync(`${repository}/.kite/remote`, "kite://nest\n");
+  return {
+    context,
+    imported,
+    plugins,
+    repository,
+    installed: `${home}/plugins/perch`,
+    temp,
+    providers: Context.get(context, SourceControlProviderRegistry.SourceControlProviderRegistry),
+    changeRequests: Context.get(context, PluginChangeRequests.PluginChangeRequests),
+    hosts: Context.get(context, HostPluginDrivers),
+  };
+});
+
+const layer = Layer.merge(NodeServices.layer, PlatformNodeCrypto.layer);
+const run = <A, E>(effect: Effect.Effect<A, E, any>) =>
+  effect.pipe(Effect.provide(layer), Effect.scoped) as Effect.Effect<A, E>;
+
+describe("host plugins", () => {
+  it.live("imports a host plugin and adds its host to the server's definitions", () =>
+    run(
+      Effect.gen(function* () {
+        const { imported, hosts, plugins } = yield* setup();
+        const summary = imported.plugins.find((plugin) => plugin.id === "perch");
+        assert.deepInclude(summary, { kind: "host", status: "available", version: "0.4.0" });
+        assert.include(summary?.host?.changeRequestIconSvg ?? "", "<svg");
+        assert.strictEqual(hosts.entries()[0]?.authoringHint, FAKE_HOST_AUTHORING_HINT);
+        assert.strictEqual(sourceControlDefinitions.find("perch")?.label, "Perch");
+        assert.strictEqual(
+          sourceControlDefinitions.parseChangeRequestUrl("https://perch.example/nest/review/7")
+            ?.definition.kind,
+          PERCH,
+        );
+        // Its id is taken: a VCS plugin named the same would replace it, so it is refused.
+        const fs = yield* FileSystem.FileSystem;
+        const clash = yield* plugins
+          .importFolder(writeFakeVcsPlugin(yield* fs.makeTempDirectoryScoped(), { id: "perch" }))
+          .pipe(Effect.flip);
+        assert.include(clash.detail, 'A host plugin with the id "perch" is installed');
+        // Turned off, the host is gone from the definitions; removed, from the list too.
+        yield* plugins.setEnabled("perch", false);
+        assert.isUndefined(sourceControlDefinitions.find("perch"));
+        yield* plugins.setEnabled("perch", true);
+        assert.isDefined(sourceControlDefinitions.find("perch"));
+        const left = yield* plugins.remove("perch");
+        assert.deepStrictEqual(
+          left.plugins.map((plugin) => plugin.id),
+          ["kite"],
+        );
+        assert.isUndefined(sourceControlDefinitions.find("perch"));
+      }),
+    ),
+  );
+
+  it.live("refuses a manifest that takes a built-in host's id or has a bad link template", () =>
+    run(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const directory = yield* fs.makeTempDirectoryScoped();
+        const errors = (options: FakeHostPluginOptions) =>
+          readManifest(fs, path, writeFakeHostPlugin(directory, options)).pipe(
+            Effect.map((read) => read.errors),
+          );
+        assert.deepStrictEqual(yield* errors({ id: "github" }), ['id: "github" is reserved.']);
+        assert.deepStrictEqual(yield* errors({ remoteMatch: "(" }), [
+          "commands.createChangeRequest: {repository} is not available here.",
+          "remotes.match: is not a valid regular expression.",
+        ]);
+        assert.deepStrictEqual(
+          yield* errors({ changeRequestUrl: "https://elsewhere.example/{owner}/{number}" }),
+          [
+            "changeRequestUrl: {owner} is not available here.",
+            "changeRequestUrl: must start with {webUrl} and contain {number}.",
+          ],
+        );
+        assert.deepStrictEqual(
+          yield* errors({ extraManifest: { body: { authoringHint: "../hint.md" } } }),
+          ["body.authoringHint: must be an .md file inside the plugin folder."],
+        );
+      }),
+    ),
+  );
+
+  it.live("serves a VCS plugin's repository through the remote its plugin lists", () =>
+    run(
+      Effect.gen(function* () {
+        const { context, providers, repository } = yield* setup();
+        const handle = yield* providers.resolveHandle({ cwd: repository });
+        assert.deepInclude(handle.context, { remoteName: "origin", remoteUrl: "kite://nest" });
+        assert.strictEqual(handle.provider.kind, PERCH);
+        const identity = yield* (yield* makePluginRepositoryIdentity.pipe(Effect.provide(context)))(
+          repository,
+        );
+        assert.deepInclude(identity, {
+          canonicalKey: "perch.example/nest",
+          displayName: "nest",
+          provider: PERCH,
+        });
+        // A repository whose remote the host does not claim has no host.
+        NodeFS.writeFileSync(`${repository}/.kite/remote`, "other://nest\n");
+        const fs = yield* FileSystem.FileSystem;
+        const elsewhere = makeFakeRepository(
+          yield* fs.realPath(yield* fs.makeTempDirectoryScoped()),
+          { "a.txt": "one\n" },
+        );
+        NodeFS.writeFileSync(`${elsewhere}/.kite/remote`, "other://nest\n");
+        assert.isNull((yield* providers.resolveHandle({ cwd: elsewhere })).context);
+      }),
+    ),
+  );
+
+  it.live("serves a Git repository whose remote a host plugin listing git matches", () =>
+    run(
+      Effect.gen(function* () {
+        const { providers, temp } = yield* setup({
+          vcs: ["git"],
+          remoteMatch: "^https://git\\.perch\\.example/(?<repository>.+?)(?:\\.git)?$",
+        });
+        const git = (cwd: string, ...args: string[]) =>
+          NodeChildProcess.execFileSync("git", args, { cwd, stdio: "pipe" });
+        const claimed = yield* temp("t3-git-claimed-");
+        git(claimed, "init", "-b", "main");
+        git(claimed, "remote", "add", "origin", "https://git.perch.example/team/app.git");
+        const handle = yield* providers.resolveHandle({ cwd: claimed });
+        assert.strictEqual(handle.provider.kind, PERCH);
+        assert.strictEqual(
+          sourceControlDefinitions.repositoryKeyFromRemote(
+            "https://git.perch.example/team/app.git",
+          ),
+          "perch.example/team/app",
+        );
+        // Another remote stays with the hosts T3 Code ships.
+        const other = yield* temp("t3-git-other-");
+        git(other, "init", "-b", "main");
+        git(other, "remote", "add", "origin", "https://github.com/acme/app.git");
+        assert.strictEqual(
+          (yield* providers.resolveHandle({ cwd: other })).context?.provider.kind,
+          "github",
+        );
+      }),
+    ),
+  );
+
+  it.live("creates a change request and finds it by branch in each state", () =>
+    run(
+      Effect.gen(function* () {
+        const { changeRequests, installed, repository } = yield* setup();
+        NodeFS.writeFileSync(`${repository}/.kite/HEAD`, "feature\n");
+        assert.deepStrictEqual(yield* changeRequests.host(repository), {
+          provider: { kind: PERCH, name: "Perch", baseUrl: "https://perch.example" },
+          creates: true,
+        });
+        assert.isNull(yield* changeRequests.find({ cwd: repository, branch: "feature" }));
+
+        const created = yield* changeRequests.pushAndCreate({
+          cwd: repository,
+          title: "Teach kites to land",
+          body: "## Summary\n\n- softer landings\n",
+        });
+        assert.deepStrictEqual(created, {
+          status: "created",
+          url: "https://perch.example/nest/review/41",
+          number: 41,
+          baseBranch: "main",
+          headBranch: "feature",
+          title: "Teach kites to land",
+        });
+        // The command got the base, the title, the body as a file, and the remote's group.
+        assert.deepInclude(fakeChangeRequest(installed, "feature"), {
+          base: "main",
+          title: "Teach kites to land",
+          body: "## Summary\n\n- softer landings\n",
+        });
+        // A second request returns the one already open instead of opening another.
+        const again = yield* changeRequests.pushAndCreate({
+          cwd: repository,
+          title: "Again",
+          body: "",
+        });
+        assert.deepInclude(again, { status: "opened_existing", number: 41 });
+
+        for (const state of ["open", "merged", "closed"] as const) {
+          setFakeChangeRequestState(installed, "feature", state);
+          const found = yield* changeRequests.find({
+            cwd: repository,
+            branch: "feature",
+            refresh: true,
+          });
+          assert.deepInclude(found, {
+            number: 41,
+            state,
+            headRef: "feature",
+            baseRef: "main",
+            repositoryKey: "perch.example/nest",
+          });
+        }
+        // Without a refresh, a lookup is answered from the last one for a minute.
+        setFakeChangeRequestState(installed, "feature", "open");
+        assert.strictEqual(
+          (yield* changeRequests.find({ cwd: repository, branch: "feature" }))?.state,
+          "closed",
+        );
+        yield* TestClock.adjust("61 seconds");
+        assert.strictEqual(
+          (yield* changeRequests.find({ cwd: repository, branch: "feature" }))?.state,
+          "open",
+        );
+      }).pipe(Effect.provide(TestClock.layer())),
+    ),
+  );
+
+  it.live("refuses to open a change request from the base branch", () =>
+    run(
+      Effect.gen(function* () {
+        const { changeRequests, repository } = yield* setup();
+        const refused = yield* changeRequests
+          .pushAndCreate({ cwd: repository, title: "T", body: "B" })
+          .pipe(Effect.flip);
+        assert.include(refused.message, "main is the base branch");
+      }),
+    ),
+  );
+});

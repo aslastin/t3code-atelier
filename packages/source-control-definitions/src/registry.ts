@@ -1,6 +1,9 @@
 import * as AzureDevOps from "@t3tools/source-control-azure-devops/shared/definition";
 import * as Bitbucket from "@t3tools/source-control-bitbucket/shared/definition";
-import { makeSourceControlDefinitionRegistry } from "@t3tools/source-control-core/shared/definition";
+import {
+  makeSourceControlDefinitionRegistry,
+  type SourceControlDefinition,
+} from "@t3tools/source-control-core/shared/definition";
 import * as CursorOrigin from "@t3tools/source-control-cursor-origin/shared/definition";
 import * as Forgejo from "@t3tools/source-control-forgejo/shared/definition";
 import * as GitCafe from "@t3tools/source-control-gitcafe/shared/definition";
@@ -15,7 +18,11 @@ export { canonicalizePullRequestUrl as canonicalizeGitCafePullRequestUrl } from 
  * claim URLs first: GitHub and Forgejo accept the same routes on any hostname. TanStack Source is a
  * private beta a server may leave out; clients always know it, for a server that has it.
  */
-export function makeBuiltInSourceControlDefinitions(options: { readonly tanStackSource: boolean }) {
+export function makeBuiltInSourceControlDefinitions(options: {
+  readonly tanStackSource: boolean;
+  /** Atelier fork: host plugins' definitions, listed and asked after the built-in hosts. */
+  readonly plugins?: ReadonlyArray<SourceControlDefinition>;
+}) {
   const tanStackSource = options.tanStackSource ? [TanStackSource.definition] : [];
   return makeSourceControlDefinitionRegistry(
     [
@@ -27,6 +34,7 @@ export function makeBuiltInSourceControlDefinitions(options: { readonly tanStack
       Forgejo.definition,
       Bitbucket.definition,
       AzureDevOps.definition,
+      ...(options.plugins ?? []),
     ],
     {
       claimChangeRequestUrlsFirst: [

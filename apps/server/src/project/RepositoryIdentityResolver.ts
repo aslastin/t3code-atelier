@@ -28,6 +28,11 @@ export interface RepositoryIdentityResolverOptions {
   readonly refine?: (
     identity: RepositoryIdentity,
   ) => Effect.Effect<RepositoryIdentity, SourceControlProviderError>;
+  /**
+   * Atelier fork: asked first, for a repository of a VCS that is not Git, as a VCS plugin's.
+   * Undefined leaves the folder to Git.
+   */
+  readonly foreign?: (cwd: string) => Effect.Effect<RepositoryIdentity | null | undefined>;
 }
 
 export class RepositoryIdentityResolver extends Context.Service<
@@ -403,8 +408,27 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
     { capacity: cacheCapacity, timeToLive },
   );
 
+  const foreign = options.foreign;
+  const foreignIdentityCache = yield* Cache.makeWith<string, RepositoryIdentity | null | undefined>(
+    (cwd) => foreign?.(cwd) ?? Effect.undefined,
+    {
+      capacity: cacheCapacity,
+      // "Not this VCS's" is as short-lived as "no identity": a plugin may be imported meanwhile.
+      timeToLive: Exit.match({
+        onSuccess: (value) =>
+          value == null ? DEFAULT_NEGATIVE_CACHE_TTL : DEFAULT_POSITIVE_CACHE_TTL,
+        onFailure: () => Duration.zero,
+      }),
+    },
+  );
+
   const resolve: RepositoryIdentityResolver["Service"]["resolve"] = Effect.fnUntraced(
     function* (cwd, options) {
+      if (foreign !== undefined) {
+        if (options?.refresh) yield* Cache.invalidate(foreignIdentityCache, cwd);
+        const identity = yield* Cache.get(foreignIdentityCache, cwd);
+        if (identity !== undefined) return identity;
+      }
       if (options?.refresh) yield* Cache.invalidate(repositoryRootCache, cwd);
       const cacheKey = yield* Cache.get(repositoryRootCache, cwd);
       if (cacheKey === null) return null;

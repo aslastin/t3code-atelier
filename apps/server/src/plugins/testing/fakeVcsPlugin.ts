@@ -309,6 +309,12 @@ switch (command) {
     break;
   case "pull":
     break;
+  // A test names the repository's remote in .kite/remote; Kite has no remote URLs of its own.
+  case "remotes": {
+    const file = path.join(kite, "remote");
+    out({ remotes: fs.existsSync(file) ? [{ url: fs.readFileSync(file, "utf8").trim() }] : [] });
+    break;
+  }
   case "changed":
     out({ revision: baseRevision(), files: changes() });
     break;
@@ -334,6 +340,8 @@ export interface FakeVcsPluginOptions {
   readonly extraManifest?: Record<string, unknown>;
   /** What `check` reports as a problem. */
   readonly problem?: string;
+  /** Adds `remoteList`, which reads the repository's `.kite/remote`. */
+  readonly remotes?: boolean;
 }
 
 /** Writes a plugin folder for the Kite VCS and returns its path. */
@@ -381,6 +389,7 @@ export function writeFakeVcsPlugin(directory: string, options: FakeVcsPluginOpti
           checkpointDelete: [kite, "snapshot-drop", "{revision}"],
           changedFiles: [kite, "changed"],
           readFile: [kite, "show", "{revision}", "{path}"],
+          ...(options.remotes ? { remoteList: [kite, "remotes"] } : {}),
         },
         ...options.extraManifest,
       },
@@ -411,4 +420,132 @@ export function fakeCalls(root: string): ReadonlyArray<string> {
         .split("\n")
         .filter((line) => line.length > 0)
     : [];
+}
+
+/**
+ * "Perch", a made-up review host for tests. Its plugin folder keeps every change request in
+ * `changes.json`, keyed by branch, and logs each call to `calls.log`, so a test can read what a
+ * command was given and move a change request to another state.
+ */
+const PERCH_CLI = String.raw`#!/usr/bin/env node
+import fs from "node:fs";
+import path from "node:path";
+
+const [command, ...args] = process.argv.slice(2);
+const dir = process.env.T3_PLUGIN_DIR ?? "";
+const store = path.join(dir, "changes.json");
+const read = () => (fs.existsSync(store) ? JSON.parse(fs.readFileSync(store, "utf8")) : {});
+const out = (value) => process.stdout.write(JSON.stringify(value));
+fs.appendFileSync(path.join(dir, "calls.log"), JSON.stringify([command, ...args]) + "\n");
+
+switch (command) {
+  case "check":
+    out({ version: "0.4.0", problems: [] });
+    break;
+  case "create": {
+    const [base, title, bodyFile, branch, repository] = args;
+    const changes = read();
+    const number = Object.keys(changes).length + 41;
+    const url = "https://perch.example/" + repository + "/review/" + number;
+    changes[branch] = { number, url, state: "open", title, base, body: fs.readFileSync(bodyFile, "utf8") };
+    fs.writeFileSync(store, JSON.stringify(changes));
+    out({ number, url });
+    break;
+  }
+  case "find": {
+    const found = read()[args[0]];
+    out(found ? { number: found.number, url: found.url, state: found.state, title: found.title, base: found.base } : null);
+    break;
+  }
+  default:
+    process.stderr.write("unknown command " + command + "\n");
+    process.exit(1);
+}
+`;
+
+export interface FakeHostPluginOptions {
+  readonly id?: string;
+  /** The VCS kinds Perch serves; Kite by default. */
+  readonly vcs?: ReadonlyArray<string>;
+  readonly remoteMatch?: string;
+  readonly changeRequestUrl?: string;
+  readonly extraManifest?: Record<string, unknown>;
+}
+
+export const FAKE_HOST_AUTHORING_HINT =
+  "Perch renders its own markup: write a note as {% note info %} and never use HTML.";
+
+/** Writes a plugin folder for the Perch review host and returns its path. */
+export function writeFakeHostPlugin(directory: string, options: FakeHostPluginOptions = {}) {
+  NodeFS.mkdirSync(NodePath.join(directory, "bin"), { recursive: true });
+  NodeFS.writeFileSync(NodePath.join(directory, "bin", "perch.mjs"), PERCH_CLI, { mode: 0o755 });
+  NodeFS.writeFileSync(
+    NodePath.join(directory, "icon.svg"),
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="3" fill="#0f766e"/></svg>',
+  );
+  NodeFS.writeFileSync(
+    NodePath.join(directory, "change-request.svg"),
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3 13V3h7l3 3v7z" fill="#f59e0b"/></svg>',
+  );
+  NodeFS.writeFileSync(NodePath.join(directory, "hint.md"), `${FAKE_HOST_AUTHORING_HINT}\n`);
+  const perch = "./bin/perch.mjs";
+  NodeFS.writeFileSync(
+    NodePath.join(directory, "plugin.json"),
+    JSON.stringify(
+      {
+        protocol: "t3-plugin/1",
+        kind: "host",
+        id: options.id ?? "perch",
+        label: "Perch",
+        icon: "icon.svg",
+        changeRequestIcon: "change-request.svg",
+        check: [perch, "check"],
+        vcs: options.vcs ?? ["kite"],
+        remotes: { match: options.remoteMatch ?? "^kite://(?<repository>[^/]+)$" },
+        webUrl: "https://perch.example",
+        changeRequestUrl: options.changeRequestUrl ?? "{webUrl}/{repository}/review/{number}",
+        changeRequest: { singular: "review", plural: "reviews", shortLabel: "RV" },
+        body: { authoringHint: "hint.md" },
+        commands: {
+          createChangeRequest: [
+            perch,
+            "create",
+            "{base}",
+            "{title}",
+            "{bodyFile}",
+            "{remoteBranch}",
+            "{repository}",
+          ],
+          findByBranch: [perch, "find", "{remoteBranch}"],
+        },
+        ...options.extraManifest,
+      },
+      null,
+      2,
+    ),
+  );
+  return directory;
+}
+
+/** What the fake host keeps for `branch` in the installed plugin folder, or undefined. */
+export function fakeChangeRequest(pluginDirectory: string, branch: string) {
+  const store = NodePath.join(pluginDirectory, "changes.json");
+  if (!NodeFS.existsSync(store)) return undefined;
+  const changes = JSON.parse(NodeFS.readFileSync(store, "utf8")) as Record<
+    string,
+    { number: number; url: string; state: string; title: string; base: string; body: string }
+  >;
+  return changes[branch];
+}
+
+/** Moves the fake host's change request for `branch` to another state, as a merge would. */
+export function setFakeChangeRequestState(
+  pluginDirectory: string,
+  branch: string,
+  state: "open" | "merged" | "closed",
+) {
+  const store = NodePath.join(pluginDirectory, "changes.json");
+  const changes = JSON.parse(NodeFS.readFileSync(store, "utf8"));
+  changes[branch].state = state;
+  NodeFS.writeFileSync(store, JSON.stringify(changes));
 }

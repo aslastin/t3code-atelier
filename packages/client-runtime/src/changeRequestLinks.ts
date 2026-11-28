@@ -74,8 +74,10 @@ export function resolveChangeRequestLinkTarget<Project extends ChangeRequestProj
   readonly number: number;
   readonly host?: string;
 } | null {
-  const link = sourceControlClients.parseChangeRequestUrl(url)?.link;
-  if (link === undefined) return null;
+  const parsed = sourceControlClients.parseChangeRequestUrl(url);
+  // Atelier fork: a host plugin's change requests have no view in the app yet.
+  if (parsed === null || parsed.definition.changeRequestsOpenInBrowser === true) return null;
+  const { link } = parsed;
   // Matching remotes do not make project ids usable outside the link's environment.
   const candidates = (
     environmentId === undefined
@@ -111,8 +113,10 @@ export function resolvePullRequestPreviewTarget({
   url: string;
 }): { environmentId: EnvironmentId; input: PullRequestRef } | null {
   if (!pullRequestsEnabled || environmentId === null) return null;
-  const parsed = sourceControlClients.parseChangeRequestUrl(url)?.link;
-  if (parsed === undefined) return null;
+  const found = sourceControlClients.parseChangeRequestUrl(url);
+  // Atelier fork: the server cannot read a host plugin's change request for a preview.
+  if (found === null || found.definition.changeRequestsOpenInBrowser === true) return null;
+  const parsed = found.link;
   const project = findProjectForChangeRequest(
     projects.filter((candidate) => candidate.environmentId === environmentId),
     parsed,

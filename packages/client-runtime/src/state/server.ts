@@ -75,6 +75,8 @@ import {
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
+import { sourceControlClients } from "../sourceControlClients.ts";
+
 export type { ServerConfigProjection } from "./serverConfigProjection.ts";
 
 export type ServerUpdateStage = "downloading" | "installing" | "resuming";
@@ -582,6 +584,24 @@ export const makeEnvironmentServerConfigState = Effect.fn("EnvironmentServerConf
         source: "cache" as const,
       })),
     );
+    // Atelier fork: this environment's host plugins join the client's host registry, from the
+    // cached config too, and leave it when the environment's state is dropped.
+    const syncHostPlugins = (config: ServerConfig | undefined) =>
+      Effect.sync(() =>
+        sourceControlClients.setHostPlugins(environmentId, config?.hostPlugins ?? []),
+      ).pipe(
+        Effect.flatMap(
+          Effect.forEach(
+            ({ id }) =>
+              Effect.logWarning("Ignored a host plugin: another host already has its id.").pipe(
+                Effect.annotateLogs({ environmentId, hostPluginId: id }),
+              ),
+            { discard: true },
+          ),
+        ),
+      );
+    yield* syncHostPlugins(Option.getOrUndefined(cachedConfig));
+    yield* Effect.addFinalizer(() => syncHostPlugins(undefined));
     const persistence = yield* Queue.sliding<ServerConfig>(1);
     const pendingPersistence = yield* Ref.make<Option.Option<ServerConfig>>(Option.none());
     let lastPersisted: ServerConfig | undefined;
@@ -653,6 +673,8 @@ export const makeEnvironmentServerConfigState = Effect.fn("EnvironmentServerConf
       ...(subscription.providerCatalogsOnDemand === true ? { providerCatalogsOnDemand: true } : {}),
       ...(subscription.providerCatalogDigests === true ? { providerCatalogDigests: true } : {}),
       ...(subscription.providerStatusDeltas === true ? { providerStatusDeltas: true } : {}),
+      // Atelier fork: every client of this fork reads `hostPluginsUpdated`.
+      hostPlugins: true,
     }).pipe(
       Stream.map((event): Update => (current) => {
         const next = applyServerConfigProjection(current, event);
@@ -682,6 +704,7 @@ export const makeEnvironmentServerConfigState = Effect.fn("EnvironmentServerConf
             return;
           }
           yield* Ref.set(pendingPersistence, Option.some(next.value.config));
+          yield* syncHostPlugins(next.value.config);
           yield* SubscriptionRef.set(state, next);
           yield* Queue.offer(persistence, next.value.config);
         }),

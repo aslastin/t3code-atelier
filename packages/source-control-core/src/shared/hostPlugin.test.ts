@@ -1,0 +1,194 @@
+import type { HostPluginDefinitionData } from "@t3tools/contracts";
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  makeSourceControlDefinitionRegistry,
+  recognizeRemoteWith,
+  type ChangeRequestProjectIdentity,
+  type SourceControlDefinition,
+} from "./definition.ts";
+import {
+  definitionFromManifest,
+  hostPluginChangeRequestIconSvg,
+  hostPluginLinkIconSvg,
+  makeHostPluginDefinitionRegistry,
+} from "./hostPlugin.ts";
+
+const ICON = '<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>';
+const CHANGE_REQUEST_ICON = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>';
+
+const data = (fields: Partial<HostPluginDefinitionData> = {}): HostPluginDefinitionData =>
+  ({
+    id: "perch",
+    label: "Perch",
+    vcs: ["kite"],
+    remoteMatch: "^kite://(?<repository>.+)$",
+    webUrl: "https://perch.example/",
+    changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+    changeRequest: { singular: "merge request", plural: "merge requests", shortLabel: "MR" },
+    iconSvg: ICON,
+    changeRequestIconSvg: CHANGE_REQUEST_ICON,
+    ...fields,
+  }) as HostPluginDefinitionData;
+
+const identity = (canonicalKey: string): ChangeRequestProjectIdentity => ({
+  canonicalKey,
+  displayName: canonicalKey.split("/").slice(1).join("/"),
+  locator: { source: "git-remote", remoteName: "origin", remoteUrl: "kite://team/app" },
+});
+
+describe("definitionFromManifest", () => {
+  const definition = definitionFromManifest(data());
+
+  it("claims the remotes its pattern matches and keys them under the web host", () => {
+    expect(recognizeRemoteWith(definition, "kite://team/app")).toEqual({
+      kind: "perch",
+      name: "Perch",
+      baseUrl: "https://perch.example",
+    });
+    expect(recognizeRemoteWith(definition, "https://github.com/team/app")).toBeNull();
+    expect(definition.repositoryKeyFromRemoteUrl?.("kite://Team/App")).toBe(
+      "perch.example/team/app",
+    );
+    expect(definition.repositoryKeyFromRemoteUrl?.("https://github.com/team/app")).toBeNull();
+    // Without a `repository` group, what follows the scheme names the repository.
+    expect(
+      definitionFromManifest(data({ remoteMatch: "^kite://" })).repositoryKeyFromRemoteUrl?.(
+        "kite://nest",
+      ),
+    ).toBe("perch.example/nest");
+    expect(definition.vcs).toEqual(["kite"]);
+    expect(definition.changeRequestsOpenInBrowser).toBe(true);
+    expect(definition.changeRequest.shortLabelWithArticle).toBe("an MR");
+  });
+
+  it("builds a change request's link from the web address and reads it back", () => {
+    const url = definition.changeRequestUrl({
+      host: "ignored.example",
+      repository: "team/app",
+      number: 12,
+      remoteUrl: "kite://team/app",
+    });
+    expect(url).toBe("https://perch.example/team/app/review/12");
+    expect(definition.parseChangeRequestUrl(new URL(`${url}/files?tab=1#top`))).toEqual({
+      host: "perch.example",
+      repository: "team/app",
+      number: 12,
+      repositoryUrl: "https://perch.example/team/app",
+    });
+    for (const other of [
+      "https://perch.example/team/app/review/12x",
+      "https://perch.example/team/app/reviews/12",
+      "https://perch.example/review/12",
+      "https://other.example/team/app/review/12",
+      "http://perch.example/team/app/review/12",
+    ])
+      expect(definition.parseChangeRequestUrl(new URL(other))).toBeNull();
+    expect(
+      definition.isChangeRequestInRepository(identity("perch.example/team/app"), {
+        host: "perch.example",
+        repository: "team/app",
+        number: 12,
+      }),
+    ).toBe(true);
+    expect(
+      definition.isChangeRequestInRepository(identity("perch.example/team/other"), {
+        host: "perch.example",
+        repository: "team/app",
+        number: 12,
+      }),
+    ).toBe(false);
+  });
+
+  it("keeps one namespace for a host that numbers change requests across repositories", () => {
+    const global = definitionFromManifest(data({ changeRequestUrl: "{webUrl}/review/{number}" }));
+    expect(global.changeRequestUrl({ host: "", repository: "", number: 7 })).toBe(
+      "https://perch.example/review/7",
+    );
+    const link = global.parseChangeRequestUrl(new URL("https://perch.example/review/7"))!;
+    expect(link).toMatchObject({ repository: "perch", number: 7 });
+    // Every repository on the host answers for the link, and compares equal to its key.
+    expect(global.isChangeRequestInRepository(identity("perch.example/team/app"), link)).toBe(true);
+    const registry = makeSourceControlDefinitionRegistry([global]);
+    expect(registry.canonicalRepositoryKey("perch.example/team/app")).toBe(
+      registry.canonicalRepositoryKey(`${link.host}/${link.repository}`),
+    );
+    expect(registry.canonicalRepositoryKey("github.com/team/app")).toBe("github.com/team/app");
+  });
+
+  it("gives a change request link the second icon, and other links on the host the first", () => {
+    const changeRequest = "https://perch.example/team/app/review/12";
+    expect(hostPluginLinkIconSvg(definition, changeRequest)).toBe(CHANGE_REQUEST_ICON);
+    expect(hostPluginLinkIconSvg(definition, "https://perch.example/team/app/tree")).toBe(ICON);
+    expect(hostPluginLinkIconSvg(definition, null)).toBe(ICON);
+    expect(hostPluginChangeRequestIconSvg(definition)).toBe(CHANGE_REQUEST_ICON);
+    // Without a second icon, change requests use the host's own.
+    const single = definitionFromManifest(data({ changeRequestIconSvg: null }));
+    expect(hostPluginLinkIconSvg(single, changeRequest)).toBe(ICON);
+    expect(hostPluginChangeRequestIconSvg(single)).toBe(ICON);
+    expect(
+      hostPluginLinkIconSvg(definitionFromManifest(data({ iconSvg: null })), changeRequest),
+    ).toBe(CHANGE_REQUEST_ICON);
+  });
+});
+
+describe("makeHostPluginDefinitionRegistry", () => {
+  const builtIn = { ...definitionFromManifest(data({ id: "builtin" })), vcs: undefined };
+  const make = () => {
+    const conflicts: Array<{ id: string; source: string }> = [];
+    const registry = makeHostPluginDefinitionRegistry(
+      (plugins: ReadonlyArray<SourceControlDefinition>) =>
+        makeSourceControlDefinitionRegistry([builtIn as SourceControlDefinition, ...plugins]),
+    );
+    const set = (source: string, plugins: ReadonlyArray<HostPluginDefinitionData>) => {
+      conflicts.push(...registry.setHostPlugins(source, plugins));
+    };
+    return { registry, set, conflicts };
+  };
+
+  it("adds each environment's hosts and takes them away with the environment", () => {
+    const { registry, set, conflicts } = make();
+    const versions: number[] = [];
+    const unsubscribe = registry.subscribe(() => versions.push(registry.version()));
+    expect(registry.find("perch")).toBeUndefined();
+
+    set("laptop", [data()]);
+    set("server", [data({ id: "roost", label: "Roost", webUrl: "https://roost.example" })]);
+    expect(registry.definitions.map((definition) => definition.kind)).toEqual([
+      "builtin",
+      "perch",
+      "roost",
+    ]);
+    expect(registry.findByChangeRequestUrl("https://roost.example/a/review/3")?.label).toBe(
+      "Roost",
+    );
+    // The same list again is no change.
+    set("laptop", [data()]);
+    expect(versions).toEqual([1, 2]);
+
+    set("laptop", []);
+    expect(registry.find("perch")).toBeUndefined();
+    expect(registry.find("roost")?.label).toBe("Roost");
+    expect(versions).toEqual([1, 2, 3]);
+    expect(conflicts).toEqual([]);
+    unsubscribe();
+  });
+
+  it("keeps the first environment's definition when two send one id", () => {
+    const { registry, set, conflicts } = make();
+    set("laptop", [data()]);
+    // The same plugin installed on two environments is one host.
+    set("server", [data()]);
+    expect(conflicts).toEqual([]);
+    set("server", [data({ label: "Other Perch" })]);
+    set("server", [data({ label: "Other Perch" }), data({ id: "builtin" })]);
+    expect(registry.find("perch")?.label).toBe("Perch");
+    expect(conflicts).toEqual([
+      { id: "perch", source: "server" },
+      { id: "builtin", source: "server" },
+    ]);
+    // Once the first environment goes, the next one's definition stands.
+    set("laptop", []);
+    expect(registry.find("perch")?.label).toBe("Other Perch");
+  });
+});

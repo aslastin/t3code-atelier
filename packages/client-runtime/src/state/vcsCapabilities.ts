@@ -26,9 +26,12 @@ export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): 
       return capabilities.supportsCommit;
     case "push":
       return capabilities.supportsPush;
-    // Change requests come from a host. Until host plugins exist, only Git has one.
+    // Change requests come from a host: Git's, or a host plugin serving a VCS plugin's repository.
     case "pullRequest":
-      return capabilities.kind === GIT_VCS_KIND && capabilities.supportsPush;
+      return (
+        (capabilities.kind === GIT_VCS_KIND || capabilities.supportsChangeRequests === true) &&
+        capabilities.supportsPush
+      );
     case "worktree":
       return capabilities.supportsWorktrees;
     case "reviewDiff":

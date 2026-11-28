@@ -42,7 +42,11 @@ import { linkedPullRequestDetailAtom, useSharedPullRequestSummary } from "../sta
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { vcsEnvironment } from "../state/vcs";
 import { useUiStateStore } from "../uiStateStore";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import {
+  hostPluginChangeRequestIconSvg,
+  sourceControlClients,
+} from "@t3tools/client-runtime/source-control-clients";
+import { HostPluginIcon } from "./HostPluginIcon";
 import {
   pullRequestMatchesSearchQuery,
   resolveThreadLastVisitedAt,
@@ -578,12 +582,16 @@ function ThreadPullRequestMiniListItem({
   children?: ReactNode;
 }) {
   const Icon = presentation?.Icon ?? PullRequestGlyph.pullRequest;
+  // Atelier fork: a host plugin marks its change requests with an icon of its own.
+  const linkHost = sourceControlClients.findByChangeRequestUrl(url);
+  const hostPluginIcon = linkHost === undefined ? null : hostPluginChangeRequestIconSvg(linkHost);
   const content = (
     <>
       <Icon
         aria-hidden
         className={cn("size-3 shrink-0", presentation?.toneClassName ?? "stroke-muted-foreground")}
       />
+      {hostPluginIcon === null ? null : <HostPluginIcon svg={hostPluginIcon} className="size-3" />}
       <span className="shrink-0 font-mono tabular-nums">#{number}</span>
       <span className="min-w-0 truncate text-foreground/75">{title}</span>
       {children}

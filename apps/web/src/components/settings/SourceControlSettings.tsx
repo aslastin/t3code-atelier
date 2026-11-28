@@ -36,7 +36,7 @@ import { m, type MessageResolver } from "../../i18n/messages";
 
 import { GitIcon, JujutsuIcon, type Icon } from "../Icons";
 import { IssueTrackerSettings } from "./IssueTrackerSettings";
-import { VcsPluginSettings } from "./VcsPluginSettings";
+import { HostPluginRows, VcsPluginSettings } from "./VcsPluginSettings";
 import { SourceControlHostSettings } from "./SourceControlHostSettings";
 import { SourceControlAccountSettings } from "./SourceControlAccountSettings";
 import { SourceControlAppSignInSettings } from "./SourceControlAppSignInSettings";
@@ -559,6 +559,7 @@ export function SourceControlSettingsPanel() {
       </SettingsSearchTarget>
     );
   };
+  const pluginsAdvertised = environment?.serverConfig?.environment.capabilities.vcsPlugins === true;
   const scanButton = (
     <Tooltip>
       <TooltipTrigger
@@ -645,6 +646,7 @@ export function SourceControlSettingsPanel() {
                   {hostSettingsPanel(item)}
                 </DiscoveryItemRow>
               ))}
+              {pluginsAdvertised ? <HostPluginRows environmentId={environmentId} /> : null}
             </SettingsSection>
           ) : null}
         </>
@@ -655,8 +657,7 @@ export function SourceControlSettingsPanel() {
           onScan={handleScan}
         />
       )}
-      {environmentId !== null &&
-      environment?.serverConfig?.environment.capabilities.vcsPlugins === true ? (
+      {environmentId !== null && pluginsAdvertised ? (
         <VcsPluginSettings
           key={`vcs-plugins:${environmentId}`}
           environmentId={environmentId}

@@ -5366,6 +5366,7 @@
   "ae49da4c03c3c8e2": "Connecté. Les requêtes vers {host} utilisent la limite de débit plus élevée de l’app, dans les dépôts où l’app est installée.",
   "655aaab297ef891e": "Installer sur une organisation",
   "1f01e7c3e6e68c8b": "Saisissez {code}",
+  "7ed8adb832391d1e": "Plugin d’hôte. Ses pull requests s’ouvrent dans le navigateur.",
   "8367aa23b6d68e01": "Points de contrôle : {strategies}",
   "dc37e42339816cde": "Aucun point de contrôle : les tours dans ses dépôts ne peuvent être ni comparés ni annulés.",
   "42a02a4b27828027": "Indisponible",

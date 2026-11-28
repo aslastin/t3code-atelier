@@ -40,6 +40,7 @@ import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 
 import * as GitManager from "../git/GitManager.ts";
+import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ServerActivation from "../serverActivation.ts";
@@ -190,6 +191,8 @@ interface HarnessOptions {
     input: PullRequestRef,
   ) => Effect.Effect<PullRequestStack | null, PullRequestOperationError>;
   readonly onSync?: (command: SyncCommand) => Effect.Effect<unknown>;
+  /** What a host plugin's `findByBranch` says of a thread's branch. */
+  readonly threadBranchPullRequest?: (threadId: ThreadId) => GitManager.GitBranchPullRequest | null;
 }
 
 const makeHarness = Effect.fn("makePullRequestSyncHarness")(function* (options: HarnessOptions) {
@@ -253,6 +256,8 @@ const makeHarness = Effect.fn("makePullRequestSyncHarness")(function* (options: 
     }),
     Layer.mock(GitManager.GitManager)({
       subscribePullRequestStateChanges: Effect.succeed(Stream.empty),
+      threadBranchPullRequest: (threadId) =>
+        Effect.sync(() => options.threadBranchPullRequest?.(threadId) ?? null),
     }),
     Layer.mock(ProjectionStore.ProjectionStoreV2)({
       getThreadsWithPullRequests: (threadId) =>
@@ -715,6 +720,95 @@ describe("PullRequestSyncReactor", () => {
         assert.strictEqual(yield* Ref.get(fixture.shellSnapshotReads), 0);
       }).pipe(Effect.provide(fixture.layer));
     }),
+  );
+
+  it.effect("reads a host plugin's change request by the branch of a thread that links it", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(Date.parse(NOW));
+      sourceControlDefinitions.setHostPlugins("test", [
+        {
+          id: SourceControlProviderKind.make("perch"),
+          label: "Perch",
+          vcs: ["kite"],
+          remoteMatch: "^kite://(?<repository>.+)$",
+          webUrl: "https://perch.example",
+          changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+          iconSvg: null,
+          changeRequestIconSvg: null,
+        },
+      ]);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => sourceControlDefinitions.setHostPlugins("test", [])),
+      );
+      const link = makeLink(41, null, {
+        host: "perch.example",
+        repository: "nest",
+        url: "https://perch.example/nest/review/41",
+      });
+      let state: "open" | "merged" = "open";
+      const fixture = yield* makeHarness({
+        snapshot: makeSnapshot([
+          // The first thread's branch moved on to another change request; the second still has it.
+          makeThread("moved", { pullRequests: [link] }),
+          makeThread("owner", { pullRequests: [link] }),
+        ]),
+        threadBranchPullRequest: (threadId) => ({
+          number: threadId === "moved" ? 77 : 41,
+          title: "Teach kites to land",
+          url: link.url,
+          baseRef: "trunk",
+          headRef: "feature",
+          state,
+          updatedAt: null,
+          repositoryKey: "perch.example/nest",
+        }),
+      });
+
+      yield* Effect.gen(function* () {
+        const reactor = yield* startAndSweep(fixture);
+        // The host is never asked by number: a plugin has no such command.
+        assert.deepStrictEqual(yield* Ref.get(fixture.summaryCalls), []);
+        assert.deepStrictEqual(yield* Ref.get(fixture.stackCalls), []);
+        const opened: ThreadPullRequestSnapshot = {
+          state: "open",
+          title: "Teach kites to land",
+          headBranch: "feature",
+          baseBranch: "trunk",
+          isDraft: false,
+          updatedAt: NOW,
+          syncedAt: NOW,
+          closedAt: null,
+          mergedAt: null,
+        };
+        assert.deepStrictEqual(
+          (yield* Ref.get(fixture.syncCommands)).map((command) => [
+            command.threadId,
+            command.host,
+            command.snapshot,
+            command.stack,
+          ]),
+          [
+            ["moved", "perch.example", opened, null],
+            ["owner", "perch.example", opened, null],
+          ],
+        );
+
+        // Once it merges, the moment it was seen merged stands in for the merge time.
+        yield* Ref.set(
+          fixture.snapshots,
+          makeSnapshot([makeThread("owner", { pullRequests: [{ ...link, snapshot: opened }] })]),
+        );
+        state = "merged";
+        yield* Ref.set(fixture.syncCommands, []);
+        yield* sweepAgain(fixture, reactor);
+        const mergedAt = DateTime.formatIso(DateTime.makeUnsafe(Date.parse(NOW) + 60_000));
+        assert.deepInclude((yield* Ref.get(fixture.syncCommands))[0]?.snapshot, {
+          state: "merged",
+          mergedAt,
+          updatedAt: mergedAt,
+        });
+      }).pipe(Effect.provide(fixture.layer));
+    }).pipe(Effect.scoped),
   );
 
   it.effect("asks the host once for a pull request shared by two threads in one project", () =>

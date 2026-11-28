@@ -47,6 +47,7 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
+import { HostPluginDrivers } from "../plugins/HostPluginDrivers.ts";
 import {
   fromRunner,
   decodeJsonReply,
@@ -654,10 +655,37 @@ function makeManager(input?: {
     ProjectionStore.ProjectionStoreV2Error | ProjectStore.ProjectStoreV2Error,
     ProjectionStore.ProjectionStoreV2 | ProjectStore.ProjectStoreV2
   >;
+  /** Makes the repository's host a host plugin whose manifest carries this writing guidance. */
+  hostAuthoringHint?: string;
 }) {
   const { service: fakeProvider, calls: providerCalls } = createFakeSourceControlProvider(
     input?.providerScenario,
   );
+  const layerHostPlugins =
+    input?.hostAuthoringHint === undefined
+      ? Layer.empty
+      : Layer.succeed(HostPluginDrivers, {
+          entries: () => [
+            {
+              kind: fakeProvider.kind,
+              data: {
+                id: fakeProvider.kind,
+                label: "Host",
+                vcs: ["git"],
+                remoteMatch: ".*",
+                webUrl: "https://host.example",
+                changeRequestUrl: "{webUrl}/{number}",
+                iconSvg: null,
+                changeRequestIconSvg: null,
+              },
+              authoringHint: input.hostAuthoringHint ?? null,
+              commands: [],
+              instance: null,
+            },
+          ],
+          ready: Effect.void,
+          changes: Stream.empty,
+        });
   const textGeneration = createTextGeneration(input?.textGeneration);
   const layerServerConfig = ServerConfig.layerTest(process.cwd(), {
     prefix: "t3-git-manager-test-",
@@ -746,6 +774,7 @@ function makeManager(input?: {
 
   const layerManager = Layer.mergeAll(
     Layer.succeed(TextGeneration.TextGeneration, textGeneration),
+    layerHostPlugins,
     Layer.mock(PullRequestService.PullRequestService)(input?.pullRequests ?? {}),
     Layer.mock(ProviderRegistry.ProviderRegistry)({
       getProviders: Effect.succeed([]),
@@ -5121,6 +5150,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       const generatedInputs: TextGeneration.PrContentGenerationInput[] = [];
       const { manager, providerCalls } = yield* makeManager({
         providerScenario: { prListSequence: [[], []] },
+        hostAuthoringHint: "Write notes as {% note %}.",
         textGeneration: {
           generatePrContent: (input) => {
             generatedInputs.push(input);
@@ -5133,6 +5163,8 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       expect(result.pr.status).toBe("created");
       expect(generatedInputs).toHaveLength(1);
       const generated = generatedInputs[0]!;
+      // A host plugin's writing guidance goes with the repository's template.
+      expect.soft(generated.changeRequestAuthoringHint).toBe("Write notes as {% note %}.");
       expect.soft(generated.commitSummary).toContain("Feature commit");
       expect.soft(generated.commitSummary).not.toContain("Upstream release commit");
       expect.soft(generated.commitSummary).not.toContain("Fork release commit");

@@ -11538,6 +11538,7 @@
   "298ff7a5cf4e2568": "Indisponible",
   "f9d3262e4af5fe37": "Manifeste non valide",
   "2f534072153fe558": "Désactivé",
+  "4421add30153d1af": "Plugin d’hôte. Ses pull requests s’ouvrent dans le navigateur.",
   "1429bcf7bb4afc35": [
     "Points de contrôle : ",
     {
@@ -11570,6 +11571,7 @@
       "v": "v"
     }
   ],
+  "263396f3f6b954de": "Sa copie installée est supprimée. Tant que vous n’importez pas à nouveau le plugin, les dépôts qu’il desservait n’ont plus d’hôte : aucune pull request ne peut y être créée ni trouvée, et ses liens s’ouvrent comme n’importe quel autre lien.",
   "a731cd5884db1089": "Sa copie installée est supprimée, et ses dépôts ne sont plus détectés tant que vous n’importez pas à nouveau le plugin. D’ici là, ce sont des dossiers ordinaires : la recherche de fichiers et l’arborescence peuvent lire tous leurs fichiers, ce qui peut être lent sur un dépôt volumineux ou monté. Désactivez-le plutôt pour le garder installé et ne pas lire ses dépôts.",
   "3ddf3f96e052bfab": "Importer un dossier de plugin depuis cette machine",
   "2d05b6a0c436fae4": "Importer un dossier de plugin depuis le serveur",

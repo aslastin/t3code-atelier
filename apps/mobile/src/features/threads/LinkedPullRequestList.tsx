@@ -1,5 +1,9 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import {
+  hostPluginChangeRequestIconSvg,
+  sourceControlClients,
+} from "@t3tools/client-runtime/source-control-clients";
+import { SvgXml } from "react-native-svg";
 import { changeRequestTermKind } from "../../lib/changeRequestTerm";
 import {
   pullRequestListLines,
@@ -84,10 +88,11 @@ export const LinkedPullRequestRow = memo(function LinkedPullRequestRow(props: {
   const watching = open && link.watch !== undefined;
   const additions = snapshot?.additions ?? 0;
   const deletions = snapshot?.deletions ?? 0;
-  const term = changeRequestTermKind(
-    (sourceControlClients.findByChangeRequestUrl(link.url) ?? sourceControlClients.get(undefined))
-      .changeRequest,
-  );
+  const linkHost =
+    sourceControlClients.findByChangeRequestUrl(link.url) ?? sourceControlClients.get(undefined);
+  const term = changeRequestTermKind(linkHost.changeRequest);
+  // Atelier fork: a host plugin marks its change requests with an icon of its own.
+  const hostPluginIcon = hostPluginChangeRequestIconSvg(linkHost);
   const metaLineHeight = useScaledTextRole("label").lineHeight * useWindowDimensions().fontScale;
   const row = (
     <Pressable
@@ -161,6 +166,7 @@ export const LinkedPullRequestRow = memo(function LinkedPullRequestRow(props: {
       >
         <View className="flex-row items-center gap-1.5">
           {snapshot?.author ? <PullRequestAvatar actor={snapshot.author} size={16} /> : null}
+          {hostPluginIcon === null ? null : <SvgXml xml={hostPluginIcon} width={14} height={14} />}
           <Text className="min-w-0 shrink text-xs text-foreground-muted" numberOfLines={1}>
             {link.repository}
           </Text>

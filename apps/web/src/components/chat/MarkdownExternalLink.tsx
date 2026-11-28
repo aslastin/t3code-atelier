@@ -2,26 +2,45 @@ import { faviconUrlForOrigin } from "@t3tools/shared/favicon";
 import { GlobeIcon } from "lucide-react";
 import { Children, memo, useState, type ReactNode } from "react";
 
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { useAtomValue } from "@effect/atom-react";
+import {
+  hostPluginLinkIconSvg,
+  sourceControlClients,
+  sourceControlClientsVersionAtom,
+} from "@t3tools/client-runtime/source-control-clients";
 
 import { cn } from "../../lib/utils";
 import { sourceControlIcon } from "../../sourceControlPresentation";
+import { HostPluginIcon } from "../HostPluginIcon";
 
 // Inline-level and selectable: triple-click selection stops at block-level and select-none boxes.
 const MARKDOWN_LINK_FAVICON_CLASS_NAME = "inline-block size-[14px] [vertical-align:-0.125em]";
 
 const failedFaviconHosts = new Set<string>();
 
-function sourceControlHostIcon(host: string): ReactNode {
+function sourceControlHostIcon(host: string, href: string | undefined): ReactNode {
   const definition = sourceControlClients.findByPublicDomain(host);
   if (definition === undefined) return null;
+  // Atelier fork: a host plugin's change request links get its second icon.
+  const pluginSvg = hostPluginLinkIconSvg(definition, href ?? null);
+  if (pluginSvg !== null)
+    return <HostPluginIcon svg={pluginSvg} className={MARKDOWN_LINK_FAVICON_CLASS_NAME} />;
   const Icon = sourceControlIcon(definition);
   return <Icon className={MARKDOWN_LINK_FAVICON_CLASS_NAME} />;
 }
 
-export const MarkdownLinkFavicon = memo(function MarkdownLinkFavicon({ host }: { host: string }) {
+export const MarkdownLinkFavicon = memo(function MarkdownLinkFavicon({
+  host,
+  href,
+}: {
+  host: string;
+  /** The whole link, so a host can mark its change requests apart from its other pages. */
+  href?: string | undefined;
+}) {
   const [failedHost, setFailedHost] = useState<string | null>(null);
-  const brandIcon = sourceControlHostIcon(host);
+  // A host plugin's icon appears when its environment connects or the plugin is imported.
+  useAtomValue(sourceControlClientsVersionAtom);
+  const brandIcon = sourceControlHostIcon(host, href);
   const faviconUrl = brandIcon ? null : faviconUrlForOrigin(`https://${host}`);
   return (
     <span className="ms-[0.25em] me-[0.2em]" aria-hidden>
@@ -68,10 +87,12 @@ function breakableExternalLinkText(text: string): ReactNode[] {
 
 export function MarkdownExternalLinkContent({
   host,
+  href,
   plainText,
   children,
 }: {
   host: string;
+  href?: string | undefined;
   plainText: string | null;
   children: ReactNode;
 }) {
@@ -80,7 +101,7 @@ export function MarkdownExternalLinkContent({
     return (
       <>
         <span className="whitespace-nowrap">
-          <MarkdownLinkFavicon host={host} />
+          <MarkdownLinkFavicon host={host} href={href} />
           {plainText.slice(0, leadingLength)}
         </span>
         {breakableExternalLinkText(plainText.slice(leadingLength))}
@@ -96,7 +117,7 @@ export function MarkdownExternalLinkContent({
     return (
       <>
         <span className="whitespace-nowrap">
-          <MarkdownLinkFavicon host={host} />
+          <MarkdownLinkFavicon host={host} href={href} />
           {firstChild.slice(0, leadingLength)}
         </span>
         {breakableExternalLinkText(firstChild.slice(leadingLength))}
@@ -108,7 +129,7 @@ export function MarkdownExternalLinkContent({
   return (
     <>
       <span className="[overflow-wrap:anywhere]">
-        <MarkdownLinkFavicon host={host} />
+        <MarkdownLinkFavicon host={host} href={href} />
         {firstChild}
       </span>
       {childNodes.slice(1)}

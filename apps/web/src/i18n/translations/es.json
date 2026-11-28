@@ -11533,6 +11533,7 @@
   "298ff7a5cf4e2568": "No disponible",
   "f9d3262e4af5fe37": "Manifiesto no válido",
   "2f534072153fe558": "Desactivado",
+  "4421add30153d1af": "Plugin de host. Sus pull requests se abren en el navegador.",
   "1429bcf7bb4afc35": [
     "Puntos de control: ",
     {
@@ -11565,6 +11566,7 @@
       "v": "v"
     }
   ],
+  "263396f3f6b954de": "Se elimina su copia instalada. Hasta que vuelvas a importar el plugin, los repositorios que atendía no tienen host, así que allí no se pueden crear ni encontrar pull requests, y sus enlaces se abren como cualquier otro enlace.",
   "a731cd5884db1089": "Se elimina su copia instalada y sus repositorios dejan de detectarse hasta que vuelvas a importar el plugin. Hasta entonces son carpetas normales, así que la búsqueda de archivos y el árbol de archivos pueden leer todos sus archivos, lo que en un repositorio grande o montado puede ser lento. Desactívalo en su lugar para mantenerlo instalado y sus repositorios sin leer.",
   "3ddf3f96e052bfab": "Importar una carpeta de plugin desde esta máquina",
   "2d05b6a0c436fae4": "Importar una carpeta de plugin del servidor",

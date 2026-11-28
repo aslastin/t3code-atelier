@@ -35,6 +35,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as GitManager from "../git/GitManager.ts";
+import { pluginPullRequestSnapshotFields } from "../plugins/pluginPullRequestSnapshot.ts";
 import { PullRequestProviderError } from "@t3tools/source-control-core/server/PullRequestProvider";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import { forkParked } from "../serverActivation.ts";
@@ -508,8 +509,53 @@ export const make = Effect.gen(function* () {
       }
     }, Effect.withSpan("PullRequestSyncReactor.syncEntry"));
 
+    // Atelier fork: a host plugin reads a change request only by its branch, so the first
+    // thread whose branch still has it answers for every thread that links it.
+    const syncPluginGroup = Effect.fnUntraced(function* (
+      key: string,
+      entries: ReadonlyArray<LinkEntry>,
+      provider: PullRequestSummary["provider"],
+    ) {
+      let found: GitManager.GitBranchPullRequest | null = null;
+      for (const { thread, link } of entries) {
+        const pullRequest = yield* git.threadBranchPullRequest(thread.id, { refresh: true });
+        if (pullRequest?.number !== link.number) continue;
+        found = pullRequest;
+        break;
+      }
+      lastSyncedAt.set(key, nowMs);
+      failedReads.delete(key);
+      requested.delete(key);
+      // A branch that moved on to another change request leaves this one as it was last seen.
+      if (found === null) {
+        missing.add(key);
+        return;
+      }
+      missing.delete(key);
+      const pullRequest = found;
+      yield* Effect.forEach(
+        entries,
+        (entry) =>
+          syncEntry(
+            entry,
+            pluginPullRequestSnapshotFields(entry.link.snapshot, pullRequest, nowIso),
+            { stack: null },
+            provider,
+          ).pipe(
+            persistence.withPermits(1),
+            Effect.catchCause(
+              logSkipped("pull request sync skipped", { threadId: entry.thread.id, key }),
+            ),
+          ),
+        { discard: true },
+      );
+    }, Effect.withSpan("PullRequestSyncReactor.syncPluginGroup"));
+
     const syncGroup = Effect.fnUntraced(function* (key: string, entries: ReadonlyArray<LinkEntry>) {
       const first = entries[0]!;
+      const pluginHost = sourceControlDefinitions.findByChangeRequestUrl(first.link.url);
+      if (pluginHost?.changeRequestsOpenInBrowser === true)
+        return yield* syncPluginGroup(key, entries, pluginHost.kind);
       const ref = referenceOf(first);
       const refreshRequested = requested.has(key);
       // A held merged summary is served without asking the host, so a snapshot still missing its

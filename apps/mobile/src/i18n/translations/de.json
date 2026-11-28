@@ -5372,6 +5372,7 @@
   "ae49da4c03c3c8e2": "Angemeldet. {host}-Anfragen nutzen das höhere Ratenlimit der App in Repositorys, in denen die App installiert ist.",
   "655aaab297ef891e": "In einer Organisation installieren",
   "1f01e7c3e6e68c8b": "{code} eingeben",
+  "7ed8adb832391d1e": "Host-Plugin. Seine Pull-Requests öffnen sich im Browser.",
   "8367aa23b6d68e01": "Checkpoints: {strategies}",
   "dc37e42339816cde": "Keine Checkpoints: Turns in seinen Repositorys lassen sich weder vergleichen noch zurücksetzen.",
   "42a02a4b27828027": "Nicht verfügbar",
