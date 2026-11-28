@@ -202,6 +202,18 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
               cwd: request.cwd,
               detail: `The ${manifest.label} plugin cannot open a draft.`,
             });
+          // The command takes a branch name and no owner: a fork's branch would open the change
+          // request of the repository's own branch of that name.
+          if (SourceControlProvider.sourceControlRefFromInput(request)?.owner !== undefined)
+            return yield* new SourceControlProviderError({
+              provider: kind,
+              operation,
+              cwd: request.cwd,
+              detail: `The ${manifest.label} plugin cannot open a change request from a fork's branch.`,
+            });
+          // Checked before the command runs: a change request without a link would be reported
+          // as a failure and opened again on the next try.
+          if (linkOf(1, request.context) === null) return yield* noLink(operation, request.cwd);
           const branch = SourceControlProvider.sourceBranch(request);
           // Network work: no deadline, as a host's own CLI has none.
           const out = yield* runner

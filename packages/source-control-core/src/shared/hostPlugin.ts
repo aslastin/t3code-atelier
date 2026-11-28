@@ -388,18 +388,17 @@ export function makeHostPluginDefinitionRegistry(
  */
 export function changeRequestUrlReadsBack(data: HostPluginDefinitionData): boolean {
   const definition = definitionFromManifest(data);
-  // A repository ending in a digit, so a number written right after it does not read back.
-  const repository = "team/app2";
-  const built = definition.changeRequestUrl({ host: "", repository, number: 17 });
-  if (built === null) return false;
-  try {
-    const link = definition.parseChangeRequestUrl(new URL(built));
-    return (
-      link?.number === 17 &&
-      (!templatePlaceholders(data.changeRequestUrl).includes("repository") ||
-        link.repository === repository)
-    );
-  } catch {
-    return false;
-  }
+  const namesRepository = templatePlaceholders(data.changeRequestUrl).includes("repository");
+  // Repositories ending and starting in a digit, so a number written right beside one does not
+  // read back.
+  return ["team/app2", "2team/app"].every((repository) => {
+    const built = definition.changeRequestUrl({ host: "", repository, number: 17 });
+    if (built === null) return false;
+    try {
+      const link = definition.parseChangeRequestUrl(new URL(built));
+      return link?.number === 17 && (!namesRepository || link.repository === repository);
+    } catch {
+      return false;
+    }
+  });
 }

@@ -2902,6 +2902,26 @@ export const make = Effect.gen(function* () {
         }),
     );
 
+  // Atelier fork: a host plugin says up front what it cannot do, so a change request it would
+  // refuse is refused before anything is committed or pushed for it.
+  const ensureHostPluginCreates = Effect.fn("GitManager.ensureHostPluginCreates")(function* (
+    cwd: string,
+    branch: string | null,
+    draft: boolean,
+  ) {
+    if (pluginChangeRequests === undefined || (hostPlugins?.entries().length ?? 0) === 0) return;
+    const host = yield* resolveHostingProvider(cwd, branch);
+    const creates = host === null ? undefined : pluginChangeRequests.hostCreates(host.kind);
+    if (host === null || creates === undefined) return;
+    const detail = !creates
+      ? `The ${host.name} plugin has no createChangeRequest command.`
+      : draft && (yield* sourceControlProvider(cwd)).createsDraftChangeRequests !== true
+        ? `The ${host.name} plugin cannot open a draft.`
+        : null;
+    if (detail !== null)
+      return yield* new GitManagerError({ operation: "createPullRequest", cwd, detail });
+  });
+
   const createPullRequest: GitManager["Service"]["createPullRequest"] = Effect.fn(
     "GitManager.createPullRequest",
   )(function* (input) {
@@ -2910,6 +2930,7 @@ export const make = Effect.gen(function* () {
         .pushAndCreate(input)
         .pipe(Effect.ensuring(invalidateStatus(input.cwd)));
     const status = yield* gitCore.statusDetails(input.cwd);
+    yield* ensureHostPluginCreates(input.cwd, status.branch, input.draft === true);
     const needsPush = yield* createPrNeedsPush(input.cwd, status);
     if (needsPush && status.branch) {
       yield* ensurePrHeadIsNotBase(
@@ -3351,7 +3372,12 @@ export const make = Effect.gen(function* () {
     "branchPullRequest",
   )(function* ({ cwd, branch }, options) {
     if (pluginChangeRequests !== undefined && (yield* pluginChangeRequests.handles(cwd)))
-      return yield* pluginChangeRequests.find({ cwd, branch, refresh: options?.refresh });
+      return yield* pluginChangeRequests.find({
+        cwd,
+        branch,
+        // Nothing local is kept for a plugin's repository, so fresh state is a fresh answer.
+        refresh: options?.refresh === true || options?.freshGitState === true,
+      });
     const cacheCwd = yield* normalizeStatusCacheKey(cwd);
     const refresh = options?.refresh === true;
     const freshGitState = refresh || options?.freshGitState === true;
@@ -3992,6 +4018,7 @@ export const make = Effect.gen(function* () {
           (input.action === "create_pr" &&
             (!initialStatus.hasUpstream || (yield* createPrNeedsPush(input.cwd, initialStatus))));
         const wantsPr = input.action === "create_pr" || input.action === "commit_push_pr";
+        if (wantsPr) yield* ensureHostPluginCreates(input.cwd, initialStatus.branch, false);
 
         if (input.featureBranch && !wantsCommit) {
           return yield* new GitManagerError({

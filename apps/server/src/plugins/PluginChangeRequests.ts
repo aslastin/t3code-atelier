@@ -270,6 +270,16 @@ const make = Effect.gen(function* () {
             ? "No host plugin serves this repository."
             : `The ${serving.provider.name} plugin has no createChangeRequest command.`,
         );
+      if (
+        input.draft === true &&
+        (yield* providers.resolveHandle({ cwd: input.cwd })).provider.createsDraftChangeRequests !==
+          true
+      )
+        return yield* failure(
+          operation,
+          input.cwd,
+          `The ${serving.provider.name} plugin cannot open a draft.`,
+        );
       const status = yield* ops.status({ cwd: input.cwd });
       const branch = status.refName;
       if (branch === null)

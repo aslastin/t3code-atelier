@@ -633,12 +633,15 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
         }
         if (runner.has("worktreeList") && !(yield* isListed(target)))
           return yield* refuse(`${manifest.label} does not list ${target} as a worktree.`);
-        // As `git worktree remove` without --force: local work keeps the checkout.
+        // As `git worktree remove` without --force: local work keeps the checkout. A forced
+        // removal that keeps tracked changes lets only untracked files go.
         if (
-          request.force !== true &&
+          (request.force !== true || request.keepTrackedChanges === true) &&
           (yield* fs.exists(target).pipe(Effect.orElseSucceed(() => false)))
         ) {
-          const files = (yield* json("status", VcsPluginStatusOutput, target)).files ?? [];
+          const files = ((yield* json("status", VcsPluginStatusOutput, target)).files ?? []).filter(
+            (file) => request.force !== true || file.untracked !== true,
+          );
           if (files.length > 0)
             return yield* refuse(
               `${target} has uncommitted changes (${files.length} ${files.length === 1 ? "file" : "files"}).`,

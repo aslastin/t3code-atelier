@@ -107,6 +107,14 @@ export interface IssueBinding {
   readonly scope: string;
 }
 
+/** Atelier fork: a repository's VCS kind, and whether a VCS plugin adds that kind. */
+export interface RepositoryVcs {
+  readonly kind: string;
+  readonly plugin: boolean;
+}
+
+const GIT_REPOSITORY: RepositoryVcs = { kind: GIT_VCS_KIND, plugin: false };
+
 /** A git remote's host, as `recognizeRemote` reads it. */
 export interface GitRemoteHost {
   /** Trimmed. */
@@ -715,7 +723,15 @@ export interface SourceControlDefinitionRegistry {
    * The host a remote is on, from the first definition in recognition order that claims it, or an
    * unknown host. Null when the remote names no host.
    */
-  readonly recognizeRemote: (remoteUrl: string) => SourceControlProviderInfo | null;
+  readonly recognizeRemote: (
+    remoteUrl: string,
+    /**
+     * Atelier fork: the repository's VCS. Only hosts that serve it are asked: a host plugin
+     * serves the kinds it lists, a host T3 Code ships serves every VCS that is not a plugin's.
+     * A VCS plugin's repository has no unknown host: null when none claims the remote.
+     */
+    vcs?: RepositoryVcs,
+  ) => SourceControlProviderInfo | null;
   /** `normalizeGitRemoteUrl`, in the spelling the remote's host uses on the web. */
   readonly repositoryKeyFromRemote: (remoteUrl: string) => string;
   readonly canonicalRepositoryKey: (key: string) => string;
@@ -781,6 +797,14 @@ export function makeSourceControlDefinitionRegistry(
   }
   const claimOrder = inOrder(definitions, options?.claimChangeRequestUrlsFirst);
   const recognitionOrder = inOrder(definitions, options?.recognizeRemotesIn);
+  /** The first host to recognize the remote, among those serving the repository's VCS. */
+  const remoteHost = (remote: GitRemoteHost, vcs: RepositoryVcs | undefined) =>
+    recognitionOrder.find(
+      (definition) =>
+        (vcs === undefined ||
+          (definition.vcs === undefined ? !vcs.plugin : definition.vcs.includes(vcs.kind))) &&
+        definition.recognizeRemote(remote) !== null,
+    );
   // Keys persisted before paths had one spelling still compare equal.
   const canonicalKeyPath = (key: string) => {
     const slash = key.indexOf("/");
@@ -935,22 +959,22 @@ export function makeSourceControlDefinitionRegistry(
         ? repositoryUrl
         : null;
     },
-    recognizeRemote: (remoteUrl) => {
+    recognizeRemote: (remoteUrl, vcs) => {
       const remote = parseGitRemoteHost(remoteUrl);
       if (remote === null) return null;
-      for (const definition of recognitionOrder) {
-        const provider = definition.recognizeRemote(remote);
-        if (provider !== null) return provider;
-      }
-      return unknownRemoteProvider(remote);
+      const host = remoteHost(remote, vcs);
+      if (host !== undefined) return host.recognizeRemote(remote);
+      return vcs?.plugin === true ? null : unknownRemoteProvider(remote);
     },
     repositoryKeyFromRemote: (remoteUrl) => {
-      for (const definition of definitions) {
-        // Atelier fork: this keys a Git remote, which a host plugin for another VCS has no say in.
-        if (definition.vcs !== undefined && !definition.vcs.includes(GIT_VCS_KIND)) continue;
-        const claimed = definition.repositoryKeyFromRemoteUrl?.(remoteUrl);
-        if (claimed != null) return claimed;
-      }
+      // Atelier fork: this keys a Git remote, so a host plugin keys it only as the remote's
+      // host among those serving Git: the one provider resolution picks.
+      const remote = parseGitRemoteHost(remoteUrl);
+      const claimed =
+        remote === null
+          ? null
+          : remoteHost(remote, GIT_REPOSITORY)?.repositoryKeyFromRemoteUrl?.(remoteUrl);
+      if (claimed != null) return claimed;
       const key = normalizeGitRemoteUrl(remoteUrl);
       const written = parseGitRemoteRepository(remoteUrl, { keepGitSuffix: true });
       if (written === null) return key;

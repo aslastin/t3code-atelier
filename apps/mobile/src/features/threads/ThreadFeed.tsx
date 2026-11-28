@@ -3485,6 +3485,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       if (instructionsPath) openSkillInstructions(instructionsPath);
       return;
     }
+    // Atelier fork: a host plugin's pull request opens outside the app, whatever its link looks
+    // like: a loopback address, or a path ending like a picture or a PDF.
+    if (/^https?:\/\//i.test(href) && changeRequestOpensInBrowser(href)) {
+      void openPullRequest(href);
+      return;
+    }
     // Safari would open the phone's own localhost, so these open on the device by default.
     const deviceUrl = deviceLoopbackUrl(href);
     if (deviceUrl) {
@@ -3497,11 +3503,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     if (parseThreadLinkHref(href)) {
       const target = resolveLinkedThread(href);
       if (target) openThreadLink(target);
-      return;
-    }
-    // Atelier fork: a host plugin's pull request link may end like a picture or a PDF.
-    if (/^https?:\/\//i.test(href) && changeRequestOpensInBrowser(href)) {
-      void openPullRequest(href);
       return;
     }
     const media = resolveMarkdownMediaPreview(href, {

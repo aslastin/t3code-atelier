@@ -117,11 +117,19 @@ export interface VcsCheckpointOps {
 
 type WorkflowOperation<Input, Output> = (input: Input) => Effect.Effect<Output, GitCommandError>;
 
+/**
+ * Atelier fork: `keepTrackedChanges` limits a forced removal to untracked files. The driver looks
+ * at the checkout right before it removes, and refuses when a tracked file has changed.
+ */
+export type RemoveWorktreeRequest = VcsRemoveWorktreeInput & {
+  readonly keepTrackedChanges?: boolean;
+};
+
 export interface VcsWorkflowOps {
   readonly status?: WorkflowOperation<VcsStatusInput, VcsStatusResult>;
   readonly listRefs?: WorkflowOperation<VcsListRefsInput, VcsListRefsResult>;
   readonly createWorktree?: WorkflowOperation<VcsCreateWorktreeInput, VcsCreateWorktreeResult>;
-  readonly removeWorktree?: WorkflowOperation<VcsRemoveWorktreeInput, void>;
+  readonly removeWorktree?: WorkflowOperation<RemoveWorktreeRequest, void>;
   readonly listWorktrees?: WorkflowOperation<VcsStatusInput, ReadonlyArray<string>>;
   /** Uncommitted changes as a Git-format patch, to write a commit message from. */
   readonly workingDiff?: WorkflowOperation<

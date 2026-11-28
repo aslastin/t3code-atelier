@@ -124,7 +124,7 @@ describe("host plugins", () => {
   it.live("imports a host plugin and adds its host to the server's definitions", () =>
     run(
       Effect.gen(function* () {
-        const { imported, hosts, plugins } = yield* setup();
+        const { home, imported, hosts, plugins } = yield* setup();
         // Hosts are listed apart, so a client older than them still reads the VCS plugins.
         assert.deepStrictEqual(
           imported.plugins.map((plugin) => plugin.id),
@@ -151,6 +151,25 @@ describe("host plugins", () => {
           .importFolder(writeFakeHostPlugin(yield* fs.makeTempDirectoryScoped(), { id: "roost" }))
           .pipe(Effect.flip);
         assert.include(sameHost.detail, "perch.example is already the host of the Perch plugin");
+        // Nor by editing an installed manifest in place and checking it again.
+        yield* plugins.importFolder(
+          writeFakeHostPlugin(yield* fs.makeTempDirectoryScoped(), {
+            id: "roost",
+            extraManifest: { webUrl: "https://roost.example" },
+          }),
+        );
+        const roost = `${home}/plugins/roost/plugin.json`;
+        NodeFS.writeFileSync(
+          roost,
+          NodeFS.readFileSync(roost, "utf8").replace("roost.example", "perch.example"),
+        );
+        const rechecked = yield* plugins.recheck("roost");
+        assert.deepInclude(
+          rechecked.hosts?.find((plugin) => plugin.id === "roost"),
+          { status: "invalid" },
+        );
+        assert.isUndefined(sourceControlDefinitions.find("roost"));
+        yield* plugins.remove("roost");
         // Turned off, the host is gone from the definitions; removed, from the list too.
         yield* plugins.setEnabled("perch", false);
         assert.isUndefined(sourceControlDefinitions.find("perch"));
@@ -215,6 +234,7 @@ describe("host plugins", () => {
           "{webUrl}/#/review/{number}",
           "{webUrl}/review/{{draft}}/{number}",
           "{webUrl}/{repository}{number}",
+          "{webUrl}/r/{number}{repository}",
         ])
           assert.deepStrictEqual(yield* errors({ changeRequestUrl }), [
             "changeRequestUrl: T3 Code cannot read back the links this builds. Keep {number} and {repository} in the path or the query, apart from each other.",
@@ -289,6 +309,21 @@ describe("host plugins", () => {
         assert.strictEqual(
           (yield* providers.resolveHandle({ cwd: other })).context?.provider.kind,
           "github",
+        );
+
+        // A plugin whose pattern also matches a shipped host's remotes does not key them: the
+        // shipped host is asked first and keeps both the repository and its key.
+        const broad = yield* setup({
+          vcs: ["git"],
+          remoteMatch: "^https://[^/]+/(?<repository>.+?)(?:\\.git)?$",
+        });
+        assert.strictEqual(
+          (yield* broad.providers.resolveHandle({ cwd: other })).context?.provider.kind,
+          "github",
+        );
+        assert.strictEqual(
+          sourceControlDefinitions.repositoryKeyFromRemote("https://github.com/Acme/App.git"),
+          "github.com/acme/app",
         );
       }),
     ),
@@ -419,6 +454,18 @@ describe("host plugins", () => {
         });
         assert.deepInclude(found, { number: 41, headRefName: "feature" });
         assert.isUndefined(found?.headRepositoryOwnerLogin);
+        // Nor does it open one from a fork's branch: the command would get the bare name.
+        const fromFork = yield* provider
+          .createChangeRequest({
+            cwd: repository,
+            baseRefName: "main",
+            headSelector: "octo:other",
+            title: "T",
+            bodyFile: `${installed}/hint.md`,
+          })
+          .pipe(Effect.flip);
+        assert.include(fromFork.detail, "from a fork's branch");
+        assert.isUndefined(fakeChangeRequest(installed, "other"));
 
         // A refreshed lookup asks the remote the folder has now, not the one of a moment ago.
         NodeFS.writeFileSync(`${repository}/.kite/remote`, "kite://other\n");
@@ -531,6 +578,19 @@ describe("host plugins", () => {
           .pipe(Effect.flip);
         assert.include(cannotCreate.message, "has no createChangeRequest command");
         assert.isFalse(fakeCalls(findOnly.repository).some((call) => call.startsWith("push")));
+
+        // A remote that matches without naming the repository the link needs: nothing is
+        // created, so a retry cannot open a second change request.
+        const optional = yield* setup({
+          remoteMatch: "^kite://(?:mapped/(?<repository>[^/]+)|legacy)$",
+        });
+        NodeFS.writeFileSync(`${optional.repository}/.kite/HEAD`, "feature\n");
+        NodeFS.writeFileSync(`${optional.repository}/.kite/remote`, "kite://legacy\n");
+        const noRepository = yield* optional.changeRequests
+          .pushAndCreate({ cwd: optional.repository, title: "T", body: "B" })
+          .pipe(Effect.flip);
+        assert.include(noRepository.message, "does not name");
+        assert.isUndefined(fakeChangeRequest(optional.installed, "feature"));
       }),
     ),
   );

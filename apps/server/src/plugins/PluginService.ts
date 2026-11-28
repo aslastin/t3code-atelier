@@ -297,7 +297,26 @@ const make = Effect.gen(function* () {
       manifest && manifest.id !== folder && pluginDirectory === path.join(directory, folder)
         ? [`id: "${manifest.id}" must match the folder name "${folder}".`]
         : [];
-    const manifestErrors = [...errors, ...fileErrors, ...idErrors];
+    // A change request's key and a host's settings go by its host name: one name, one host.
+    // Checked on every load, so a manifest edited in place cannot take a name in use.
+    const webHost = (candidate: PluginManifest | null) =>
+      candidate?.kind === "host"
+        ? (hostPluginWebUrl(candidate.webUrl)?.url.hostname.toLowerCase() ?? null)
+        : null;
+    const ownHost = webHost(manifest);
+    const sameHost =
+      ownHost === null
+        ? undefined
+        : [...entries].find(
+            ([other, entry]) => other !== folder && webHost(entry.manifest) === ownHost,
+          );
+    const hostErrors =
+      sameHost === undefined
+        ? []
+        : [
+            `webUrl: ${ownHost} is already the host of the ${sameHost[1].manifest?.label ?? sameHost[0]} plugin.`,
+          ];
+    const manifestErrors = [...errors, ...fileErrors, ...idErrors, ...hostErrors];
     const valid = manifestErrors.length === 0 ? manifest : null;
     // An installed copy remembers its markers; a folder being imported is not installed yet.
     const installed = pluginDirectory === path.join(directory, folder);
@@ -633,26 +652,6 @@ const make = Effect.gen(function* () {
         if (staged.manifest.id !== id || staged.manifest.kind !== kind) {
           yield* cleanupStaging;
           return yield* failure(operation, "The plugin's id changed while it was imported.", id);
-        }
-        // A change request's key and a host's settings go by its host name: one name, one host.
-        const webHost = (manifest: PluginManifest | null) =>
-          manifest?.kind === "host"
-            ? (hostPluginWebUrl(manifest.webUrl)?.url.hostname.toLowerCase() ?? null)
-            : null;
-        const stagedHost = webHost(staged.manifest);
-        const sameHost =
-          stagedHost === null
-            ? undefined
-            : [...entries].find(
-                ([other, entry]) => other !== id && webHost(entry.manifest) === stagedHost,
-              );
-        if (sameHost !== undefined) {
-          yield* cleanupStaging;
-          return yield* failure(
-            operation,
-            `webUrl: ${stagedHost} is already the host of the ${sameHost[1].manifest?.label ?? sameHost[0]} plugin.`,
-            id,
-          );
         }
         // Compared as written: fields T3 Code does not read still configure the plugin.
         const manifestText = (folder: string) =>

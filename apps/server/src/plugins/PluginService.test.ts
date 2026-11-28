@@ -643,6 +643,17 @@ describe("ManifestVcsDriver", () => {
       }).pipe(Effect.flip);
       assert.include(dirty.message, "uncommitted changes");
       assert.isTrue(NodeFS.existsSync(`${worktree.path}/a.txt`));
+      // Forced for untracked files only: the tracked edit still keeps it, beside a new file.
+      NodeFS.writeFileSync(`${worktree.path}/scratch.tmp`, "scratch\n");
+      const tracked = yield* workflow.removeWorktree!({
+        cwd: `${repository}/sub`,
+        path: worktree.projectPath!,
+        force: true,
+        keepTrackedChanges: true,
+      }).pipe(Effect.flip);
+      assert.include(tracked.message, "uncommitted changes (1 file)");
+      assert.isTrue(NodeFS.existsSync(`${worktree.path}/a.txt`));
+      NodeFS.rmSync(`${worktree.path}/scratch.tmp`);
       NodeFS.writeFileSync(`${worktree.path}/a.txt`, original);
 
       // A folder put where a listed checkout was is not removed, even forced.

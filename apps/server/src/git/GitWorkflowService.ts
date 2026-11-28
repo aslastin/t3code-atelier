@@ -24,7 +24,6 @@ import {
   type GitPreparePullRequestThreadResult,
   type GitPullRequestRefInput,
   type VcsPullResult,
-  type VcsRemoveWorktreeInput,
   type GitResolvePullRequestResult,
   type GitRunStackedActionInput,
   type GitRunStackedActionResult,
@@ -41,7 +40,7 @@ import {
   toLocalStatusPart,
   toRemoteStatusPart,
 } from "@t3tools/shared/git";
-import type { VcsWorkflowOps } from "../vcs/VcsDriver.ts";
+import type { RemoveWorktreeRequest, VcsWorkflowOps } from "../vcs/VcsDriver.ts";
 import * as GitManager from "./GitManager.ts";
 import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
@@ -164,7 +163,7 @@ export class GitWorkflowService extends Context.Service<
       remoteName: string,
     ) => Effect.Effect<string | null, VcsWorkflowCommandError>;
     readonly removeWorktree: (
-      input: VcsRemoveWorktreeInput,
+      input: RemoveWorktreeRequest,
     ) => Effect.Effect<void, VcsWorkflowCommandError>;
     readonly pruneWorktrees: (input: {
       readonly cwd: string;

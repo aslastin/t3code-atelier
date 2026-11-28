@@ -646,11 +646,41 @@ describe("ThreadPullRequestServiceV2 reads", () => {
     { name: "in the project folder", checkouts: "/workspace/wrapper", branch: null },
     // The repositories are the thread's worktrees; `web` stands for a checkout off its branch.
     { name: "in a task folder", checkouts: "/worktrees/wrapper/task", branch: "feature/api" },
-  ])(
+    // A host plugin's pull request is kept up to date by the thread's own branch alone, so one
+    // in a tracked repository is asked about but not linked: its row would never change.
+    {
+      name: "in the project folder, unless a host plugin serves it",
+      checkouts: "/workspace/wrapper",
+      branch: null,
+      plugin: true,
+    },
+  ] as ReadonlyArray<{
+    readonly name: string;
+    readonly checkouts: string;
+    readonly branch: string | null;
+    readonly plugin?: boolean;
+  }>)(
     "links the open pull request of each tracked repository a thread $name changed",
-    ({ checkouts, branch }) =>
+    ({ checkouts, branch, plugin = false }) =>
       Effect.scoped(
         Effect.gen(function* () {
+          if (plugin) {
+            sourceControlDefinitions.setHostPlugins("test", [
+              {
+                id: SourceControlProviderKind.make("perch"),
+                label: "Perch",
+                vcs: ["git"],
+                remoteMatch: "^https://git\\.perch\\.example/(?<repository>.+)$",
+                webUrl: "https://perch.example",
+                changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+                iconSvg: null,
+                changeRequestIconSvg: null,
+              },
+            ]);
+            yield* Effect.addFinalizer(() =>
+              Effect.sync(() => sourceControlDefinitions.setHostPlugins("test", [])),
+            );
+          }
           let thread: OrchestrationV2ThreadShell = {
             ...threadShell("repositories-thread"),
             branch,
@@ -725,7 +755,9 @@ describe("ThreadPullRequestServiceV2 reads", () => {
                     return {
                       number: 7,
                       title: "API change",
-                      url: "https://github.com/Acme/API/pull/7",
+                      url: plugin
+                        ? "https://perch.example/api/review/7"
+                        : "https://github.com/Acme/API/pull/7",
                       baseRef: "main",
                       headRef: input.branch,
                       state: "open" as const,
@@ -768,16 +800,20 @@ describe("ThreadPullRequestServiceV2 reads", () => {
             // Only the repository on a branch of its own is asked, and nothing touches the
             // thread's own branch.
             expect(lookups).toEqual([{ cwd: `${checkouts}/api`, branch: "feature/api" }]);
-            expect(dispatched).toMatchObject([
-              {
-                type: "thread.pull-request.link",
-                threadId: thread.id,
-                host: "github.com",
-                repository: "acme/api",
-                number: 7,
-                source: "created",
-              },
-            ]);
+            expect(dispatched).toMatchObject(
+              plugin
+                ? []
+                : [
+                    {
+                      type: "thread.pull-request.link",
+                      threadId: thread.id,
+                      host: "github.com",
+                      repository: "acme/api",
+                      number: 7,
+                      source: "created",
+                    },
+                  ],
+            );
 
             thread = {
               ...thread,
@@ -797,7 +833,7 @@ describe("ThreadPullRequestServiceV2 reads", () => {
             yield* Queue.offer(domainEvents, turnEnd);
             yield* Queue.take(lookedUp);
             yield* service.drain;
-            expect(dispatched).toHaveLength(1);
+            expect(dispatched).toHaveLength(plugin ? 0 : 1);
           }).pipe(Effect.provide(dependencies));
         }),
       ),

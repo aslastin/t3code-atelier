@@ -1839,20 +1839,26 @@ const make = Effect.gen(function* () {
               // asked before the last look at the checkout: nothing slow may run after that.
               if (mergedBranch !== null && !(yield* hostSaysMerged(mergedBranch)))
                 return keep("pull request changed since check");
+              if ((yield* pluginWorktreeKind(worktreePath, project.workspaceRoot)) !== pluginKind)
+                return keep("repository or branch changed since check");
+              if (yield* unrecoverable(first.recreates)) return keep(cannotRecreate);
+              if (yield* settingsChangedSinceCheck) return keep("settings changed since check");
+              // The last look at the checkout: every command above ran before it, and only the
+              // removal follows, which looks once more itself right before it removes.
               const last = yield* pluginWorktreeState(worktreePath, thread.branch, settings);
               if (
                 last.kind !== pluginKind ||
-                (yield* pluginWorktreeKind(worktreePath, project.workspaceRoot)) !== pluginKind ||
-                last.branchChanged
+                last.branchChanged ||
+                last.recreates !== first.recreates
               )
                 return keep("repository or branch changed since check");
-              if (yield* unrecoverable(last.recreates)) return keep(cannotRecreate);
               if (last.changes !== null) return keep(last.changes);
-              if (yield* settingsChangedSinceCheck) return keep("settings changed since check");
               yield* gitWorkflow.removeWorktree({
                 cwd: project.workspaceRoot,
                 path: worktreePath,
                 force: last.force,
+                // Forced only for files the rule lets go: a tracked edit saved since is kept.
+                keepTrackedChanges: true,
               });
               entries.push({
                 ...entry,

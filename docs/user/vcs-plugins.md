@@ -276,14 +276,18 @@ such as `github`, or another installed plugin's.
   VCS plugin it is what `remoteList` prints. Its named groups, such as `repository`, become
   placeholders in the host's commands. Name groups with letters only. Keep two host plugins
   that serve the same VCS from matching the same remote: which of them gets the repository is
-  then not defined.
+  then not defined. A host T3 Code ships keeps the remotes it recognizes, whatever a plugin's
+  pattern matches. On Git, the remote named `origin` decides the host, as it does for those
+  hosts.
 - `webUrl` is the host's address in the browser. Links come from it and from `changeRequestUrl`,
   never from the remote's address or from what a command prints, and the repository is listed
   under its host name. One host name has one host plugin: a second plugin for it is refused.
 - `changeRequestUrl` starts with `{webUrl}`, contains `{number}`, and may contain
   `{repository}`. T3 Code builds a pull request's link from it and recognizes a pasted link by
   it. Leave `{repository}` out when the host numbers pull requests across repositories. With
-  it, `remotes.match` needs a group named `repository`: the repository's path on the host.
+  it, `remotes.match` needs a group named `repository`: the repository's path on the host,
+  which every remote the pattern matches must name. Repository paths are compared without
+  regard to case.
 - `icon` is the host's mark, shown in Settings and on links to the host. `changeRequestIcon` is
   optional and marks links to its pull requests and a thread's pull request rows. Both follow
   the rules for a VCS plugin's icon.
@@ -305,9 +309,11 @@ and are optional: without `createChangeRequest` the
 host only finds pull requests, and without `findByBranch` T3 Code does not know a branch's pull
 request or whether it merged. `{remoteBranch}` is the branch's name on the remote for Git, and the
 branch name T3 Code knows for a VCS plugin: map it in your script if the remote names it
-differently. `findByBranch` is asked again as the thread works, so keep it quick. It gets a
-branch name and no owner, so on Git a branch pushed to a fork does not get its pull request
-found.
+differently. `findByBranch` is asked again as the thread works, so keep it quick. Both
+commands get a branch name and no owner, so on Git a branch pushed to a fork gets no pull
+request found or created. T3 Code links a thread to its branch's pull request when it first
+finds it open, and follows the thread's own branch: a pull request in a repository the project
+only tracks is not linked.
 
 For a VCS plugin's repository, **Create PR** pushes the branch when it has unpushed work, then
 opens the pull request against the branch `refList` marks as default. T3 Code cannot read a

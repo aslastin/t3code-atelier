@@ -190,10 +190,14 @@ export const make = Effect.gen(function* () {
             { refresh, confirmTerminal: false },
           );
           if (detected === null || detected.state !== "open") return;
-          const key = sourceControlDefinitions.parseChangeRequestUrl(detected.url)?.link;
+          const parsed = sourceControlDefinitions.parseChangeRequestUrl(detected.url);
+          const key = parsed?.link;
           // A link the user removed from a stack stays as a tombstone and is not added back.
+          // Atelier fork: a host plugin's pull request is read by the thread's own branch only,
+          // so one in a tracked repository would stay as it was first seen. It is not linked.
           if (
             key === undefined ||
+            parsed?.definition.changeRequestsOpenInBrowser === true ||
             threadPullRequestsOf(thread).some((link) => threadPullRequestKeysEqual(link, key))
           ) {
             return;
