@@ -313,7 +313,16 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     "pluginReview.getDiffFileContents",
   )(function* (request) {
     const { cwd } = request;
-    if (!expandable.includes(request.sourceKind))
+    // The branch view without a base shows the uncommitted changes, so it reads as that view.
+    const baseRef =
+      request.sourceKind === "branch-range"
+        ? (request.baseRef ?? (yield* defaultBaseRef(cwd)))
+        : null;
+    const view =
+      request.sourceKind === "branch-range" && baseRef === null
+        ? "working-tree"
+        : request.sourceKind;
+    if (!expandable.includes(view))
       return yield* refuse(
         "readFile",
         cwd,
@@ -323,8 +332,14 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
       content.includes("\0")
         ? Effect.fail(refuse("readFile", cwd, `Cannot expand binary file '${path}'.`))
         : Effect.succeed(content);
+    // `readFile` takes a path from the repository root, and a CLI could read a dash as an option.
     const atRevision = (revision: string, path: string) =>
-      checkArgument("readFile", cwd, "revision", revision).pipe(
+      (path.startsWith("-") ||
+      /^(?:[/\\]|[A-Za-z]:)/.test(path) ||
+      path.split(/[/\\]/).some((part) => part === "..")
+        ? Effect.fail(refuse("readFile", cwd, `Cannot read '${path}' at a revision.`))
+        : checkArgument("readFile", cwd, "revision", revision)
+      ).pipe(
         Effect.andThen(input.readFileAt(cwd, revision, path)),
         Effect.flatMap((content) => text(content, path)),
       );
@@ -345,10 +360,6 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
       return { oldContents, newContents };
     }
     // As the views' own patches: from the checkout's revision, or where the branch left its base.
-    const baseRef =
-      request.sourceKind === "branch-range"
-        ? (request.baseRef ?? (yield* defaultBaseRef(cwd)))
-        : null;
     let revision: string;
     if (baseRef === null) revision = yield* Cache.get(checkoutRevisions, cwd);
     else {

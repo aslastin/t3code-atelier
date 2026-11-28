@@ -31,7 +31,7 @@ import type { PluginCommandRunner } from "./pluginCommandRunner.ts";
 const CHECKPOINT_TIMEOUT_MS = 120_000;
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const READ_FILE_MAX_BYTES = 50_000_000;
-const CHANGED_FILES_MAX_BYTES = 5_000_000;
+export const CHANGED_FILES_MAX_BYTES = 5_000_000;
 
 /**
  * One line per failed strategy for the turn's note; the full error, with paths, goes to the log.

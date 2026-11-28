@@ -29,7 +29,11 @@ import * as Semaphore from "effect/Semaphore";
 import { makeIsServerInternalPath } from "../auth/serverInternalPaths.ts";
 import * as VcsDriver from "../vcs/VcsDriver.ts";
 import { worktreeProjectFolder } from "../workspace/worktreeProjectPath.ts";
-import { filterPatch, makePluginCheckpoints } from "./pluginCheckpoints.ts";
+import {
+  CHANGED_FILES_MAX_BYTES,
+  filterPatch,
+  makePluginCheckpoints,
+} from "./pluginCheckpoints.ts";
 import { pluginMarksBeforeGit, withoutFirmlink } from "./VcsPluginDrivers.ts";
 import { makePluginCommandRunner, type PluginCommandRunner } from "./pluginCommandRunner.ts";
 import {
@@ -701,10 +705,16 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     const requested = path.resolve(root, relativePath);
     const outside = refuse(`Diff file '${relativePath}' resolves outside the repository.`);
     if (!isInside(root, requested)) return yield* outside;
-    const [realRoot, realTarget] = yield* Effect.all([
+    const unresolved = () => refuse(`Could not resolve diff file '${relativePath}'.`);
+    const [realRoot, realParent] = yield* Effect.all([
       fs.realPath(root),
-      fs.realPath(requested),
-    ]).pipe(Effect.mapError(() => refuse(`Could not resolve diff file '${relativePath}'.`)));
+      fs.realPath(path.dirname(requested)),
+    ]).pipe(Effect.mapError(unresolved));
+    if (!isInside(realRoot, realParent)) return yield* outside;
+    // A link is shown as its target's path, as `readFile` prints it at a revision.
+    const link = yield* fs.readLink(requested).pipe(Effect.option);
+    if (link._tag === "Some") return link.value;
+    const realTarget = yield* fs.realPath(requested).pipe(Effect.mapError(unresolved));
     if (!isInside(realRoot, realTarget)) return yield* outside;
     if (yield* isServerInternalPath(realTarget))
       return yield* refuse(`Diff file '${relativePath}' is not available.`);
@@ -714,9 +724,11 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     if (info.type !== "File") return yield* refuse(`Diff path '${relativePath}' is not a file.`);
     if (info.size > BigInt(EXPAND_FILE_MAX_BYTES))
       return yield* refuse(`Diff file '${relativePath}' exceeds the 1 MB expansion limit.`);
-    return yield* fs
-      .readFileString(realTarget)
+    const bytes = yield* fs
+      .readFile(realTarget)
       .pipe(Effect.mapError(() => refuse(`Could not read diff file '${relativePath}'.`)));
+    // A byte order mark stays, as it does in the revision's copy.
+    return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
   });
 
   // The diff panel's patches may be as large and slow as a checkpoint's.
@@ -749,9 +761,19 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     readFileAt: (cwd, revision, filePath) =>
       text("readFile", cwd, { revision, path: filePath }, undefined, EXPAND_FILE_MAX_BYTES),
     readCheckoutFile,
+    // As checkpoints read it: a long list of changes may print more than most commands.
     checkoutRevision: (cwd) =>
-      json("changedFiles", VcsPluginChangedFilesOutput, cwd, {}, PATCH_TIMEOUT_MS).pipe(
+      repositoryRoot(cwd).pipe(
+        Effect.flatMap((root) =>
+          runner.runJson("changedFiles", VcsPluginChangedFilesOutput, {
+            cwd,
+            values: { repositoryRoot: root },
+            timeoutMs: PATCH_TIMEOUT_MS,
+            maxOutputBytes: CHANGED_FILES_MAX_BYTES,
+          }),
+        ),
         Effect.map((out) => out.revision),
+        Effect.mapError(toCommandError("changedFiles", cwd)),
       ),
     mergeBase: (cwd, baseRef) => text("mergeBase", cwd, { baseRef }),
     listRefs: listRefNames,

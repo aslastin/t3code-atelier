@@ -96,6 +96,9 @@ describe("vcsCapabilities", () => {
     expect(vcsExpandsDiffContext(expands, commit)).toBe(true);
     // Without its parent, a commit has nothing to read the unchanged lines at.
     expect(vcsExpandsDiffContext(expands, { kind: "commit", baseRef: null })).toBe(false);
+    // A branch view without a base shows, and expands as, the uncommitted changes.
+    expect(vcsExpandsDiffContext(expands, { kind: "branch-range", baseRef: null })).toBe(true);
+    expect(vcsExpandsDiffContext(expands, { kind: "branch-range", baseRef: "main" })).toBe(false);
   });
 
   it("narrows a quick action to the steps the plugin supports", () => {

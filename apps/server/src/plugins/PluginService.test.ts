@@ -650,8 +650,27 @@ describe("ManifestVcsDriver", () => {
         oldContents: "",
         newContents: "new\n",
       });
-      const escaped = yield* contents("working-tree", "../outside.txt").pipe(Effect.flip);
+      const escaped = yield* contents("working-tree", "../outside.txt", undefined, "new").pipe(
+        Effect.flip,
+      );
       assert.include(escaped.message, "outside the repository");
+      // A link reads as its target's path and a byte order mark stays, as at a revision.
+      NodeFS.symlinkSync("a.txt", `${repository}/link`);
+      NodeFS.writeFileSync(`${repository}/bom.txt`, "\uFEFFfirst\n");
+      assert.strictEqual(
+        (yield* contents("working-tree", "link", undefined, "new")).newContents,
+        "a.txt",
+      );
+      assert.strictEqual(
+        (yield* contents("working-tree", "bom.txt", undefined, "new")).newContents,
+        "\uFEFFfirst\n",
+      );
+      // A path a plugin CLI could take for an option never reaches readFile.
+      const optionPath = yield* contents("commit", "-x", {
+        baseRef: "kite-0",
+        headRef: "kite-1",
+      }).pipe(Effect.flip);
+      assert.include(optionPath.message, "Cannot read '-x'");
 
       // A plugin CLI could take a value that starts with a dash for one of its options.
       const optionLike = yield* review

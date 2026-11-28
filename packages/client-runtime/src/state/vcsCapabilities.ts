@@ -76,12 +76,12 @@ export function vcsExpandsDiffContext(
   },
 ): boolean {
   const capabilities = status?.capabilities;
-  if (
-    capabilities !== undefined &&
-    capabilities.kind !== GIT_VCS_KIND &&
-    !(capabilities.expandableReviewSources?.includes(source.kind) ?? false)
-  )
-    return false;
+  if (capabilities !== undefined && capabilities.kind !== GIT_VCS_KIND) {
+    // A plugin's branch view without a base shows the uncommitted changes.
+    const view =
+      source.kind === "branch-range" && source.baseRef === null ? "working-tree" : source.kind;
+    if (!(capabilities.expandableReviewSources?.includes(view) ?? false)) return false;
+  }
   // A commit's unchanged lines are read at its parent.
   return source.kind !== "commit" || source.baseRef !== null;
 }

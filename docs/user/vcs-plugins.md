@@ -178,7 +178,9 @@ for Changes, and a commit's `parent` for Commits. The newer side comes from the 
 with `-` is refused. The mobile app shows Uncommitted and Changes, as it does for Git.
 
 Within `t3-plugin/1`, new versions of T3 Code only add optional commands, optional output fields,
-and placeholders for new commands, so a plugin keeps working as T3 Code updates.
+and optional placeholders, so a plugin keeps working as T3 Code updates. A manifest that uses a
+newer command or placeholder, such as `{ignoreWhitespace}`, needs a T3 Code that knows it: an older
+one ignores the command, or refuses the placeholder.
 
 When a project is a subfolder of the repository, a new worktree's thread works in the same
 subfolder of the new checkout.
