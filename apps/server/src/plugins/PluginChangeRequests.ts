@@ -28,6 +28,7 @@ import { HostPluginDrivers } from "./HostPluginDrivers.ts";
 import { VcsPluginDrivers } from "./VcsPluginDrivers.ts";
 
 const LOOKUP_TTL = Duration.seconds(60);
+const NO_ANSWER_TTL = Duration.seconds(5);
 const LOOKUP_CAPACITY = 2_048;
 
 export type PluginChangeRequestError =
@@ -119,6 +120,8 @@ const make = Effect.gen(function* () {
     if (handle.context === null) return null;
     const [found] = yield* handle.provider.listChangeRequests({
       cwd,
+      // Named outright: another VCS's branch may hold a colon, which Git reads as an owner.
+      source: { refName: branch },
       headSelector: branch,
       state: "all",
       limit: 1,
@@ -142,7 +145,10 @@ const make = Effect.gen(function* () {
   });
   const lookups = yield* Cache.makeWith(lookup, {
     capacity: LOOKUP_CAPACITY,
-    timeToLive: (exit) => (Exit.isSuccess(exit) ? LOOKUP_TTL : Duration.zero),
+    // "None" is kept only briefly, so a host imported or a change request opened elsewhere
+    // shows soon.
+    timeToLive: (exit) =>
+      Exit.isSuccess(exit) ? (exit.value === null ? NO_ANSWER_TTL : LOOKUP_TTL) : Duration.zero,
   });
   // A plugin imported, removed or turned off changes which host answers, or whether one does.
   if (hostPlugins !== undefined)
@@ -197,6 +203,7 @@ const make = Effect.gen(function* () {
       .createChangeRequest({
         cwd: input.cwd,
         baseRefName: input.baseBranch,
+        source: { refName: input.branch },
         headSelector: input.branch,
         title: input.title,
         bodyFile,

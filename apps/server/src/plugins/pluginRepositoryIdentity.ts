@@ -9,7 +9,7 @@ import { VcsPluginDrivers } from "./VcsPluginDrivers.ts";
 
 /**
  * Atelier fork: the identity of a VCS plugin's repository, from the first remote its plugin lists
- * that a host plugin serving that VCS claims. Null when no host claims it, and undefined when
+ * (`origin` before others) that a host plugin serving that VCS claims. Null when no host claims it, and undefined when
  * `cwd` is not in a VCS plugin's repository, so Git answers as before.
  */
 export const makePluginRepositoryIdentity = Effect.gen(function* () {
@@ -25,7 +25,12 @@ export const makePluginRepositoryIdentity = Effect.gen(function* () {
       Effect.map((listed) => listed.remotes),
       Effect.orElseSucceed(() => []),
     );
-    for (const remote of remotes) {
+    // `origin` first, as the provider registry picks the remote it asks the host about.
+    const ordered = [
+      ...remotes.filter((remote) => remote.name === "origin"),
+      ...remotes.filter((remote) => remote.name !== "origin"),
+    ];
+    for (const remote of ordered) {
       const provider = recognizeRemoteForVcs(remote.url, { kind: handle.kind, plugin: true });
       if (provider === null) continue;
       // Keyed by the host that serves it, which another host claiming the remote may not be.

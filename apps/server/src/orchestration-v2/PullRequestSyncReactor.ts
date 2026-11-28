@@ -22,6 +22,7 @@ import {
   sourceControlDefinitions,
 } from "../sourceControl/sourceControlDefinitions.ts";
 import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -517,17 +518,31 @@ export const make = Effect.gen(function* () {
       provider: PullRequestSummary["provider"],
     ) {
       let found: GitManager.GitBranchPullRequest | null = null;
+      let answered = false;
+      let failure: Cause.Cause<
+        Effect.Error<ReturnType<typeof git.threadBranchPullRequest>>
+      > | null = null;
       for (const { thread, link } of entries) {
-        const pullRequest = yield* git.threadBranchPullRequest(thread.id, { refresh: true });
-        // The same change request, not merely the same number in another repository.
+        // One thread's folder may be gone or its plugin off; the next one may still answer.
+        const exit = yield* Effect.exit(git.threadBranchPullRequest(thread.id, { refresh: true }));
+        if (Exit.isFailure(exit)) {
+          if (Cause.hasInterruptsOnly(exit.cause)) return yield* Effect.failCause(exit.cause);
+          failure ??= exit.cause;
+          continue;
+        }
+        answered = true;
+        const pullRequest = exit.value;
+        // The same change request on the same host, not merely the same number elsewhere.
         if (
           pullRequest === null ||
+          sourceControlDefinitions.findByChangeRequestUrl(pullRequest.url)?.kind !== provider ||
           !sourceControlDefinitions.isSameChangeRequest(link.url, pullRequest.url)
         )
           continue;
         found = pullRequest;
         break;
       }
+      if (!answered && failure !== null) return yield* Effect.failCause(failure);
       lastSyncedAt.set(key, nowMs);
       failedReads.delete(key);
       requested.delete(key);

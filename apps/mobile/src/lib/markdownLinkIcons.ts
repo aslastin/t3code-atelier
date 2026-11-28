@@ -1,7 +1,7 @@
 import {
   hostPluginLinkIconSvg,
   isMonochromeSourceControlIcon,
-  sourceControlClients,
+  sourceControlClientForLink,
 } from "@t3tools/client-runtime/source-control-clients";
 import type { ImageSourcePropType } from "react-native";
 
@@ -21,7 +21,7 @@ export function markdownLinkIcon(
   host: string,
   plugins?: { readonly url: string; readonly drawn: HostPluginIconImages },
 ): MarkdownLinkIcon | null {
-  const definition = sourceControlClients.findByPublicDomain(host);
+  const definition = sourceControlClientForLink(host, plugins?.url);
   const pluginSvg = definition ? hostPluginLinkIconSvg(definition, plugins?.url ?? null) : null;
   if (pluginSvg !== null) {
     const uri = plugins ? hostPluginIconImage(plugins.drawn, pluginSvg) : null;

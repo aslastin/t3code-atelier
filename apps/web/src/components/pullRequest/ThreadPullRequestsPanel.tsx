@@ -384,7 +384,10 @@ function LinkRowImpl({
               <ArrowUpRightIcon className="size-3.5" />
               <T context="verb, open a link">Open</T>
             </MenuItem>
-            {onSetWatching !== null && open && (watching || canStartWatch) ? (
+            {onSetWatching !== null &&
+            open &&
+            // Atelier fork: a watch reads the change request by number, which a host plugin cannot.
+            (watching || (canStartWatch && linkHost.changeRequestsOpenInBrowser !== true)) ? (
               <MenuItem onClick={() => onSetWatching(link, !watching)}>
                 {watching ? <EyeOffIcon className="size-3.5" /> : <EyeIcon className="size-3.5" />}
                 {watching ? gt("Stop watching") : gt("Watch for changes")}

@@ -68,6 +68,7 @@ import { worktreeProjectFolder } from "../workspace/worktreeProjectPath.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { HostPluginDrivers } from "../plugins/HostPluginDrivers.ts";
 import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
+import { recognizeGitRemote } from "../plugins/recognizeRemoteForVcs.ts";
 
 import { GitManagerError, GitPullRequestMaterializationError } from "@t3tools/contracts";
 import {
@@ -1836,8 +1837,7 @@ export const make = Effect.gen(function* () {
     remoteName: string,
     remote: { readonly remoteUrl: string | null; readonly repositoryNameWithOwner: string | null },
   ) {
-    const provider =
-      remote.remoteUrl === null ? null : sourceControlDefinitions.recognizeRemote(remote.remoteUrl);
+    const provider = remote.remoteUrl === null ? null : recognizeGitRemote(remote.remoteUrl);
     if (remote.remoteUrl === null || provider === null) return true;
     const context = { provider, remoteName, remoteUrl: remote.remoteUrl };
     const handle = yield* sourceControlProviders
@@ -1864,7 +1864,7 @@ export const make = Effect.gen(function* () {
       (yield* readRemoteUrlNullable(cwd, preferredRemoteName)) ??
       (yield* readRemoteUrlNullable(cwd, "origin"));
 
-    const provider = remoteUrl ? sourceControlDefinitions.recognizeRemote(remoteUrl) : null;
+    const provider = remoteUrl ? recognizeGitRemote(remoteUrl) : null;
     if (!remoteUrl || provider?.kind !== "unknown") return provider;
     const handle = yield* sourceControlProviders
       .resolveHandle({
@@ -1895,7 +1895,7 @@ export const make = Effect.gen(function* () {
       /^https?:\/\//iu.test(remoteUrl) &&
       (repositoryNameWithOwner?.split("/").length ?? 0) > 2
     ) {
-      const kind = sourceControlDefinitions.recognizeRemote(remoteUrl)?.kind;
+      const kind = recognizeGitRemote(remoteUrl)?.kind;
       const provider =
         kind === undefined
           ? undefined

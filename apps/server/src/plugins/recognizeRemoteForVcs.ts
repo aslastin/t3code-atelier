@@ -1,4 +1,4 @@
-import type { SourceControlProviderInfo } from "@t3tools/contracts";
+import { GIT_VCS_KIND, type SourceControlProviderInfo } from "@t3tools/contracts";
 import {
   parseGitRemoteHost,
   unknownRemoteProvider,
@@ -28,3 +28,7 @@ export function recognizeRemoteForVcs(
   }
   return vcs.plugin ? null : unknownRemoteProvider(remote);
 }
+
+/** The host of a Git repository's remote: never a host plugin that does not list Git. */
+export const recognizeGitRemote = (remoteUrl: string) =>
+  recognizeRemoteForVcs(remoteUrl, { kind: GIT_VCS_KIND, plugin: false });

@@ -274,7 +274,8 @@ such as `github`, or another installed plugin's.
 - `remotes.match` is a regular expression tested against each of the repository's remotes. A
   remote it matches makes the host the repository's. For Git that is the remote's URL. For a
   VCS plugin it is what `remoteList` prints. Its named groups, such as `repository`, become
-  placeholders in the host's commands.
+  placeholders in the host's commands. Name groups with letters only. Keep two host plugins
+  from matching the same remote: which of them gets the repository is then not defined.
 - `webUrl` is the host's address in the browser. Links come from it and from `changeRequestUrl`,
   never from the remote, and the repository is listed under its host name.
 - `changeRequestUrl` starts with `{webUrl}`, contains `{number}`, and may contain

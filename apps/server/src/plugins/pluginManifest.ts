@@ -131,7 +131,7 @@ export const manifestCommands = (manifest: PluginManifest) =>
 
 /** The named groups of a host's `remotes.match`, which its commands take as placeholders. */
 export const remoteMatchGroupNames = (pattern: string): ReadonlyArray<string> =>
-  [...pattern.matchAll(/\(\?<([A-Za-z_$][\w$]*)>/g)].map((match) => match[1]!);
+  [...pattern.matchAll(/\(\?<([^=!>][^>]*)>/g)].map((match) => match[1]!);
 
 const pluginFile = (file: string) => file.replace(/^\.\//, "");
 

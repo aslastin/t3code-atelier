@@ -746,15 +746,19 @@ describe("PullRequestSyncReactor", () => {
         url: "https://perch.example/nest/review/41",
       });
       let state: "open" | "merged" = "open";
+      const failedLookup = (): number => {
+        throw new Error("The thread's folder is gone.");
+      };
       const fixture = yield* makeHarness({
         snapshot: makeSnapshot([
-          // The first thread's branch has the same number in another repository; the second
-          // thread's branch has the linked change request itself.
+          // The first thread's lookup fails, as when its folder is gone. The second's branch has
+          // the same number in another repository; the third's has the linked change request.
+          makeThread("gone", { pullRequests: [link] }),
           makeThread("moved", { pullRequests: [link] }),
           makeThread("owner", { pullRequests: [link] }),
         ]),
         threadBranchPullRequest: (threadId) => ({
-          number: 41,
+          number: threadId === "gone" ? failedLookup() : 41,
           title: threadId === "moved" ? "Another repository's" : "Teach kites to land",
           url: threadId === "moved" ? "https://perch.example/other/review/41" : link.url,
           baseRef: "trunk",
@@ -789,6 +793,7 @@ describe("PullRequestSyncReactor", () => {
             command.stack,
           ]),
           [
+            ["gone", "perch.example", opened, null],
             ["moved", "perch.example", opened, null],
             ["owner", "perch.example", opened, null],
           ],

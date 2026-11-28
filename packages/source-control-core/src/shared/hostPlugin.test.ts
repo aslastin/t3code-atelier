@@ -78,6 +78,16 @@ describe("definitionFromManifest", () => {
       number: 12,
       repositoryUrl: "https://perch.example/team/app",
     });
+    // A repository whose path holds the template's own words still reads back whole.
+    const nested = definition.changeRequestUrl({
+      host: "",
+      repository: "team/review/7/app",
+      number: 12,
+    });
+    expect(definition.parseChangeRequestUrl(new URL(`${nested}?tab=1`))).toMatchObject({
+      repository: "team/review/7/app",
+      number: 12,
+    });
     for (const other of [
       "https://perch.example/team/app/review/12x",
       "https://perch.example/team/app/reviews/12",
@@ -194,8 +204,12 @@ describe("makeHostPluginDefinitionRegistry", () => {
     expect(registry.find("perch")?.label).toBe("Other Perch");
     // An environment that connected earlier does not take an id another one sent first.
     set("laptop", [data({ id: "alpha" })]);
+    set("tablet", [data({ label: "Tablet Perch" })]);
     set("laptop", [data({ id: "alpha" }), data({ label: "Late Perch" })]);
     expect(registry.find("perch")?.label).toBe("Other Perch");
     expect(conflicts.at(-1)).toEqual({ id: "perch", source: "laptop" });
+    // Among those left, the one that sent the id first has it, not the one connected longest.
+    set("server", []);
+    expect(registry.find("perch")?.label).toBe("Tablet Perch");
   });
 });

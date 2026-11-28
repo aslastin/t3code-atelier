@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import type * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../config.ts";
@@ -114,8 +115,9 @@ const stagedCheckStarted = (pluginsDirectory: string) =>
   });
 
 const layer = Layer.merge(NodeServices.layer, PlatformNodeCrypto.layer);
-const run = <A, E>(effect: Effect.Effect<A, E, any>) =>
-  effect.pipe(Effect.provide(layer), Effect.scoped) as Effect.Effect<A, E>;
+const run = <A, E>(
+  effect: Effect.Effect<A, E, Layer.Success<typeof layer> | Scope.Scope>,
+): Effect.Effect<A, E> => effect.pipe(Effect.scoped, Effect.provide(layer));
 
 describe("host plugins", () => {
   it.live("imports a host plugin and adds its host to the server's definitions", () =>
@@ -187,10 +189,11 @@ describe("host plugins", () => {
         );
         // A group that could never be a placeholder, a host T3 Code ships, and templates whose
         // own links would not read back.
-        assert.deepStrictEqual(yield* errors({ remoteMatch: "^kite://(?<repo_id>.+)$" }), [
-          "commands.createChangeRequest: {repository} is not available here.",
-          'remotes.match: name the group "repo_id" with letters only.',
-        ]);
+        for (const group of ["repo_id", "репозиторий"])
+          assert.deepStrictEqual(yield* errors({ remoteMatch: `^kite://(?<${group}>.+)$` }), [
+            "commands.createChangeRequest: {repository} is not available here.",
+            `remotes.match: name the group "${group}" with letters only.`,
+          ]);
         assert.deepStrictEqual(yield* errors({ extraManifest: { webUrl: "https://github.com" } }), [
           "webUrl: github.com is a host T3 Code already ships.",
         ]);
@@ -362,6 +365,85 @@ describe("host plugins", () => {
     ),
   );
 
+  it.live("takes only the repository from a printed link the remote does not name", () =>
+    run(
+      Effect.gen(function* () {
+        const perch = "./bin/perch.mjs";
+        const { changeRequests, installed, repository } = yield* setup({
+          remoteMatch: "^kite://",
+          extraManifest: {
+            commands: {
+              createChangeRequest: [
+                perch,
+                "create",
+                "{base}",
+                "{title}",
+                "{bodyFile}",
+                "{remoteBranch}",
+              ],
+              findByBranch: [perch, "find", "{remoteBranch}"],
+            },
+          },
+        });
+        NodeFS.writeFileSync(`${repository}/.kite/HEAD`, "feature\n");
+        yield* changeRequests.pushAndCreate({ cwd: repository, title: "T", body: "B" });
+        const store = `${installed}/changes.json`;
+        const changes = JSON.parse(NodeFS.readFileSync(store, "utf8"));
+        // A page below the change request: the link is built again, without it.
+        changes.feature.url = "https://perch.example/team/nest/review/41/files?tab=1";
+        NodeFS.writeFileSync(store, JSON.stringify(changes));
+        const found = yield* changeRequests.find({
+          cwd: repository,
+          branch: "feature",
+          refresh: true,
+        });
+        assert.strictEqual(found?.url, "https://perch.example/team/nest/review/41");
+      }),
+    ),
+  );
+
+  it.live("reads a branch as it is named, and a fork's branch with its owner", () =>
+    run(
+      Effect.gen(function* () {
+        const { changeRequests, installed, providers, repository } = yield* setup();
+        NodeFS.writeFileSync(`${repository}/.kite/HEAD`, "feature\n");
+        yield* changeRequests.pushAndCreate({ cwd: repository, title: "T", body: "B" });
+        const store = `${installed}/changes.json`;
+        const changes = JSON.parse(NodeFS.readFileSync(store, "utf8"));
+        // Another VCS's branch may hold a colon, which Git would read as `owner:branch`.
+        changes["topic:fix"] = {
+          ...changes.feature,
+          number: 42,
+          url: "https://perch.example/nest/review/42",
+        };
+        NodeFS.writeFileSync(store, JSON.stringify(changes));
+        assert.deepInclude(yield* changeRequests.find({ cwd: repository, branch: "topic:fix" }), {
+          number: 42,
+          headRef: "topic:fix",
+        });
+
+        // Git asks with the fork owner's selector and matches the answer against that owner.
+        const { provider } = yield* providers.resolveHandle({ cwd: repository });
+        const probe = provider.headBranchProbe?.({
+          headSelectors: ["octo:feature", "fork:feature", "feature"],
+          state: "open",
+        });
+        assert.deepStrictEqual(probe, { headSelectors: ["octo:feature"], limit: 2 });
+        const [found] = yield* provider.listChangeRequests({
+          cwd: repository,
+          headSelector: "octo:feature",
+          state: "open",
+          limit: 2,
+        });
+        assert.deepInclude(found, {
+          number: 41,
+          headRefName: "feature",
+          headRepositoryOwnerLogin: "octo",
+        });
+      }),
+    ),
+  );
+
   it.live("keeps the change request it created when the host cannot find it yet", () =>
     run(
       Effect.gen(function* () {
@@ -371,6 +453,19 @@ describe("host plugins", () => {
         assert.deepInclude(
           yield* createOnly.changeRequests.pushAndCreate({
             cwd: createOnly.repository,
+            title: "T",
+            body: "B",
+          }),
+          { status: "created", number: 41, url: "https://perch.example/nest/review/41" },
+        );
+
+        // So does one whose lookup fails right after the create.
+        const failing = yield* setup();
+        NodeFS.writeFileSync(`${failing.repository}/.kite/HEAD`, "feature\n");
+        NodeFS.writeFileSync(`${failing.installed}/find-fails`, "");
+        assert.deepInclude(
+          yield* failing.changeRequests.pushAndCreate({
+            cwd: failing.repository,
             title: "T",
             body: "B",
           }),

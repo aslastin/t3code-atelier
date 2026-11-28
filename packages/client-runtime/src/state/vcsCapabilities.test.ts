@@ -56,6 +56,9 @@ describe("vcsCapabilities", () => {
     // A host plugin serving the plugin's repository adds change requests, with or without push.
     const served = plugin({ supportsChangeRequests: true });
     expect(limitGitMenuItems(items, served)).toEqual([{ id: "commit" }, { id: "pr" }]);
+    // A host that only finds change requests still shows the one it found.
+    const view = { id: "pr" as const, kind: "open_pr" };
+    expect(limitGitMenuItems([view], plugin({ supportsChangeRequests: false }))).toEqual([view]);
     expect(vcsAllows(served, "pullRequestCheckout")).toBe(false);
     // Committing and opening one in a single action still needs the push in between.
     expect(limitGitQuickAction(run("commit_push_pr"), served, copy).action).toBe("commit");

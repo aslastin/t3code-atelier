@@ -365,6 +365,12 @@ export const makeWithProviders = Effect.fn("makeSourceControlProviderRegistryWit
       timeToLive: (exit) => (Exit.isSuccess(exit) ? PROVIDER_DETECTION_CACHE_TTL : Duration.zero),
     });
 
+    // Atelier fork: a host plugin imported, removed or turned off changes which host a remote is on.
+    if (hostPlugins !== undefined)
+      yield* Stream.runForEach(hostPlugins.changes, () =>
+        Cache.invalidateAll(providerContextCache),
+      ).pipe(Effect.forkScoped);
+
     const resolveHandle: SourceControlProviderRegistry["Service"]["resolveHandle"] = (input) =>
       (input.context === undefined
         ? Cache.get(providerContextCache, input.cwd)

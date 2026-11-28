@@ -224,40 +224,34 @@ export const make = Effect.gen(function* () {
     );
   });
 
-  // Atelier fork: a host plugin's pull request cannot be read by number, so clients show it
-  // from a thread link's snapshot, which the sync reactor keeps by branch. An open one found
-  // for a thread's branch therefore becomes a link, as one the thread created does.
+  // Atelier fork: a host plugin's pull request cannot be read by number, so clients show it from
+  // a thread link's snapshot, which the sync reactor keeps by branch. An open one becomes a link
+  // once the thread saves it as its branch's: when first found, so a removed link stays removed.
   const linkPluginHostPullRequest = Effect.fn(
     "ThreadPullRequestServiceV2.linkPluginHostPullRequest",
   )(function* (
-    group: ReadonlyArray<
-      Pick<OrchestrationV2ThreadShell, "id" | "archivedAt" | "pullRequests" | "linkedPullRequest">
+    thread: Pick<
+      OrchestrationV2ThreadShell,
+      "id" | "archivedAt" | "pullRequests" | "linkedPullRequest"
     >,
     detected: GitManager.GitBranchPullRequest,
   ) {
-    if (detected.state !== "open") return;
+    if (detected.state !== "open" || thread.archivedAt !== null) return;
     const parsed = sourceControlDefinitions.parseChangeRequestUrl(detected.url);
     if (parsed?.definition.changeRequestsOpenInBrowser !== true) return;
     const key = parsed.link;
-    for (const thread of group) {
-      // A thread that has the link already, or dismissed it from a stack, is left as it is.
-      if (
-        thread.archivedAt !== null ||
-        threadPullRequestsOf(thread).some((link) => threadPullRequestKeysEqual(link, key))
-      )
-        continue;
-      const uuid = yield* random.uuidV4();
-      yield* orchestrator.dispatch({
-        type: "thread.pull-request.link",
-        commandId: CommandId.make(`server:thread-plugin-pull-request:${thread.id}:${uuid}`),
-        threadId: thread.id,
-        host: key.host,
-        repository: key.repository,
-        number: key.number,
-        url: detected.url,
-        source: "created",
-      });
-    }
+    if (threadPullRequestsOf(thread).some((link) => threadPullRequestKeysEqual(link, key))) return;
+    const uuid = yield* random.uuidV4();
+    yield* orchestrator.dispatch({
+      type: "thread.pull-request.link",
+      commandId: CommandId.make(`server:thread-plugin-pull-request:${thread.id}:${uuid}`),
+      threadId: thread.id,
+      host: key.host,
+      repository: key.repository,
+      number: key.number,
+      url: detected.url,
+      source: "created",
+    });
   });
 
   const synchronize = Effect.fn("ThreadPullRequestServiceV2.synchronize")(function* (
@@ -362,7 +356,6 @@ export const make = Effect.gen(function* () {
           if (detected !== null && !pullRequestMatchesProject(detected, resolvedProject)) {
             return finishBackfill(group);
           }
-          if (detected !== null) yield* linkPluginHostPullRequest(group, detected);
           const detectedReference =
             detected !== null && repository !== null
               ? {
@@ -496,6 +489,9 @@ export const make = Effect.gen(function* () {
                   ...(replacement === undefined ? {} : { linkedPullRequest: replacement }),
                 });
                 pendingBackfill.delete(thread.id);
+                // The sync above is refused when the thread moved to another branch meanwhile.
+                if (branchPullRequest !== null && detected !== null)
+                  yield* linkPluginHostPullRequest(thread, detected);
               }).pipe(
                 Effect.catchCauseIf(
                   (cause) => !Cause.hasInterruptsOnly(cause),

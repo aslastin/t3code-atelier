@@ -1789,17 +1789,21 @@ const make = Effect.gen(function* () {
             if (!deleted) yield* followBranch(thread.worktreePath!);
             return keep("repository or branch changed");
           }
-          if (!eligible && thread.branch !== null) {
+          const hostSaysMerged = Effect.fnUntraced(function* (branch: string) {
             const pullRequest = yield* gitManager.branchPullRequest(
-              { cwd: worktreePath, branch: thread.branch },
+              { cwd: worktreePath, branch },
               { refresh: true },
             );
-            eligible = storageCleanupPullRequestMerged(pullRequest, {
-              branch: thread.branch,
+            return storageCleanupPullRequestMerged(pullRequest, {
+              branch,
               defaultBranch: null,
               headSha: null,
               integrated: false,
             });
+          });
+          const mergedBranch = eligible ? null : thread.branch;
+          if (mergedBranch !== null) {
+            eligible = yield* hostSaysMerged(mergedBranch);
             if (!eligible) return keep(notDueReason);
             removalReason = "pull request was merged";
           }
@@ -1841,6 +1845,9 @@ const make = Effect.gen(function* () {
               if (yield* unrecoverable(last.recreates)) return keep(cannotRecreate);
               if (last.changes !== null) return keep(last.changes);
               if (yield* settingsChangedSinceCheck) return keep("settings changed since check");
+              // No commit pins a plugin's merged pull request, so the host is asked again.
+              if (mergedBranch !== null && !(yield* hostSaysMerged(mergedBranch)))
+                return keep("pull request changed since check");
               yield* gitWorkflow.removeWorktree({
                 cwd: project.workspaceRoot,
                 path: worktreePath,

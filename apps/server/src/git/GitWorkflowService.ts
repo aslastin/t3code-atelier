@@ -628,6 +628,8 @@ export const make = Effect.gen(function* () {
     if (host === null) return local;
     return {
       ...local,
+      // A host was found through one of the repository's remotes, whatever its status left out.
+      hasPrimaryRemote: true,
       sourceControlProvider: host.provider,
       ...(local.capabilities === undefined
         ? {}

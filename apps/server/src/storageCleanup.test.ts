@@ -378,7 +378,10 @@ const cleanupFixture = (
       : `${config.worktreesDir}/kite-feature`;
     let nativeCheckpointRoots: ReadonlyArray<string> = [];
     // What the host plugin's `findByBranch` says of the plugin worktree's branch.
-    let pluginPullRequest: "open" | "merged" | "closed" | null = null;
+    type PluginPullRequestState = "open" | "merged" | "closed" | null;
+    let pluginPullRequest: PluginPullRequestState = null;
+    // What it says from the second time it is asked, when that differs.
+    let pluginPullRequestLater: PluginPullRequestState | undefined;
     let pluginStatus = {
       refName: "feature",
       files: [] as ReadonlyArray<{ readonly path: string; readonly untracked?: boolean }>,
@@ -633,20 +636,22 @@ const cleanupFixture = (
       Effect.provideService(GitManager.GitManager, {
         invalidateStatus: () => Effect.void,
         branchPullRequest: (input: { readonly cwd: string; readonly branch: string }) =>
-          Effect.sync(() =>
-            pluginPullRequest !== null && input.cwd === pluginWorktree
+          Effect.sync(() => {
+            const state = pluginPullRequest;
+            if (pluginPullRequestLater !== undefined) pluginPullRequest = pluginPullRequestLater;
+            return state !== null && input.cwd === pluginWorktree
               ? {
                   number: 41,
                   title: "Feature",
                   url: "https://perch.example/nest/review/41",
                   baseRef: "?",
                   headRef: input.branch,
-                  state: pluginPullRequest,
+                  state,
                   updatedAt: null,
                   repositoryKey: "perch.example/nest",
                 }
-              : null,
-          ),
+              : null;
+          }),
       } as unknown as GitManager.GitManager["Service"]),
       Effect.provideService(TerminalManager.TerminalManager, {
         subscribeMetadata: (
@@ -681,8 +686,9 @@ const cleanupFixture = (
       setNativeCheckpointRoots: (next: ReadonlyArray<string>) => {
         nativeCheckpointRoots = next;
       },
-      setPluginPullRequest: (next: typeof pluginPullRequest) => {
+      setPluginPullRequest: (next: PluginPullRequestState, later?: PluginPullRequestState) => {
         pluginPullRequest = next;
+        pluginPullRequestLater = later;
       },
       setPluginStatus: (next: typeof pluginStatus) => {
         pluginStatus = next;
@@ -2358,6 +2364,14 @@ describe("VCS plugin worktrees", () => {
       reason: "Not merged",
     },
     {
+      // No commit pins the answer, so the host is asked again right before removal.
+      name: "a worktree whose branch got a new pull request while it was measured",
+      recreates: true,
+      pullRequest: "merged" as const,
+      pullRequestLater: "open" as const,
+      reason: "Pull request changed since check",
+    },
+    {
       name: "a worktree whose pull request merged but which holds changes",
       recreates: true,
       pullRequest: "merged" as const,
@@ -2386,7 +2400,7 @@ describe("VCS plugin worktrees", () => {
         undefined,
         { recreates: row.recreates === true },
       );
-      fixture.setPluginPullRequest(row.pullRequest ?? null);
+      fixture.setPluginPullRequest(row.pullRequest ?? null, row.pullRequestLater);
       const thread = shell({ branch: "feature", worktreePath: fixture.pluginWorktree });
       if (row.native)
         fixture.setNativeCheckpointRoots([yield* fixture.fs.realPath(fixture.pluginWorktree)]);

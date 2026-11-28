@@ -60,11 +60,14 @@ export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): 
 }
 
 /** Drops menu items the repository's VCS cannot run. */
-export function limitGitMenuItems<Item extends { readonly id: "commit" | "push" | "pr" }>(
-  items: ReadonlyArray<Item>,
-  status: CapabilityStatus,
-): Item[] {
-  return items.filter((item) => vcsAllows(status, item.id === "pr" ? "pullRequest" : item.id));
+export function limitGitMenuItems<
+  Item extends { readonly id: "commit" | "push" | "pr"; readonly kind?: string },
+>(items: ReadonlyArray<Item>, status: CapabilityStatus): Item[] {
+  return items.filter(
+    (item) =>
+      // Viewing a change request that exists needs no host that can create one.
+      item.kind === "open_pr" || vcsAllows(status, item.id === "pr" ? "pullRequest" : item.id),
+  );
 }
 
 /** What each action falls back to when the VCS lacks a step of it, strongest first. */

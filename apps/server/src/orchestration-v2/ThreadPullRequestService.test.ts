@@ -425,6 +425,25 @@ describe("ThreadPullRequestServiceV2 reads", () => {
       unreadablePaths: [],
       cwd: "/workspace/worktree",
       plugin: true,
+      links: true,
+    },
+    // Linked when first found only: a link the user removed since is not added back.
+    {
+      worktree: "a VCS plugin's worktree the thread already saved the change request of",
+      existingPaths: ["/workspace/worktree"],
+      unreadablePaths: [],
+      cwd: "/workspace/worktree",
+      plugin: true,
+      saved: true,
+    },
+    // The lookup takes time; a thread on another branch by then does not get the old one's.
+    {
+      worktree: "a VCS plugin's worktree whose thread changed branch meanwhile",
+      existingPaths: ["/workspace/worktree"],
+      unreadablePaths: [],
+      cwd: "/workspace/worktree",
+      plugin: true,
+      moved: true,
     },
   ] as ReadonlyArray<{
     readonly worktree: string;
@@ -432,9 +451,12 @@ describe("ThreadPullRequestServiceV2 reads", () => {
     readonly unreadablePaths: ReadonlyArray<string>;
     readonly cwd: string;
     readonly plugin?: boolean;
+    readonly links?: boolean;
+    readonly saved?: boolean;
+    readonly moved?: boolean;
   }>)(
     "looks up a branch whose worktree is $worktree in $cwd",
-    ({ existingPaths, unreadablePaths, cwd, plugin = false }) =>
+    ({ existingPaths, unreadablePaths, cwd, plugin = false, links, saved, moved }) =>
       Effect.gen(function* () {
         const linked: Array<Record<string, unknown>> = [];
         if (plugin) {
@@ -454,12 +476,34 @@ describe("ThreadPullRequestServiceV2 reads", () => {
             Effect.sync(() => sourceControlDefinitions.setHostPlugins("test", [])),
           );
         }
+        const pluginIdentity = {
+          canonicalKey: "perch.example/nest",
+          locator: {
+            source: "git-remote" as const,
+            remoteName: "origin",
+            remoteUrl: "kite://nest",
+          },
+          provider: SourceControlProviderKind.make("perch"),
+          displayName: "nest",
+        };
+        const base = threadShell("worktree-thread");
+        const savedRepository = sourceControlDefinitions.repositorySelector(pluginIdentity);
         const thread = {
-          ...threadShell("worktree-thread"),
-          settledOverride: "settled" as const,
-          settledAt: NOW,
+          ...base,
+          // A settled thread that saved one is not looked up again.
+          ...(saved === true ? {} : { settledOverride: "settled" as const, settledAt: NOW }),
           branch: "feature/worktree",
           worktreePath: "/workspace/worktree",
+          ...(saved === true && savedRepository !== null
+            ? {
+                branchPullRequest: {
+                  projectId: base.projectId,
+                  repository: savedRepository,
+                  number: 41,
+                  url: "https://perch.example/nest/review/41",
+                },
+              }
+            : {}),
         };
         const project: OrchestrationProjectShell = {
           id: thread.projectId,
@@ -477,10 +521,18 @@ describe("ThreadPullRequestServiceV2 reads", () => {
           Layer.mock(Orchestrator.OrchestratorV2)({
             streamDomainEvents: Stream.never,
             dispatch: (command) =>
-              Effect.sync(() => {
-                linked.push(command);
-                return { sequence: 1, storedEvents: [] };
-              }),
+              moved === true && command.type === "thread.pull-request.sync"
+                ? Effect.fail(
+                    new Orchestrator.OrchestratorDispatchError({
+                      commandId: command.commandId,
+                      commandType: command.type,
+                      cause: "Thread changed before pull request discovery.",
+                    }),
+                  )
+                : Effect.sync(() => {
+                    linked.push(command);
+                    return { sequence: 1, storedEvents: [] };
+                  }),
             getPullRequestSnapshot: () =>
               Deferred.succeed(sweepStarted, undefined).pipe(
                 Effect.as({
@@ -524,16 +576,7 @@ describe("ThreadPullRequestServiceV2 reads", () => {
             resolve: () =>
               Effect.succeed(
                 plugin
-                  ? {
-                      canonicalKey: "perch.example/nest",
-                      locator: {
-                        source: "git-remote" as const,
-                        remoteName: "origin",
-                        remoteUrl: "kite://nest",
-                      },
-                      provider: SourceControlProviderKind.make("perch"),
-                      displayName: "nest",
-                    }
+                  ? pluginIdentity
                   : {
                       canonicalKey: "github.com/acme/project",
                       locator: {
@@ -580,7 +623,7 @@ describe("ThreadPullRequestServiceV2 reads", () => {
         expect(
           linked.filter((command) => command.type === "thread.pull-request.link"),
         ).toMatchObject(
-          plugin
+          links === true
             ? [
                 {
                   threadId: thread.id,

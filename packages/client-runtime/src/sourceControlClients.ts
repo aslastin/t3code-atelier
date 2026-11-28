@@ -39,6 +39,20 @@ export const sourceControlClients = makeHostPluginDefinitionRegistry((plugins) =
   makeBuiltInSourceControlDefinitions({ tanStackSource: true, plugins }),
 );
 
+/**
+ * The host whose icon a link gets. Two host plugins may share a hostname under different paths,
+ * so a link that is one plugin's change request goes to that plugin, not the first on the name.
+ */
+export function sourceControlClientForLink(
+  host: string,
+  href: string | null | undefined,
+): SourceControlDefinition | undefined {
+  const linked = href ? sourceControlClients.findByChangeRequestUrl(href) : undefined;
+  return linked?.changeRequestsOpenInBrowser === true
+    ? linked
+    : sourceControlClients.findByPublicDomain(host);
+}
+
 /** The saved per-hostname accounts and tokens of a host whose definition has `credentials`. */
 export function readHostCredentialSettings(
   settings: Pick<ServerSettings, "sourceControlHosts">,

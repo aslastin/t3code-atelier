@@ -14,6 +14,7 @@ import * as SourceControlProvider from "@t3tools/source-control-core/server/Sour
 import {
   compileRemoteMatch,
   definitionFromManifest,
+  hostPluginWebUrl,
   remoteMatchGroups,
 } from "@t3tools/source-control-core/shared/hostPlugin";
 import * as Clock from "effect/Clock";
@@ -65,6 +66,21 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
     const groupsOf = (context: Context) =>
       (context === undefined ? null : remoteMatchGroups(pattern, context.remoteUrl)) ?? {};
     const definition = definitionFromManifest(input.data);
+    const webBase = hostPluginWebUrl(input.data.webUrl)?.base ?? null;
+    /**
+     * The branch a request is about. A VCS plugin's caller names it outright; Git's selector may
+     * carry the fork's owner, which the host's one answer per branch is taken to be about.
+     */
+    const headOf = (request: {
+      readonly headSelector: string;
+      readonly source?: SourceControlProvider.SourceControlRefSelector;
+    }) => ({
+      branch: SourceControlProvider.sourceBranch(request),
+      owner:
+        request.source === undefined
+          ? SourceControlProvider.parseSourceControlOwnerRef(request.headSelector)?.owner
+          : request.source.owner,
+    });
     /**
      * A change request's link, built from the manifest's `webUrl` and template, never taken from
      * the remote. What the command printed is used only when the template needs a repository the
@@ -77,9 +93,15 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
         number,
       });
       if (built !== null) return built;
+      // The printed link only names the repository: the link itself is built again from it.
       try {
-        return definition.parseChangeRequestUrl(new URL(printed))?.number === number
-          ? printed
+        const link = definition.parseChangeRequestUrl(new URL(printed));
+        const repository =
+          webBase === null || link === null
+            ? ""
+            : link.repositoryUrl.slice(webBase.length).replace(/^\/+/, "");
+        return link?.number === number
+          ? definition.changeRequestUrl({ host: "", repository, number })
           : null;
       } catch {
         return null;
@@ -124,22 +146,28 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
 
     const listChangeRequests: SourceControlProvider.SourceControlProvider["Service"]["listChangeRequests"] =
       Effect.fn("ManifestSourceControlDriver.listChangeRequests")(function* (request) {
-        const branch = SourceControlProvider.sourceBranch(request);
-        // Without the command, the host still knows the change request it just created.
-        const printed = runner.has("findByBranch")
-          ? yield* runner
-              .runJson("findByBranch", HostPluginFindByBranchOutput, {
-                cwd: request.cwd,
-                values: { ...groupsOf(request.context), remoteBranch: branch },
-              })
-              .pipe(Effect.mapError(failed("listChangeRequests", request.cwd)))
-          : null;
+        const { branch, owner } = headOf(request);
         const key = branchKey(request.cwd, request.context, branch);
         const remembered = created.get(key);
         const now = yield* Clock.currentTimeMillis;
         if (remembered !== undefined && now - remembered.atMs > CREATED_VISIBLE_FOR_MS)
           created.delete(key);
         const fresh = remembered !== undefined && now - remembered.atMs <= CREATED_VISIBLE_FOR_MS;
+        // Without the command, or while it fails, the host still knows what it just created.
+        const printed = runner.has("findByBranch")
+          ? yield* runner
+              .runJson("findByBranch", HostPluginFindByBranchOutput, {
+                cwd: request.cwd,
+                values: { ...groupsOf(request.context), remoteBranch: branch },
+              })
+              .pipe(
+                Effect.mapError(failed("listChangeRequests", request.cwd)),
+                Effect.catchIf(
+                  () => fresh,
+                  () => Effect.succeed(null),
+                ),
+              )
+          : null;
         // A host that still lists the branch's earlier, finished change request has not caught
         // up with the one just created.
         const found =
@@ -168,6 +196,7 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
                 headRefName: branch,
                 state: found.state,
                 updatedAt: Option.none(),
+                ...(owner === undefined ? {} : { headRepositoryOwnerLogin: owner }),
               }
             : fresh
               ? {
@@ -179,6 +208,7 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
                   headRefName: branch,
                   state: "open",
                   updatedAt: Option.none(),
+                  ...(owner === undefined ? {} : { headRepositoryOwnerLogin: owner }),
                 }
               : null;
         return changeRequest !== null &&
@@ -190,15 +220,12 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
     const sourceControl = SourceControlProvider.SourceControlProvider.of({
       kind,
       createsDraftChangeRequests: usesPlaceholder(commands.createChangeRequest, "draft"),
-      // One branch has one change request here, so an `owner:branch` selector adds nothing.
-      headBranchProbe: ({ headSelectors }) => ({
-        headSelectors: [
-          ...new Set(
-            headSelectors.map((headSelector) =>
-              SourceControlProvider.sourceBranch({ headSelector }),
-            ),
-          ),
-        ].slice(0, 1),
+      // One branch has one change request here, so one selector is asked. Git puts the fork
+      // owner's first when the branch is a fork's, and matches the answer against that owner.
+      headBranchProbe: ({ headSelectors, ownerHeadSelector }) => ({
+        headSelectors: [ownerHeadSelector ?? headSelectors[0]].flatMap(
+          (selector) => selector ?? [],
+        ),
         // Above the one answer a lookup gives, so it never reads as a full page.
         limit: 2,
       }),
@@ -221,7 +248,7 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
               cwd: request.cwd,
               detail: `The ${manifest.label} plugin cannot open a draft.`,
             });
-          const branch = SourceControlProvider.sourceBranch(request);
+          const { branch } = headOf(request);
           // Network work: no deadline, as a host's own CLI has none.
           const out = yield* runner
             .runJson("createChangeRequest", HostPluginCreateChangeRequestOutput, {

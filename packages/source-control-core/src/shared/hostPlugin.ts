@@ -86,8 +86,12 @@ export function remoteMatchGroups(
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Reads the template's own URLs back: `{number}` as digits, `{repository}` as a path. */
-function templateMatcher(template: string, base: string): RegExp | null {
+/**
+ * Reads the template's own URLs back: `{number}` as digits, `{repository}` as a path. `exact`
+ * reads only a link as the template builds it (a query aside), taking the longest repository;
+ * otherwise a page below the change request reads too, with the shortest.
+ */
+function templateMatcher(template: string, base: string, exact: boolean): RegExp | null {
   let source = "^";
   let last = 0;
   const seen = new Set<string>();
@@ -98,10 +102,10 @@ function templateMatcher(template: string, base: string): RegExp | null {
     if (name === undefined) source += escapeRegExp(match[0][0]!);
     else if (name === "webUrl") source += escapeRegExp(base);
     else if (seen.has(name)) source += `\\k<${name}>`;
-    else source += name === "number" ? "(?<number>\\d+)" : `(?<${name}>[^?#]+?)`;
+    else source += name === "number" ? "(?<number>\\d+)" : `(?<${name}>[^?#]+${exact ? "" : "?"})`;
     if (name !== undefined) seen.add(name);
   }
-  source += `${escapeRegExp(template.slice(last))}(?:[/?#&].*)?$`;
+  source += `${escapeRegExp(template.slice(last))}(?:[${exact ? "" : "/"}?#&].*)?$`;
   try {
     return new RegExp(source);
   } catch {
@@ -131,11 +135,21 @@ export function definitionFromManifest(data: HostPluginDefinitionData): SourceCo
   const webHost = web?.url.hostname.toLowerCase() ?? null;
   const remotePattern = compileRemoteMatch(data.remoteMatch);
   const namesRepository = templatePlaceholders(data.changeRequestUrl).includes("repository");
-  const matcher = web === null ? null : templateMatcher(data.changeRequestUrl, web.base);
+  // A repository path may hold the template's own words, so a link exactly as built is read
+  // first; only then one with a page below it.
+  const matchers =
+    web === null
+      ? []
+      : [true, false].flatMap(
+          (exact) => templateMatcher(data.changeRequestUrl, web.base, exact) ?? [],
+        );
 
   const parseChangeRequestUrl: SourceControlDefinition["parseChangeRequestUrl"] = (url) => {
-    if (web === null || matcher === null || url.origin !== web.url.origin) return null;
-    const groups = matcher.exec(`${url.origin}${url.pathname}${url.search}`)?.groups;
+    if (web === null || url.origin !== web.url.origin) return null;
+    const text = `${url.origin}${url.pathname}${url.search}`;
+    const groups = matchers
+      .map((matcher) => matcher.exec(text)?.groups)
+      .find((found) => found !== undefined);
     const number = Number(groups?.number);
     if (groups === undefined || !Number.isSafeInteger(number) || number <= 0) return null;
     const repository = groups.repository;
@@ -296,19 +310,22 @@ export function makeHostPluginDefinitionRegistry(
   >();
   const listeners = new Set<() => void>();
   const reported = new Set<string>();
-  // The source that first supplied each id, kept while it still supplies it.
-  const owners = new Map<string, string>();
+  // Each source's ids in the order it began supplying them: the earliest still supplying owns it.
+  const supplied = new Set<string>();
   let current = builtIn;
   let version = 0;
 
   const rebuild = () => {
-    for (const [id, source] of owners)
-      if (sources.get(source)?.plugins.some((plugin) => plugin.id === id) !== true)
-        owners.delete(id);
+    const supplying = new Set<string>();
     for (const [source, { plugins }] of sources)
-      for (const plugin of plugins)
-        if (!owners.has(plugin.id) && builtIn.find(plugin.id) === undefined)
-          owners.set(plugin.id, source);
+      for (const plugin of plugins) supplying.add(`${source}\0${plugin.id}`);
+    for (const key of supplied) if (!supplying.has(key)) supplied.delete(key);
+    for (const key of supplying) supplied.add(key);
+    const owners = new Map<string, string>();
+    for (const key of supplied) {
+      const [source = "", id = ""] = key.split("\0");
+      if (!owners.has(id) && builtIn.find(id) === undefined) owners.set(id, source);
+    }
     const owned = (id: string) =>
       sources.get(owners.get(id) ?? "")?.plugins.find((plugin) => plugin.id === id);
     const definitions: SourceControlDefinition[] = [];

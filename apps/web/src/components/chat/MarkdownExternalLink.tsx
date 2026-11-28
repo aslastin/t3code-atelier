@@ -5,7 +5,7 @@ import { Children, memo, useState, type ReactNode } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import {
   hostPluginLinkIconSvg,
-  sourceControlClients,
+  sourceControlClientForLink,
   sourceControlClientsVersionAtom,
 } from "@t3tools/client-runtime/source-control-clients";
 
@@ -19,7 +19,7 @@ const MARKDOWN_LINK_FAVICON_CLASS_NAME = "inline-block size-[14px] [vertical-ali
 const failedFaviconHosts = new Set<string>();
 
 function sourceControlHostIcon(host: string, href: string | undefined): ReactNode {
-  const definition = sourceControlClients.findByPublicDomain(host);
+  const definition = sourceControlClientForLink(host, href);
   if (definition === undefined) return null;
   // Atelier fork: a host plugin's change request links get its second icon.
   const pluginSvg = hostPluginLinkIconSvg(definition, href ?? null);
