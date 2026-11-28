@@ -89,6 +89,11 @@ const probe = (port: number, probeTimeoutMs: number) =>
         response.setEncoding("utf8");
         response.on("data", (chunk: string) => {
           body += chunk;
+          // A descriptor is a few hundred bytes; an endless stream is not a T3 server.
+          if (body.length > 64 * 1024) {
+            request.destroy();
+            resolve("foreign");
+          }
         });
         response.once("end", () => {
           const status = response.statusCode ?? 0;
