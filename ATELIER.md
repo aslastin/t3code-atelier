@@ -174,7 +174,8 @@ running. To get rid of a bad version:
 
 - **Roll forward (preferred).** Revert the bad commit on `main`, finish it as a feature so `N`
   grows, publish the release, and install the app built from that commit. The next connect
-  replaces the bad server.
+  replaces the bad server the app started. A server that a boot service runs on the host keeps
+  running until you update it there.
 - **Quick rollback.** Install the older app, switch the environment off in
   **Settings → Environments**, which stops the server the app started on the host, and switch it
   back on to start the older one. The older server may fail to read data the newer one wrote, so

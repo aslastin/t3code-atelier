@@ -50,7 +50,9 @@ const pickPort = Command.make("pick-port", {
     Effect.promise(async () => {
       const raw = NodeFS.existsSync(portFile) ? NodeFS.readFileSync(portFile, "utf8").trim() : "";
       const preferred = Number.parseInt(raw, 10);
-      const start = Number.isInteger(preferred) ? preferred : defaultPort;
+      // Atelier: a remembered port outside this build's range never moves the scan there.
+      const start =
+        Number.isInteger(preferred) && preferred >= defaultPort ? preferred : defaultPort;
       for (let port = start; port < start + scanWindow; port += 1) {
         if ((await canBind(port)) && !(await answersOnLoopback(port))) {
           process.stdout.write(String(port));
@@ -85,19 +87,25 @@ const probe = (port: number, probeTimeoutMs: number) =>
         timeout: probeTimeoutMs,
       },
       (response) => {
-        let body = "";
-        response.setEncoding("utf8");
-        response.on("data", (chunk: string) => {
-          body += chunk;
+        const status = response.statusCode ?? 0;
+        if (status < 200 || status >= 300) {
+          response.resume();
+          response.once("end", () => resolve("not-ready"));
+          return;
+        }
+        const chunks: Array<Buffer> = [];
+        let size = 0;
+        response.on("data", (chunk: Buffer) => {
+          chunks.push(chunk);
+          size += chunk.length;
           // A descriptor is a few hundred bytes; an endless stream is not a T3 server.
-          if (body.length > 64 * 1024) {
+          if (size > 64 * 1024) {
             request.destroy();
             resolve("foreign");
           }
         });
         response.once("end", () => {
-          const status = response.statusCode ?? 0;
-          if (status < 200 || status >= 300) return resolve("not-ready");
+          const body = Buffer.concat(chunks).toString("utf8");
           resolve(servesOwnBuild(body, packageJson.version) ? "ready" : "foreign");
         });
       },
