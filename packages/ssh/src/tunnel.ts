@@ -1400,8 +1400,10 @@ const readRemoteServerLogTail = Effect.fn("ssh/tunnel.readRemoteServerLogTail")(
 
 const ATELIER_VERSION = /\+atelier\.[1-9]\d*$/u;
 const decodeDescriptorVersion = Schema.decodeUnknownOption(
-  Schema.Struct({ serverVersion: Schema.String }),
+  Schema.fromJsonString(Schema.Struct({ serverVersion: Schema.String })),
 );
+// The renderer's descriptor budget (client-runtime environment/descriptor.ts), so both see one answer.
+const SSH_DESCRIPTOR_TIMEOUT_MS = 10_000;
 
 // Atelier: a cached forward can outlive the fork's server, and the official one can take its
 // port. Only a descriptor naming another build replaces the forward; a slow or failed one keeps it.
@@ -1414,10 +1416,13 @@ const forwardServesOtherBuild = Effect.fn("ssh/tunnel.forwardServesOtherBuild")(
   const body = yield* client
     .get(new URL("/.well-known/t3/environment", httpBaseUrl).toString())
     .pipe(
+      // Read every body, so a failed response does not hold the SSH channel open.
       Effect.flatMap((response) =>
-        response.status >= 200 && response.status < 300 ? response.json : Effect.succeed(null),
+        response.text.pipe(
+          Effect.map((text) => (response.status >= 200 && response.status < 300 ? text : "")),
+        ),
       ),
-      Effect.timeoutOption(Duration.millis(SSH_TUNNEL_READY_PROBE_TIMEOUT_MS)),
+      Effect.timeoutOption(Duration.millis(SSH_DESCRIPTOR_TIMEOUT_MS)),
       Effect.orElseSucceed(() => Option.none()),
     );
   return Option.exists(

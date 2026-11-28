@@ -38,9 +38,10 @@ const buildAtelierDmg = Effect.fn("atelier-dmg.build")(function* () {
 
   const extraArgs = (yield* HostProcess.Arguments).slice(2);
   // The web client compiles its version in, and pairs only with a matching fork server.
-  if (extraArgs.some((arg) => arg === "--skip-build" || arg.startsWith("--skip-build="))) {
+  // --wizard could choose to skip the build after this check.
+  if (extraArgs.some((arg) => /^--(skip-build|wizard)(=|$)/u.test(arg))) {
     return yield* new AtelierDmgError({
-      reason: "--skip-build would package a client built without the Atelier version.",
+      reason: "--skip-build and --wizard could package a client built without the Atelier version.",
     });
   }
   const exitCode = yield* ChildProcess.make(
@@ -55,7 +56,15 @@ const buildAtelierDmg = Effect.fn("atelier-dmg.build")(function* () {
       version,
       ...extraArgs,
     ],
-    { cwd: repoRoot, stdin: "inherit", stdout: "inherit", stderr: "inherit" },
+    {
+      cwd: repoRoot,
+      // Overrides an inherited T3CODE_DESKTOP_SKIP_BUILD for the same reason.
+      env: { T3CODE_DESKTOP_SKIP_BUILD: "false" },
+      extendEnv: true,
+      stdin: "inherit",
+      stdout: "inherit",
+      stderr: "inherit",
+    },
   ).pipe(
     Effect.flatMap((child) => child.exitCode),
     Effect.scoped,
