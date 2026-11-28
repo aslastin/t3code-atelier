@@ -6,6 +6,7 @@ import { scheduledTaskWorktreeBaseRef } from "@t3tools/client-runtime/scheduled-
 import { filterSearchableThreads } from "@t3tools/client-runtime/state/thread-search";
 import { trimAsciiWhitespace } from "@t3tools/contracts";
 import { foldRefSearchText } from "@t3tools/shared/git";
+import { vcsAllows } from "@t3tools/client-runtime/state/vcs-capabilities";
 import * as Haptics from "expo-haptics";
 import { useMemo, useState } from "react";
 import { Platform } from "react-native";
@@ -22,6 +23,8 @@ import {
   useVisibleThreadShells,
 } from "../../state/entities";
 import { useDebouncedValue, usePaginatedBranches, useThreadSearch } from "../../state/queries";
+import { useEnvironmentQuery } from "../../state/query";
+import { vcsEnvironment } from "../../state/vcs";
 import { BranchPickerScreen } from "../threads/NewTaskContextPickerScreens";
 import { ThreadSettingsPickerScreen } from "../threads/ThreadSettingsSheet";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -149,6 +152,14 @@ export function ScheduledTaskBranchPickerRouteScreen() {
     (branch) =>
       !branch.isRemote && foldRefSearchText(branch.name).includes(foldRefSearchText(query.trim())),
   );
+  const status = useEnvironmentQuery(
+    editor && project?.workspaceRoot
+      ? vcsEnvironment.status({
+          environmentId: editor.environmentId,
+          input: { cwd: project.workspaceRoot },
+        })
+      : null,
+  );
 
   if (!editor) return <MissingTaskDraft />;
 
@@ -179,18 +190,22 @@ export function ScheduledTaskBranchPickerRouteScreen() {
         );
         navigation.goBack();
       }}
-      worktree={{
-        startFromOrigin: editor.draft.startFromOrigin,
-        onChangeStartFromOrigin: (startFromOrigin) =>
-          setEditor((current) =>
-            current
-              ? {
-                  ...current,
-                  draft: { ...current.draft, startFromOrigin },
-                }
-              : current,
-          ),
-      }}
+      worktree={
+        vcsAllows(status.data, "startFromRemote")
+          ? {
+              startFromOrigin: editor.draft.startFromOrigin,
+              onChangeStartFromOrigin: (startFromOrigin) =>
+                setEditor((current) =>
+                  current
+                    ? {
+                        ...current,
+                        draft: { ...current.draft, startFromOrigin },
+                      }
+                    : current,
+                ),
+            }
+          : undefined
+      }
     />
   );
 }

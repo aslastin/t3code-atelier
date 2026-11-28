@@ -6353,6 +6353,7 @@
       }
     ]
   ],
+  "3cb76044316b3a30": ["Branch do ", ["vcs"], ": ", ["branch"]],
   "cfda2965d282afc2": ["Branch: ", ["branch"]],
   "56e37d3423dd9ed7": [
     "Criar nova ref \"",
@@ -6537,6 +6538,8 @@
   "864582083b8105a8": "Pesquisar no conteúdo do projeto",
   "80cd3498537b75c5": "Paleta de comandos",
   "302a342c960809a4": "Esta conexão não pode navegar pelas pastas do host.",
+  "34c0d5e5dc51d473": "Plugin de VCS importado",
+  "c0aaa8d21498241a": "Não foi possível importar o plugin de VCS",
   "49d1fea9aeb4b81f": "Pasta local",
   "ea32f6cc2405afb2": "Procurar uma pasta no disco",
   "feb51d2aa0bc4416": "Novo projeto",
@@ -6570,6 +6573,7 @@
   "d9bbb9ad8b910a4f": "Sua próxima mensagem reinicia o agente. Esta conversa é mantida.",
   "8253bf01dd74b3f5": "Ir para arquivo",
   "a98430e73239726f": "Adicionar projeto",
+  "992f93b3fd82a9a0": "Importar plugin de VCS",
   "5e80a98bcdfca4b7": "Abrir pasta do WSL",
   "62b66356b58cb841": "Abrir pull requests",
   "6e63446be265174c": "Abrir issues",
@@ -6605,7 +6609,9 @@
   "6e384a750c45e36f": ["Criar repositório privado no ", ["host"]],
   "8fba2e6a4e322633": ["Sua conta do ", ["host"]],
   "e7bd97e7e42f893c": "Escolher uma pasta de trabalho",
+  "33013ae47163e13e": "Digite o caminho da pasta do plugin (ex.: ~/plugins/my-vcs)",
   "39db243430e8a76e": "Usar pasta",
+  "fbecd088fa73cff9": "Importar",
   "afeb64b247fd2852": "Criar e clonar",
   "5af4328e261126f1": "Clonar",
   "81afb4e119ef782b": "Criar e adicionar",
@@ -6619,7 +6625,9 @@
   "58dcadb35e8e5fce": "Escolha uma pasta na máquina da conversa.",
   "cf90179b9f9ca510": "Não foi possível adicionar o projeto do WSL",
   "8d2f1c8737f1706f": "Inicie o backend do WSL correspondente e escolha a pasta novamente.",
+  "17b69a2adf135cab": "Escolha uma pasta no ambiente para o qual o plugin será importado.",
   "8d74df14454ea6d5": "Escolha uma pasta no ambiente em que o repositório foi clonado.",
+  "c2f4ba6e9a633026": "Esta conexão não pode importar plugins de VCS.",
   "19c0dd65fb15f5dc": "Criando",
   "50438f6f8c6a1bfd": "Criar",
   "034129c5fe38c1ab": ["Criar (", ["shortcut"], ")"],
@@ -7123,6 +7131,7 @@
     "\" está configurado. Faça um commit e um push para compartilhar seu código."
   ],
   "5a73088ccb8d2596": ["vs ", ["ref"]],
+  "a8ec77c4c78c5f3f": "O controle de versão deste repositório não consegue fazer isso pelo T3 Code.",
   "9ca614fdc51fd59d": "Esta conexão não pode alterar o controle de versão.",
   "dd20b2bcee55a644": "Esta ação não está disponível no momento.",
   "b9fa6a610a905851": "Falha na ação",
@@ -8846,6 +8855,8 @@
   "f61766fb193b1c87": "Falha ao desfazer a desafixação",
   "94a54b6af4ff09a7": "Falha ao desfazer a conclusão",
   "d87195520fdeccd9": "Excluir a thread \"esta thread\"?",
+  "620b79b00ab670b3": [["plugin"], " não consegue criar checkpoints dos turnos em ", ["project"]],
+  "d6ba3863a4422eb6": "Os snapshots dele abrangem o repositório inteiro, e este projeto é uma subpasta dele, então os turnos aqui não podem ser comparados nem revertidos. Adicione changed-files ao plugin ou abra a raiz do repositório como projeto.",
   "73ea724d46b688d0": "Barra lateral exibida",
   "1ed74c01ee24f8c4": "Barra lateral oculta",
   "6df8a4887307f8cb": "Grande demais para copiar.",
@@ -9117,6 +9128,7 @@
   "e08b80d1dd34d864": "Falha ao carregar as refs.",
   "ee22957b5fbb641a": "Esta conexão não pode pesquisar arquivos do host.",
   "41641060bcd240e1": ["A pesquisa é limitada a ", ["count"], " caracteres."],
+  "1053ee7adadd1dac": "A busca de texto ainda não está disponível neste repositório.",
   "78d84dfb70888176": "A solicitação ao ambiente falhou.",
   "aaef714545c093db": "Inicializando o repositório",
   "19002185afc9bed1": "Publicando o repositório",
@@ -10818,6 +10830,30 @@
   "11fc20f20336b19a": "Responder a esta resposta",
   "f6958f38dc87c712": "Criar fork a partir desta resposta",
   "72f8e14b1246d224": "Responder a esta resposta",
+  "2e771e6edf32653a": [
+    "Algumas alterações deste turno não podem ser exibidas nem revertidas:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f7841ab6fa5700c7": [
+    "As alterações deste turno não podem ser exibidas:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "02381dbe8c2cd1c4": [
+    "Este turno não tem checkpoint, então suas alterações não podem ser exibidas nem revertidas:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "b4d65967585aebbc": ["Ir para a mensagem: ", ["text"]],
   "2e428efbedf8ca48": "Turno anterior",
   "97997b64983b4f64": "Próximo turno",
@@ -11381,6 +11417,7 @@
   "610ce77f05bd78b8": "Não foi possível ler os pull requests deste projeto.",
   "a43cf2a1a5360b1d": ["Nenhum pull request corresponde a ", ["query"], "."],
   "44de1e00d6788061": "Nenhum pull request encontrado neste repositório.",
+  "1ef1493d4ad4418a": "A busca de arquivos ainda não está disponível neste repositório. Digite pelo menos duas letras para encontrar threads ou modelos.",
   "e0375d5e1ff83d70": "Padrão",
   "3dfea5720723bed0": "Não foi possível retomar a thread.",
   "6d933a30db34b594": "Anotação anexada ao rascunho",
@@ -12292,6 +12329,7 @@
   "2610f6db57c5e312": ["Arquivos de ", ["projectName"]],
   "bb60a3700a8053c6": "Há mais resultados. Refine sua pesquisa.",
   "ffe1f2305d0a274d": "Carregando arquivos…",
+  "372b636942b98eee": "A busca de arquivos ainda não está disponível neste repositório. Abra as pastas para navegar por ele.",
   "723d88a5fa7e2fdd": "Nenhum arquivo correspondente.",
   "4f35510f82831e79": "Explorador de arquivos",
   "6e121d73fc197357": "Redimensionar o explorador de arquivos",
@@ -20457,6 +20495,75 @@
   "d0c48c036ea14b08": [["name"], " · Desativado"],
   "c792e744936dbe1b": "Adicionar fonte HTTP",
   "4032a03ee5301037": "A conexão salva e suas credenciais são removidas deste ambiente.",
+  "db5df33c636166bc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " projeto é uma subpasta de um repositório ",
+          ["plugin"],
+          ": ",
+          ["projects"],
+          "."
+        ],
+        "other": [
+          ["count"],
+          " projetos são subpastas de um repositório ",
+          ["plugin"],
+          ": ",
+          ["projects"],
+          "."
+        ]
+      }
+    ],
+    " Um snapshot nativo abrange o repositório inteiro, então os turnos deles não têm checkpoints. Adicione changed-files aos checkpoints do plugin."
+  ],
+  "501973843381082c": ["Verificar ", ["plugin"], " novamente"],
+  "a8e7657bba2fd321": ["Usar ", ["plugin"]],
+  "759a5adbe0bd3205": "/path/to/plugin",
+  "79942781e7b1070b": "Plugins de VCS",
+  "30c3d62e5e287b4c": "Atualizar plugins de VCS",
+  "298ff7a5cf4e2568": "Indisponível",
+  "f9d3262e4af5fe37": "Manifesto inválido",
+  "2f534072153fe558": "Desativado",
+  "0c2e6fb6ee4f82de": [
+    "Checkpoints: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "96fac19b641f3ecd": "Sem checkpoints: os turnos em seus repositórios não podem ser comparados nem revertidos.",
+  "605713e181f14b03": [
+    "Último erro em ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ":",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "b4510dba1d8cddc9": [
+    "Verificar ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " novamente"
+  ],
+  "a731cd5884db1089": "A cópia instalada é excluída, e os repositórios dele deixam de ser detectados até você importar o plugin novamente. Até lá, eles são pastas comuns, então a busca de arquivos e a árvore de arquivos podem ler todos os arquivos deles, o que pode ser lento em um repositório grande ou montado. Desative-o em vez disso para mantê-lo instalado e os repositórios dele sem leitura.",
+  "3ddf3f96e052bfab": "Importar uma pasta de plugin desta máquina",
+  "2d05b6a0c436fae4": "Importar uma pasta de plugin do servidor",
+  "1f190833cb8cefd1": "Escolher pasta…",
+  "e30b840393c5dc4c": "Importar",
+  "3c29d619c9072db5": "Recarregar a lista",
+  "954573ade31e4d7d": "Plugins adicionam um sistema de controle de versão que o T3 Code não inclui. Veja o guia de plugins para o formato do manifesto.",
   "d4d5c3f7ad6081dc": "Automático",
   "48127190ce8060ad": "Toque para alternar, segure para falar",
   "cd68c58680f1bf16": "Manter pressionado",

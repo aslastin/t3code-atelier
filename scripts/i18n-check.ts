@@ -3,11 +3,25 @@
 // Fails when a committed GT catalog drifts from the source: `gt generate --check` would write a
 // different en.json, or a locale catalog's keys differ from en.json. Needs no GT credentials or network.
 import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 const APPS = ["apps/web", "apps/mobile", "apps/desktop"];
 const root = NodePath.resolve(import.meta.dirname, "..");
 let failed = false;
+
+// gt's own version check globs every package.json below the repository, worktrees in `.t3`
+// included, so the configs skip it; the pair it keeps in step is compared here instead.
+const dependencies = (app: string): Record<string, string> =>
+  JSON.parse(NodeFS.readFileSync(NodePath.join(root, app, "package.json"), "utf8")).dependencies;
+const gtReact = dependencies("apps/web")["gt-react"];
+const gtReactNative = dependencies("apps/mobile")["gt-react-native"];
+if (gtReact !== gtReactNative) {
+  failed = true;
+  console.error(
+    `gt-react ${gtReact} and gt-react-native ${gtReactNative} must be the same version`,
+  );
+}
 
 for (const app of APPS) {
   // The gt CLI runs through Node because the `.bin/gt` shim is a shell script Windows cannot spawn.

@@ -7083,6 +7083,7 @@
       }
     ]
   ],
+  "3cb76044316b3a30": ["Gałąź ", ["vcs"], ": ", ["branch"]],
   "cfda2965d282afc2": ["Gałąź: ", ["branch"]],
   "56e37d3423dd9ed7": [
     "Utwórz nową referencję \"",
@@ -7265,6 +7266,8 @@
   "864582083b8105a8": "Przeszukuj zawartość projektu",
   "80cd3498537b75c5": "Paleta poleceń",
   "302a342c960809a4": "To połączenie nie może przeglądać folderów hosta.",
+  "34c0d5e5dc51d473": "Zaimportowano wtyczkę VCS",
+  "c0aaa8d21498241a": "Nie udało się zaimportować wtyczki VCS",
   "49d1fea9aeb4b81f": "Folder lokalny",
   "ea32f6cc2405afb2": "Przeglądaj folder na dysku",
   "feb51d2aa0bc4416": "Nowy projekt",
@@ -7298,6 +7301,7 @@
   "d9bbb9ad8b910a4f": "Twoja następna wiadomość zrestartuje agenta. Ta rozmowa zostanie zachowana.",
   "8253bf01dd74b3f5": "Przejdź do pliku",
   "a98430e73239726f": "Dodaj projekt",
+  "992f93b3fd82a9a0": "Importuj wtyczkę VCS",
   "5e80a98bcdfca4b7": "Otwórz folder WSL",
   "62b66356b58cb841": "Otwórz pull requesty",
   "6e63446be265174c": "Otwórz zgłoszenia",
@@ -7333,7 +7337,9 @@
   "6e384a750c45e36f": ["Utwórz prywatne repozytorium na ", ["host"]],
   "8fba2e6a4e322633": ["Twoje konto ", ["host"]],
   "e7bd97e7e42f893c": "Wybierz folder roboczy",
+  "33013ae47163e13e": "Wpisz ścieżkę do folderu wtyczki (np. ~/plugins/my-vcs)",
   "39db243430e8a76e": "Użyj folderu",
+  "fbecd088fa73cff9": "Importuj",
   "afeb64b247fd2852": "Utwórz i sklonuj",
   "5af4328e261126f1": "Klonuj",
   "81afb4e119ef782b": "Utwórz i dodaj",
@@ -7347,7 +7353,9 @@
   "58dcadb35e8e5fce": "Wybierz folder na komputerze, na którym działa wątek.",
   "cf90179b9f9ca510": "Nie udało się dodać projektu WSL",
   "8d2f1c8737f1706f": "Uruchom pasujący backend WSL, a następnie wybierz folder ponownie.",
+  "17b69a2adf135cab": "Wybierz folder w środowisku, do którego importowana jest wtyczka.",
   "8d74df14454ea6d5": "Wybierz folder w środowisku, do którego sklonowano repozytorium.",
+  "c2f4ba6e9a633026": "To połączenie nie może importować wtyczek VCS.",
   "19c0dd65fb15f5dc": "Tworzenie",
   "50438f6f8c6a1bfd": "Utwórz",
   "034129c5fe38c1ab": ["Utwórz (", ["shortcut"], ")"],
@@ -7871,6 +7879,7 @@
     "\\\" jest skonfigurowane. Zrób commit i wypchnij go, aby udostępnić swój kod."
   ],
   "5a73088ccb8d2596": ["vs ", ["ref"]],
+  "a8ec77c4c78c5f3f": "System kontroli wersji tego repozytorium nie pozwala zrobić tego z T3 Code.",
   "9ca614fdc51fd59d": "To połączenie nie może zmieniać kontroli wersji.",
   "dd20b2bcee55a644": "To działanie jest obecnie niedostępne.",
   "b9fa6a610a905851": "Działanie nie powiodło się",
@@ -9756,6 +9765,8 @@
   "f61766fb193b1c87": "Nie udało się cofnąć odpięcia",
   "94a54b6af4ff09a7": "Nie udało się cofnąć dokończenia",
   "d87195520fdeccd9": "Usunąć wątek \\\"ten wątek\\\"?",
+  "620b79b00ab670b3": [["plugin"], " nie może tworzyć checkpointów tur w projekcie ", ["project"]],
+  "d6ba3863a4422eb6": "Jej migawki obejmują całe repozytorium, a ten projekt jest jego podfolderem, więc dla tur tutaj nie można pokazać diff ani ich cofnąć. Dodaj changed-files do wtyczki albo otwórz jako projekt katalog główny repozytorium.",
   "73ea724d46b688d0": "Pasek boczny pokazany",
   "1ed74c01ee24f8c4": "Pasek boczny ukryty",
   "6df8a4887307f8cb": "Za duże do skopiowania.",
@@ -10039,6 +10050,7 @@
   "e08b80d1dd34d864": "Nie udało się wczytać refów.",
   "ee22957b5fbb641a": "To połączenie nie może przeszukiwać plików hosta.",
   "41641060bcd240e1": ["Wyszukiwanie jest ograniczone do ", ["count"], " znaków."],
+  "1053ee7adadd1dac": "Wyszukiwanie tekstu nie jest jeszcze dostępne w tym repozytorium.",
   "78d84dfb70888176": "Żądanie środowiska nie powiodło się.",
   "aaef714545c093db": "Inicjalizowanie repozytorium",
   "19002185afc9bed1": "Publikowanie repozytorium",
@@ -11784,6 +11796,30 @@
   "11fc20f20336b19a": "Odpowiedz na tę odpowiedź",
   "f6958f38dc87c712": "Forkuj z tej odpowiedzi",
   "72f8e14b1246d224": "Odpowiedz na tę odpowiedź",
+  "2e771e6edf32653a": [
+    "Części zmian z tej tury nie można pokazać ani cofnąć:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f7841ab6fa5700c7": [
+    "Zmian z tej tury nie można pokazać:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "02381dbe8c2cd1c4": [
+    "Ta tura nie ma checkpointu, więc jej zmian nie można pokazać ani cofnąć:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "b4d65967585aebbc": ["Przejdź do wiadomości: ", ["text"]],
   "2e428efbedf8ca48": "Poprzednia tura",
   "97997b64983b4f64": "Następna tura",
@@ -12379,6 +12415,7 @@
   "610ce77f05bd78b8": "Nie udało się odczytać pull requestów dla tego projektu.",
   "a43cf2a1a5360b1d": ["Żaden pull request nie pasuje do ", ["query"], "."],
   "44de1e00d6788061": "Nie znaleziono pull requestów w tym repozytorium.",
+  "1ef1493d4ad4418a": "Wyszukiwanie plików nie jest jeszcze dostępne w tym repozytorium. Wpisz co najmniej dwie litery, aby znaleźć wątki lub modele.",
   "e0375d5e1ff83d70": "Domyślny",
   "3dfea5720723bed0": "Nie udało się wznowić wątku.",
   "6d933a30db34b594": "Adnotacja dołączona do wersji roboczej",
@@ -13317,6 +13354,7 @@
   "2610f6db57c5e312": ["Pliki ", ["projectName"]],
   "bb60a3700a8053c6": "Dostępnych jest więcej wyników. Doprecyzuj wyszukiwanie.",
   "ffe1f2305d0a274d": "Wczytywanie plików…",
+  "372b636942b98eee": "Wyszukiwanie plików nie jest jeszcze dostępne w tym repozytorium. Otwieraj foldery, aby je przeglądać.",
   "723d88a5fa7e2fdd": "Brak pasujących plików.",
   "4f35510f82831e79": "Eksplorator plików",
   "6e121d73fc197357": "Zmień rozmiar eksploratora plików",
@@ -21933,6 +21971,91 @@
   "d0c48c036ea14b08": [["name"], " · Wyłączony"],
   "c792e744936dbe1b": "Dodaj źródło HTTP",
   "4032a03ee5301037": "Zapisane połączenie i jego dane uwierzytelniające zostaną usunięte z tego środowiska.",
+  "db5df33c636166bc": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [
+          ["count"],
+          " projekty są podfolderami repozytorium ",
+          ["plugin"],
+          ": ",
+          ["projects"],
+          "."
+        ],
+        "many": [
+          ["count"],
+          " projektów jest podfolderami repozytorium ",
+          ["plugin"],
+          ": ",
+          ["projects"],
+          "."
+        ],
+        "one": [
+          ["count"],
+          " projekt jest podfolderem repozytorium ",
+          ["plugin"],
+          ": ",
+          ["projects"],
+          "."
+        ],
+        "other": [
+          ["count"],
+          " projektu jest podfolderami repozytorium ",
+          ["plugin"],
+          ": ",
+          ["projects"],
+          "."
+        ]
+      }
+    ],
+    " Natywna migawka obejmuje całe repozytorium, więc ich tury nie dostają checkpointów. Dodaj changed-files do checkpointów wtyczki."
+  ],
+  "501973843381082c": ["Sprawdź ponownie ", ["plugin"]],
+  "a8e7657bba2fd321": ["Używaj ", ["plugin"]],
+  "759a5adbe0bd3205": "/ścieżka/do/wtyczki",
+  "79942781e7b1070b": "Wtyczki VCS",
+  "30c3d62e5e287b4c": "Odśwież wtyczki VCS",
+  "298ff7a5cf4e2568": "Niedostępna",
+  "f9d3262e4af5fe37": "Nieprawidłowy manifest",
+  "2f534072153fe558": "Wyłączona",
+  "0c2e6fb6ee4f82de": [
+    "Checkpointy: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "96fac19b641f3ecd": "Brak checkpointów: dla tur w jej repozytoriach nie można pokazać diff ani ich cofnąć.",
+  "605713e181f14b03": [
+    "Ostatni błąd w ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ":",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "b4510dba1d8cddc9": [
+    "Sprawdź ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ponownie"
+  ],
+  "a731cd5884db1089": "Zainstalowana kopia zostanie usunięta, a jej repozytoria przestaną być wykrywane, dopóki nie zaimportujesz wtyczki ponownie. Do tego czasu są zwykłymi folderami, więc wyszukiwanie plików i drzewo plików mogą odczytać każdy plik w nich, co w dużym lub zamontowanym repozytorium bywa powolne. Zamiast tego wyłącz ją, aby pozostała zainstalowana, a jej repozytoria nie były odczytywane.",
+  "3ddf3f96e052bfab": "Zaimportuj folder wtyczki z tego komputera",
+  "2d05b6a0c436fae4": "Zaimportuj folder wtyczki z serwera",
+  "1f190833cb8cefd1": "Wybierz folder…",
+  "e30b840393c5dc4c": "Importuj",
+  "3c29d619c9072db5": "Odśwież listę",
+  "954573ade31e4d7d": "Wtyczki dodają system kontroli wersji, którego T3 Code nie zawiera. Format manifestu opisuje przewodnik po wtyczkach.",
   "d4d5c3f7ad6081dc": "Auto",
   "48127190ce8060ad": "Dotknij, aby przełączyć; przytrzymaj, aby mówić",
   "cd68c58680f1bf16": "Przytrzymaj",

@@ -1,3 +1,4 @@
+import { vcsAllows } from "@t3tools/client-runtime/state/vcs-capabilities";
 import {
   resolveDefaultBranchActionDialogCopy,
   type DefaultBranchConfirmableAction,
@@ -71,6 +72,11 @@ export function GitConfirmSheet(props: GitConfirmSheetProps) {
   const confirmAction = CONFIRMABLE_ACTIONS.find((action) => action === params.confirmAction);
   const branchName = gitStatus.data?.refName ?? null;
   const includesCommit = confirmAction === "commit_push" || confirmAction === "commit_push_pr";
+  // A VCS plugin without branchCreate cannot move the change to a new branch, and one that
+  // starts a branch only with a commit cannot for a push alone, which needs Git's createRef.
+  const offersFeatureBranch =
+    vcsAllows(gitStatus.data, "featureBranch") &&
+    (includesCommit || vcsAllows(gitStatus.data, "switchRef"));
   const environmentId = params.environmentId ?? "";
   const threadId = params.threadId ?? "";
 
@@ -100,7 +106,7 @@ export function GitConfirmSheet(props: GitConfirmSheetProps) {
   };
 
   const movePendingActionToFeatureBranch = useCallback(async () => {
-    if (!canCreateFeatureBranch || !confirmAction || !copy) return;
+    if (!canCreateFeatureBranch || !offersFeatureBranch || !confirmAction || !copy) return;
     returnToThread({ environmentId, threadId });
 
     if (includesCommit) {
@@ -116,6 +122,7 @@ export function GitConfirmSheet(props: GitConfirmSheetProps) {
     await gitActions.onRunSelectedThreadGitAction({ action: confirmAction });
   }, [
     canCreateFeatureBranch,
+    offersFeatureBranch,
     confirmAction,
     copy,
     gitActions,
@@ -143,13 +150,15 @@ export function GitConfirmSheet(props: GitConfirmSheetProps) {
           disabled={!canWriteSourceControl || !copy}
           onPress={() => void continuePendingAction()}
         />
-        <SheetActionButton
-          icon="arrow.branch"
-          label={gt`Feature branch & continue`}
-          disabled={!canCreateFeatureBranch || !copy}
-          tone="primary"
-          onPress={() => void movePendingActionToFeatureBranch()}
-        />
+        {offersFeatureBranch ? (
+          <SheetActionButton
+            icon="arrow.branch"
+            label={gt`Feature branch & continue`}
+            disabled={!canCreateFeatureBranch || !copy}
+            tone="primary"
+            onPress={() => void movePendingActionToFeatureBranch()}
+          />
+        ) : null}
       </View>
     </FitSheet>
   );

@@ -6308,6 +6308,7 @@
       }
     ]
   ],
+  "3cb76044316b3a30": [["vcs"], "-gren: ", ["branch"]],
   "cfda2965d282afc2": ["Gren: ", ["branch"]],
   "56e37d3423dd9ed7": [
     "Skapa ny ref ”",
@@ -6486,6 +6487,8 @@
   "864582083b8105a8": "Sök i projektets innehåll",
   "80cd3498537b75c5": "Kommandopalett",
   "302a342c960809a4": "Den här anslutningen kan inte bläddra i värdens mappar.",
+  "34c0d5e5dc51d473": "VCS-plugin importerat",
+  "c0aaa8d21498241a": "Det gick inte att importera VCS-pluginet",
   "49d1fea9aeb4b81f": "Lokal mapp",
   "ea32f6cc2405afb2": "Bläddra till en mapp på disken",
   "feb51d2aa0bc4416": "Nytt projekt",
@@ -6519,6 +6522,7 @@
   "d9bbb9ad8b910a4f": "Ditt nästa meddelande startar om agenten. Den här konversationen behålls.",
   "8253bf01dd74b3f5": "Gå till fil",
   "a98430e73239726f": "Lägg till projekt",
+  "992f93b3fd82a9a0": "Importera VCS-plugin",
   "5e80a98bcdfca4b7": "Öppna WSL-mapp",
   "62b66356b58cb841": "Öppna pull requests",
   "6e63446be265174c": "Öppna ärenden",
@@ -6554,7 +6558,9 @@
   "6e384a750c45e36f": ["Skapa privat repo på ", ["host"]],
   "8fba2e6a4e322633": ["Ditt ", ["host"], "-konto"],
   "e7bd97e7e42f893c": "Välj en arbetsmapp",
+  "33013ae47163e13e": "Ange sökvägen till pluginmappen (t.ex. ~/plugins/my-vcs)",
   "39db243430e8a76e": "Använd mapp",
+  "fbecd088fa73cff9": "Importera",
   "afeb64b247fd2852": "Skapa och klona",
   "5af4328e261126f1": "Klona",
   "81afb4e119ef782b": "Skapa och lägg till",
@@ -6568,7 +6574,9 @@
   "58dcadb35e8e5fce": "Välj en mapp på trådens dator.",
   "cf90179b9f9ca510": "Kunde inte lägga till WSL-projekt",
   "8d2f1c8737f1706f": "Starta den matchande WSL-backenden och välj sedan mappen igen.",
+  "17b69a2adf135cab": "Välj en mapp i miljön som pluginet importeras till.",
   "8d74df14454ea6d5": "Välj en mapp i miljön som repot klonas till.",
+  "c2f4ba6e9a633026": "Den här anslutningen kan inte importera VCS-plugins.",
   "19c0dd65fb15f5dc": "Skapar",
   "50438f6f8c6a1bfd": "Skapa",
   "034129c5fe38c1ab": ["Skapa (", ["shortcut"], ")"],
@@ -7073,6 +7081,7 @@
     "” är konfigurerad. Gör en commit och pusha den för att dela din kod."
   ],
   "5a73088ccb8d2596": ["mot ", ["ref"]],
+  "a8ec77c4c78c5f3f": "Det här förrådets versionshantering kan inte göra detta från T3 Code.",
   "9ca614fdc51fd59d": "Den här anslutningen kan inte ändra versionshantering.",
   "dd20b2bcee55a644": "Den här åtgärden är inte tillgänglig just nu.",
   "b9fa6a610a905851": "Åtgärden misslyckades",
@@ -8774,6 +8783,8 @@
   "f61766fb193b1c87": "Det gick inte att ångra lossningen",
   "94a54b6af4ff09a7": "Det gick inte att ångra markeringen som klar",
   "d87195520fdeccd9": "Ta bort tråden ”den här tråden”?",
+  "620b79b00ab670b3": [["plugin"], " kan inte skapa kontrollpunkter för turer i ", ["project"]],
+  "d6ba3863a4422eb6": "Dess ögonblicksbilder omfattar hela repot, och det här projektet är en undermapp i det, så turer här kan varken visas som diff eller återställas. Lägg till changed-files i pluginet eller öppna repots rot som projekt.",
   "73ea724d46b688d0": "Sidofältet visas",
   "1ed74c01ee24f8c4": "Sidofältet är dolt",
   "6df8a4887307f8cb": "För stor för att kopiera.",
@@ -9045,6 +9056,7 @@
   "e08b80d1dd34d864": "Det gick inte att läsa in refs.",
   "ee22957b5fbb641a": "Den här anslutningen kan inte söka i värdens filer.",
   "41641060bcd240e1": ["Sökningen är begränsad till ", ["count"], " tecken."],
+  "1053ee7adadd1dac": "Textsökning är inte tillgänglig i det här repositoryt ännu.",
   "78d84dfb70888176": "Miljöbegäran misslyckades.",
   "aaef714545c093db": "Initierar repo",
   "19002185afc9bed1": "Publicerar repo",
@@ -10755,6 +10767,30 @@
   "11fc20f20336b19a": "Svara på det här svaret",
   "f6958f38dc87c712": "Forka från det här svaret",
   "72f8e14b1246d224": "Svara på det här svaret",
+  "2e771e6edf32653a": [
+    "Vissa av den här turens ändringar kan inte visas eller återställas:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f7841ab6fa5700c7": [
+    "Den här turens ändringar kan inte visas:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "02381dbe8c2cd1c4": [
+    "Den här turen har ingen kontrollpunkt, så dess ändringar kan inte visas eller återställas:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "b4d65967585aebbc": ["Hoppa till meddelande: ", ["text"]],
   "2e428efbedf8ca48": "Föregående omgång",
   "97997b64983b4f64": "Nästa omgång",
@@ -11317,6 +11353,7 @@
   "610ce77f05bd78b8": "Pull requests kunde inte läsas för det här projektet.",
   "a43cf2a1a5360b1d": ["Ingen pull request matchar ", ["query"], "."],
   "44de1e00d6788061": "Inga pull requests hittades i det här repot.",
+  "1ef1493d4ad4418a": "Filsökning är inte tillgänglig i det här repot ännu. Skriv minst två bokstäver för att hitta trådar eller modeller.",
   "e0375d5e1ff83d70": "Standard",
   "3dfea5720723bed0": "Kunde inte återuppta tråden.",
   "6d933a30db34b594": "Anteckning bifogad till utkastet",
@@ -12216,6 +12253,7 @@
   "2610f6db57c5e312": ["Filer i ", ["projectName"]],
   "bb60a3700a8053c6": "Fler träffar finns. Förfina sökningen.",
   "ffe1f2305d0a274d": "Läser in filer…",
+  "372b636942b98eee": "Filsökning är inte tillgänglig i det här repot ännu. Öppna mappar för att bläddra i det.",
   "723d88a5fa7e2fdd": "Inga matchande filer.",
   "4f35510f82831e79": "Filutforskare",
   "6e121d73fc197357": "Ändra storlek på filutforskaren",
@@ -20345,6 +20383,75 @@
   "d0c48c036ea14b08": [["name"], " · Inaktiverad"],
   "c792e744936dbe1b": "Lägg till HTTP-källa",
   "4032a03ee5301037": "Den sparade anslutningen och dess autentiseringsuppgifter tas bort från den här miljön.",
+  "db5df33c636166bc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " projekt är en undermapp i ett ",
+          ["plugin"],
+          "-repo: ",
+          ["projects"],
+          "."
+        ],
+        "other": [
+          ["count"],
+          " projekt är undermappar i ett ",
+          ["plugin"],
+          "-repo: ",
+          ["projects"],
+          "."
+        ]
+      }
+    ],
+    " En inbyggd ögonblicksbild omfattar hela repot, så deras turer får inga kontrollpunkter. Lägg till changed-files i pluginets checkpoints."
+  ],
+  "501973843381082c": ["Kontrollera ", ["plugin"], " igen"],
+  "a8e7657bba2fd321": ["Använd ", ["plugin"]],
+  "759a5adbe0bd3205": "/path/to/plugin",
+  "79942781e7b1070b": "VCS-plugin",
+  "30c3d62e5e287b4c": "Uppdatera VCS-plugin",
+  "298ff7a5cf4e2568": "Inte tillgänglig",
+  "f9d3262e4af5fe37": "Ogiltigt manifest",
+  "2f534072153fe558": "Avstängd",
+  "0c2e6fb6ee4f82de": [
+    "Kontrollpunkter: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "96fac19b641f3ecd": "Inga kontrollpunkter: turer i dess förråd kan inte jämföras eller återställas.",
+  "605713e181f14b03": [
+    "Senaste felet i ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ":",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "b4510dba1d8cddc9": [
+    "Kontrollera ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " igen"
+  ],
+  "a731cd5884db1089": "Den installerade kopian tas bort, och dess repositoryn identifieras inte längre förrän du importerar pluginet igen. Fram till dess är de vanliga mappar, så filsökningen och filträdet kan läsa varje fil i dem, vilket kan gå långsamt i ett stort eller monterat repository. Stäng av det i stället för att behålla det installerat och låta dess repositoryn vara olästa.",
+  "3ddf3f96e052bfab": "Importera en pluginmapp från den här datorn",
+  "2d05b6a0c436fae4": "Importera en pluginmapp från servern",
+  "1f190833cb8cefd1": "Välj mapp…",
+  "e30b840393c5dc4c": "Importera",
+  "3c29d619c9072db5": "Läs in listan igen",
+  "954573ade31e4d7d": "Plugin lägger till ett versionshanteringssystem som T3 Code inte levereras med. Se pluginguiden för manifestformatet.",
   "d4d5c3f7ad6081dc": "Auto",
   "48127190ce8060ad": "Tryck för att växla, håll ned för att prata",
   "cd68c58680f1bf16": "Håll ned",

@@ -60,7 +60,7 @@ function setup() {
   let view!: ReturnType<typeof useDirectoryEntries>;
   const calls: Array<{
     path: string;
-    resolve: (entries: readonly ProjectEntry[]) => void;
+    resolve: (entries: readonly ProjectEntry[], treeWalkUnavailable?: boolean) => void;
     reject: (error: Error) => void;
   }> = [];
   let activeQueries = 0;
@@ -73,8 +73,12 @@ function setup() {
     return null;
   }
 
-  async function settle(index: number, entries: readonly ProjectEntry[] = []) {
-    await act(async () => calls[index]!.resolve(entries));
+  async function settle(
+    index: number,
+    entries: readonly ProjectEntry[] = [],
+    treeWalkUnavailable?: boolean,
+  ) {
+    await act(async () => calls[index]!.resolve(entries, treeWalkUnavailable));
   }
   const fail = (index: number, error: Error) => act(async () => calls[index]!.reject(error));
 
@@ -84,9 +88,11 @@ function setup() {
     return new Promise((resolve, reject) => {
       calls.push({
         path: request.input.directoryPath,
-        resolve: (entries) => {
+        resolve: (entries, treeWalkUnavailable) => {
           activeQueries--;
-          resolve({ entries });
+          resolve(
+            treeWalkUnavailable === undefined ? { entries } : { entries, treeWalkUnavailable },
+          );
         },
         reject: (error) => {
           activeQueries--;
@@ -118,6 +124,22 @@ function setup() {
     },
   };
 }
+
+it("keeps a folder's word that the tree is never walked whole", async () => {
+  const state = setup();
+  // The hook probe does not navigate.
+  await using _screen = await render(<state.Probe />, { router: false });
+  await state.settle(0, [{ path: "work", kind: "directory" }]);
+  expect(state.view.treeWalkUnavailable).toBe(false);
+  // A plugin's checkout among `work`'s folders, found once `work` is listed.
+  await act(async () => void state.view.load("work"));
+  await state.settle(1, [{ path: "work/mono", kind: "directory" }], true);
+  expect(state.view.treeWalkUnavailable).toBe(true);
+  await act(async () => state.view.refresh());
+  for (let index = 2; index < state.calls.length; index++)
+    await state.settle(index, [{ path: "work", kind: "directory" }]);
+  expect(state.view.treeWalkUnavailable).toBe(true);
+});
 
 it("rescans mutations during both the initial listing and the follow-up", async () => {
   const state = setup();

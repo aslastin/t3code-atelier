@@ -6235,6 +6235,7 @@
       }
     ]
   ],
+  "3cb76044316b3a30": [["vcs"], " branch: ", ["branch"]],
   "cfda2965d282afc2": ["Branch: ", ["branch"]],
   "56e37d3423dd9ed7": [
     "Create new ref \"",
@@ -6413,6 +6414,8 @@
   "864582083b8105a8": "Search project contents",
   "80cd3498537b75c5": "Command palette",
   "302a342c960809a4": "This connection cannot browse host folders.",
+  "34c0d5e5dc51d473": "VCS plugin imported",
+  "c0aaa8d21498241a": "Could not import the VCS plugin",
   "49d1fea9aeb4b81f": "Local folder",
   "ea32f6cc2405afb2": "Browse a folder on disk",
   "feb51d2aa0bc4416": "New project",
@@ -6446,6 +6449,7 @@
   "d9bbb9ad8b910a4f": "Your next message restarts the agent. This conversation is kept.",
   "8253bf01dd74b3f5": "Go to file",
   "a98430e73239726f": "Add project",
+  "992f93b3fd82a9a0": "Import VCS plugin",
   "5e80a98bcdfca4b7": "Open WSL folder",
   "62b66356b58cb841": "Open pull requests",
   "6e63446be265174c": "Open issues",
@@ -6481,7 +6485,9 @@
   "6e384a750c45e36f": ["Create private repository on ", ["host"]],
   "8fba2e6a4e322633": ["Your ", ["host"], " account"],
   "e7bd97e7e42f893c": "Choose a workspace folder",
+  "33013ae47163e13e": "Enter the plugin folder's path (e.g. ~/plugins/my-vcs)",
   "39db243430e8a76e": "Use folder",
+  "fbecd088fa73cff9": "Import",
   "afeb64b247fd2852": "Create & Clone",
   "5af4328e261126f1": "Clone",
   "81afb4e119ef782b": "Create & Add",
@@ -6495,7 +6501,9 @@
   "58dcadb35e8e5fce": "Choose a folder on the thread's machine.",
   "cf90179b9f9ca510": "Could not add WSL project",
   "8d2f1c8737f1706f": "Start the matching WSL backend, then choose the folder again.",
+  "17b69a2adf135cab": "Choose a folder in the environment the plugin is imported into.",
   "8d74df14454ea6d5": "Choose a folder in the environment the repository is cloned into.",
+  "c2f4ba6e9a633026": "This connection cannot import VCS plugins.",
   "19c0dd65fb15f5dc": "Creating",
   "50438f6f8c6a1bfd": "Create",
   "034129c5fe38c1ab": ["Create (", ["shortcut"], ")"],
@@ -7000,6 +7008,7 @@
     "\" is set up. Make a commit and push it to share your code."
   ],
   "5a73088ccb8d2596": ["vs ", ["ref"]],
+  "a8ec77c4c78c5f3f": "This repository's version control cannot do this from T3 Code.",
   "9ca614fdc51fd59d": "This connection cannot change source control.",
   "dd20b2bcee55a644": "This action is currently unavailable.",
   "b9fa6a610a905851": "Action failed",
@@ -8676,6 +8685,8 @@
   "f61766fb193b1c87": "Failed to undo unpin",
   "94a54b6af4ff09a7": "Failed to undo settle",
   "d87195520fdeccd9": "Delete thread \"this thread\"?",
+  "620b79b00ab670b3": [["plugin"], " cannot checkpoint turns in ", ["project"]],
+  "d6ba3863a4422eb6": "Its snapshots cover the whole repository, and this project is a subfolder of it, so turns here cannot be diffed or rolled back. Add changed-files to the plugin, or open the repository root as the project.",
   "73ea724d46b688d0": "Sidebar shown",
   "1ed74c01ee24f8c4": "Sidebar hidden",
   "6df8a4887307f8cb": "Too large to copy.",
@@ -8947,6 +8958,7 @@
   "e08b80d1dd34d864": "Failed to load refs.",
   "ee22957b5fbb641a": "This connection cannot search host files.",
   "41641060bcd240e1": ["Search is limited to ", ["count"], " characters."],
+  "1053ee7adadd1dac": "Text search is not available in this repository yet.",
   "78d84dfb70888176": "The environment request failed.",
   "aaef714545c093db": "Initializing repository",
   "19002185afc9bed1": "Publishing repository",
@@ -10630,6 +10642,30 @@
   "11fc20f20336b19a": "Reply to this response",
   "f6958f38dc87c712": "Fork from this response",
   "72f8e14b1246d224": "Reply to this response",
+  "2e771e6edf32653a": [
+    "Some of this turn's changes cannot be shown or rolled back:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f7841ab6fa5700c7": [
+    "This turn's changes cannot be shown:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "02381dbe8c2cd1c4": [
+    "No checkpoint for this turn, so its changes cannot be shown or rolled back:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "b4d65967585aebbc": ["Jump to message: ", ["text"]],
   "2e428efbedf8ca48": "Previous turn",
   "97997b64983b4f64": "Next turn",
@@ -11187,6 +11223,7 @@
   "610ce77f05bd78b8": "Pull requests could not be read for this project.",
   "a43cf2a1a5360b1d": ["No pull request matches ", ["query"], "."],
   "44de1e00d6788061": "No pull requests found in this repository.",
+  "1ef1493d4ad4418a": "File search isn't available in this repository yet. Type two or more letters to find threads or models.",
   "e0375d5e1ff83d70": "Default",
   "3dfea5720723bed0": "Could not resume thread.",
   "6d933a30db34b594": "Annotation attached to draft",
@@ -12078,6 +12115,7 @@
   "2610f6db57c5e312": [["projectName"], " files"],
   "bb60a3700a8053c6": "More matches available. Refine your search.",
   "ffe1f2305d0a274d": "Loading files…",
+  "372b636942b98eee": "File search isn't available in this repository yet. Open folders to browse it.",
   "723d88a5fa7e2fdd": "No matching files.",
   "4f35510f82831e79": "File explorer",
   "6e121d73fc197357": "Resize file explorer",
@@ -20202,6 +20240,75 @@
   "d0c48c036ea14b08": [["name"], " · Disabled"],
   "c792e744936dbe1b": "Add HTTP source",
   "4032a03ee5301037": "The saved connection and its credentials are removed from this environment.",
+  "db5df33c636166bc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " project is a subfolder of a ",
+          ["plugin"],
+          " repository: ",
+          ["projects"],
+          "."
+        ],
+        "other": [
+          ["count"],
+          " projects are subfolders of a ",
+          ["plugin"],
+          " repository: ",
+          ["projects"],
+          "."
+        ]
+      }
+    ],
+    " A native snapshot covers the whole repository, so their turns get no checkpoints. Add changed-files to the plugin's checkpoints."
+  ],
+  "501973843381082c": ["Re-check ", ["plugin"]],
+  "a8e7657bba2fd321": ["Use ", ["plugin"]],
+  "759a5adbe0bd3205": "/path/to/plugin",
+  "79942781e7b1070b": "VCS plugins",
+  "30c3d62e5e287b4c": "Refresh VCS plugins",
+  "298ff7a5cf4e2568": "Unavailable",
+  "f9d3262e4af5fe37": "Invalid manifest",
+  "2f534072153fe558": "Turned off",
+  "0c2e6fb6ee4f82de": [
+    "Checkpoints: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "96fac19b641f3ecd": "No checkpoints: turns in its repositories cannot be diffed or rolled back.",
+  "605713e181f14b03": [
+    "Last error in ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ":",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "b4510dba1d8cddc9": [
+    "Check ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " again"
+  ],
+  "a731cd5884db1089": "Its installed copy is deleted, and its repositories are no longer detected until you import the plugin again. Until then they are plain folders, so file search and the file tree may read every file in them, which on a large or mounted repository can be slow. Turn it off instead to keep it installed and its repositories unread.",
+  "3ddf3f96e052bfab": "Import a plugin folder from this machine",
+  "2d05b6a0c436fae4": "Import a plugin folder from the server",
+  "1f190833cb8cefd1": "Choose folder…",
+  "e30b840393c5dc4c": "Import",
+  "3c29d619c9072db5": "Reload the list",
+  "954573ade31e4d7d": "Plugins add a version control system T3 Code does not ship. See the plugin guide for the manifest format.",
   "d4d5c3f7ad6081dc": "Auto",
   "48127190ce8060ad": "Tap to toggle, hold to talk",
   "cd68c58680f1bf16": "Hold",

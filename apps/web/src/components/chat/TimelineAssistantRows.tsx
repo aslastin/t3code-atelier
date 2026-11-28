@@ -2,7 +2,7 @@ import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsi
 import { MessageId, type TurnItemId } from "@t3tools/contracts";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import { agentWorkingDirectories } from "@t3tools/client-runtime/workspace-basename-lookup";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { use, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
@@ -16,7 +16,7 @@ import { McpAppFrame } from "./McpAppFrame";
 import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
 import { MessageCopyButton } from "./MessageCopyButton";
 import { AssistantCitationSource } from "./AssistantCitationSource";
-import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
+import { type CheckpointNote, resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
 import { cn } from "~/lib/utils";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
 import { readThreadTurnItems } from "../../state/entities";
@@ -73,6 +73,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             />
           </AssistantCitationSource>
         </div>
+        {row.checkpointNote ? <CheckpointUnavailableNote {...row.checkpointNote} /> : null}
         {!row.showAssistantMeta && row.projectedItem?.item.status === "interrupted" ? (
           <div className="mt-1.5 flex">
             <AssistantStatusBadge status="interrupted" />
@@ -402,5 +403,52 @@ export function McpAppTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "
         onFullscreenChange={(fullscreen) => ctx.onAppFullscreenChange(row.id, fullscreen)}
       />
     </div>
+  );
+}
+
+/** A server reason with names in backticks, such as a checkpoint strategy, shown as code. */
+function ReasonText({ text }: { readonly text: string }) {
+  let offset = 0;
+  return text.split("`").map((part, index) => {
+    // The part's position in the text keys it; the same name can appear twice.
+    const key = offset;
+    offset += part.length + 1;
+    return index % 2 === 1 ? (
+      <code key={key} className="font-mono text-foreground/80">
+        {part}
+      </code>
+    ) : (
+      part
+    );
+  });
+}
+
+/** A VCS plugin left the turn without a checkpoint, or without part of one. */
+function CheckpointUnavailableNote({ reason, restorable, partial }: CheckpointNote) {
+  return (
+    <p className="mt-2 text-xs text-muted-foreground">
+      {partial ? (
+        <T>
+          Some of this turn's changes cannot be shown or rolled back:{" "}
+          <Var>
+            <ReasonText text={reason} />
+          </Var>
+        </T>
+      ) : restorable ? (
+        <T>
+          This turn's changes cannot be shown:{" "}
+          <Var>
+            <ReasonText text={reason} />
+          </Var>
+        </T>
+      ) : (
+        <T>
+          No checkpoint for this turn, so its changes cannot be shown or rolled back:{" "}
+          <Var>
+            <ReasonText text={reason} />
+          </Var>
+        </T>
+      )}
+    </p>
   );
 }

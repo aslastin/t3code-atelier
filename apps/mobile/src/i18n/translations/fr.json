@@ -11304,10 +11304,12 @@
   "393214c42bc1b7a0": "Cet audio n’a pas pu être lu. Réessayez ou enregistrez-le pour l’ouvrir dans une autre app.",
   "21737fd15a710fa9": "Ouvrir le fichier",
   "e659068c7ee0070c": ["Chargement de ", ["name"]],
+  "4e352c9c7d313962": "Effacez la recherche et ouvrez les dossiers pour parcourir ce dépôt.",
   "d7d246c541306dd2": "Essayez une autre recherche.",
   "542dfedb71a8bb8d": "L’espace de travail est vide.",
   "b8006d44bea13e81": "D’autres résultats sont disponibles. Affinez votre recherche pour les voir.",
   "d7cc941298fa5884": "Fichiers indisponibles",
+  "f71880bc035d075d": "Recherche de fichiers pas encore disponible ici",
   "4d8592f80d61f581": "Aucun fichier trouvé",
   "bbb646ab4aec078f": "Sélectionner du texte",
   "0894d32c42fe7e31": "Texte brut",
@@ -11454,6 +11456,12 @@
   "d80ba0b64baf79e6": "Rétrécir le volet",
   "8451b629b604f32b": [["width"], " points de large"],
   "f5e7433b460e2114": "Projet non ajouté",
+  "620b79b00ab670b3": [
+    ["plugin"],
+    " ne peut pas créer de points de contrôle des tours dans ",
+    ["project"]
+  ],
+  "d6ba3863a4422eb6": "Ses instantanés couvrent tout le dépôt et ce projet en est un sous-dossier : les tours ici ne peuvent être ni comparés ni annulés. Ajoutez changed-files au plugin, ou ouvrez la racine du dépôt comme projet.",
   "3b89afbe41e33667": "Chemin du dossier",
   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
   "a648ff3ea5ccb1f3": "Copie impossible",
@@ -12798,6 +12806,7 @@
   "7635dd64bbbe10ec": "Ouvrir l’automatisation",
   "36e611becc48c0fc": "Aucun script de projet",
   "e4cc0c9d2dab4b7a": "Ce projet n’a pas encore de script enregistré",
+  "a8ec77c4c78c5f3f": "Le contrôle de version de ce dépôt ne peut pas faire cela depuis T3 Code.",
   "ff14af278ec777a8": ["Ignorer le message de ", ["guestName"]],
   "8f08cbfce09b2162": ["Envoyer le message de ", ["guestName"]],
   "fc276e57fc0e5c99": "Impossible de partager le lien",
@@ -13118,6 +13127,7 @@
   "c222cb94d9e147e5": "régénération du titre",
   "2dc9aa6d357cd5bd": "Retirer le message de la file d’attente",
   "e0375d5e1ff83d70": "Par défaut",
+  "1ef1493d4ad4418a": "La recherche de fichiers n’est pas encore disponible dans ce dépôt. Saisissez au moins deux lettres pour trouver des fils ou des modèles.",
   "8354df41546ca2a0": [
     [
       "term",
@@ -13532,6 +13542,16 @@
     ["provider"],
     " lors de l’ajout ou de la publication d’un projet"
   ],
+  "48b9165796743dcb": ["Points de contrôle : ", ["strategies"]],
+  "10fe357b477652c7": "Aucun point de contrôle : les tours dans ses dépôts ne peuvent être ni comparés ni annulés.",
+  "15166c1be00d83be": "Indisponible",
+  "3dc5e3e141dceb28": [
+    "Aucun point de contrôle dans ",
+    ["projects"],
+    " : les instantanés natifs couvrent tout le dépôt, et ces projets en sont des sous-dossiers."
+  ],
+  "ec81aff695d39436": ["Plugins VCS · ", ["environment"]],
+  "79942781e7b1070b": "Plugins VCS",
   "7b43c9e41d7bb5eb": "Nom de la nouvelle branche",
   "795d309da3ee9571": "Branche de base du worktree",
   "f85f86d550f7586e": "Nom de branche du worktree",

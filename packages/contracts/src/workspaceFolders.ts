@@ -14,6 +14,8 @@ export const WorkspaceFolder = Schema.Struct({
   discovered: Schema.optional(Schema.Boolean),
   /** False for a `git` folder with no commit yet, which a worktree has nothing to check out of. */
   hasCommits: Schema.optional(Schema.Boolean),
+  /** False for a VCS plugin's repository whose plugin cannot create its worktrees now. */
+  worktrees: Schema.optional(Schema.Boolean),
 });
 export type WorkspaceFolder = typeof WorkspaceFolder.Type;
 

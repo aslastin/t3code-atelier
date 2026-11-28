@@ -91,6 +91,7 @@ vi.mock("../../../state/threads", () => ({ olderSettledThreads: {}, threadFamili
 vi.mock("../../../state/vcs", () => ({
   vcsEnvironment: {
     branch: () => null,
+    status: () => null,
     listRefs: ({ input }: { input: VcsListRefsInput }) => {
       const key = JSON.stringify(input);
       if (!harness.pages.has(key)) {

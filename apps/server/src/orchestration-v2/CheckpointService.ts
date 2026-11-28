@@ -256,6 +256,27 @@ export interface CheckpointServiceV2Shape {
    * each folder is snapshotted first, so a restore that fails puts back the ones already
    * restored: a rewind changes all of them or none.
    */
+  /** Fails as `restore` would for a target it cannot read, before anything else changes. */
+  readonly ensureRestorable: (input: {
+    readonly targets: ReadonlyArray<{
+      readonly scope: Pick<OrchestrationV2CheckpointScope, "id" | "cwd">;
+      readonly checkpoint: Pick<OrchestrationV2Checkpoint, "ordinalWithinScope" | "ref" | "status">;
+    }>;
+    /** As for `restore`: a folder is checked without the nested ones that keep their own files. */
+    readonly scopes?: ReadonlyArray<Pick<OrchestrationV2CheckpointScope, "id" | "cwd">>;
+  }) => Effect.Effect<void, CheckpointServiceV2Error>;
+  /**
+   * Atelier fork: saves each target folder as `restore` would, before a rewind changes anything
+   * else, such as the provider's conversation. `restore` then reuses the copies; `discard` drops
+   * the ones made here that `restore` never reached when the rewind stops.
+   */
+  readonly saveBeforeRestore: (input: {
+    readonly targets: ReadonlyArray<{
+      readonly scope: Pick<OrchestrationV2CheckpointScope, "id" | "cwd">;
+      readonly checkpoint: Pick<OrchestrationV2Checkpoint, "ordinalWithinScope">;
+    }>;
+    readonly scopes: ReadonlyArray<Pick<OrchestrationV2CheckpointScope, "id" | "cwd">>;
+  }) => Effect.Effect<{ readonly discard: Effect.Effect<void> }, CheckpointServiceV2Error>;
   readonly restore: (input: {
     readonly targets: ReadonlyArray<{
       readonly scope: Pick<OrchestrationV2CheckpointScope, "id" | "cwd">;
@@ -352,6 +373,7 @@ function makeCheckpoint(input: {
   readonly status: OrchestrationV2Checkpoint["status"];
   readonly files: OrchestrationV2Checkpoint["files"];
   readonly capturedAt: DateTime.Utc;
+  readonly unavailableReason?: string;
 }): OrchestrationV2Checkpoint {
   return {
     id: input.id,
@@ -366,6 +388,9 @@ function makeCheckpoint(input: {
     status: input.status,
     files: input.files,
     capturedAt: input.capturedAt,
+    ...(input.unavailableReason === undefined
+      ? {}
+      : { unavailableReason: input.unavailableReason }),
   };
 }
 
@@ -417,7 +442,7 @@ export const layer: Layer.Layer<
       function* (input: CheckpointStore.CaptureCheckpointInput, baseline = false) {
         const capture = checkpointStore.captureCheckpoint(input);
         const bounded: Effect.Effect<
-          CheckpointStore.CheckpointRange | null,
+          CheckpointStore.CheckpointRange | null | undefined,
           CheckpointStoreError | Cause.TimeoutError
         > = baseline ? capture.pipe(Effect.timeout(BASELINE_CAPTURE_BUDGET)) : capture;
         return yield* bounded.pipe(
@@ -720,6 +745,8 @@ export const layer: Layer.Layer<
           type Captured = {
             readonly status: "ready" | "missing" | "error";
             readonly range?: CheckpointStore.CheckpointRange | null;
+            /** Atelier fork: why a VCS plugin left the turn without a snapshot. */
+            readonly unavailableReason?: string;
           };
           const snapshot: Effect.Effect<Captured, CheckpointStoreError | Cause.TimeoutError> =
             input.cleanHead === undefined
@@ -728,7 +755,14 @@ export const layer: Layer.Layer<
                   checkpointRef,
                   ...(input.ordinalWithinScope > 0 ? { previousCheckpointRef } : {}),
                   ...(input.excludePaths === undefined ? {} : { excludePaths: input.excludePaths }),
-                }).pipe(Effect.map((range) => ({ status: "ready" as const, range })))
+                }).pipe(
+                  Effect.map((range) =>
+                    // A VCS plugin's capture compares nothing: the previous ref is read below.
+                    range === undefined
+                      ? { status: "ready" as const }
+                      : { status: "ready" as const, range },
+                  ),
+                )
               : checkpointStore
                   .captureHeadCheckpoint({
                     cwd: input.scope.cwd,
@@ -743,8 +777,12 @@ export const layer: Layer.Layer<
               ).pipe(Effect.as({ status: "error" as const }))
             : yield* snapshot.pipe(
                 Effect.catchTags({
-                  VcsUnsupportedOperationError: () =>
-                    Effect.succeed({ status: "missing" as const }),
+                  // A VCS plugin with no working strategy: the turn has no snapshot, and says why.
+                  VcsUnsupportedOperationError: (error) =>
+                    Effect.succeed({
+                      status: "missing" as const,
+                      unavailableReason: error.detail,
+                    }),
                 }),
                 Effect.catch((cause) =>
                   Effect.logWarning("orchestration V2 checkpoint capture failed", {
@@ -769,6 +807,9 @@ export const layer: Layer.Layer<
                 status: captured.status,
                 files: [],
                 capturedAt: input.capturedAt,
+                ...(captured.unavailableReason === undefined
+                  ? {}
+                  : { unavailableReason: captured.unavailableReason }),
               }),
               summaryFailed: false,
             };
@@ -798,6 +839,8 @@ export const layer: Layer.Layer<
             toCheckpointRef: checkpointRef,
             ...(range === undefined || range === null ? {} : { range }),
           };
+          // A VCS plugin snapshot that cannot be compared with the one before it.
+          let diffUnavailableReason: string | undefined;
           // A pull or rebase can change thousands of files the turn did not write.
           const files =
             !previousExists || range?.unchanged === true
@@ -833,6 +876,12 @@ export const layer: Layer.Layer<
                         deletions: file.deletions,
                       })),
                   ),
+                  Effect.catchTags({
+                    VcsUnsupportedOperationError: (error) => {
+                      diffUnavailableReason = error.detail;
+                      return Effect.succeed(null);
+                    },
+                  }),
                   Effect.catch((cause) =>
                     Effect.logWarning("orchestration V2 checkpoint diff summary failed", {
                       scopeId: input.scope.id,
@@ -855,6 +904,9 @@ export const layer: Layer.Layer<
               status: "ready",
               files: files ?? [],
               capturedAt: input.capturedAt,
+              ...(diffUnavailableReason === undefined
+                ? {}
+                : { unavailableReason: diffUnavailableReason }),
             }),
             summaryFailed: files === null,
           };
@@ -878,6 +930,103 @@ export const layer: Layer.Layer<
         Effect.provideService(Path.Path, path),
       );
 
+    const ensureRestorable: CheckpointServiceV2Shape["ensureRestorable"] = Effect.fn(
+      "CheckpointService.ensureRestorable",
+    )(function* (input) {
+      type Target = (typeof input.targets)[number];
+      const failed = (target: Target, cause: unknown) =>
+        isCheckpointRestoreError(cause)
+          ? Effect.succeed(cause)
+          : Effect.map(
+              checkpointIdForScopeOrdinal(idAllocator, {
+                scopeId: target.scope.id,
+                ordinalWithinScope: target.checkpoint.ordinalWithinScope,
+              }),
+              (checkpointId) =>
+                new CheckpointRestoreError({ scopeId: target.scope.id, checkpointId, cause }),
+            );
+      const nested =
+        input.scopes === undefined ? new Map() : yield* resolveNestedScopePaths(input.scopes);
+      for (const target of input.targets) {
+        if (target.checkpoint.status !== "ready") {
+          return yield* Effect.flip(
+            failed(target, `Checkpoint status is ${target.checkpoint.status}.`),
+          );
+        }
+        const excludePaths = nested.get(target.scope.id);
+        const ref = {
+          cwd: target.scope.cwd,
+          checkpointRef: target.checkpoint.ref,
+          ...(excludePaths === undefined ? {} : { excludePaths }),
+        };
+        const exists = yield* (
+          checkpointStore.verifyRestorable ?? checkpointStore.hasCheckpointRef
+        )(ref).pipe(Effect.catch((cause) => Effect.flip(failed(target, cause))));
+        if (!exists) return yield* Effect.flip(failed(target, "Checkpoint ref is unavailable."));
+      }
+    });
+
+    // Pre-rewind copies `saveBeforeRestore` made that no `restore` has reached yet.
+    const unclaimedSaves = new Set<string>();
+    const saveKey = (cwd: string, checkpointRef: CheckpointRef) => `${cwd}\0${checkpointRef}`;
+
+    const saveBeforeRestore: CheckpointServiceV2Shape["saveBeforeRestore"] = Effect.fn(
+      "CheckpointService.saveBeforeRestore",
+    )(function* (input) {
+      type Target = (typeof input.targets)[number];
+      const failed = (target: Target, cause: unknown) =>
+        isCheckpointRestoreError(cause)
+          ? Effect.succeed(cause)
+          : Effect.map(
+              checkpointIdForScopeOrdinal(idAllocator, {
+                scopeId: target.scope.id,
+                ordinalWithinScope: target.checkpoint.ordinalWithinScope,
+              }),
+              (checkpointId) =>
+                new CheckpointRestoreError({ scopeId: target.scope.id, checkpointId, cause }),
+            );
+      const nested = yield* resolveNestedScopePaths(input.scopes);
+      const created: Array<{ readonly cwd: string; readonly checkpointRef: CheckpointRef }> = [];
+      // A copy `restore` reached is its own to keep or delete.
+      const discard = Effect.forEach(
+        created,
+        (saved) =>
+          Effect.suspend(() =>
+            unclaimedSaves.delete(saveKey(saved.cwd, saved.checkpointRef))
+              ? checkpointStore
+                  .deleteCheckpointRefs({ cwd: saved.cwd, checkpointRefs: [saved.checkpointRef] })
+                  .pipe(Effect.ignore)
+              : Effect.void,
+          ),
+        { discard: true },
+      );
+      yield* Effect.forEach(
+        input.targets,
+        (target) =>
+          withWorkspaceLock(
+            target.scope.cwd,
+            Effect.gen(function* () {
+              const excludePaths = nested.get(target.scope.id);
+              const checkpointRef = yield* scopeRef(target.scope.id, "pre-rewind").pipe(
+                Effect.provideService(Digest.Digest, crypto),
+              );
+              // One an earlier failed rewind left is still the only copy of how the folder was.
+              if (yield* checkpointStore.hasCheckpointRef({ cwd: target.scope.cwd, checkpointRef }))
+                return;
+              yield* checkpointStore.captureCheckpoint({
+                cwd: target.scope.cwd,
+                ...(excludePaths === undefined ? {} : { excludePaths }),
+                checkpointRef,
+              });
+              created.push({ cwd: target.scope.cwd, checkpointRef });
+              unclaimedSaves.add(saveKey(target.scope.cwd, checkpointRef));
+            }),
+          ).pipe(Effect.catch((cause) => Effect.flip(failed(target, cause)))),
+        { discard: true },
+      ).pipe(Effect.onError(() => discard));
+      return { discard };
+    });
+
     const restore: CheckpointServiceV2Shape["restore"] = Effect.fn("CheckpointService.restore")(
       function* (input) {
         type Target = (typeof input.targets)[number];
@@ -892,17 +1041,7 @@ export const layer: Layer.Layer<
                 (checkpointId) =>
                   new CheckpointRestoreError({ scopeId: target.scope.id, checkpointId, cause }),
               );
-        for (const target of input.targets) {
-          if (target.checkpoint.status !== "ready") {
-            return yield* Effect.flip(
-              failed(target, `Checkpoint status is ${target.checkpoint.status}.`),
-            );
-          }
-          const exists = yield* checkpointStore
-            .hasCheckpointRef({ cwd: target.scope.cwd, checkpointRef: target.checkpoint.ref })
-            .pipe(Effect.catch((cause) => Effect.flip(failed(target, cause))));
-          if (!exists) return yield* Effect.flip(failed(target, "Checkpoint ref is unavailable."));
-        }
+        yield* ensureRestorable({ targets: input.targets, scopes: input.scopes });
         const nested = yield* resolveNestedScopePaths(input.scopes);
         const snapshots: Array<Omit<CheckpointStore.RestoreCheckpointInput, "fallbackToHead">> = [];
         // A snapshot that could not be put back is the only copy of the folder's pre-rewind state.
@@ -933,6 +1072,7 @@ export const layer: Layer.Layer<
                   });
                 }
                 snapshots.push({ ...folder, checkpointRef: preRewindRef });
+                unclaimedSaves.delete(saveKey(target.scope.cwd, preRewindRef));
                 // What this process knew of the folder no longer holds.
                 repositoryStates.delete(target.scope.id);
                 const restored = yield* checkpointStore.restoreCheckpoint({
@@ -1261,6 +1401,8 @@ export const layer: Layer.Layer<
       capture,
       capturesSoFar: (cwd: string) => Effect.sync(() => capturesSoFar(cwd)),
       captureRepository,
+      ensureRestorable,
+      saveBeforeRestore,
       restore,
       deleteStaleRefs,
       discardRepositorySnapshots,

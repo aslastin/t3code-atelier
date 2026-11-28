@@ -41,6 +41,7 @@ With `origin` on the mirror, use `src` instead of `gh`. PRs into `main` still me
 - `vp run dev` (server + web), `vp run dev:desktop` (Electron), `vp run dev:server`, `vp run dev:web`. See [apps/mobile/README.md](../../apps/mobile/README.md) for mobile.
 - Pass flags directly after the task name (e.g. `vp run dev --home-dir /tmp/t3code-dev`, `--browser`).
 - **State and ports:** Linked worktrees default to `<worktree>/.t3/userdata` (outranking `T3CODE_HOME`) and seed on first start from a read-only snapshot of `~/.t3/userdata/statev2.sqlite` when it is at most 500 MiB (`--no-seed` or `T3CODE_DEV_SEED=0` skips; `vp run migrate-dev-db` refreshes manually). Plain clones and the main checkout default to `~/.t3/dev`. Never point a dev server at `~/.t3/userdata`. Read actual ports from `[dev-runner]` output (`T3CODE_PORT_OFFSET` / `T3CODE_DEV_INSTANCE` override).
+- **Dev worktrees:** A linked worktree's own state puts the worktrees its threads create in `~/.t3-dev-worktrees/<repository>/<worktree>`, outside the checkout, so tools that walk the repository never reach them (`T3CODE_WORKTREES_DIR` overrides).
 - **Resource monitor:** First start builds `native/resource-monitor` via Cargo when missing; without Rust, dev starts without process telemetry.
 - **Sharing:** `vp run dev --share` exposes the web port over Tailscale and prints a pairing URL. Add `--built` to serve `apps/web/dist` via `vp build --watch` (no HMR, faster over slow links). Never set `VITE_HTTP_URL` or `VITE_WS_URL` in dev—Vite proxies `/api` and `/ws` single-origin.
 - **Startup profiling:** `vp run profile:startup` captures the first 20 s of Node processes under `.t3/startup-profiles/<timestamp>`.
@@ -48,6 +49,10 @@ With `origin` on the mirror, use `src` instead of `gh`. PRs into `main` still me
 ### Replay provider
 
 `vp run dev` registers `Replay (dev)` ([dev-replay-agent.ts](../../apps/server/scripts/dev-replay-agent.ts)), a local ACP agent that streams recorded transcripts without calling a paid model. Add scenarios under `SCENARIOS` pointing at a generic ACP fixture (`registry_transcript.ndjson`) or a file in `apps/server/scripts/dev-replay`.
+
+### Kite VCS plugin
+
+`vp run --filter t3 kite-plugin <folder>` writes Kite, the made-up VCS the plugin tests use, to `<folder>/plugin` and a Kite repository to `<folder>/repo`. Import the plugin in Settings → Source control and add the repository as a project to try VCS plugin features without a real VCS. Kite keeps its state in plain files under `.kite/` and logs every command to `.kite/calls.log`.
 
 ### Reusable dev credential
 

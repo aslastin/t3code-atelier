@@ -6432,6 +6432,7 @@
       }
     ]
   ],
+  "3cb76044316b3a30": [["vcs"], "-Branch: ", ["branch"]],
   "cfda2965d282afc2": ["Branch: ", ["branch"]],
   "56e37d3423dd9ed7": [
     "Neue Ref „",
@@ -6616,6 +6617,8 @@
   "864582083b8105a8": "Projektinhalte durchsuchen",
   "80cd3498537b75c5": "Befehlspalette",
   "302a342c960809a4": "Diese Verbindung kann keine Host-Ordner durchsuchen.",
+  "34c0d5e5dc51d473": "VCS-Plugin importiert",
+  "c0aaa8d21498241a": "Das VCS-Plugin konnte nicht importiert werden",
   "49d1fea9aeb4b81f": "Lokaler Ordner",
   "ea32f6cc2405afb2": "Einen Ordner auf der Festplatte durchsuchen",
   "feb51d2aa0bc4416": "Neues Projekt",
@@ -6649,6 +6652,7 @@
   "d9bbb9ad8b910a4f": "Deine nächste Nachricht startet den Agenten neu. Diese Unterhaltung bleibt erhalten.",
   "8253bf01dd74b3f5": "Gehe zu Datei",
   "a98430e73239726f": "Projekt hinzufügen",
+  "992f93b3fd82a9a0": "VCS-Plugin importieren",
   "5e80a98bcdfca4b7": "WSL-Ordner öffnen",
   "62b66356b58cb841": "Pull Requests öffnen",
   "6e63446be265174c": "Issues öffnen",
@@ -6684,7 +6688,9 @@
   "6e384a750c45e36f": ["Privates Repository auf ", ["host"], " erstellen"],
   "8fba2e6a4e322633": ["Dein ", ["host"], "-Konto"],
   "e7bd97e7e42f893c": "Arbeitsordner auswählen",
+  "33013ae47163e13e": "Pfad des Plugin-Ordners eingeben (z. B. ~/plugins/my-vcs)",
   "39db243430e8a76e": "Ordner verwenden",
+  "fbecd088fa73cff9": "Importieren",
   "afeb64b247fd2852": "Erstellen & klonen",
   "5af4328e261126f1": "Klonen",
   "81afb4e119ef782b": "Erstellen & hinzufügen",
@@ -6698,7 +6704,9 @@
   "58dcadb35e8e5fce": "Wähle einen Ordner auf dem Rechner des Threads.",
   "cf90179b9f9ca510": "WSL-Projekt konnte nicht hinzugefügt werden",
   "8d2f1c8737f1706f": "Starte das passende WSL-Backend und wähle den Ordner dann erneut.",
+  "17b69a2adf135cab": "Wähle einen Ordner in der Umgebung, in die das Plugin importiert wird.",
   "8d74df14454ea6d5": "Wähle einen Ordner in der Umgebung, in die das Repository geklont wird.",
+  "c2f4ba6e9a633026": "Diese Verbindung kann keine VCS-Plugins importieren.",
   "19c0dd65fb15f5dc": "Wird erstellt",
   "50438f6f8c6a1bfd": "Erstellen",
   "034129c5fe38c1ab": ["Erstellen (", ["shortcut"], ")"],
@@ -7205,6 +7213,7 @@
     "“ ist eingerichtet. Erstelle einen Commit und pushe ihn, um deinen Code zu teilen."
   ],
   "5a73088ccb8d2596": ["vs. ", ["ref"]],
+  "a8ec77c4c78c5f3f": "Die Versionsverwaltung dieses Repositorys kann das nicht aus T3 Code heraus.",
   "9ca614fdc51fd59d": "Diese Verbindung kann die Versionskontrolle nicht ändern.",
   "dd20b2bcee55a644": "Diese Aktion ist derzeit nicht verfügbar.",
   "b9fa6a610a905851": "Aktion fehlgeschlagen",
@@ -8910,6 +8919,8 @@
   "f61766fb193b1c87": "Loslösen konnte nicht rückgängig gemacht werden",
   "94a54b6af4ff09a7": "Erledigen konnte nicht rückgängig gemacht werden",
   "d87195520fdeccd9": "Thread „dieser Thread“ löschen?",
+  "620b79b00ab670b3": [["plugin"], " kann in ", ["project"], " keine Checkpoints für Züge anlegen"],
+  "d6ba3863a4422eb6": "Seine Snapshots umfassen das ganze Repository, und dieses Projekt ist ein Unterordner davon, daher lassen sich Züge hier weder als Diff anzeigen noch zurücksetzen. Füge dem Plugin changed-files hinzu oder öffne den Repository-Stamm als Projekt.",
   "73ea724d46b688d0": "Seitenleiste eingeblendet",
   "1ed74c01ee24f8c4": "Seitenleiste ausgeblendet",
   "6df8a4887307f8cb": "Zu groß zum Kopieren.",
@@ -9180,6 +9191,7 @@
   "e08b80d1dd34d864": "Refs konnten nicht geladen werden.",
   "ee22957b5fbb641a": "Diese Verbindung kann keine Host-Dateien durchsuchen.",
   "41641060bcd240e1": ["Die Suche ist auf ", ["count"], " Zeichen begrenzt."],
+  "1053ee7adadd1dac": "Die Textsuche ist in diesem Repository noch nicht verfügbar.",
   "78d84dfb70888176": "Die Anfrage an die Umgebung ist fehlgeschlagen.",
   "aaef714545c093db": "Repository wird initialisiert",
   "19002185afc9bed1": "Repository wird veröffentlicht",
@@ -10926,6 +10938,30 @@
   "11fc20f20336b19a": "Auf diese Antwort antworten",
   "f6958f38dc87c712": "Ab dieser Antwort forken",
   "72f8e14b1246d224": "Auf diese Antwort antworten",
+  "2e771e6edf32653a": [
+    "Einige Änderungen dieses Turns lassen sich weder anzeigen noch zurücksetzen:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f7841ab6fa5700c7": [
+    "Die Änderungen dieses Turns lassen sich nicht anzeigen:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "02381dbe8c2cd1c4": [
+    "Für diesen Turn gibt es keinen Checkpoint, daher lassen sich seine Änderungen weder anzeigen noch zurücksetzen:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "b4d65967585aebbc": ["Zur Nachricht springen: ", ["text"]],
   "2e428efbedf8ca48": "Vorherige Runde",
   "97997b64983b4f64": "Nächste Runde",
@@ -11487,6 +11523,7 @@
   "610ce77f05bd78b8": "Die Pull Requests dieses Projekts konnten nicht gelesen werden.",
   "a43cf2a1a5360b1d": ["Kein Pull Request passt zu ", ["query"], "."],
   "44de1e00d6788061": "In diesem Repository wurden keine Pull Requests gefunden.",
+  "1ef1493d4ad4418a": "Die Dateisuche ist in diesem Repository noch nicht verfügbar. Gib mindestens zwei Buchstaben ein, um Threads oder Modelle zu finden.",
   "e0375d5e1ff83d70": "Standard",
   "3dfea5720723bed0": "Thread konnte nicht fortgesetzt werden.",
   "6d933a30db34b594": "Anmerkung an Entwurf angehängt",
@@ -12398,6 +12435,7 @@
   "2610f6db57c5e312": ["Dateien von ", ["projectName"]],
   "bb60a3700a8053c6": "Weitere Treffer verfügbar. Verfeinere deine Suche.",
   "ffe1f2305d0a274d": "Dateien werden geladen…",
+  "372b636942b98eee": "Die Dateisuche ist in diesem Repository noch nicht verfügbar. Öffne Ordner, um es zu durchsuchen.",
   "723d88a5fa7e2fdd": "Keine passenden Dateien.",
   "4f35510f82831e79": "Datei-Explorer",
   "6e121d73fc197357": "Größe des Datei-Explorers ändern",
@@ -20511,6 +20549,74 @@
   "d0c48c036ea14b08": [["name"], " · Deaktiviert"],
   "c792e744936dbe1b": "HTTP-Quelle hinzufügen",
   "4032a03ee5301037": "Die gespeicherte Verbindung und ihre Zugangsdaten werden aus dieser Umgebung entfernt.",
+  "db5df33c636166bc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " Projekt ist ein Unterordner eines ",
+          ["plugin"],
+          "-Repositorys: ",
+          ["projects"],
+          "."
+        ],
+        "other": [
+          ["count"],
+          " Projekte sind Unterordner eines ",
+          ["plugin"],
+          "-Repositorys: ",
+          ["projects"],
+          "."
+        ]
+      }
+    ],
+    " Ein nativer Snapshot umfasst das ganze Repository, daher erhalten ihre Züge keine Checkpoints. Füge changed-files zu den checkpoints des Plugins hinzu."
+  ],
+  "501973843381082c": [["plugin"], " erneut prüfen"],
+  "a8e7657bba2fd321": [["plugin"], " verwenden"],
+  "759a5adbe0bd3205": "/path/to/plugin",
+  "79942781e7b1070b": "VCS-Plugins",
+  "30c3d62e5e287b4c": "VCS-Plugins aktualisieren",
+  "298ff7a5cf4e2568": "Nicht verfügbar",
+  "f9d3262e4af5fe37": "Ungültiges Manifest",
+  "2f534072153fe558": "Ausgeschaltet",
+  "0c2e6fb6ee4f82de": [
+    "Checkpoints: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "96fac19b641f3ecd": "Keine Checkpoints: Turns in seinen Repositorys lassen sich weder vergleichen noch zurücksetzen.",
+  "605713e181f14b03": [
+    "Letzter Fehler in ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ":",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "b4510dba1d8cddc9": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " erneut prüfen"
+  ],
+  "a731cd5884db1089": "Die installierte Kopie wird gelöscht, und seine Repositorys werden erst wieder erkannt, wenn du das Plugin erneut importierst. Bis dahin sind sie gewöhnliche Ordner, sodass die Dateisuche und der Dateibaum jede Datei darin lesen können, was bei einem großen oder eingehängten Repository langsam sein kann. Schalte es stattdessen aus, um es installiert und seine Repositorys ungelesen zu lassen.",
+  "3ddf3f96e052bfab": "Plugin-Ordner von diesem Rechner importieren",
+  "2d05b6a0c436fae4": "Plugin-Ordner vom Server importieren",
+  "1f190833cb8cefd1": "Ordner auswählen…",
+  "e30b840393c5dc4c": "Importieren",
+  "3c29d619c9072db5": "Liste neu laden",
+  "954573ade31e4d7d": "Plugins fügen eine Versionsverwaltung hinzu, die T3 Code nicht mitbringt. Das Manifestformat steht im Plugin-Leitfaden.",
   "d4d5c3f7ad6081dc": "Automatisch",
   "48127190ce8060ad": "Tippen zum Umschalten, halten zum Sprechen",
   "cd68c58680f1bf16": "Halten",

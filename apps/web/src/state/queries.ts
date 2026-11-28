@@ -18,6 +18,7 @@ import {
 import {
   ProjectSearchContentsError,
   PROJECT_SEARCH_CONTENTS_QUERY_MAX_LENGTH,
+  PROJECT_SEARCH_UNAVAILABLE_DETAIL,
   THREAD_SEARCH_QUERY_MAX_LENGTH,
   trimAsciiWhitespace,
 } from "@t3tools/contracts";
@@ -439,6 +440,7 @@ export function useProjectPathSearch(
     searchedTarget: shownTarget,
     searchedQuery: shownTarget.query ?? "",
     truncated: shownData?.truncated ?? false,
+    unavailable: hasTarget && shownData?.unavailable === true,
     refresh: result.refresh,
   };
 }
@@ -547,7 +549,10 @@ export function useProjectContentSearch(
             ? resolve(
                 msg`Search is limited to ${{ count: PROJECT_SEARCH_CONTENTS_QUERY_MAX_LENGTH }} characters.`,
               )
-            : result.error,
+            : isProjectSearchContentsError(result.failure) &&
+                result.failure.detail === PROJECT_SEARCH_UNAVAILABLE_DETAIL
+              ? resolve(msg("Text search is not available in this repository yet."))
+              : result.error,
     isPending:
       isCheckingAccess ||
       (canReadFiles && hasQuery && !queryTooLong && (query !== debouncedQuery || result.isPending)),

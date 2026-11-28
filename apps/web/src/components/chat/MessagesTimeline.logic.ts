@@ -71,6 +71,7 @@ import {
   type TurnItemId,
 } from "@t3tools/contracts";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/shell";
+import { turnHasChanges } from "@t3tools/client-runtime/state/thread-repositories";
 import type { ThreadHistoryGapSeam } from "@t3tools/client-runtime/state/threads";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import { resolveT3McpToolDefinition } from "@t3tools/shared/t3McpToolPresentation";
@@ -558,6 +559,15 @@ function timelineEntryHistoryOrdinal(entry: TimelineEntry | undefined): number |
   return entry?.historyOrdinal;
 }
 
+/** Atelier fork: what a turn's missing VCS plugin checkpoint costs it, and why. */
+export interface CheckpointNote {
+  readonly reason: string;
+  /** The checkpoint restores; only its diff is missing. */
+  readonly restorable: boolean;
+  /** Other changes of the turn are shown: only part of it is missing. */
+  readonly partial: boolean;
+}
+
 type MessagesTimelineRowContent =
   | {
       kind: "worktree-setup";
@@ -669,6 +679,8 @@ type MessagesTimelineRowContent =
       showAssistantCopyButton: boolean;
       assistantCopyStreaming: boolean;
       revertTurnCount?: number | undefined;
+      /** Atelier fork: why a VCS plugin left this turn without a checkpoint, or part of one. */
+      checkpointNote?: CheckpointNote | undefined;
       /** Another of your messages follows directly, so the two sit closer together. */
       groupedWithNext?: boolean;
       /** Another of your messages sits directly above, so the joined corners tighten. */
@@ -1799,6 +1811,17 @@ export function deriveMessagesTimelineRows(
         availableRevertTurnCounts: input.availableRevertTurnCounts,
       })
     : new Map<MessageId, number>();
+  // Atelier fork: only a turn a VCS plugin could not snapshot or compare carries a note.
+  const checkpointNoteByAssistantMessageId = new Map<MessageId, CheckpointNote>();
+  for (const summary of input.turnDiffSummaries) {
+    if (summary.assistantMessageId === null || summary.unavailableReason === undefined) continue;
+    const partial = turnHasChanges(summary);
+    checkpointNoteByAssistantMessageId.set(summary.assistantMessageId, {
+      reason: summary.unavailableReason,
+      restorable: partial || summary.status === "ready",
+      partial,
+    });
+  }
   const nextRows: MessagesTimelineRow[] = [];
   const terminalAssistantMessageIds = deriveTerminalAssistantMessageIds(timelineEntries);
   const failedRunIds = failedTimelineRunIds(timelineEntries, input.latestRun ?? null);
@@ -2496,6 +2519,10 @@ export function deriveMessagesTimelineRows(
         timelineEntry.message.role === "user"
           ? revertTurnCountByUserMessageId.get(timelineEntry.message.id)
           : undefined,
+      checkpointNote:
+        timelineEntry.message.role === "assistant"
+          ? checkpointNoteByAssistantMessageId.get(timelineEntry.message.id)
+          : undefined,
     });
   }
 
@@ -3103,6 +3130,9 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.showAssistantCopyButton === bm.showAssistantCopyButton &&
         a.assistantCopyStreaming === bm.assistantCopyStreaming &&
         a.revertTurnCount === bm.revertTurnCount &&
+        a.checkpointNote?.reason === bm.checkpointNote?.reason &&
+        a.checkpointNote?.restorable === bm.checkpointNote?.restorable &&
+        a.checkpointNote?.partial === bm.checkpointNote?.partial &&
         a.groupedWithNext === bm.groupedWithNext &&
         a.groupedWithPrevious === bm.groupedWithPrevious &&
         a.continuesSteer === bm.continuesSteer

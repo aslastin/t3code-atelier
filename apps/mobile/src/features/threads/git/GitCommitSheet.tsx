@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { FitSheet } from "../../../components/ui/FitSheet";
+import { vcsAllows } from "@t3tools/client-runtime/state/vcs-capabilities";
 import { SheetHeader } from "../../../components/ui/SheetHeader";
 import { Button } from "../../../components/ui/Button";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
@@ -63,6 +64,10 @@ export function GitCommitSheet(props: GitCommitSheetProps) {
       : null,
   );
 
+  // A VCS plugin's commit starts no branch of its own.
+  const offersFeatureBranch = vcsAllows(gitStatus.data, "featureBranch");
+  // A plugin whose commit takes no file list commits every change: no file is left out.
+  const offersPartialCommit = vcsAllows(gitStatus.data, "partialCommit");
   const isDefaultRef = gitStatus.data?.isDefaultRef ?? false;
   const allFiles = gitStatus.data?.workingTree?.files ?? [];
 
@@ -206,7 +211,7 @@ export function GitCommitSheet(props: GitCommitSheetProps) {
               </T>
             </Text>
           </View>
-          {allFiles.length > 0 ? (
+          {allFiles.length > 0 && offersPartialCommit ? (
             <Button
               label={
                 allSelected
@@ -240,7 +245,8 @@ export function GitCommitSheet(props: GitCommitSheetProps) {
                 className="min-h-16 flex-row items-center gap-3 border-t border-border-subtle py-3"
                 accessibilityRole="checkbox"
                 accessibilityLabel={file.path}
-                accessibilityState={{ checked: included }}
+                accessibilityState={{ checked: included, disabled: !offersPartialCommit }}
+                disabled={!offersPartialCommit}
                 onPress={() =>
                   setExcludedFiles((current) => {
                     const next = new Set(current);
@@ -304,14 +310,16 @@ export function GitCommitSheet(props: GitCommitSheetProps) {
           disabled={!canWriteSourceControl || noneSelected || busy}
           onPress={() => void runCommitAction(false)}
         />
-        <Button
-          label={gt`Commit on a new branch`}
-          icon="arrow.branch"
-          tone="text"
-          fullWidth
-          disabled={!canWriteSourceControl || !canCreateFeatureBranch || noneSelected || busy}
-          onPress={() => void runCommitAction(true)}
-        />
+        {offersFeatureBranch ? (
+          <Button
+            label={gt`Commit on a new branch`}
+            icon="arrow.branch"
+            tone="text"
+            fullWidth
+            disabled={!canWriteSourceControl || !canCreateFeatureBranch || noneSelected || busy}
+            onPress={() => void runCommitAction(true)}
+          />
+        ) : null}
       </View>
     </FitSheet>
   );

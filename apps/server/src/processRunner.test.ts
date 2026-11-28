@@ -131,6 +131,37 @@ describe("runProcess", () => {
     );
   });
 
+  it.effect("refuses a Windows batch file when the caller forbids a shell", () => {
+    let spawned = false;
+    const spawner = makeSpawner(() =>
+      Effect.sync(() => {
+        spawned = true;
+        return makeHandle({ stdout: "" });
+      }),
+    );
+    return runWith(spawner)({
+      command: "az",
+      args: ["feature & release"],
+      env: {},
+      forbidShell: true,
+    }).pipe(
+      Effect.flip,
+      Effect.provideService(HostProcess.Platform, "win32"),
+      Effect.provideService(HostProcess.Environment, {
+        PATH: "C:\\Users\\tester\\AppData\\Roaming\\npm",
+        PATHEXT: ".COM;.EXE;.BAT;.CMD",
+      }),
+      Effect.provideService(
+        SpawnExecutableResolution,
+        () => "C:\\Users\\tester\\AppData\\Roaming\\npm\\az.cmd",
+      ),
+      Effect.map((error) => {
+        expect(error._tag).toBe("ProcessSpawnError");
+        expect(spawned).toBe(false);
+      }),
+    );
+  });
+
   it.effect("fails when output exceeds max buffer in default mode", () =>
     Effect.gen(function* () {
       const spawner = makeSpawner(() => Effect.succeed(makeHandle({ stdout: "x".repeat(2048) })));

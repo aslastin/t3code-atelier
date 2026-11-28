@@ -6364,6 +6364,7 @@
       }
     ]
   ],
+  "3cb76044316b3a30": ["Rama de ", ["vcs"], ": ", ["branch"]],
   "cfda2965d282afc2": ["Rama: ", ["branch"]],
   "56e37d3423dd9ed7": [
     "Crear la ref \"",
@@ -6542,6 +6543,8 @@
   "864582083b8105a8": "Buscar en el contenido del proyecto",
   "80cd3498537b75c5": "Paleta de comandos",
   "302a342c960809a4": "Esta conexión no puede explorar las carpetas del host.",
+  "34c0d5e5dc51d473": "Plugin de VCS importado",
+  "c0aaa8d21498241a": "No se pudo importar el plugin de VCS",
   "49d1fea9aeb4b81f": "Carpeta local",
   "ea32f6cc2405afb2": "Explorar una carpeta del disco",
   "feb51d2aa0bc4416": "Nuevo proyecto",
@@ -6575,6 +6578,7 @@
   "d9bbb9ad8b910a4f": "Tu próximo mensaje reinicia el agente. Esta conversación se conserva.",
   "8253bf01dd74b3f5": "Ir al archivo",
   "a98430e73239726f": "Añadir proyecto",
+  "992f93b3fd82a9a0": "Importar plugin de VCS",
   "5e80a98bcdfca4b7": "Abrir carpeta de WSL",
   "62b66356b58cb841": "Abrir pull requests",
   "6e63446be265174c": "Abrir issues",
@@ -6610,7 +6614,9 @@
   "6e384a750c45e36f": ["Crear repositorio privado en ", ["host"]],
   "8fba2e6a4e322633": ["Tu cuenta de ", ["host"]],
   "e7bd97e7e42f893c": "Elegir una carpeta de trabajo",
+  "33013ae47163e13e": "Escribe la ruta de la carpeta del plugin (p. ej., ~/plugins/my-vcs)",
   "39db243430e8a76e": "Usar esta carpeta",
+  "fbecd088fa73cff9": "Importar",
   "afeb64b247fd2852": "Crear y clonar",
   "5af4328e261126f1": "Clonar",
   "81afb4e119ef782b": "Crear y añadir",
@@ -6624,7 +6630,9 @@
   "58dcadb35e8e5fce": "Elige una carpeta en el equipo del hilo.",
   "cf90179b9f9ca510": "No se pudo añadir el proyecto de WSL",
   "8d2f1c8737f1706f": "Inicia el backend de WSL correspondiente y vuelve a elegir la carpeta.",
+  "17b69a2adf135cab": "Elige una carpeta en el entorno al que se importa el plugin.",
   "8d74df14454ea6d5": "Elige una carpeta del entorno en el que se clona el repositorio.",
+  "c2f4ba6e9a633026": "Esta conexión no puede importar plugins de VCS.",
   "19c0dd65fb15f5dc": "Creando",
   "50438f6f8c6a1bfd": "Crear",
   "034129c5fe38c1ab": ["Crear (", ["shortcut"], ")"],
@@ -7134,6 +7142,7 @@
     "\" está configurado. Haz un commit y un push para compartir tu código."
   ],
   "5a73088ccb8d2596": ["vs. ", ["ref"]],
+  "a8ec77c4c78c5f3f": "El control de versiones de este repositorio no puede hacer esto desde T3 Code.",
   "9ca614fdc51fd59d": "Esta conexión no puede cambiar el control de versiones.",
   "dd20b2bcee55a644": "Esta acción no está disponible en este momento.",
   "b9fa6a610a905851": "Falló la acción",
@@ -8821,6 +8830,12 @@
   "f61766fb193b1c87": "No se pudo deshacer el desfijado",
   "94a54b6af4ff09a7": "No se pudo deshacer la resolución",
   "d87195520fdeccd9": "¿Eliminar el hilo \"este hilo\"?",
+  "620b79b00ab670b3": [
+    ["plugin"],
+    " no puede crear puntos de control de los turnos en ",
+    ["project"]
+  ],
+  "d6ba3863a4422eb6": "Sus instantáneas abarcan todo el repositorio y este proyecto es una subcarpeta, así que los turnos aquí no se pueden comparar ni revertir. Añade changed-files al plugin o abre la raíz del repositorio como proyecto.",
   "73ea724d46b688d0": "Barra lateral visible",
   "1ed74c01ee24f8c4": "Barra lateral oculta",
   "6df8a4887307f8cb": "Demasiado grande para copiarlo.",
@@ -9089,6 +9104,7 @@
   "e08b80d1dd34d864": "No se pudieron cargar las refs.",
   "ee22957b5fbb641a": "Esta conexión no puede buscar archivos del host.",
   "41641060bcd240e1": ["La búsqueda está limitada a ", ["count"], " caracteres."],
+  "1053ee7adadd1dac": "La búsqueda de texto aún no está disponible en este repositorio.",
   "78d84dfb70888176": "Falló la solicitud al entorno.",
   "aaef714545c093db": "Inicializando el repositorio",
   "19002185afc9bed1": "Publicando el repositorio",
@@ -10786,6 +10802,30 @@
   "11fc20f20336b19a": "Responder a esta respuesta",
   "f6958f38dc87c712": "Bifurcar desde esta respuesta",
   "72f8e14b1246d224": "Responder a esta respuesta",
+  "2e771e6edf32653a": [
+    "Algunos cambios de este turno no se pueden mostrar ni revertir:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f7841ab6fa5700c7": [
+    "Los cambios de este turno no se pueden mostrar:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "02381dbe8c2cd1c4": [
+    "Este turno no tiene punto de control, así que sus cambios no se pueden mostrar ni revertir:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "b4d65967585aebbc": ["Ir al mensaje: ", ["text"]],
   "2e428efbedf8ca48": "Turno anterior",
   "97997b64983b4f64": "Turno siguiente",
@@ -11357,6 +11397,7 @@
   "610ce77f05bd78b8": "No se pudieron leer las pull requests de este proyecto.",
   "a43cf2a1a5360b1d": ["Ninguna pull request coincide con ", ["query"], "."],
   "44de1e00d6788061": "No se encontraron pull requests en este repositorio.",
+  "1ef1493d4ad4418a": "La búsqueda de archivos aún no está disponible en este repositorio. Escribe al menos dos letras para encontrar hilos o modelos.",
   "e0375d5e1ff83d70": "Predeterminado",
   "3dfea5720723bed0": "No se pudo reanudar el hilo.",
   "6d933a30db34b594": "Anotación adjuntada al borrador",
@@ -12270,6 +12311,7 @@
   "2610f6db57c5e312": ["Archivos de ", ["projectName"]],
   "bb60a3700a8053c6": "Hay más coincidencias. Afina la búsqueda.",
   "ffe1f2305d0a274d": "Cargando archivos…",
+  "372b636942b98eee": "La búsqueda de archivos aún no está disponible en este repositorio. Abre las carpetas para explorarlo.",
   "723d88a5fa7e2fdd": "No hay archivos que coincidan.",
   "4f35510f82831e79": "Explorador de archivos",
   "6e121d73fc197357": "Cambiar el tamaño del explorador de archivos",
@@ -20436,6 +20478,74 @@
   "d0c48c036ea14b08": [["name"], " · Deshabilitado"],
   "c792e744936dbe1b": "Añadir fuente HTTP",
   "4032a03ee5301037": "La conexión guardada y sus credenciales se eliminan de este entorno.",
+  "db5df33c636166bc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " proyecto es una subcarpeta de un repositorio de ",
+          ["plugin"],
+          ": ",
+          ["projects"],
+          "."
+        ],
+        "other": [
+          ["count"],
+          " proyectos son subcarpetas de un repositorio de ",
+          ["plugin"],
+          ": ",
+          ["projects"],
+          "."
+        ]
+      }
+    ],
+    " Una instantánea nativa abarca todo el repositorio, así que sus turnos no tienen puntos de control. Añade changed-files a los checkpoints del plugin."
+  ],
+  "501973843381082c": ["Volver a comprobar ", ["plugin"]],
+  "a8e7657bba2fd321": ["Usar ", ["plugin"]],
+  "759a5adbe0bd3205": "/path/to/plugin",
+  "79942781e7b1070b": "Plugins de VCS",
+  "30c3d62e5e287b4c": "Actualizar plugins de VCS",
+  "298ff7a5cf4e2568": "No disponible",
+  "f9d3262e4af5fe37": "Manifiesto no válido",
+  "2f534072153fe558": "Desactivado",
+  "0c2e6fb6ee4f82de": [
+    "Puntos de control: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "96fac19b641f3ecd": "Sin puntos de control: los turnos en sus repositorios no se pueden comparar ni revertir.",
+  "605713e181f14b03": [
+    "Último error en ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ":",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "b4510dba1d8cddc9": [
+    "Volver a comprobar ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "a731cd5884db1089": "Se elimina su copia instalada y sus repositorios dejan de detectarse hasta que vuelvas a importar el plugin. Hasta entonces son carpetas normales, así que la búsqueda de archivos y el árbol de archivos pueden leer todos sus archivos, lo que en un repositorio grande o montado puede ser lento. Desactívalo en su lugar para mantenerlo instalado y sus repositorios sin leer.",
+  "3ddf3f96e052bfab": "Importar una carpeta de plugin desde esta máquina",
+  "2d05b6a0c436fae4": "Importar una carpeta de plugin del servidor",
+  "1f190833cb8cefd1": "Elegir carpeta…",
+  "e30b840393c5dc4c": "Importar",
+  "3c29d619c9072db5": "Volver a cargar la lista",
+  "954573ade31e4d7d": "Los plugins añaden un sistema de control de versiones que T3 Code no incluye. Consulta la guía de plugins para el formato del manifiesto.",
   "d4d5c3f7ad6081dc": "Automático",
   "48127190ce8060ad": "Toca para alternar, mantén para hablar",
   "cd68c58680f1bf16": "Mantener",

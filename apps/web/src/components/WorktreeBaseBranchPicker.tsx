@@ -1,3 +1,4 @@
+import { vcsAllows } from "@t3tools/client-runtime/state/vcs-capabilities";
 import { trimAsciiWhitespace, type EnvironmentId } from "@t3tools/contracts";
 import type { AsyncResult } from "effect/reactivity";
 import { useGT, useMessages, plural, part } from "gt-react";
@@ -83,6 +84,12 @@ export function WorktreeBaseBranchPicker({
         })
       : null,
   );
+  const statusQuery = useEnvironmentQuery(
+    cwd && onStartFromOriginChange
+      ? vcsEnvironment.status({ environmentId, input: { cwd } })
+      : null,
+  );
+  const canStartFromRemote = vcsAllows(statusQuery.data, "startFromRemote");
   const selectedRef =
     branches.refs.find((branch) => branch.name === value) ??
     selectedRefQuery.data?.refs.find((branch) => branch.name === value);
@@ -92,7 +99,7 @@ export function WorktreeBaseBranchPicker({
       effectiveEnvMode: "worktree",
       resolvedActiveBranch: value || null,
       resolvedActiveBranchIsRemote: selectedRef ? selectedRef.isRemote === true : null,
-      startFromOrigin,
+      startFromOrigin: startFromOrigin && canStartFromRemote,
     },
     messages,
   );
@@ -152,7 +159,7 @@ export function WorktreeBaseBranchPicker({
       statusText={statusText}
       isLoadingRefs={branches.isLoadingFirstPage}
       originControl={
-        onStartFromOriginChange
+        onStartFromOriginChange && canStartFromRemote
           ? { checked: startFromOrigin, onCheckedChange: onStartFromOriginChange }
           : undefined
       }

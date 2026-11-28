@@ -1,10 +1,11 @@
-// Client-supplied worktrees count only under managed folders or when Git lists them for the project.
+// Client-supplied worktrees count only under managed folders or when the project's VCS lists them.
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -13,6 +14,9 @@ import * as ServerConfig from "../config.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import { makeListWorktrees } from "../vcs/listWorktrees.ts";
+import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
+import { VcsPluginDrivers } from "../plugins/VcsPluginDrivers.ts";
 import { isFilesystemRoot, managedWorktreesDirectories } from "../worktreesDirectory.ts";
 
 import { worktreeRootForProject } from "./worktreeProjectPath.ts";
@@ -56,7 +60,11 @@ export const make = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
   const projectStore = yield* ProjectStore.ProjectStoreV2;
   const sql = yield* SqlClient.SqlClient;
-  const git = yield* GitVcsDriver.GitVcsDriver;
+  const listWorktrees = makeListWorktrees(
+    yield* VcsDriverRegistry.VcsDriverRegistry,
+    yield* GitVcsDriver.GitVcsDriver,
+  );
+  const plugins = Option.getOrUndefined(yield* Effect.serviceOption(VcsPluginDrivers));
 
   // Registered roots may be missing. Worktree entries must still resolve to grant access.
   const resolveRoot = (value: string, allowMissing = true) => {
@@ -82,6 +90,7 @@ export const make = Effect.gen(function* () {
         config.worktreesDir,
         path,
         home,
+        path.join(config.baseDir, "worktrees"),
       );
       const managed = (yield* Effect.forEach(managedDirectories, (root) =>
         resolveRoot(root),
@@ -118,7 +127,7 @@ export const make = Effect.gen(function* () {
         if (project === undefined) return false;
         let listed = projectWorktrees.get(projectId);
         if (listed === undefined) {
-          listed = yield* git.listWorktreePaths(project.workspaceRoot).pipe(
+          listed = yield* listWorktrees(project.workspaceRoot).pipe(
             Effect.flatMap((paths) => Effect.forEach(paths, (root) => resolveRoot(root, false))),
             Effect.map((paths) => paths.filter((listedPath) => listedPath !== null)),
             Effect.orElseSucceed((): ReadonlyArray<string> => []),
@@ -126,7 +135,14 @@ export const make = Effect.gen(function* () {
           projectWorktrees.set(projectId, listed);
         }
         return listed.includes(
-          yield* worktreeRootForProject(fileSystem, path, realWorktreePath, project.workspaceRoot),
+          yield* worktreeRootForProject(
+            fileSystem,
+            path,
+            realWorktreePath,
+            project.workspaceRoot,
+            undefined,
+            plugins?.markers(),
+          ),
         );
       });
       for (const { worktreePath, projectId } of threads) {
