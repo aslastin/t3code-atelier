@@ -19,6 +19,7 @@ const manifest = Schema.decodeSync(VcsPluginManifest)({
     diff: ["memo", "diff"],
     refList: ["memo", "refs"],
     branchDiff: ["memo", "branch-diff", "{baseRef}"],
+    mergeBase: ["memo", "merge-base", "{baseRef}"],
     changedFiles: ["memo", "changed"],
     readFile: ["memo", "show", "{revision}", "{path}"],
   },
@@ -29,7 +30,7 @@ const patchOf = (line: string) =>
 
 /** A plugin over an in-memory checkout; with `hold` set, the next `refList` waits for release. */
 const memoPlugin = Effect.fn("memoPlugin")(function* (marked: boolean) {
-  const state = { line: "first", revision: "r1", diffRuns: 0, hold: false };
+  const state = { line: "first", revision: "r1", diffRuns: 0, mergeBases: 0, hold: false };
   const heldRefs = yield* Deferred.make<void>();
   const refsAsked = yield* Deferred.make<void>();
   // Defined for any manifest that offers a view.
@@ -44,7 +45,7 @@ const memoPlugin = Effect.fn("memoPlugin")(function* (marked: boolean) {
     readFileAt: (_cwd, revision) => Effect.succeed(`at ${revision}\n`),
     readCheckoutFile: () => Effect.sync(() => `${state.line}\n`),
     checkoutRevision: () => Effect.sync(() => state.revision),
-    mergeBase: () => Effect.succeed("base"),
+    mergeBase: () => Effect.sync(() => (state.mergeBases++, "base")),
     listCommits: () => Effect.die("unused"),
     listRefs: () =>
       Effect.suspend(() =>
@@ -126,5 +127,28 @@ it.effect("a preview of both views reads the uncommitted changes once", () =>
       file: { sourceKind: "working-tree", path: "f", previousPath: null },
     });
     assert.strictEqual(state.diffRuns, 1);
+  }),
+);
+
+it.effect("the files of a Changes view share one merge base until it refreshes", () =>
+  Effect.gen(function* () {
+    const { review, state } = yield* memoPlugin(true);
+    const expand = (path: string) =>
+      review.getDiffFileContents({
+        cwd: "/repo",
+        sourceKind: "branch-range",
+        changeType: "change",
+        baseRef: "main",
+        headRef: null,
+        oldPath: path,
+        newPath: path,
+      });
+    assert.strictEqual((yield* expand("f")).oldContents, "at base\n");
+    yield* expand("g");
+    assert.strictEqual(state.mergeBases, 1);
+    // A refresh may follow a commit or a pull that moved where the branch left its base.
+    yield* review.getDiffPreview(branchPreview);
+    yield* expand("f");
+    assert.strictEqual(state.mergeBases, 2);
   }),
 );

@@ -115,6 +115,8 @@ function boundPatch(patch: string, limit: number) {
 const patchKey = (cwd: string, target: PluginPatchTarget, ignoreWhitespace: boolean) =>
   JSON.stringify([cwd, target, ignoreWhitespace]);
 const fromPatchKey = (key: string) => JSON.parse(key) as [string, PluginPatchTarget, boolean];
+const mergeBaseKey = (cwd: string, baseRef: string) => JSON.stringify([cwd, baseRef]);
+const fromMergeBaseKey = (key: string) => JSON.parse(key) as [string, string];
 
 const digest = (text: string) => NodeCrypto.createHash("sha256").update(text).digest("hex");
 
@@ -182,6 +184,25 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     timeToLive: (exit) => (Exit.isSuccess(exit) ? "1 minute" : 0),
   });
 
+  // Where the branch left its base, for each file the Changes view expands, until it refreshes.
+  const mergeBases = yield* Cache.makeWith(
+    (key: string) => {
+      const [cwd, baseRef] = fromMergeBaseKey(key);
+      const detail = `mergeBase printed no revision for ${baseRef}.`;
+      return input.mergeBase(cwd, baseRef).pipe(
+        Effect.map((revision) => revision.trim()),
+        Effect.filterOrElse(
+          (revision) => revision !== "",
+          () =>
+            input
+              .reportError("mergeBase", detail)
+              .pipe(Effect.andThen(Effect.fail(refuse("mergeBase", cwd, detail)))),
+        ),
+      );
+    },
+    { capacity: 8, timeToLive: (exit) => (Exit.isSuccess(exit) ? "10 minutes" : 0) },
+  );
+
   const readSource = Effect.fnUntraced(function* (
     cwd: string,
     sourceKind: ReviewDiffPreviewSourceKind,
@@ -231,6 +252,9 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     kinds: ReadonlyArray<PluginPatchTarget["kind"]>,
   ) {
     if (kinds.includes("working-tree")) yield* Cache.invalidate(checkoutRevisions, cwd);
+    if (kinds.includes("branch-range"))
+      for (const key of Array.from(yield* Cache.keys(mergeBases)))
+        if (fromMergeBaseKey(key)[0] === cwd) yield* Cache.invalidate(mergeBases, key);
     for (const key of Array.from(yield* Cache.keys(patches))) {
       const [keyCwd, target] = fromPatchKey(key);
       if (keyCwd === cwd && kinds.includes(target.kind)) yield* Cache.invalidate(patches, key);
@@ -385,12 +409,7 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     if (baseRef === null) revision = yield* Cache.get(checkoutRevisions, cwd);
     else {
       yield* checkArgument("mergeBase", cwd, "base branch", baseRef);
-      revision = (yield* input.mergeBase(cwd, baseRef)).trim();
-      if (revision === "") {
-        const detail = `mergeBase printed no revision for ${baseRef}.`;
-        yield* input.reportError("mergeBase", detail);
-        return yield* refuse("mergeBase", cwd, detail);
-      }
+      revision = yield* Cache.get(mergeBases, mergeBaseKey(cwd, baseRef));
     }
     const [oldContents, newContents] = yield* Effect.all(
       [
