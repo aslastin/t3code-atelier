@@ -142,4 +142,41 @@ it("reads the diff panel's file list from a patch, one file's sections at a time
     'diff --git "a/dir b/x\\t" "a/dir b/x\\t"\nold mode 100644\nnew mode 100755\n',
   );
   assert.strictEqual(quoted.unreadable, 1);
+  // Nor inside a quoted destination after an unquoted source.
+  const quotedTo = readReviewPatch(
+    [
+      'diff --git a/old "dst/new b/x\\t"',
+      "similarity index 100%",
+      "rename from old",
+      'rename to "dst/new b/x\\t"',
+      "",
+    ].join("\n"),
+  );
+  assert.strictEqual(quotedTo.unreadable, 1);
+  // Two paths without a rename or copy are one path named twice without prefixes.
+  const twice = readReviewPatch(
+    "diff --git a/dir b/x a/dir b/x\nold mode 100644\nnew mode 100755\n",
+  );
+  assert.strictEqual(twice.unreadable, 1);
+  // Quoted, spaced and renamed names with prefixes still read.
+  const named = readReviewPatch(
+    [
+      'diff --git "a/caf\\303\\251 1.txt" "b/caf\\303\\251 2.txt"',
+      "similarity index 100%",
+      'rename from "caf\\303\\251 1.txt"',
+      'rename to "caf\\303\\251 2.txt"',
+      "diff --git a/dir b/x b/dir b/x",
+      "old mode 100644",
+      "new mode 100755",
+      "",
+    ].join("\n"),
+  );
+  assert.strictEqual(named.unreadable, 0);
+  assert.deepStrictEqual(
+    [...named.files.values()].map((file) => [file.path, file.previousPath]),
+    [
+      ["café 2.txt", "café 1.txt"],
+      ["dir b/x", null],
+    ],
+  );
 });

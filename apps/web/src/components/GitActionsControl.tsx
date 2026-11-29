@@ -1079,11 +1079,12 @@ function CheckoutGitActionsControl({
   const { canReadFiles } = useFilesystemReadAccess(activeEnvironmentId, messages);
   // Same input as the Diff panel's branch query, so both read one cached result. Status
   // totals join the revision because edits, pulls and resets outside a turn leave the mutation
-  // id as is. A VCS plugin's status may have no line counts, so its changed paths join too.
+  // id as is. A VCS plugin's status may have no line counts, so its changed paths join too, in
+  // an order of their own, as a plugin may list them in any.
   const pluginChangedPaths =
     gitStatusForActions?.capabilities !== undefined &&
     gitStatusForActions.capabilities.kind !== GIT_VCS_KIND
-      ? gitStatusForActions.workingTree.files.map((file) => file.path)
+      ? gitStatusForActions.workingTree.files.map((file) => file.path).toSorted()
       : null;
   const changesRevision = gitStatusForActions
     ? JSON.stringify([

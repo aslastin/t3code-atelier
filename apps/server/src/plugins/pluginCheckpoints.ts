@@ -1660,9 +1660,29 @@ function patchSections(patch: string) {
   });
 }
 
-// The panel's patch parser names a file only from a header with Git's `a/` and `b/` prefixes,
-// each path whole, quoted or not; native checkpoints still take patches without them.
-const hasReviewPrefixes = (section: string) => DIFF_HEADER.test(headerLines(section)[0] ?? "");
+/** One `a/x` or `"a/x"` path at the start of `rest`, read whole as `expected`; what follows it. */
+function takeHeaderPath(rest: string, expected: string): string | null {
+  if (!rest.startsWith('"')) return rest.startsWith(expected) ? rest.slice(expected.length) : null;
+  let end = 1;
+  while (end < rest.length && rest[end] !== '"') end += rest[end] === "\\" ? 2 : 1;
+  return end < rest.length && unquoteGitPath(rest.slice(1, end)) === expected
+    ? rest.slice(end + 1)
+    : null;
+}
+
+// The panel's patch parser names a file from a header with Git's `a/` and `b/` prefixes, so the
+// header must name the section's own paths that way, each whole; native checkpoints still take
+// patches without prefixes. Two paths need a rename or copy: else one is named twice, unprefixed.
+function namesReviewFile(section: string): boolean {
+  const paths = diffHeaderPaths(section);
+  if (paths === null) return false;
+  const [from, to] = paths;
+  const header = headerLines(section);
+  if (from !== to && !header.some((line) => /^(?:rename|copy) (?:from|to) /.test(line)))
+    return false;
+  const rest = takeHeaderPath(header[0]!.slice("diff --git ".length), `a/${from}`);
+  return rest !== null && rest.startsWith(" ") && takeHeaderPath(rest.slice(1), `b/${to}`) === "";
+}
 
 // Header lines that change nothing by themselves, unlike a mode, a rename or a new file.
 const UNCHANGED_HEADER = /^(?:$|diff --git |index |--- |\+\+\+ )/;
@@ -1681,15 +1701,13 @@ export function readReviewPatch(patch: string) {
   const unreadable = patch
     .split(PATCH_PARTS)
     .filter((part) =>
-      part.startsWith("diff --git ")
-        ? diffHeaderPaths(part) === null || !hasReviewPrefixes(part)
-        : part.trim() !== "",
+      part.startsWith("diff --git ") ? !namesReviewFile(part) : part.trim() !== "",
     ).length;
   const files = new Map<string, ReviewDiffFileStat>();
   const sections = new Map<string, string>();
   let kept = "";
   for (const { from, to, header, binary, additions, deletions, text } of patchSections(patch)) {
-    if (!hasReviewPrefixes(text)) continue;
+    if (!namesReviewFile(text)) continue;
     // A file whose changes were all whitespace, with that ignored: as Git, it is no change.
     if (!binary && !text.includes("\n@@") && header.every((line) => UNCHANGED_HEADER.test(line)))
       continue;
