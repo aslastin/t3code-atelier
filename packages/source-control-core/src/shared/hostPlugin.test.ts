@@ -66,6 +66,7 @@ describe("definitionFromManifest", () => {
       "https://git.example/team/app.git",
       "ssh://git@git.example:2222/team/app.git",
       "git@git.example:team/app.git",
+      "git@git.example:/team/app.git",
     ])
       expect(anyGit.repositoryKeyFromRemoteUrl?.(spelling)).toBe(
         "perch.example/git.example/team/app",

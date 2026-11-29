@@ -289,8 +289,9 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
   const commitsOnly = action === "commit";
   const commit = action === "push" || action === "create_pr" ? undefined : ops?.commit;
   // "Create PR" pushes only what is not pushed yet.
-  const initial = action === "create_pr" ? yield* driverStatus(handle, { cwd }) : null;
-  const needsPush = initial === null || !initial.hasUpstream || initial.aheadCount > 0;
+  const initial = opensChangeRequest ? yield* driverStatus(handle, { cwd }) : null;
+  const needsPush =
+    action !== "create_pr" || initial === null || !initial.hasUpstream || initial.aheadCount > 0;
   const push = commitsOnly || !needsPush ? undefined : ops?.push;
   const createBranch = input.featureBranch ? ops?.createBranch : undefined;
   // Check the whole request before committing anything on a driver that cannot push.
@@ -452,6 +453,12 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
         }),
       )
     : skipped;
+  // Read after the branch is made: a plugin may name it otherwise than asked.
+  const meant = !opensChangeRequest
+    ? null
+    : branch.status === "created"
+      ? (yield* driverStatus(handle, { cwd })).refName
+      : (initial?.refName ?? null);
   const committed: GitRunStackedActionResult["commit"] = commit
     ? yield* runPhase(
         "commit",
@@ -466,9 +473,23 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
         }),
       )
     : skipped;
-  // The branch a push for a change request goes from: the change request is for that one.
-  const pushedFrom =
-    push && opensChangeRequest ? (yield* driverStatus(handle, { cwd })).refName : null;
+  // A change request is for the branch the action began on, or the one it made: another one
+  // checked out since is neither pushed nor opened in its place. Compared as the checkout
+  // names a branch, not as a push prints it.
+  const moved = (now: string | null) =>
+    meant === null || now === meant
+      ? null
+      : new GitCommandError({
+          vcs: handle.kind,
+          operation: `${handle.kind}.createChangeRequest`,
+          command: "createChangeRequest",
+          cwd,
+          detail: `${now ?? "Another revision"} was checked out during this action, which began on ${meant}. Check out ${meant}, then try again.`,
+        });
+  if (push && meant !== null) {
+    const left = moved((yield* driverStatus(handle, { cwd })).refName);
+    if (left !== null) return yield* left;
+  }
   const pushed: GitRunStackedActionResult["push"] = push
     ? yield* runPhase("push", push({ cwd }))
     : skipped;
@@ -488,18 +509,8 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
                 cwd,
                 detail: `Check out a branch to create ${terms.shortLabelWithArticle}.`,
               });
-            // The push went from the branch checked out then, or found it pushed already:
-            // another one checked out since is not it. Compared as the checkout names it, not
-            // as the push prints it.
-            const meant = pushedFrom ?? (push ? null : (initial?.refName ?? null));
-            if (meant !== null && meant !== headBranch)
-              return yield* new GitCommandError({
-                vcs: handle.kind,
-                operation: `${handle.kind}.createChangeRequest`,
-                command: "createChangeRequest",
-                cwd,
-                detail: `${headBranch} was checked out during this action, which began on ${meant}. Check out ${meant}, then try again.`,
-              });
+            const left = moved(headBranch);
+            if (left !== null) return yield* left;
             // Asked of the repository the push went to: a remote changed since is refused.
             const existing = yield* changeRequests.find({
               cwd,

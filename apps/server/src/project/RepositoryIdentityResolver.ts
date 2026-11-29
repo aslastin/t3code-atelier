@@ -207,8 +207,17 @@ function buildRepositoryIdentity(input: {
   readonly originKeyUrl: string | undefined;
   readonly rootPath: string;
 }): RepositoryIdentity {
-  const canonicalKey = sourceControlDefinitions.repositoryKeyFromRemote(input.keyUrl);
   const sourceControlProvider = recognizeGitRemote(input.remoteUrl);
+  // Atelier fork: a host plugin claims the remote as it is written and keys it by its own web
+  // address, so an SSH alias resolved to another host name would key it apart from its links.
+  const pluginHost =
+    sourceControlProvider === null
+      ? undefined
+      : sourceControlDefinitions.find(sourceControlProvider.kind);
+  const canonicalKey =
+    (pluginHost?.changeRequestsOpenInBrowser === true
+      ? pluginHost.repositoryKeyFromRemoteUrl?.(input.remoteUrl)
+      : null) ?? sourceControlDefinitions.repositoryKeyFromRemote(input.keyUrl);
   const repositoryPath = repositoryPathOf(canonicalKey, input.remoteUrl);
   const repositoryPathSegments = repositoryPath.split("/").filter((segment) => segment.length > 0);
   const [owner] = repositoryPathSegments;

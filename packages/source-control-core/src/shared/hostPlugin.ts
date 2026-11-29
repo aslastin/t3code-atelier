@@ -252,7 +252,7 @@ export function definitionFromManifest(data: HostPluginDefinitionData): SourceCo
               groups.repository ??
               (/^[a-z][a-z0-9+.-]*:\/\//i.test(named)
                 ? named.replace(/^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]*@)?([^/:]*)(?::\d+)?/i, "$1")
-                : named.replace(/^(?:[^@/\s]+@)?([^@:/\s]+):(?!\/)/, "$1/")
+                : named.replace(/^(?:[^@/\s]+@)?([^@:/\s]+):\/?/, "$1/")
               )
                 .replace(/\.git\/?$/i, "")
                 .replace(/^\/+|\/+$/g, "");

@@ -10,6 +10,7 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 
@@ -29,6 +30,7 @@ import { createdPullRequestKey, linkCreatedPullRequest } from "./linkCreatedPull
 const PROJECT_ID = ProjectId.make("project-1");
 const THREAD_ID = ThreadId.make("thread-1");
 const commandId = Effect.succeed(CommandId.make("server:pr-created-link:test"));
+const KITE_WORKTREE = "/work/kite";
 
 const project: OrchestrationProjectShell = {
   id: PROJECT_ID,
@@ -79,8 +81,8 @@ const layerDependenciesFor = (
   threadShell: PullRequestTestThread | null = thread,
 ) =>
   Layer.mergeAll(
-    // The tracked repository and the project's own folder answer: anywhere else falls back to
-    // the project's identity.
+    // The tracked repository and a Kite worktree answer: anywhere else falls back to the
+    // project's identity.
     Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
       resolve: (cwd) =>
         Effect.succeed(
@@ -97,11 +99,24 @@ const layerDependenciesFor = (
                 displayName: "Platform/Tracked",
                 name: "Tracked",
               }
-            : cwd === project.workspaceRoot
-              ? { ...project.repositoryIdentity!, rootPath: project.workspaceRoot }
+            : cwd === KITE_WORKTREE
+              ? {
+                  canonicalKey: "perch.example/nest",
+                  locator: {
+                    source: "git-remote" as const,
+                    remoteName: "origin",
+                    remoteUrl: "kite://nest",
+                  },
+                  rootPath: KITE_WORKTREE,
+                  provider: SourceControlProviderKind.make("perch"),
+                  displayName: "nest",
+                  owner: "nest",
+                  name: "nest",
+                }
               : null,
         ),
     }),
+    FileSystem.layerNoop({ realPath: (folder) => Effect.succeed(folder) }),
     Layer.mock(ProjectService.ProjectService)({
       getShell: () => Effect.succeedSome(project),
     }),
@@ -201,7 +216,7 @@ describe("linkCreatedPullRequest", () => {
         ),
         () => Effect.sync(() => sourceControlDefinitions.setHostPlugins("link-created-test", [])),
       );
-      for (const cwd of ["/work/tracked", project.workspaceRoot])
+      for (const cwd of ["/work/tracked", KITE_WORKTREE])
         yield* linkCreatedPullRequest({
           threadId: THREAD_ID,
           result: prResult({
@@ -211,7 +226,11 @@ describe("linkCreatedPullRequest", () => {
           }),
           cwd,
           commandId,
-        }).pipe(Effect.provide(layerDependenciesFor(dispatch)));
+        }).pipe(
+          Effect.provide(
+            layerDependenciesFor(dispatch, { ...thread, worktreePath: KITE_WORKTREE }),
+          ),
+        );
 
       expect(
         (yield* Ref.get(commands)).map((command) => "repository" in command && command.repository),

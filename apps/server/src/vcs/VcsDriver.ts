@@ -121,6 +121,8 @@ type WorkflowOperation<Input, Output> = (input: Input) => Effect.Effect<Output, 
 export interface UnchangedCheckout {
   /** The branch it is on. */
   readonly refName: string | null;
+  /** Every file its status listed: one listed since, such as a repository moved in, stays. */
+  readonly files?: ReadonlyArray<string>;
 }
 
 /**

@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - realpathSync.native resolves Windows 8.3 short names, which the Effect realPath does not.
 import * as NodeFS from "node:fs";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { SourceControlProviderKind } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -106,7 +107,9 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
               ? Effect.succeed({
                   stdout: input.args.some((arg) => arg.includes("github.com-personal"))
                     ? "user git\nhostname github.com\nport 22\n"
-                    : `hostname ${input.args.at(-1) ?? ""}\nport 22\n`,
+                    : input.args.some((arg) => arg.includes("perch-work"))
+                      ? "user git\nhostname ssh.corp.example\nport 22\n"
+                      : `hostname ${input.args.at(-1) ?? ""}\nport 22\n`,
                   stderr: "",
                   code: ChildProcessSpawner.ExitCode(0),
                   timedOut: false,
@@ -125,6 +128,35 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
       expect(plainIdentity?.canonicalKey).toBe("github.com/owner/repo");
       expect(aliasIdentity?.canonicalKey).toBe(plainIdentity?.canonicalKey);
       expect(aliasIdentity?.locator.remoteUrl).toBe("git@github.com-personal:owner/repo.git");
+
+      // A host plugin claims the remote as it is written and keys it by its own web address:
+      // what the alias resolves to would key the project apart from its pull requests' links.
+      yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          sourceControlDefinitions.setHostPlugins("identity-test", [
+            {
+              id: SourceControlProviderKind.make("perch"),
+              label: "Perch",
+              vcs: ["git"],
+              remoteMatch: "^git@perch-work:(?<repository>.+?)(?:\\.git)?$",
+              webUrl: "https://perch.example",
+              changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+              iconSvg: null,
+              changeRequestIconSvg: null,
+            },
+          ]),
+        ),
+        () => Effect.sync(() => sourceControlDefinitions.setHostPlugins("identity-test", [])),
+      );
+      const pluginDir = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "t3-repository-identity-plugin-alias-test-",
+      });
+      yield* git(pluginDir, ["init"]);
+      yield* git(pluginDir, ["remote", "add", "origin", "git@perch-work:owner/repo.git"]);
+      expect(yield* resolver.resolve(pluginDir)).toMatchObject({
+        canonicalKey: "perch.example/owner/repo",
+        provider: "perch",
+      });
     }).pipe(Effect.provide(ProcessRunner.layer)),
   );
 

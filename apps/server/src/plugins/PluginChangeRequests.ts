@@ -172,6 +172,23 @@ const make = Effect.gen(function* () {
       repositoryKey: link === undefined ? null : `${link.host}/${link.repository}`,
     } satisfies GitBranchPullRequest;
   });
+  // An answer counts only if the folder still names the repository that was asked: a remote
+  // changed while the host answered would pair one repository's number with another's link.
+  const stillServes = Effect.fnUntraced(function* (
+    handle: SourceControlProviderRegistry.SourceControlProviderHandle,
+    cwd: string,
+  ) {
+    const live = yield* providers.resolveHandle({ cwd, refresh: true });
+    return repositoryOf(live.context) === repositoryOf(handle.context);
+  });
+  const remoteChanged = (cwd: string, kind: SourceControlProviderInfo["kind"]) =>
+    new SourceControlProviderError({
+      provider: kind,
+      operation: "listChangeRequests",
+      cwd,
+      detail: "The repository's remote changed during this action. Try again.",
+    });
+
   const lookup = Effect.fn("PluginChangeRequests.lookup")(function* (key: string) {
     const [cwd = "", branch = ""] = key.split("\0");
     return yield* lookupWith(yield* providers.resolveHandle({ cwd }), cwd, branch);
@@ -196,15 +213,13 @@ const make = Effect.gen(function* () {
         // Asked of the one host this look found, so the answer is that repository's or none.
         const handle = yield* providers.resolveHandle({ cwd: input.cwd, refresh: true });
         if (repositoryOf(handle.context) !== input.repository)
-          return yield* new SourceControlProviderError({
-            provider: handle.provider.kind,
-            operation: "listChangeRequests",
-            cwd: input.cwd,
-            detail: "The repository's remote changed during this action. Try again.",
-          });
-        return yield* lookupWith(handle, input.cwd, input.branch).pipe(
+          return yield* remoteChanged(input.cwd, handle.provider.kind);
+        const found = yield* lookupWith(handle, input.cwd, input.branch).pipe(
           Effect.ensuring(Cache.invalidate(lookups, key)),
         );
+        if (!(yield* stillServes(handle, input.cwd)))
+          return yield* remoteChanged(input.cwd, handle.provider.kind);
+        return found;
       }
       if (input.refresh === true) {
         // Which host serves the folder is kept for a few seconds too: a remote changed since
@@ -244,6 +259,14 @@ const make = Effect.gen(function* () {
     const existing = yield* lookupWith(handle, input.cwd, input.branch).pipe(
       Effect.ensuring(Cache.invalidate(lookups, key)),
     );
+    // The lookup took its time, and the command works in the checkout as it is by now: a remote
+    // changed meanwhile would answer, or open the change request, elsewhere than the link says.
+    if (!(yield* stillServes(handle, input.cwd)))
+      return yield* failure(
+        "createPullRequest",
+        input.cwd,
+        "The repository's remote changed during this action. Try again.",
+      );
     if (existing?.state === "open")
       return {
         status: "opened_existing" as const,
@@ -253,14 +276,15 @@ const make = Effect.gen(function* () {
         headBranch: existing.headRef,
         title: existing.title,
       };
-    // The lookup took its time, and the command works in the checkout as it is by now: a
-    // remote changed meanwhile would open the change request elsewhere than the link says.
-    const live = yield* providers.resolveHandle({ cwd: input.cwd, refresh: true });
-    if (repositoryOf(live.context) !== repositoryOf(handle.context))
+    // So would another branch checked out meanwhile, for a command that reads the checkout's.
+    const readStatus = (yield* pluginHandle(input.cwd))?.driver.workflow?.status;
+    const checkedOut =
+      readStatus === undefined ? input.branch : (yield* readStatus({ cwd: input.cwd })).refName;
+    if (checkedOut !== input.branch)
       return yield* failure(
         "createPullRequest",
         input.cwd,
-        "The repository's remote changed during this action. Try again.",
+        `${checkedOut ?? "Another revision"} was checked out during this action, which is for ${input.branch}. Check out ${input.branch}, then try again.`,
       );
     // The body reaches the host's command as a file, never as an argument.
     const bodyFile = path.join(NodeOS.tmpdir(), `t3code-pr-body-${NodeCrypto.randomUUID()}.md`);

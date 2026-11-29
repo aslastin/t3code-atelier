@@ -523,6 +523,7 @@ const make = Effect.gen(function* () {
       // Only a checkout with files the rule lets go is removed by force; a clean one is removed
       // without, so the plugin keeps work saved after this check.
       force: status.workingTree.files.length > 0,
+      paths: status.workingTree.files.map((file) => file.path),
       changes:
         // A plugin lists no ignored files, so a rule that keeps them cannot tell: it keeps all.
         rules.worktreeKeepWhen === "any-local-files"
@@ -1355,7 +1356,7 @@ const make = Effect.gen(function* () {
             keep: null,
             force: last.force,
             bytes: inspection.bytes,
-            onlyIfUnchanged: { refName: branch },
+            onlyIfUnchanged: { refName: branch, files: last.paths },
           };
         }
         const reason =
@@ -1839,14 +1840,9 @@ const make = Effect.gen(function* () {
             worktreePath,
             Effect.gen(function* () {
               // No commit pins a plugin's merged pull request, so the host is asked again. It is
-              // asked first: it is the slowest, and all it could miss is looked at after it,
-              // a repository moved into the checkout meanwhile too.
-              if (mergedBranch !== null) {
-                if (!(yield* hostSaysMerged(mergedBranch)))
-                  return keep("pull request changed since check");
-                const walkedAgain = yield* measureWorktree(worktreePath, "plugin");
-                if (walkedAgain.reason !== null) return keep(walkedAgain.reason);
-              }
+              // asked first: it is the slowest, and all it could miss is looked at after it.
+              if (mergedBranch !== null && !(yield* hostSaysMerged(mergedBranch)))
+                return keep("pull request changed since check");
               if ((yield* pluginWorktreeKind(worktreePath, project.workspaceRoot)) !== pluginKind)
                 return keep("repository or branch changed since check");
               const lastPathReason = yield* worktreePathReason(worktreePath, false);
@@ -1863,6 +1859,12 @@ const make = Effect.gen(function* () {
               )
                 return keep("repository or branch changed since check");
               if (last.changes !== null) return keep(last.changes);
+              // Asking the host took time: a repository moved in meanwhile is among the files
+              // just listed and is found by walking again. One listed later, the driver keeps.
+              if (mergedBranch !== null) {
+                const walkedAgain = yield* measureWorktree(worktreePath, "plugin");
+                if (walkedAgain.reason !== null) return keep(walkedAgain.reason);
+              }
               // The branch may leave the repository while the checkout still names it.
               if (yield* unrecoverable(last.recreates)) return keep(cannotRecreate);
               if (yield* settingsChangedSinceCheck) return keep("settings changed since check");
@@ -1870,9 +1872,9 @@ const make = Effect.gen(function* () {
                 cwd: project.workspaceRoot,
                 path: worktreePath,
                 force: last.force,
-                // Held on the driver's own last look: a commit, a branch change or a tracked
-                // edit since keeps the checkout.
-                onlyIfUnchanged: { refName: thread.branch },
+                // Held on the driver's own last look: a commit, a branch change, a tracked edit
+                // or a file listed since keeps the checkout.
+                onlyIfUnchanged: { refName: thread.branch, files: last.paths },
               });
               entries.push({
                 ...entry,

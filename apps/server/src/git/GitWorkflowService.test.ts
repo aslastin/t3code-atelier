@@ -619,16 +619,20 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
         repository = "perch\0nest";
       }
       duringPush = () => {};
-      // With nothing to push, the branch found pushed is the one meant: another one checked
-      // out while the base was read is not opened in its place.
-      pushed = true;
-      duringBaseRead = () => (refName = "hotfix");
-      const elsewhere = yield* workflow
-        .runStackedAction({ cwd, actionId: "elsewhere", action: "create_pr" })
-        .pipe(Effect.flip);
-      assert.include(elsewhere.message, "which began on feature");
-      duringBaseRead = () => {};
-      refName = "feature";
+      // Another one checked out while the base was read is not opened in its place, nor pushed:
+      // the action holds to the branch it began on, with or without something to push.
+      for (const published of [true, false]) {
+        pushed = published;
+        const pushes = calls.filter((call) => call === "push").length;
+        duringBaseRead = () => (refName = "hotfix");
+        const elsewhere = yield* workflow
+          .runStackedAction({ cwd, actionId: "elsewhere", action: "create_pr" })
+          .pipe(Effect.flip);
+        assert.include(elsewhere.message, "which began on feature");
+        assert.strictEqual(calls.filter((call) => call === "push").length, pushes);
+        duringBaseRead = () => {};
+        refName = "feature";
+      }
       assert.strictEqual(calls.filter((call) => call.startsWith("create")).length, 1);
 
       // A host that cannot create leaves the action unsupported, before anything runs.

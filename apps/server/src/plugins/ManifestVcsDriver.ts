@@ -648,11 +648,21 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
           (request.force !== true &&
             (yield* fs.exists(target).pipe(Effect.orElseSucceed(() => false))))
         ) {
-          const last = yield* json("status", VcsPluginStatusOutput, target);
+          // Asked where cleanup asked, so a plugin that lists paths from there names them alike.
+          const last = yield* json(
+            "status",
+            VcsPluginStatusOutput,
+            unchanged === undefined ? target : requested,
+          );
           if (unchanged !== undefined && last.ref !== unchanged.refName)
             return yield* refuse(`${target} is on another branch than it was.`);
           if (unchanged !== undefined && (last.aheadCount ?? 0) > 0)
             return yield* refuse(`${target} has commits that are not pushed.`);
+          // What cleanup walked for a repository of its own is what it saw listed: anything
+          // listed since was not looked into.
+          const seen = unchanged?.files === undefined ? undefined : new Set(unchanged.files);
+          if (seen !== undefined && (last.files ?? []).some((file) => !seen.has(file.path)))
+            return yield* refuse(`${target} has files that were not there when it was checked.`);
           // Forced, only untracked files may go.
           const files = (last.files ?? []).filter(
             (file) => request.force !== true || file.untracked !== true,

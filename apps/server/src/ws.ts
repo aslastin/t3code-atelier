@@ -1553,6 +1553,7 @@ export const layerWsRpc = (
           onSome: (registry) =>
             effect.pipe(Effect.provideService(VcsDriverRegistry.VcsDriverRegistry, registry)),
         }).pipe(Effect.provideService(ProjectStore.ProjectStoreV2, projectStore));
+      const fileSystem = yield* FileSystem.FileSystem;
       const repositoryIdentityResolver =
         yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
       const projectEnrichment = yield* ProjectEnrichmentService.ProjectEnrichmentService;
@@ -3269,6 +3270,7 @@ export const layerWsRpc = (
                             RepositoryIdentityResolver.RepositoryIdentityResolver,
                             repositoryIdentityResolver,
                           ),
+                          Effect.provideService(FileSystem.FileSystem, fileSystem),
                         )
                     ).pipe(
                       Effect.andThen(

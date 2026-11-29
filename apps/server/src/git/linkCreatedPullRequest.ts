@@ -6,6 +6,7 @@ import {
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
@@ -60,6 +61,7 @@ export const linkCreatedPullRequest: <E>(input: {
   | Orchestrator.OrchestratorV2
   | ProjectService.ProjectService
   | RepositoryIdentityResolver.RepositoryIdentityResolver
+  | FileSystem.FileSystem
 > = Effect.fn("linkCreatedPullRequest")(
   function* <E>(input: {
     readonly threadId: ThreadId;
@@ -80,19 +82,24 @@ export const linkCreatedPullRequest: <E>(input: {
     if (key === null) return;
     // Atelier fork: a host plugin's pull request is followed by the thread's own branch only, so
     // one created in a repository the thread only tracks would stay as it was created. It is
-    // not linked, as discovery does not link it.
-    if (
-      sourceControlDefinitions.parseChangeRequestUrl(key.url)?.definition
-        .changeRequestsOpenInBrowser === true
-    ) {
+    // not linked, as discovery does not link it: the same folder on disk, and the project's
+    // repository on the host.
+    const parsed = sourceControlDefinitions.parseChangeRequestUrl(key.url);
+    if (parsed?.definition.changeRequestsOpenInBrowser === true) {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const onDisk = (folder: string) =>
+        fileSystem.realPath(folder).pipe(Effect.orElseSucceed(() => folder));
       const own = thread.value.worktreePath ?? project?.workspaceRoot;
       const ownIdentity = own === undefined ? null : yield* identities.resolve(own);
       if (
         actionIdentity == null ||
         ownIdentity == null ||
         (actionIdentity.rootPath !== undefined && ownIdentity.rootPath !== undefined
-          ? actionIdentity.rootPath !== ownIdentity.rootPath
-          : actionIdentity.canonicalKey !== ownIdentity.canonicalKey)
+          ? (yield* onDisk(actionIdentity.rootPath)) !== (yield* onDisk(ownIdentity.rootPath))
+          : actionIdentity.canonicalKey !== ownIdentity.canonicalKey) ||
+        sourceControlDefinitions.canonicalRepositoryKey(
+          `${parsed.link.host}/${parsed.link.repository}`,
+        ) !== sourceControlDefinitions.canonicalRepositoryKey(ownIdentity.canonicalKey)
       )
         return;
     }

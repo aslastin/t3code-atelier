@@ -661,6 +661,17 @@ describe("host plugins", () => {
         assert.include(duringLookup.message, "remote changed during this action");
         assert.isUndefined(fakeChangeRequest(late.installed, "feature"));
 
+        // Nor does another branch checked out while it ran: a command that reads the
+        // checkout's branch would open the change request for that one.
+        const lateBranch = yield* setup();
+        NodeFS.writeFileSync(`${lateBranch.repository}/.kite/HEAD`, "feature\n");
+        NodeFS.writeFileSync(`${lateBranch.installed}/head-on-find`, "hotfix\n");
+        const branchDuringLookup = yield* lateBranch.changeRequests
+          .pushAndCreate({ cwd: lateBranch.repository, title: "T", body: "B" })
+          .pipe(Effect.flip);
+        assert.include(branchDuringLookup.message, "which is for feature");
+        assert.isUndefined(fakeChangeRequest(lateBranch.installed, "feature"));
+
         // Nor does another branch checked out meanwhile get the pushed one's change request.
         const switched = yield* setup();
         NodeFS.writeFileSync(`${switched.repository}/.kite/HEAD`, "feature\n");

@@ -277,7 +277,9 @@ such as `github`, or another installed plugin's.
   placeholders in the host's commands. Name groups with letters only. Keep two host plugins
   that serve the same VCS from matching the same remote: which of them gets the repository is
   then not defined. A host T3 Code ships keeps the remotes it recognizes, whatever a plugin's
-  pattern matches. On Git, the remote named `origin` decides the host, as it does for those
+  pattern matches. A forge on a host name of your own, such as a self-hosted GitLab, is
+  recognized only by asking its CLI, and a pattern that matches its remotes takes them first:
+  keep the pattern to the host's own remotes. On Git, the remote named `origin` decides the host, as it does for those
   hosts, and a remote is matched only when it names a host: a URL or `user@host:path`.
 - `webUrl` is the host's address in the browser. Links come from it and from `changeRequestUrl`,
   never from the remote's address or from what a command prints, and the repository is listed
@@ -314,7 +316,7 @@ host only finds pull requests, and without `findByBranch` T3 Code does not know 
 request or whether it merged. `{remoteBranch}` is the branch's name on the remote for Git, and the
 branch name T3 Code knows for a VCS plugin: map it in your script if the remote names it
 differently. `findByBranch` is asked again as the thread works, so keep it quick. Both
-commands get a branch name and no repository, so on Git a branch pushed to another repository
+commands get a branch name and nothing that says where it was pushed, so on Git a branch pushed to another repository
 than `origin`'s, such as a fork or a mirror, gets no pull request found or created.
 `remotes.match` tells the two apart, so let it match every spelling of the repository's remote,
 HTTPS and SSH alike. Without a `repository` group, a remote's host and path name the

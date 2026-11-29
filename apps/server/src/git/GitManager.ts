@@ -2815,13 +2815,21 @@ export const make = Effect.gen(function* () {
   ) {
     const handle = yield* createHandle(cwd);
     const provider = handle.provider;
-    // The push went to the remote as it was: one changed since names another repository.
-    if (heldRepository !== undefined && createRepository(handle) !== heldRepository)
-      return yield* new GitManagerError({
-        operation: "runPrStep",
-        cwd,
-        detail: "The repository's remote changed during this action. Try again.",
-      });
+    // The push went to the remote as it was: one changed since names another repository. Asked
+    // again after each slow step, whose answer or command would be for the remote as it is.
+    const held = Effect.fnUntraced(function* (
+      now: SourceControlProviderRegistry.SourceControlProviderHandle,
+    ) {
+      if (heldRepository !== undefined && createRepository(now) !== heldRepository)
+        return yield* new GitManagerError({
+          operation: "runPrStep",
+          cwd,
+          detail: "The repository's remote changed during this action. Try again.",
+        });
+    });
+    const stillHeld =
+      heldRepository === undefined ? Effect.void : createHandle(cwd).pipe(Effect.flatMap(held));
+    yield* held(handle);
     const terms = sourceControlDefinitions.get(provider.kind).changeRequest;
     const details = yield* gitCore.statusDetails(cwd);
     const branch = details.branch ?? fallbackBranch;
@@ -2855,6 +2863,7 @@ export const make = Effect.gen(function* () {
       });
 
     const existing = yield* findOpenPr(cwd, headContext, undefined, provider);
+    yield* stillHeld;
     if (existing) {
       return {
         status: "opened_existing" as const,
@@ -2903,6 +2912,7 @@ export const make = Effect.gen(function* () {
       phase: "pr",
       label: `Creating ${terms.singular}...`,
     });
+    yield* stillHeld;
     yield* provider
       .createChangeRequest({
         cwd,
