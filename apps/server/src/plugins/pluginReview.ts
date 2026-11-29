@@ -9,7 +9,6 @@ import {
   type VcsPluginManifest,
 } from "@t3tools/contracts";
 import * as Cache from "effect/Cache";
-import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -21,7 +20,6 @@ import { readReviewPatch, reviewFileKey } from "./pluginCheckpoints.ts";
 const PREVIEW_PATCH_MAX_BYTES = 120_000;
 const FILE_PATCH_MAX_BYTES = 1024 * 1024;
 const COMMIT_LIMIT = 100;
-const SHARED_READ_MS = 500;
 const SUBJECT_LIMIT = 300;
 
 const PATCH_COMMANDS = {
@@ -40,9 +38,12 @@ export const pluginReviewSources = (
   manifest: VcsPluginManifest,
 ): ReadonlyArray<ReviewDiffPreviewSourceKind> => [
   ...(manifest.commands.diff ? (["working-tree"] as const) : []),
-  // The base to compare with comes from `refList`: picked there, or the one it marks default.
+  // The base to compare with comes from `refList`: picked in Changes, or the one it marks default.
   ...(manifest.commands.refList && manifest.commands.branchDiff ? (["branch-range"] as const) : []),
-  ...(manifest.commands.refList && manifest.commands.commitList && manifest.commands.commitDiff
+  ...(manifest.commands.refList &&
+  manifest.commands.branchDiff &&
+  manifest.commands.commitList &&
+  manifest.commands.commitDiff
     ? (["commit"] as const)
     : []),
 ];
@@ -157,21 +158,11 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     return { ...read, text };
   });
   // A view's per-file requests reuse the patch its preview just read, instead of running the
-  // plugin once per file. Reads still running, by when they started.
-  const running = new Map<string, number>();
-  const patches = yield* Cache.makeWith(
-    (key: string) =>
-      Clock.currentTimeMillis.pipe(
-        Effect.flatMap((started) =>
-          Effect.sync(() => running.set(key, started)).pipe(
-            Effect.andThen(load(...fromPatchKey(key))),
-            // A newer read of the same patch may have started since; it is still running.
-            Effect.ensuring(Effect.sync(() => running.get(key) === started && running.delete(key))),
-          ),
-        ),
-      ),
-    { capacity: 4, timeToLive: (exit) => (Exit.isSuccess(exit) ? "1 minute" : 0) },
-  );
+  // plugin once per file.
+  const patches = yield* Cache.makeWith((key: string) => load(...fromPatchKey(key)), {
+    capacity: 4,
+    timeToLive: (exit) => (Exit.isSuccess(exit) ? "1 minute" : 0),
+  });
 
   // As Git's automatic base: the default branch, its remote-tracking copy first since a local
   // one may be behind.
@@ -202,14 +193,9 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     if (target.kind === "working-tree" && request.file === undefined)
       yield* Cache.invalidate(checkoutRevisions, cwd);
     const key = patchKey(cwd, target, ignoreWhitespace);
-    // A preview reads afresh; a file read during it waits for its own fresh read, not the last.
-    // A preview reads afresh, but joins a read that started with it: the panel and the Changes
-    // row ask for the same patch after each change. A file's read joins whatever runs.
-    if (request.file === undefined) {
-      const now = yield* Clock.currentTimeMillis;
-      if ((running.get(key) ?? Number.NEGATIVE_INFINITY) < now - SHARED_READ_MS)
-        yield* Cache.invalidate(patches, key);
-    }
+    // A preview reads afresh: only a read it starts knows of the change that prompted it. A
+    // file's read joins the newest one, and an older read finishing late stays out of the cache.
+    if (request.file === undefined) yield* Cache.invalidate(patches, key);
     const patch = yield* Cache.get(patches, key);
     const fileKey =
       request.file === undefined

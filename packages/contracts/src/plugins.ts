@@ -162,6 +162,19 @@ export const VcsPluginWorktreeListOutput = Schema.Struct({
   ),
 });
 
+const ISO_DATE_TIME =
+  /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+// `Date.parse` alone takes "0", and rolls February 30 over to March.
+const isIsoDateTime = (time: string) => {
+  const match = ISO_DATE_TIME.exec(time);
+  if (match === null || Number.isNaN(Date.parse(time))) return false;
+  const [year, month, day] = match.slice(1, 4).map(Number) as [number, number, number];
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return days !== undefined && day >= 1 && day <= days;
+};
+
 export const VcsPluginCommitListOutput = Schema.Struct({
   commits: Schema.Array(
     Schema.Struct({
@@ -170,7 +183,7 @@ export const VcsPluginCommitListOutput = Schema.Struct({
       parent: Schema.optionalKey(TrimmedNonEmptyString),
       subject: Schema.String,
       /** ISO 8601, so the commit menu can say how long ago. */
-      time: Schema.String.check(Schema.makeFilter((time) => !Number.isNaN(Date.parse(time)))),
+      time: Schema.String.check(Schema.makeFilter(isIsoDateTime)),
     }),
   ),
 });

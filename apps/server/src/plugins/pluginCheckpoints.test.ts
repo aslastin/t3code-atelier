@@ -107,5 +107,15 @@ it("reads the diff panel's file list from a patch, one file's sections at a time
     1,
   );
   assert.strictEqual(readReviewPatch("1 file changed, 1 insertion(+)\n").unreadable, 1);
+  // A combined diff after a file is a part of its own, not more lines of that file.
+  const combined = readReviewPatch(
+    modified +
+      ["diff --cc z", "index 1,2..3", "@@@ -1,1 -1,1 +1,1 @@@", "- x", " -y", "++z", ""].join("\n"),
+  );
+  assert.strictEqual(combined.unreadable, 1);
+  assert.deepStrictEqual(
+    [...combined.files.values()].map((file) => [file.path, file.additions, file.deletions]),
+    [["a", 1, 1]],
+  );
   assert.strictEqual(readReviewPatch("\n").unreadable, 0);
 });

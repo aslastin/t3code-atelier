@@ -1630,9 +1630,13 @@ export function filterPatch(patch: string, paths: ReadonlySet<string>): string {
     .join("");
 }
 
+// Any `diff ` line starts a part, so a combined `diff --cc` is never read as lines of the file
+// before it.
+const PATCH_PARTS = /(?<![^\n])(?=diff )/;
+
 /** Each file section of a Git patch, with its paths and line counts. */
 function patchSections(patch: string) {
-  return patch.split(/(?<![^\n])(?=diff --git )/).flatMap((text) => {
+  return patch.split(PATCH_PARTS).flatMap((text) => {
     const header = diffHeaderPaths(text);
     if (header === null) return [];
     const binary = text
@@ -1664,7 +1668,7 @@ export const reviewFileKey = (path: string, previousPath: string | null) =>
  */
 export function readReviewPatch(patch: string) {
   const unreadable = patch
-    .split(/(?<![^\n])(?=diff --git )/)
+    .split(PATCH_PARTS)
     .filter((part) =>
       part.startsWith("diff --git ") ? diffHeaderPaths(part) === null : part.trim() !== "",
     ).length;

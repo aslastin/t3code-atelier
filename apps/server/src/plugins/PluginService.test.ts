@@ -601,19 +601,6 @@ describe("ManifestVcsDriver", () => {
       assert.include(commit.sources[0]!.diff, "+changed");
       assert.notInclude(commit.sources[0]!.diff, "new.txt");
 
-      // The panel and the Changes row ask for the same patch at once; the plugin runs once.
-      const before = fakeCalls(repository).filter((call) => call.startsWith("branch-diff")).length;
-      const branchPreview = review.getDiffPreview({
-        cwd: repository,
-        sourceKind: "branch-range",
-        metadataOnly: true,
-      });
-      yield* Effect.all([branchPreview, branchPreview], { concurrency: 2 });
-      assert.strictEqual(
-        fakeCalls(repository).filter((call) => call.startsWith("branch-diff")).length,
-        before + 1,
-      );
-
       // Ignore whitespace reaches the plugin, which leaves out a file only reindented.
       NodeFS.writeFileSync(`${repository}/sub/b.txt`, "  two\n");
       const spaced = (ignoreWhitespace: boolean) =>
@@ -744,6 +731,18 @@ describe("ManifestVcsDriver", () => {
         },
       });
       assert.deepStrictEqual(unlisted.driver!.capabilities?.reviewSources, []);
+      // Commits are listed from the base picked in Changes, so they need its command too.
+      const commitsOnly = yield* setup({
+        extraManifest: {
+          commands: {
+            status: ["./bin/kite.mjs", "status"],
+            refList: ["./bin/kite.mjs", "refs"],
+            commitList: ["./bin/kite.mjs", "commit-list", "{baseRef}"],
+            commitDiff: ["./bin/kite.mjs", "commit-diff", "{revision}"],
+          },
+        },
+      });
+      assert.deepStrictEqual(commitsOnly.driver!.capabilities?.reviewSources, []);
     }).pipe(Effect.provide(layer), Effect.scoped),
   );
 
