@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import {
+  GIT_VCS_KIND,
   ProjectId,
   VcsDriverKind,
   type VcsStatusResult,
@@ -470,7 +471,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
             Layer.mock(PluginChangeRequests)({
               handles: () => Effect.succeed(true),
               hostCreates: () => creates,
-              host: () => Effect.sync(() => ({ provider, creates })),
+              host: () => Effect.sync(() => ({ provider, remoteUrl: "kite://nest", creates })),
               defaultBranch: () => Effect.sync(() => base),
               find: () => Effect.sync(() => found),
               create: (input) =>
@@ -601,12 +602,26 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       const removed = `${parent}/removed`;
       const workflow = yield* GitWorkflowService.GitWorkflowService;
       assert.strictEqual(yield* workflow.headPath(removed), null);
+      // What cleanup found in a VCS plugin's checkout is held by that plugin's driver alone: a
+      // folder that resolves to Git by now is not handed to Git, which checks none of it.
+      const refused = yield* workflow
+        .removeWorktree({
+          cwd: parent,
+          path: removed,
+          force: true,
+          onlyIfUnchanged: { refName: "feature" },
+        })
+        .pipe(Effect.flip);
+      assert.include(refused.message, "no longer a VCS plugin's checkout");
     }).pipe(
       Effect.scoped,
       Effect.provide(
         GitWorkflowService.layer.pipe(
           Layer.provide(
-            Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({ hasAdditionalDrivers: false }),
+            Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({
+              hasAdditionalDrivers: false,
+              resolve: () => Effect.succeed({ kind: GIT_VCS_KIND } as never),
+            }),
           ),
           Layer.provide(Layer.mock(GitManager.GitManager)({})),
           Layer.provide(

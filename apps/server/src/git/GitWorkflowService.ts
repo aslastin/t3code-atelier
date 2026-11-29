@@ -1139,7 +1139,19 @@ export const make = Effect.gen(function* () {
       return routeCommand(
         "GitWorkflowService.removeWorktree",
         input.cwd,
-        () => git.removeWorktree(input),
+        // Only a VCS plugin's checkout is removed under `onlyIfUnchanged`, and Git holds none of
+        // it: a folder that turned into Git's since it was looked at stays.
+        () =>
+          input.onlyIfUnchanged === undefined
+            ? git.removeWorktree(input)
+            : Effect.fail(
+                new GitCommandError({
+                  operation: "GitWorkflowService.removeWorktree",
+                  cwd: input.cwd,
+                  command: "worktree",
+                  detail: `${input.path} is no longer a VCS plugin's checkout.`,
+                }),
+              ),
         (ops) => ops.removeWorktree?.(input),
       );
     }),

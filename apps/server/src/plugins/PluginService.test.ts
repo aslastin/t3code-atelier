@@ -664,6 +664,14 @@ describe("ManifestVcsDriver", () => {
 
       // A folder put where a listed checkout was is not removed, even forced.
       NodeFS.renameSync(worktree.path, `${worktree.path}-moved`);
+      // Nor is one that is gone removed for cleanup: there is no checkout left to look at.
+      const gone = yield* workflow.removeWorktree!({
+        cwd: `${repository}/sub`,
+        path: worktree.path,
+        force: true,
+        onlyIfUnchanged: { refName: "t3code/feature" },
+      }).pipe(Effect.flip);
+      assert.include(gone.message, "is not the Kite checkout it was");
       NodeFS.mkdirSync(worktree.path);
       NodeFS.writeFileSync(`${worktree.path}/mine.txt`, "mine\n");
       const replaced = yield* workflow.removeWorktree!({

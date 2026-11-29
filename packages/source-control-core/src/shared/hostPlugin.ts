@@ -102,7 +102,10 @@ function templateMatcher(template: string, base: string, exact: boolean): RegExp
     if (name === undefined) source += escapeRegExp(match[0][0]!);
     else if (name === "webUrl") source += escapeRegExp(base);
     else if (seen.has(name)) source += `\\k<${name}>`;
-    else source += name === "number" ? "(?<number>\\d+)" : `(?<${name}>[^?#]+${exact ? "" : "?"})`;
+    else if (name === "number") source += "(?<number>\\d+)";
+    // In the template's query, a value ends at the next field.
+    else
+      source += `(?<${name}>[^?#${template.slice(0, match.index).includes("?") ? "&" : ""}]+${exact ? "" : "?"})`;
     if (name !== undefined) seen.add(name);
   }
   // What may follow the link: a query or a fragment, one more query field when the template
@@ -190,15 +193,28 @@ export function definitionFromManifest(data: HostPluginDefinitionData): SourceCo
     publishHost: () => webHost ?? data.label,
     newRepositoryOwner: () => null,
     defaultCloneTransport: "ssh",
-    changeRequestUrl: ({ repository, number }) =>
-      web === null
-        ? null
-        : renderTemplate(data.changeRequestUrl, {
-            webUrl: web.base,
-            number: String(number),
-            // A name with a URL delimiter in it would cut the link short.
-            repository: repository.replace(/[#?\s]/g, encodeURIComponent),
-          }),
+    changeRequestUrl: ({ repository, number }) => {
+      if (web === null) return null;
+      // A name with a URL delimiter in it would cut the link short.
+      const written = repository.replace(/[#?\s]/g, encodeURIComponent);
+      const built = renderTemplate(data.changeRequestUrl, {
+        webUrl: web.base,
+        number: String(number),
+        repository: written,
+      });
+      if (built === null) return null;
+      // Only a link that reads back as this change request: a name with `..` or a query field
+      // in it would have the host open another one.
+      try {
+        const link = parseChangeRequestUrl(new URL(built));
+        return link?.number === number &&
+          (!namesRepository || link.repository === canonicalRepositoryPath(written))
+          ? built
+          : null;
+      } catch {
+        return null;
+      }
+    },
     parseChangeRequestUrl,
     changeRequestUrlFromReferenceAutolink: () => null,
     changeRequestActions: new Set(),
@@ -391,6 +407,9 @@ export function makeHostPluginDefinitionRegistry(
  * A template that puts the number in a fragment, say, builds links nothing could recognize.
  */
 export function changeRequestUrlReadsBack(data: HostPluginDefinitionData): boolean {
+  // Only digits between the number and the repository: some pair of them reads as another.
+  if (/\{repository\}\d*\{number\}|\{number\}\d*\{repository\}/.test(data.changeRequestUrl))
+    return false;
   const definition = definitionFromManifest(data);
   const namesRepository = templatePlaceholders(data.changeRequestUrl).includes("repository");
   // Repositories ending and starting in a digit, so a number written right beside one does not

@@ -1838,18 +1838,22 @@ const make = Effect.gen(function* () {
           return yield* withCleanupLease(
             worktreePath,
             Effect.gen(function* () {
-              const blockedWhileMeasuring = yield* blockedSinceCheck();
-              if (blockedWhileMeasuring !== null) return keep(blockedWhileMeasuring);
-              const lastPathReason = yield* worktreePathReason(worktreePath, false);
-              if (lastPathReason !== null) return keep(lastPathReason);
               // No commit pins a plugin's merged pull request, so the host is asked again. It is
-              // asked before the last look at the checkout: nothing slow may run after that.
-              if (mergedBranch !== null && !(yield* hostSaysMerged(mergedBranch)))
-                return keep("pull request changed since check");
+              // asked first: it is the slowest, and all it could miss is looked at after it,
+              // a repository moved into the checkout meanwhile too.
+              if (mergedBranch !== null) {
+                if (!(yield* hostSaysMerged(mergedBranch)))
+                  return keep("pull request changed since check");
+                const walkedAgain = yield* measureWorktree(worktreePath, "plugin");
+                if (walkedAgain.reason !== null) return keep(walkedAgain.reason);
+              }
               if ((yield* pluginWorktreeKind(worktreePath, project.workspaceRoot)) !== pluginKind)
                 return keep("repository or branch changed since check");
               if (yield* unrecoverable(first.recreates)) return keep(cannotRecreate);
-              if (yield* settingsChangedSinceCheck) return keep("settings changed since check");
+              const lastPathReason = yield* worktreePathReason(worktreePath, false);
+              if (lastPathReason !== null) return keep(lastPathReason);
+              const blockedWhileMeasuring = yield* blockedSinceCheck();
+              if (blockedWhileMeasuring !== null) return keep(blockedWhileMeasuring);
               // The last look at the checkout: every command above ran before it, and only the
               // removal follows, which looks once more itself right before it removes.
               const last = yield* pluginWorktreeState(worktreePath, thread.branch, settings);
@@ -1860,6 +1864,7 @@ const make = Effect.gen(function* () {
               )
                 return keep("repository or branch changed since check");
               if (last.changes !== null) return keep(last.changes);
+              if (yield* settingsChangedSinceCheck) return keep("settings changed since check");
               yield* gitWorkflow.removeWorktree({
                 cwd: project.workspaceRoot,
                 path: worktreePath,

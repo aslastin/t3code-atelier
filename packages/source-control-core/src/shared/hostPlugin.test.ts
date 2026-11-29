@@ -8,6 +8,7 @@ import {
   type SourceControlDefinition,
 } from "./definition.ts";
 import {
+  changeRequestUrlReadsBack,
   definitionFromManifest,
   hostPluginChangeRequestIconSvg,
   hostPluginLinkIconSvg,
@@ -95,6 +96,31 @@ describe("definitionFromManifest", () => {
       repository: "team/a%23b",
       number: 3,
     });
+    // A name the host would read as another repository or change request gets no link.
+    expect(
+      definition.changeRequestUrl({ host: "", repository: "team/%2E%2E/app", number: 3 }),
+    ).toBeNull();
+    const query = definitionFromManifest(
+      data({ changeRequestUrl: "{webUrl}/review?repo={repository}&id={number}" }),
+    );
+    expect(query.changeRequestUrl({ host: "", repository: "team/a&id=2", number: 17 })).toBeNull();
+    const built = query.changeRequestUrl({ host: "", repository: "team/app", number: 17 });
+    expect(built).toBe("https://perch.example/review?repo=team/app&id=17");
+    expect(query.parseChangeRequestUrl(new URL(`${built}&tab=1`))).toMatchObject({
+      repository: "team/app",
+      number: 17,
+    });
+    // Its repository ends at the next field, whichever comes first.
+    expect(
+      definitionFromManifest(
+        data({ changeRequestUrl: "{webUrl}/review?id={number}&repo={repository}" }),
+      ).parseChangeRequestUrl(new URL("https://perch.example/review?id=17&repo=team/app&tab=1")),
+    ).toMatchObject({ repository: "team/app", number: 17 });
+    // Only digits between the number and the repository: 17 in 30team/app reads as 1703.
+    expect(
+      changeRequestUrlReadsBack(data({ changeRequestUrl: "{webUrl}/{number}0{repository}" })),
+    ).toBe(false);
+    expect(changeRequestUrlReadsBack(data())).toBe(true);
     for (const other of [
       // A sibling file, not a query of the link: this template has no query of its own.
       "https://perch.example/team/app/review/12&notes.pdf",

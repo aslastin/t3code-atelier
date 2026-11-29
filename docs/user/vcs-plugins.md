@@ -289,7 +289,8 @@ such as `github`, or another installed plugin's.
   it. Leave `{repository}` out when the host numbers pull requests across repositories. With
   it, `remotes.match` needs a group named `repository`: the repository's path on the host,
   which every remote the pattern matches must name. Repository paths are compared without
-  regard to case.
+  regard to case. A path the link cannot carry as it is, such as one with `..` in it or `&` in
+  a query, gets no link, and no pull request is created for it.
 - `icon` is the host's mark, shown in Settings and on links to the host. `changeRequestIcon` is
   optional and marks links to its pull requests and a thread's pull request rows. Both follow
   the rules for a VCS plugin's icon.
@@ -313,8 +314,10 @@ host only finds pull requests, and without `findByBranch` T3 Code does not know 
 request or whether it merged. `{remoteBranch}` is the branch's name on the remote for Git, and the
 branch name T3 Code knows for a VCS plugin: map it in your script if the remote names it
 differently. `findByBranch` is asked again as the thread works, so keep it quick. Both
-commands get a branch name and no owner, so on Git a branch pushed to a fork gets no pull
-request found or created. T3 Code links a thread to its branch's pull request when it first
+commands get a branch name and no repository, so on Git a branch pushed to another repository
+than `origin`'s, such as a fork or a mirror, gets no pull request found or created.
+`remotes.match` tells the two apart, so let it match every spelling of the repository's remote,
+HTTPS and SSH alike. T3 Code links a thread to its branch's pull request when it first
 finds it open, and follows the thread's own branch: a pull request in a repository the project
 only tracks is not linked.
 

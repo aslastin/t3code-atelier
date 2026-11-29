@@ -636,9 +636,17 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
         // As `git worktree remove` without --force: local work keeps the checkout. Cleanup asks
         // for what it found to hold on this last look too: every command above took time.
         const unchanged = request.onlyIfUnchanged;
+        if (unchanged !== undefined) {
+          // The listing took time too: a folder gone or put in its place since would have the
+          // status below answer for nothing, or for the checkout around it.
+          const own = yield* detect(target);
+          if (own === null || (yield* real(own.root)) !== realTarget)
+            return yield* refuse(`${target} is not the ${manifest.label} checkout it was.`);
+        }
         if (
-          (request.force !== true || unchanged !== undefined) &&
-          (yield* fs.exists(target).pipe(Effect.orElseSucceed(() => false)))
+          unchanged !== undefined ||
+          (request.force !== true &&
+            (yield* fs.exists(target).pipe(Effect.orElseSucceed(() => false))))
         ) {
           const last = yield* json("status", VcsPluginStatusOutput, target);
           if (unchanged !== undefined && last.ref !== unchanged.refName)

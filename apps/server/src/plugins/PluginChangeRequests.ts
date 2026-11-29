@@ -54,6 +54,8 @@ export class PluginChangeRequests extends Context.Service<
       options?: { readonly refresh?: boolean },
     ) => Effect.Effect<{
       readonly provider: SourceControlProviderInfo;
+      /** The remote that names the repository on that host. */
+      readonly remoteUrl: string;
       readonly creates: boolean;
     } | null>;
     /**
@@ -249,7 +251,11 @@ const make = Effect.gen(function* () {
         .pipe(Effect.orElseSucceed(() => null));
       const context = handle?.context ?? null;
       if (context === null) return null;
-      return { provider: context.provider, creates: hostCreates(context.provider.kind) === true };
+      return {
+        provider: context.provider,
+        remoteUrl: context.remoteUrl,
+        creates: hostCreates(context.provider.kind) === true,
+      };
     },
   );
 
@@ -313,6 +319,18 @@ const make = Effect.gen(function* () {
             `${branch} has work that is not pushed, and its VCS plugin cannot push.`,
           );
         yield* ops.push({ cwd: input.cwd });
+        // The push went to the remote as it was then: one changed meanwhile names a repository
+        // the branch may not be in.
+        const pushed = yield* host(input.cwd, { refresh: true });
+        if (
+          pushed?.remoteUrl !== serving.remoteUrl ||
+          pushed.provider.kind !== serving.provider.kind
+        )
+          return yield* failure(
+            operation,
+            input.cwd,
+            `The repository's remote changed while ${branch} was pushed. Try again.`,
+          );
       }
       return yield* create({ ...input, branch, baseBranch });
     }),

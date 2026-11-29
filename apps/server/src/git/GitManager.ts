@@ -838,6 +838,25 @@ export const make = Effect.gen(function* () {
   const hostPlugins = Option.getOrUndefined(yield* Effect.serviceOption(HostPluginDrivers));
   const hostPluginLabel = (kind: string) =>
     hostPlugins?.entries().find((entry) => entry.kind === kind)?.data.label ?? kind;
+  // A host plugin's commands take a branch name and no repository, so a branch pushed to another
+  // repository than the one its host serves has no change request there to find or to open. The
+  // remote keys are the plugin's own reading of both remotes; the generic one decides without.
+  const pluginHostServesAnother = (
+    kind: string,
+    head: Pick<BranchHeadContext, "isCrossRepository"> &
+      Partial<Pick<BranchHeadContext, "headRemoteUrlKey" | "targetRemoteUrlKey">>,
+  ) =>
+    pluginChangeRequests?.hostCreates(kind) !== undefined &&
+    (head.headRemoteUrlKey != null && head.targetRemoteUrlKey != null
+      ? head.headRemoteUrlKey !== head.targetRemoteUrlKey
+      : head.isCrossRepository);
+  // With a host plugin installed, a create reads afresh which host serves the folder: the one
+  // kept for a few seconds may be the repository a remote named before it was changed.
+  const createProvider = (cwd: string) =>
+    sourceControlProviders.resolve({
+      cwd,
+      ...((hostPlugins?.entries().length ?? 0) > 0 ? { refresh: true } : {}),
+    });
   const changeRequestAuthoringHint = (kind: string) =>
     hostPlugins?.entries().find((entry) => entry.kind === kind)?.authoringHint ?? undefined;
   // Git fetches from a remote's first URL; `config --get` returns the last of several.
@@ -2232,10 +2251,12 @@ export const make = Effect.gen(function* () {
       | "headRepositoryNameWithOwner"
       | "headRepositoryOwnerLogin"
       | "isCrossRepository"
-    >,
+    > &
+      Partial<Pick<BranchHeadContext, "headRemoteUrlKey" | "targetRemoteUrlKey">>,
     ownerHeadSelector?: string,
   ) {
     const provider = yield* sourceControlProvider(cwd);
+    if (pluginHostServesAnother(provider.kind, headContext)) return null;
     const probe = headBranchProbe(provider, headContext.headSelectors, "open", ownerHeadSelector);
     for (const headSelector of probe.headSelectors) {
       const pullRequests = yield* provider.listChangeRequests({
@@ -2294,6 +2315,7 @@ export const make = Effect.gen(function* () {
     const parsedByNumber = new Map<number, PullRequestInfo>();
 
     const provider = yield* sourceControlProvider(cwd);
+    if (pluginHostServesAnother(provider.kind, headContext)) return null;
     const probe = headBranchProbe(
       provider,
       headContext.headSelectors,
@@ -2728,7 +2750,7 @@ export const make = Effect.gen(function* () {
       readonly headBranch: string;
     }) => Effect.Effect<{ readonly title: string; readonly body: string }, E>,
   ) {
-    const provider = yield* sourceControlProvider(cwd);
+    const provider = yield* createProvider(cwd);
     const terms = sourceControlDefinitions.get(provider.kind).changeRequest;
     const details = yield* gitCore.statusDetails(cwd);
     const branch = details.branch ?? fallbackBranch;
@@ -2754,15 +2776,7 @@ export const make = Effect.gen(function* () {
       pushRemoteRef ? { branch, ...pushRemoteRef } : { branch, upstreamRef: details.upstreamRef },
     );
 
-    // Atelier fork: a host plugin's commands take a branch name and no repository, so a branch
-    // pushed to another repository than the one its host serves would name the wrong one.
-    if (
-      pluginChangeRequests?.hostCreates(provider.kind) !== undefined &&
-      (headContext.isCrossRepository ||
-        (headContext.headRemoteUrlKey !== null &&
-          headContext.targetRemoteUrlKey !== null &&
-          headContext.headRemoteUrlKey !== headContext.targetRemoteUrlKey))
-    )
+    if (pluginHostServesAnother(provider.kind, headContext))
       return yield* new GitManagerError({
         operation: "runPrStep",
         cwd,
@@ -2927,7 +2941,7 @@ export const make = Effect.gen(function* () {
   ) {
     if (pluginChangeRequests === undefined || (hostPlugins?.entries().length ?? 0) === 0) return;
     // The host the create itself goes to, not the one status names for the branch's remote.
-    const provider = yield* sourceControlProvider(cwd);
+    const provider = yield* createProvider(cwd);
     const creates = pluginChangeRequests.hostCreates(provider.kind);
     if (creates === undefined) return;
     const label = hostPluginLabel(provider.kind);

@@ -287,7 +287,8 @@ describe("host plugins", () => {
       Effect.gen(function* () {
         const { providers, temp } = yield* setup({
           vcs: ["git"],
-          remoteMatch: "^https://git\\.perch\\.example/(?<repository>.+?)(?:\\.git)?$",
+          remoteMatch:
+            "^(?:https://git\\.perch\\.example/(?:scm/)?|git@git\\.perch\\.example:)(?<repository>.+?)(?:\\.git)?$",
         });
         const git = (cwd: string, ...args: string[]) =>
           NodeChildProcess.execFileSync("git", args, { cwd, stdio: "pipe" });
@@ -302,6 +303,16 @@ describe("host plugins", () => {
           ),
           "perch.example/team/app",
         );
+        // Two spellings of one repository key alike: a branch pushed over SSH is not taken for
+        // one in another repository.
+        for (const spelling of [
+          "https://git.perch.example/scm/team/app.git",
+          "git@git.perch.example:team/app.git",
+        ])
+          assert.strictEqual(
+            sourceControlDefinitions.repositoryKeyFromRemote(spelling),
+            "perch.example/team/app",
+          );
         // Another remote stays with the hosts T3 Code ships.
         const other = yield* temp("t3-git-other-");
         git(other, "init", "-b", "main");
@@ -336,6 +347,7 @@ describe("host plugins", () => {
         NodeFS.writeFileSync(`${repository}/.kite/HEAD`, "feature\n");
         assert.deepStrictEqual(yield* changeRequests.host(repository), {
           provider: { kind: PERCH, name: "Perch", baseUrl: "https://perch.example" },
+          remoteUrl: "kite://nest",
           creates: true,
         });
         assert.isNull(yield* changeRequests.find({ cwd: repository, branch: "feature" }));
@@ -590,6 +602,16 @@ describe("host plugins", () => {
           .pipe(Effect.flip);
         assert.include(noHost.message, "No host plugin serves this repository");
         assert.isFalse(fakeCalls(moved.repository).some((call) => call.startsWith("push")));
+
+        // The push went to the remote as it was: one changed meanwhile gets no change request.
+        const swapped = yield* setup();
+        NodeFS.writeFileSync(`${swapped.repository}/.kite/HEAD`, "feature\n");
+        NodeFS.writeFileSync(`${swapped.repository}/.kite/remote-after-push`, "kite://other\n");
+        const changed = yield* swapped.changeRequests
+          .pushAndCreate({ cwd: swapped.repository, title: "T", body: "B" })
+          .pipe(Effect.flip);
+        assert.include(changed.message, "remote changed while feature was pushed");
+        assert.isUndefined(fakeChangeRequest(swapped.installed, "feature"));
 
         // A remote that matches without naming the repository the link needs: nothing is
         // created, so a retry cannot open a second change request.

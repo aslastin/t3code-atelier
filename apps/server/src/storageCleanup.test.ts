@@ -383,7 +383,8 @@ const cleanupFixture = (
     // What it says from the second time it is asked, when that differs.
     let pluginPullRequestLater: PluginPullRequestState | undefined;
     // Runs while the host is asked the second time, as an edit saved meanwhile would.
-    let duringSecondPluginLookup: (() => void) | undefined;
+    let duringSecondPluginLookup: Effect.Effect<void> = Effect.void;
+    const pluginRemovals: Array<{ readonly path: string }> = [];
     let pluginLookups = 0;
     let pluginStatus = {
       refName: "feature",
@@ -559,8 +560,10 @@ const cleanupFixture = (
           listLocalBranchNames: () => Effect.sync(() => pluginStatus.repositoryBranches),
           // The project's own repository belongs to the Kite plugin.
           vcsKind: () => Effect.succeed("kite"),
-          removeWorktree: (input: { readonly path: string }) =>
-            fs.remove(input.path, { recursive: true }).pipe(Effect.orDie),
+          removeWorktree: (input: { readonly path: string }) => {
+            pluginRemovals.push(input);
+            return fs.remove(input.path, { recursive: true }).pipe(Effect.orDie);
+          },
         }),
       } as unknown as GitWorkflowService.GitWorkflowService["Service"]),
       // A plugin marker no Git fixture has; without `plugin`, listings still come from Git.
@@ -639,11 +642,11 @@ const cleanupFixture = (
       Effect.provideService(GitManager.GitManager, {
         invalidateStatus: () => Effect.void,
         branchPullRequest: (input: { readonly cwd: string; readonly branch: string }) =>
-          Effect.sync(() => {
+          Effect.gen(function* () {
             const state = pluginPullRequest;
             if (pluginPullRequestLater !== undefined) pluginPullRequest = pluginPullRequestLater;
             pluginLookups += 1;
-            if (pluginLookups === 2) duringSecondPluginLookup?.();
+            if (pluginLookups === 2) yield* duringSecondPluginLookup;
             return state !== null && input.cwd === pluginWorktree
               ? {
                   number: 41,
@@ -695,7 +698,8 @@ const cleanupFixture = (
         pluginPullRequest = next;
         pluginPullRequestLater = later;
       },
-      duringSecondPluginLookup: (run: () => void) => {
+      pluginRemovals: () => pluginRemovals,
+      duringSecondPluginLookup: (run: Effect.Effect<void>) => {
         duringSecondPluginLookup = run;
       },
       setPluginStatus: (next: typeof pluginStatus) => {
@@ -2391,6 +2395,23 @@ describe("VCS plugin worktrees", () => {
       reason: "Has uncommitted changes (1 file)",
     },
     {
+      // The host is asked first under the lease: what the thread records is read after it.
+      name: "a worktree whose thread took another branch while the host was asked again",
+      recreates: true,
+      pullRequest: "merged" as const,
+      movedMeanwhile: true,
+      reason: "Thread activity or shared worktree changed since check",
+    },
+    {
+      // So is the walk for a repository of its own, which the plugin lists as one untracked file.
+      name: "a worktree a repository was moved into while the host was asked again",
+      recreates: true,
+      pullRequest: "merged" as const,
+      keepWhen: "tracked-changes" as const,
+      nestedMeanwhile: true,
+      reason: "Contains a nested Git repository",
+    },
+    {
       name: "a worktree whose pull request merged but which holds changes",
       recreates: true,
       pullRequest: "merged" as const,
@@ -2436,13 +2457,37 @@ describe("VCS plugin worktrees", () => {
       });
       const editedMeanwhile = row.editedMeanwhile;
       if (editedMeanwhile)
-        fixture.duringSecondPluginLookup(() =>
-          fixture.setPluginStatus({
-            refName: "feature",
-            files: editedMeanwhile,
-            aheadCount: 0,
-            repositoryBranches: ["feature"],
-          }),
+        fixture.duringSecondPluginLookup(
+          Effect.sync(() =>
+            fixture.setPluginStatus({
+              refName: "feature",
+              files: editedMeanwhile,
+              aheadCount: 0,
+              repositoryBranches: ["feature"],
+            }),
+          ),
+        );
+      if (row.movedMeanwhile)
+        fixture.duringSecondPluginLookup(
+          Effect.sync(() => fixture.setThreads([{ ...thread, branch: "other" }])),
+        );
+      if (row.nestedMeanwhile)
+        fixture.duringSecondPluginLookup(
+          fixture.fs
+            .makeDirectory(`${fixture.pluginWorktree}/vendor/.git`, { recursive: true })
+            .pipe(
+              Effect.orDie,
+              Effect.tap(() =>
+                Effect.sync(() =>
+                  fixture.setPluginStatus({
+                    refName: "feature",
+                    files: [{ path: "vendor", untracked: true }],
+                    aheadCount: 0,
+                    repositoryBranches: ["feature"],
+                  }),
+                ),
+              ),
+            ),
         );
       const entry = (yield* fixture.service.runNow).entries.find(
         (candidate) => candidate.threadId === thread.id,
@@ -2459,6 +2504,11 @@ describe("VCS plugin worktrees", () => {
           : row.reason,
       });
       expect(yield* fixture.fs.exists(fixture.pluginWorktree)).toBe(row.removed !== true);
+      // The plugin's driver is told what to find again on its own last look.
+      if (row.removed)
+        expect(fixture.pluginRemovals()).toMatchObject([
+          { path: fixture.pluginWorktree, onlyIfUnchanged: { refName: "feature" } },
+        ]);
     }).pipe(Effect.provide(cleanupTestLayer)),
   );
 
@@ -2560,7 +2610,12 @@ describe("VCS plugin worktrees", () => {
 
   it.effect.each([
     // Clean, it is removed without force, so the plugin keeps work saved after this check.
-    { name: "a clean checkout", files: [], verdict: { keep: null, force: false } },
+    {
+      name: "a clean checkout",
+      files: [],
+      // The plugin's driver holds what was found here on its own last look.
+      verdict: { keep: null, force: false, onlyIfUnchanged: { refName: "feature" } },
+    },
     {
       name: "a clean checkout under a rule that keeps ignored files",
       files: [],
@@ -2624,13 +2679,14 @@ describe("VCS plugin worktrees", () => {
             repositoryPath: fixture.repo,
           }).pipe(
             Effect.map((decided) => {
-              verdict = { keep: decided.keep, force: decided.force };
+              verdict = decided;
               return { removed: [], kept: [] };
             }),
           ),
       });
       yield* fixture.service.runNow;
-      expect(verdict).toEqual(row.verdict);
+      expect(verdict).toMatchObject(row.verdict);
+      expect(Object.hasOwn(verdict as object, "onlyIfUnchanged")).toBe(row.verdict.keep === null);
     }).pipe(Effect.provide(cleanupTestLayer)),
   );
 

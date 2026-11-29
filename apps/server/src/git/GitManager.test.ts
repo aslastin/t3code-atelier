@@ -48,6 +48,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import { HostPluginDrivers } from "../plugins/HostPluginDrivers.ts";
+import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
 import {
   fromRunner,
   decodeJsonReply,
@@ -664,29 +665,36 @@ function makeManager(input?: {
   const layerHostPlugins =
     input?.hostAuthoringHint === undefined
       ? Layer.empty
-      : Layer.succeed(HostPluginDrivers, {
-          entries: () => [
-            {
-              kind: fakeProvider.kind,
-              data: {
-                id: fakeProvider.kind,
-                label: "Host",
-                vcs: ["git"],
-                remoteMatch: ".*",
-                webUrl: "https://host.example",
-                changeRequestUrl: "{webUrl}/{number}",
-                iconSvg: null,
-                changeRequestIconSvg: null,
+      : Layer.merge(
+          // A Git repository: its change requests are not read through a VCS plugin.
+          Layer.mock(PluginChangeRequests)({
+            handles: () => Effect.succeed(false),
+            hostCreates: () => true,
+          }),
+          Layer.succeed(HostPluginDrivers, {
+            entries: () => [
+              {
+                kind: fakeProvider.kind,
+                data: {
+                  id: fakeProvider.kind,
+                  label: "Host",
+                  vcs: ["git"],
+                  remoteMatch: ".*",
+                  webUrl: "https://host.example",
+                  changeRequestUrl: "{webUrl}/{number}",
+                  iconSvg: null,
+                  changeRequestIconSvg: null,
+                },
+                authoringHint: input.hostAuthoringHint ?? null,
+                commands: [],
+                instance: null,
               },
-              authoringHint: input.hostAuthoringHint ?? null,
-              commands: [],
-              instance: null,
-            },
-          ],
-          ready: Effect.void,
-          changes: Stream.empty,
-          subscribeChanges: Effect.succeed(Stream.empty),
-        });
+            ],
+            ready: Effect.void,
+            changes: Stream.empty,
+            subscribeChanges: Effect.succeed(Stream.empty),
+          }),
+        );
   const textGeneration = createTextGeneration(input?.textGeneration);
   const layerServerConfig = ServerConfig.layerTest(process.cwd(), {
     prefix: "t3-git-manager-test-",
@@ -5181,6 +5189,55 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
           (call) => call.baseRefName === "release" && call.headSelector === "feature/from-upstream",
         ),
       ).toBe(true);
+    }),
+  );
+
+  it.effect("finds and opens no host plugin change request for another repository's branch", () =>
+    Effect.gen(function* () {
+      const repoDir = yield* makeTempDir("t3code-git-manager-");
+      yield* initRepo(repoDir);
+      const originDir = yield* createBareRemote();
+      const mirrorDir = yield* createBareRemote();
+      yield* runGit(repoDir, ["remote", "add", "origin", originDir]);
+      yield* runGit(repoDir, ["push", "-u", "origin", "main"]);
+      yield* runGit(repoDir, ["remote", "add", "mirror", mirrorDir]);
+      yield* runGit(repoDir, ["checkout", "-b", "feature"]);
+      yield* runGit(repoDir, ["push", "-u", "mirror", "feature"]);
+      // The same path on another host: a host plugin's commands take the branch name alone, so
+      // the change request of the host's own `feature` would answer for this one.
+      yield* configureVisibleRemoteUrlWithLocalRewrite(
+        repoDir,
+        "origin",
+        "https://host.example/scm/team/app.git",
+        originDir,
+      );
+      yield* configureVisibleRemoteUrlWithLocalRewrite(
+        repoDir,
+        "mirror",
+        "https://other.example/scm/team/app.git",
+        mirrorDir,
+      );
+      const { manager, providerCalls } = yield* makeManager({
+        hostAuthoringHint: "",
+        providerScenario: {
+          prListOtherwise: [
+            {
+              number: 99,
+              title: "The host's own feature",
+              url: "https://host.example/99",
+              baseRefName: "main",
+              headRefName: "feature",
+              state: "open",
+            },
+          ],
+        },
+      });
+      expect(yield* manager.branchPullRequest({ cwd: repoDir, branch: "feature" })).toBeNull();
+      const refused = yield* runStackedAction(manager, { cwd: repoDir, action: "create_pr" }).pipe(
+        Effect.flip,
+      );
+      expect(refused.message).toContain("pushed to another repository");
+      expect(created(providerCalls)).toEqual([]);
     }),
   );
 
