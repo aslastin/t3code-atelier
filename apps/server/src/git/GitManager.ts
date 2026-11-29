@@ -337,6 +337,8 @@ interface PullRequestInfo extends OpenPrInfo, PullRequestHeadRemoteInfo {
   mergedAt?: string | null;
   updatedAt: Option.Option<DateTime.Utc>;
   headSha?: string | undefined;
+  /** Atelier fork: what a host plugin's lookup says it changes. */
+  changes?: ChangeRequestChanges | undefined;
 }
 
 interface NotedPullRequestState extends Pick<PullRequestInfo, "url" | "number" | "state"> {
@@ -581,6 +583,7 @@ function toPullRequestInfo(summary: ChangeRequest): PullRequestInfo {
     ...(summary.headRepositoryOwnerLogin !== undefined
       ? { headRepositoryOwnerLogin: summary.headRepositoryOwnerLogin }
       : {}),
+    ...(summary.changes !== undefined ? { changes: summary.changes } : {}),
   };
 }
 
@@ -3489,6 +3492,7 @@ export const make = Effect.gen(function* () {
       closedAt: latest.closedAt ?? null,
       mergedAt: latest.mergedAt ?? null,
       headSha: latest.headSha ?? null,
+      ...(latest.changes !== undefined ? { changes: latest.changes } : {}),
       // Hosting CLIs may target upstream; the PR URL identifies its actual repository.
       repositoryKey: pullRequestRepositoryKey(latest.url),
     };

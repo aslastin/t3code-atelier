@@ -11545,15 +11545,15 @@
   "f9d3262e4af5fe37": "Ogiltigt manifest",
   "2f534072153fe558": "Avstängd",
   "4421add30153d1af": "Värdplugin. Dess pull requests öppnas i webbläsaren.",
-  "1429bcf7bb4afc35": [
-    "Kontrollpunkter: ",
+  "85eb1b4527ad2c19": [
+    "VCS-plugin. Kontrollpunkter: ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "96fac19b641f3ecd": "Inga kontrollpunkter: turer i dess förråd kan inte jämföras eller återställas.",
+  "b058b0a693959368": "VCS-plugin. Inga kontrollpunkter: turer i dess förråd kan inte jämföras eller återställas.",
   "8a488bb98b2d5da2": [
     "Senaste felet i ",
     {

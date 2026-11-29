@@ -148,6 +148,8 @@ export type HostPluginDefinitionData = typeof HostPluginDefinitionData.Type;
 export const PluginCheckOutput = Schema.Struct({
   version: Schema.String,
   problems: Schema.Array(Schema.String),
+  /** The account the plugin's tools are signed in as, for Settings. */
+  account: Schema.optionalKey(Schema.String),
 });
 export type PluginCheckOutput = typeof PluginCheckOutput.Type;
 
@@ -301,6 +303,8 @@ export const PluginSummary = Schema.Struct({
   enabled: Schema.Boolean,
   status: PluginStatus,
   version: Schema.NullOr(Schema.String),
+  /** The account its tools are signed in as, when `check` says. */
+  account: Schema.optionalKey(Schema.String),
   /** Manifest errors and the problems `check` printed, for Settings. */
   problems: Schema.Array(Schema.String),
   /** Parts of the manifest this server ignored, such as an unknown command or a typo in one. */

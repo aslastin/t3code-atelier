@@ -32,6 +32,7 @@ import { Input } from "../ui/input";
 import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { RedactedSensitiveText } from "./RedactedSensitiveText";
 
 // Atelier fork: plugins installed on the environment, with the way in and out. VCS plugins are
 // listed with the version control systems and host plugins with the other hosts.
@@ -156,13 +157,31 @@ function PluginRow({
             <p className="text-xs leading-normal text-muted-foreground/80">
               {plugin.checkpoints.length > 0 ? (
                 <T>
-                  Checkpoints: <Var>{plugin.checkpoints.join(", ")}</Var>
+                  VCS plugin. Checkpoints: <Var>{plugin.checkpoints.join(", ")}</Var>
                 </T>
               ) : (
-                <T>No checkpoints: turns in its repositories cannot be diffed or rolled back.</T>
+                <T>
+                  VCS plugin. No checkpoints: turns in its repositories cannot be diffed or rolled
+                  back.
+                </T>
               )}
             </p>
           )}
+          {plugin.account && plugin.status === "available" ? (
+            <p className="text-xs leading-normal text-muted-foreground/80">
+              <T>
+                Authenticated as{" "}
+                <Var>
+                  <RedactedSensitiveText
+                    value={plugin.account}
+                    ariaLabel={gt("Toggle source control account visibility")}
+                    revealTooltip={gt("Click to reveal account")}
+                    hideTooltip={gt("Click to hide account")}
+                  />
+                </Var>
+              </T>
+            </p>
+          ) : null}
           {plugin.uncheckpointedProjects && plugin.uncheckpointedProjects.length > 0 ? (
             <div className="flex gap-2 rounded-md border border-warning/35 bg-warning-surface px-2.5 py-2 text-xs leading-normal">
               <TriangleAlertIcon

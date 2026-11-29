@@ -1,11 +1,29 @@
-import type { ThreadPullRequestSnapshot } from "@t3tools/contracts";
+import type { ChangeRequestChanges, ThreadPullRequestSnapshot } from "@t3tools/contracts";
 
 import type { GitBranchPullRequest } from "../git/GitManager.ts";
 
+const sameCount = (
+  left: ChangeRequestChanges["breakdown"]["code"],
+  right: ChangeRequestChanges["breakdown"]["code"],
+) => left.additions === right.additions && left.deletions === right.deletions;
+
+function sameChanges(previous: ThreadPullRequestSnapshot, changes: ChangeRequestChanges): boolean {
+  const breakdown = previous.changeBreakdown;
+  return (
+    previous.changedFiles === changes.changedFiles &&
+    previous.additions === changes.additions &&
+    previous.deletions === changes.deletions &&
+    breakdown != null &&
+    (["code", "tests", "mocks", "generated", "docs"] as const).every((kind) =>
+      sameCount(breakdown[kind], changes.breakdown[kind]),
+    )
+  );
+}
+
 /**
  * Atelier fork: a thread link's snapshot for a host plugin's change request, which the host
- * reports by branch without any timestamps. The moment T3 Code first saw a state stands in for
- * when it changed, so a merged or closed change request settles like any other.
+ * reports by branch without timestamps: when T3 Code first saw a state stands in for when it
+ * changed. A lookup may leave the counts out: the last ones stay, and never move those times.
  */
 export function pluginPullRequestSnapshotFields(
   previous: ThreadPullRequestSnapshot | null,
@@ -17,28 +35,39 @@ export function pluginPullRequestSnapshotFields(
     previous.state === found.state &&
     previous.title === found.title &&
     previous.baseBranch === found.baseRef &&
-    previous.headBranch === found.headRef &&
-    previous.changedFiles === found.changes?.changedFiles &&
-    previous.additions === found.changes?.additions &&
-    previous.deletions === found.changes?.deletions;
+    previous.headBranch === found.headRef;
   const seenAt = unchanged ? (previous.updatedAt ?? nowIso) : nowIso;
   const terminalAt = (kept: string | null | undefined) => (unchanged ? (kept ?? seenAt) : seenAt);
+  const changes = found.changes;
   return {
     state: found.state,
     title: found.title,
     headBranch: found.headRef,
     baseBranch: found.baseRef,
     isDraft: false,
-    updatedAt: seenAt,
+    // A push shows as other counts: the change request was updated then.
+    updatedAt:
+      changes !== undefined && previous !== null && !sameChanges(previous, changes)
+        ? nowIso
+        : seenAt,
     closedAt: found.state === "closed" ? terminalAt(previous?.closedAt) : null,
     mergedAt: found.state === "merged" ? terminalAt(previous?.mergedAt) : null,
-    ...(found.changes === undefined
-      ? {}
-      : {
-          changedFiles: found.changes.changedFiles,
-          additions: found.changes.additions,
-          deletions: found.changes.deletions,
-          changeBreakdown: found.changes.breakdown,
-        }),
+    ...(changes !== undefined
+      ? {
+          changedFiles: changes.changedFiles,
+          additions: changes.additions,
+          deletions: changes.deletions,
+          changeBreakdown: changes.breakdown,
+        }
+      : previous?.changedFiles === undefined
+        ? {}
+        : {
+            changedFiles: previous.changedFiles,
+            ...(previous.additions === undefined ? {} : { additions: previous.additions }),
+            ...(previous.deletions === undefined ? {} : { deletions: previous.deletions }),
+            ...(previous.changeBreakdown == null
+              ? {}
+              : { changeBreakdown: previous.changeBreakdown }),
+          }),
   };
 }

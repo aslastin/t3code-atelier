@@ -108,6 +108,8 @@ interface PluginEntry {
   readonly enabled: boolean;
   readonly status: PluginStatus;
   readonly version: string | null;
+  /** The account `check` said its tools are signed in as. */
+  readonly account: string | null;
   readonly problems: ReadonlyArray<string>;
   readonly lastError: PluginSummary["lastError"];
   readonly checkedAt: string | null;
@@ -159,6 +161,7 @@ const summarize = (entry: PluginEntry): PluginSummary => {
     enabled: entry.enabled,
     status: entry.status,
     version: entry.version,
+    ...(entry.account === null ? {} : { account: entry.account }),
     problems: [...entry.manifestErrors, ...entry.problems],
     ...(entry.manifestNotes.length > 0 ? { notes: entry.manifestNotes } : {}),
     lastError: entry.lastError,
@@ -364,6 +367,7 @@ const make = Effect.gen(function* () {
       enabled,
       status: valid === null ? "invalid" : enabled ? "checking" : "disabled",
       version: null,
+      account: null,
       problems: [],
       lastError: null,
       checkedAt: null,
@@ -418,12 +422,14 @@ const make = Effect.gen(function* () {
         ...entry,
         status: "unavailable",
         version: null,
+        account: null,
         problems: [`check failed: ${result.failure.message}`],
         checkedAt,
         driver: null,
         host: null,
       } satisfies PluginEntry;
     const { version } = result.success;
+    const account = result.success.account?.trim() || null;
     const problems = result.success.problems.map(
       (problem) => problem.trim() || "The plugin's check reported a problem without describing it.",
     );
@@ -432,12 +438,13 @@ const make = Effect.gen(function* () {
         ...entry,
         status: "unavailable",
         version,
+        account,
         problems,
         checkedAt,
         driver: null,
         host: null,
       } satisfies PluginEntry;
-    return yield* withDriver(entry, manifest, version, checkedAt);
+    return yield* withDriver({ ...entry, account }, manifest, version, checkedAt);
   }, Effect.provideContext(services));
 
   /** An entry whose check passed, with its driver. */
@@ -722,7 +729,7 @@ const make = Effect.gen(function* () {
             checked.status === "available"
               ? (yield* sameManifest(path.join(directory, id))) && installed.manifest !== null
                 ? yield* withDriver(
-                    installed,
+                    { ...installed, account: checked.account },
                     installed.manifest!,
                     checked.version!,
                     checked.checkedAt!,
@@ -732,6 +739,7 @@ const make = Effect.gen(function* () {
                   ...installed,
                   status: checked.status,
                   version: checked.version,
+                  account: checked.account,
                   problems: checked.problems,
                   checkedAt: checked.checkedAt,
                 },

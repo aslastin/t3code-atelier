@@ -453,7 +453,7 @@ fs.appendFileSync(path.join(dir, "calls.log"), JSON.stringify([command, ...args]
 
 switch (command) {
   case "check":
-    out({ version: "0.4.0", problems: [] });
+    out({ version: "0.4.0", problems: [], account: " wren " });
     break;
   case "create": {
     const [base, title, bodyFile, branch, repository] = args;

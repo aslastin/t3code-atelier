@@ -479,9 +479,14 @@ export function SourceControlSettingsPanel() {
   const result = discovery.data ?? EMPTY_DISCOVERY_RESULT;
   const hasVersionControlSystems = result.versionControlSystems.length > 0;
   const hasDiscoveryItems = hasVersionControlSystems || result.sourceControlProviders.length > 0;
-  const isInitialScanPending = discovery.isPending && discovery.data === null;
+  // A scan retried after a failure keeps the page, and with it a path typed into an import form.
+  const isInitialScanPending =
+    discovery.isPending && discovery.data === null && discovery.error === null;
   // Atelier fork: plugins are listed with what they add to, and each list imports its own kind.
   const pluginsAdvertised = environment?.serverConfig?.environment.capabilities.vcsPlugins === true;
+  // A server from before host plugins sends no list of them, and would import any kind.
+  const hostPluginsAdvertised =
+    pluginsAdvertised && environment?.serverConfig?.hostPlugins !== undefined;
   const plugins = usePlugins(environmentId, pluginsAdvertised);
   const handleScan = () => {
     discovery.refresh();
@@ -619,7 +624,7 @@ export function SourceControlSettingsPanel() {
             <SettingsSection
               id={hasDiscoveryItems ? searchableSetting("source-control").id : undefined}
               title={`${gt("Version Control")}${environmentSuffix}`}
-              headerAction={scanButton}
+              headerAction={hasDiscoveryItems ? scanButton : null}
             >
               {result.versionControlSystems.map((item) => (
                 <DiscoveryItemRow key={`vcs:${item.kind}`} item={item} />
@@ -629,6 +634,7 @@ export function SourceControlSettingsPanel() {
               ) : null}
               {pluginsAdvertised ? (
                 <PluginRows
+                  key={`vcs-plugins:${environmentId}`}
                   environmentId={environmentId}
                   kind="vcs"
                   plugins={plugins.vcs}
@@ -638,7 +644,7 @@ export function SourceControlSettingsPanel() {
             </SettingsSection>
           ) : null}
 
-          {result.sourceControlProviders.length > 0 || pluginsAdvertised ? (
+          {result.sourceControlProviders.length > 0 || hostPluginsAdvertised ? (
             <SettingsSection
               id={
                 hasVersionControlSystems || !hasDiscoveryItems
@@ -671,8 +677,9 @@ export function SourceControlSettingsPanel() {
                   {hostSettingsPanel(item)}
                 </DiscoveryItemRow>
               ))}
-              {pluginsAdvertised ? (
+              {hostPluginsAdvertised ? (
                 <PluginRows
+                  key={`host-plugins:${environmentId}`}
                   environmentId={environmentId}
                   kind="host"
                   plugins={plugins.hosts}

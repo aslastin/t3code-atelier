@@ -26,8 +26,16 @@ function pluginStatusText(plugin: PluginSummary): string {
       if (plugin.kind === "host")
         return m(msg("Host plugin. Its pull requests open in the browser."));
       return plugin.checkpoints.length > 0
-        ? m(msg("Checkpoints: {strategies}", { strategies: plugin.checkpoints.join(", ") }))
-        : m(msg("No checkpoints: turns in its repositories cannot be diffed or rolled back."));
+        ? m(
+            msg("VCS plugin. Checkpoints: {strategies}", {
+              strategies: plugin.checkpoints.join(", "),
+            }),
+          )
+        : m(
+            msg(
+              "VCS plugin. No checkpoints: turns in its repositories cannot be diffed or rolled back.",
+            ),
+          );
     default:
       return m(msg("Unavailable"));
   }
@@ -37,6 +45,9 @@ function pluginStatusText(plugin: PluginSummary): string {
 const pluginSummary = (plugin: PluginSummary) =>
   [
     pluginStatusText(plugin),
+    ...(plugin.account && plugin.status === "available"
+      ? [m(msg("Authenticated as {account}", { account: plugin.account }))]
+      : []),
     ...(plugin.uncheckpointedProjects && plugin.uncheckpointedProjects.length > 0
       ? [
           m(

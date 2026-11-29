@@ -11538,15 +11538,15 @@
   "f9d3262e4af5fe37": "Ungültiges Manifest",
   "2f534072153fe558": "Ausgeschaltet",
   "4421add30153d1af": "Host-Plugin. Seine Pull-Requests öffnen sich im Browser.",
-  "1429bcf7bb4afc35": [
-    "Checkpoints: ",
+  "85eb1b4527ad2c19": [
+    "VCS-Plugin. Checkpoints: ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "96fac19b641f3ecd": "Keine Checkpoints: Turns in seinen Repositorys lassen sich weder vergleichen noch zurücksetzen.",
+  "b058b0a693959368": "VCS-Plugin. Keine Checkpoints: Turns in seinen Repositorys lassen sich weder vergleichen noch zurücksetzen.",
   "8a488bb98b2d5da2": [
     "Letzter Fehler in ",
     {

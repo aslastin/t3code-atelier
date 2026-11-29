@@ -11532,15 +11532,15 @@
   "f9d3262e4af5fe37": "Manifiesto no válido",
   "2f534072153fe558": "Desactivado",
   "4421add30153d1af": "Plugin de host. Sus pull requests se abren en el navegador.",
-  "1429bcf7bb4afc35": [
-    "Puntos de control: ",
+  "85eb1b4527ad2c19": [
+    "Plugin de VCS. Puntos de control: ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "96fac19b641f3ecd": "Sin puntos de control: los turnos en sus repositorios no se pueden comparar ni revertir.",
+  "b058b0a693959368": "Plugin de VCS. Sin puntos de control: los turnos en sus repositorios no se pueden comparar ni revertir.",
   "8a488bb98b2d5da2": [
     "Último error en ",
     {

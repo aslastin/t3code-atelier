@@ -11537,15 +11537,15 @@
   "f9d3262e4af5fe37": "Manifeste non valide",
   "2f534072153fe558": "Désactivé",
   "4421add30153d1af": "Plugin d’hôte. Ses pull requests s’ouvrent dans le navigateur.",
-  "1429bcf7bb4afc35": [
-    "Points de contrôle : ",
+  "85eb1b4527ad2c19": [
+    "Plugin VCS. Points de contrôle : ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "96fac19b641f3ecd": "Aucun point de contrôle : les tours dans ses dépôts ne peuvent être ni comparés ni annulés.",
+  "b058b0a693959368": "Plugin VCS. Aucun point de contrôle : les tours dans ses dépôts ne peuvent être ni comparés ni annulés.",
   "8a488bb98b2d5da2": [
     "Dernière erreur dans ",
     {

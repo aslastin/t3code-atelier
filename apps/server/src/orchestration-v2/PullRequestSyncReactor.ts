@@ -553,6 +553,9 @@ export const make = Effect.gen(function* () {
       }
       missing.delete(key);
       const pullRequest = found;
+      // A status read compares with the state last noted: one closed here and reopened later
+      // must read as a change then, though no status read saw it closed.
+      yield* git.notePullRequestState(pullRequest);
       yield* Effect.forEach(
         entries,
         (entry) =>

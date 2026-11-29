@@ -256,6 +256,7 @@ const makeHarness = Effect.fn("makePullRequestSyncHarness")(function* (options: 
     }),
     Layer.mock(GitManager.GitManager)({
       subscribePullRequestStateChanges: Effect.succeed(Stream.empty),
+      notePullRequestState: () => Effect.void,
       threadBranchPullRequest: (threadId) =>
         Effect.sync(() => options.threadBranchPullRequest?.(threadId) ?? null),
     }),
@@ -745,7 +746,8 @@ describe("PullRequestSyncReactor", () => {
         repository: "nest",
         url: "https://perch.example/nest/review/41",
       });
-      let state: "open" | "merged" = "open";
+      let state: "open" | "closed" | "merged" = "open";
+      let changes: GitManager.GitBranchPullRequest["changes"];
       const failedLookup = (): number => {
         throw new Error("The thread's folder is gone.");
       };
@@ -766,6 +768,7 @@ describe("PullRequestSyncReactor", () => {
           state,
           updatedAt: null,
           repositoryKey: "perch.example/nest",
+          changes,
         }),
       });
 
@@ -799,19 +802,67 @@ describe("PullRequestSyncReactor", () => {
           ],
         );
 
-        // Once it merges, the moment it was seen merged stands in for the merge time.
-        yield* Ref.set(
-          fixture.snapshots,
-          makeSnapshot([makeThread("owner", { pullRequests: [{ ...link, snapshot: opened }] })]),
-        );
+        const resync = Effect.fnUntraced(function* (
+          snapshot: ThreadPullRequestSnapshot,
+          minutes = 1,
+        ) {
+          yield* Ref.set(
+            fixture.snapshots,
+            makeSnapshot([makeThread("owner", { pullRequests: [{ ...link, snapshot }] })]),
+          );
+          yield* Ref.set(fixture.syncCommands, []);
+          yield* sweepFor(fixture, reactor, minutes);
+          return (yield* Ref.get(fixture.syncCommands)).map((command) => command.snapshot);
+        });
+        const sweptAt = (sweeps: number) =>
+          DateTime.formatIso(DateTime.makeUnsafe(Date.parse(NOW) + sweeps * 60_000));
+        const count = (additions: number, deletions: number) => ({ additions, deletions });
+        const changesOf = (code: number): NonNullable<typeof changes> => ({
+          changedFiles: 2,
+          additions: code + 2,
+          deletions: 1,
+          breakdown: {
+            code: count(code, 1),
+            tests: count(0, 0),
+            mocks: count(0, 0),
+            generated: count(0, 0),
+            docs: count(2, 0),
+          },
+        });
+
+        // What it changes is optional in a lookup. Other counts read as an update, and a
+        // lookup that leaves them out next keeps the last ones and changes nothing.
+        changes = changesOf(3);
+        const [counted] = yield* resync(opened);
+        assert.deepInclude(counted, {
+          updatedAt: sweptAt(1),
+          changedFiles: 2,
+          additions: 5,
+          deletions: 1,
+          changeBreakdown: changes.breakdown,
+        });
+        changes = undefined;
+        assert.deepStrictEqual(yield* resync(counted!), []);
+
+        // Once it closes, the moment it was seen closed stands in for the time it closed, and
+        // counts that change later do not move it.
+        state = "closed";
+        const [closed] = yield* resync(counted!);
+        assert.deepInclude(closed, { state: "closed", closedAt: sweptAt(3), additions: 5 });
+        // A closed one is read again a quarter of an hour later.
+        changes = changesOf(7);
+        assert.deepInclude((yield* resync(closed!, 15))[0], {
+          closedAt: sweptAt(3),
+          updatedAt: sweptAt(18),
+          additions: 9,
+        });
+
+        // So does one that merges.
         state = "merged";
-        yield* Ref.set(fixture.syncCommands, []);
-        yield* sweepAgain(fixture, reactor);
-        const mergedAt = DateTime.formatIso(DateTime.makeUnsafe(Date.parse(NOW) + 60_000));
-        assert.deepInclude((yield* Ref.get(fixture.syncCommands))[0]?.snapshot, {
+        assert.deepInclude((yield* resync(opened))[0], {
           state: "merged",
-          mergedAt,
-          updatedAt: mergedAt,
+          mergedAt: sweptAt(19),
+          updatedAt: sweptAt(19),
         });
       }).pipe(Effect.provide(fixture.layer));
     }).pipe(Effect.scoped),

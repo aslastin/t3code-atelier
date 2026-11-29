@@ -11537,15 +11537,15 @@
   "f9d3262e4af5fe37": "Manifesto inválido",
   "2f534072153fe558": "Desativado",
   "4421add30153d1af": "Plugin de host. Os pull requests dele abrem no navegador.",
-  "1429bcf7bb4afc35": [
-    "Checkpoints: ",
+  "85eb1b4527ad2c19": [
+    "Plugin de VCS. Checkpoints: ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "96fac19b641f3ecd": "Sem checkpoints: os turnos em seus repositórios não podem ser comparados nem revertidos.",
+  "b058b0a693959368": "Plugin de VCS. Sem checkpoints: os turnos em seus repositórios não podem ser comparados nem revertidos.",
   "8a488bb98b2d5da2": [
     "Último erro em ",
     {

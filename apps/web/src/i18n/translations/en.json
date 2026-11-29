@@ -11547,15 +11547,15 @@
   "f9d3262e4af5fe37": "Invalid manifest",
   "2f534072153fe558": "Turned off",
   "4421add30153d1af": "Host plugin. Its pull requests open in the browser.",
-  "1429bcf7bb4afc35": [
-    "Checkpoints: ",
+  "85eb1b4527ad2c19": [
+    "VCS plugin. Checkpoints: ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "96fac19b641f3ecd": "No checkpoints: turns in its repositories cannot be diffed or rolled back.",
+  "b058b0a693959368": "VCS plugin. No checkpoints: turns in its repositories cannot be diffed or rolled back.",
   "8a488bb98b2d5da2": [
     "Last error in ",
     {

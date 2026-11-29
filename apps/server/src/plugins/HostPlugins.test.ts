@@ -132,7 +132,13 @@ describe("host plugins", () => {
           ["kite"],
         );
         const summary = imported.hosts?.find((plugin) => plugin.id === "perch");
-        assert.deepInclude(summary, { kind: "host", status: "available", version: "0.4.0" });
+        assert.deepInclude(summary, {
+          kind: "host",
+          status: "available",
+          version: "0.4.0",
+          // The account its check names, for Settings to show who is signed in.
+          account: "wren",
+        });
         assert.include(summary?.host?.changeRequestIconSvg ?? "", "<svg");
         assert.strictEqual(hosts.entries()[0]?.authoringHint, FAKE_HOST_AUTHORING_HINT);
         assert.strictEqual(sourceControlDefinitions.find("perch")?.label, "Perch");
