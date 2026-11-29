@@ -249,6 +249,16 @@ export const HostPluginFindByBranchOutput = Schema.NullOr(
     title: Schema.optionalKey(Schema.String),
     /** The branch the change request targets, when the host says. */
     base: Schema.optionalKey(TrimmedNonEmptyString),
+    /** Every file it changes with its line counts, for the totals and their split by kind. */
+    files: Schema.optionalKey(
+      Schema.Array(
+        Schema.Struct({
+          path: TrimmedNonEmptyString,
+          additions: NonNegativeInt,
+          deletions: NonNegativeInt,
+        }),
+      ),
+    ),
   }),
 );
 export type HostPluginFindByBranchOutput = typeof HostPluginFindByBranchOutput.Type;
@@ -332,6 +342,8 @@ export const PluginListInput = Schema.Struct({});
 export const PluginImportInput = Schema.Struct({
   /** A folder on the environment's machine. */
   path: TrimmedNonEmptyString.check(Schema.isMaxLength(4_096)),
+  /** The kind the importer asked for: a folder holding the other kind is refused. */
+  kind: Schema.optionalKey(PluginKind),
 });
 export type PluginImportInput = typeof PluginImportInput.Type;
 export const PluginIdInput = Schema.Struct({ id: TrimmedNonEmptyString });

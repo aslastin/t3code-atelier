@@ -1,17 +1,22 @@
 import { resolvePullRequestDetailChecks } from "@t3tools/client-runtime/pull-request-checks";
 import {
-  hostPluginChangeRequestIconSvg,
   sourceControlClients,
+  UNKNOWN_BASE_BRANCH,
 } from "@t3tools/client-runtime/source-control-clients";
-import { HostPluginIcon } from "../HostPluginIcon";
 import { changeRequestTermKind } from "../pullRequest/changeRequestTerm";
 import { T, useGT, useMessages, Var } from "gt-react";
+import { ChangeBreakdownGrid } from "../pullRequest/ChangeBreakdownGrid";
 import { PullRequestChangeBreakdownRows } from "../pullRequest/PullRequestChangeBreakdownStat";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ProjectId, PullRequestRef } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  ProjectId,
+  PullRequestRef,
+  ThreadPullRequestSnapshot,
+} from "@t3tools/contracts";
 import {
   ArrowUpRightIcon,
   EyeIcon,
@@ -94,6 +99,7 @@ export function ThreadDetailsPrRow({
   pr,
   number,
   reference: linkedReference,
+  snapshot = null,
   status,
   project,
   label,
@@ -106,6 +112,8 @@ export function ThreadDetailsPrRow({
   pr: ThreadPr;
   number: number;
   reference?: Pick<PullRequestRef, "host" | "repository" | "number"> | null;
+  /** The thread link's last synced state: all a host plugin's pull request can be shown from. */
+  snapshot?: ThreadPullRequestSnapshot | null;
   status: PrStatusIndicator | null;
   project: EnvironmentProject | null;
   label: string;
@@ -121,12 +129,11 @@ export function ThreadDetailsPrRow({
   const supportsPullRequests = serverConfigs.get(environmentId) !== undefined;
   const repository = sourceControlClients.repositorySelector(project?.repositoryIdentity);
   // Atelier fork: a host plugin's pull request cannot be read by the server, only found by its
-  // branch, so the row shows what status found and asks for no detail. Its icon marks the row.
+  // branch, so the row shows what status found and asks for no detail.
   const pluginHost =
     (pr ? sourceControlClients.findByChangeRequestUrl(pr.url) : undefined) ??
     sourceControlClients.find(project?.repositoryIdentity?.provider ?? "");
   const opensInBrowser = pluginHost?.changeRequestsOpenInBrowser === true;
-  const hostPluginIcon = pluginHost ? hostPluginChangeRequestIconSvg(pluginHost) : null;
   const reference: PullRequestRef | null =
     supportsPullRequests && project !== null && !opensInBrowser
       ? linkedReference
@@ -288,7 +295,22 @@ export function ThreadDetailsPrRow({
     statePresentation ??
     (pr ? resolvePullRequestState({ state: pr.state, isDraft: pr.isDraft === true }, m) : null)
   )?.label.toLowerCase();
-  const title = (detail?.title ?? pr?.title)?.trim();
+  const title = (detail?.title ?? pr?.title ?? snapshot?.title)?.trim();
+  // Atelier fork: a host plugin's pull request is shown as a read one is, from what its branch
+  // lookup found: the server can ask its host for no more.
+  const pluginState = pr ?? snapshot;
+  const pluginCard =
+    opensInBrowser && pluginState !== null && title
+      ? {
+          title,
+          state: resolvePullRequestState(
+            { state: pluginState.state, isDraft: pluginState.isDraft === true },
+            m,
+          ),
+          base: pr?.baseRef ?? snapshot?.baseBranch ?? UNKNOWN_BASE_BRANCH,
+          head: pr?.headRef ?? snapshot?.headBranch ?? "",
+        }
+      : null;
   const openAriaLabel =
     stateLabel && title
       ? gt(
@@ -311,7 +333,61 @@ export function ThreadDetailsPrRow({
             );
 
   const rowTooltip =
-    detail === null || statePresentation === null ? (
+    pluginCard !== null ? (
+      <TooltipPopup
+        side="top"
+        align="start"
+        sideOffset={4}
+        variant="glass"
+        className="max-w-80 text-left whitespace-normal"
+      >
+        <div className="flex min-w-0 max-w-80 flex-col gap-2 px-1 py-2">
+          <div className="flex min-w-0 items-baseline gap-1.5 text-xs leading-none">
+            <span className="min-w-0 truncate font-medium text-foreground">{pluginCard.title}</span>
+            <span className="shrink-0 text-muted-foreground">#{number}</span>
+          </div>
+          <div className="grid gap-1.5 pl-0.5 text-xs text-muted-foreground">
+            <div className="flex min-w-0 items-center gap-2">
+              <pluginCard.state.Icon
+                aria-hidden
+                className={cn("size-3 shrink-0", pluginCard.state.toneClassName)}
+              />
+              <div className="min-w-0 truncate text-foreground/75">{pluginCard.state.label}</div>
+            </div>
+            {pluginCard.head ? (
+              <div className="flex min-w-0 items-center gap-2">
+                <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
+                <div className="min-w-0 truncate text-foreground/75">
+                  {pluginCard.base === UNKNOWN_BASE_BRANCH
+                    ? pluginCard.head
+                    : `${pluginCard.base} ← ${pluginCard.head}`}
+                </div>
+              </div>
+            ) : null}
+            {snapshot?.changedFiles === undefined ? null : (
+              <div className="flex min-w-0 items-center gap-2">
+                <FileDiffIcon className="size-3 shrink-0 stroke-muted-foreground" />
+                <div className="min-w-0 flex items-baseline gap-1 truncate text-foreground/75">
+                  {gt("{count, plural, one {{formatted} file} other {{formatted} files}}", {
+                    count: snapshot.changedFiles,
+                    formatted: snapshot.changedFiles.toLocaleString(),
+                  })}
+                  <PullRequestDiffStat
+                    additions={snapshot.additions ?? 0}
+                    deletions={snapshot.deletions ?? 0}
+                  />
+                </div>
+              </div>
+            )}
+            {snapshot?.changeBreakdown ? (
+              <div className="pl-5 text-foreground/75">
+                <ChangeBreakdownGrid breakdown={snapshot.changeBreakdown} />
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </TooltipPopup>
+    ) : detail === null || statePresentation === null ? (
       <TooltipPopup side="top">
         {status?.tooltip ??
           gt(
@@ -520,9 +596,6 @@ export function ThreadDetailsPrRow({
         }
       >
         {icon}
-        {hostPluginIcon === null ? null : (
-          <HostPluginIcon svg={hostPluginIcon} className="size-3.5" />
-        )}
         <span
           className={cn(
             "min-w-0 flex-1 text-left",
@@ -580,6 +653,16 @@ export function ThreadDetailsPrRow({
                 <TooltipPopup side="top">{trailingAction.tooltip}</TooltipPopup>
               </Tooltip>
             ) : null}
+          </div>
+        </div>
+      ) : pluginCard !== null ? (
+        <div className="pb-1.5">
+          {openRow(pluginCard.title, "row", true)}
+          <div className="flex h-5 min-w-0 items-center gap-0.5 ps-9 pe-2.5 text-xs text-muted-foreground">
+            <span aria-hidden className="me-1 shrink-0 tabular-nums">
+              #{number}
+            </span>
+            {watchControl("icon")}
           </div>
         </div>
       ) : watching ? (

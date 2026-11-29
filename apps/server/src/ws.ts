@@ -3002,7 +3002,8 @@ export const layerWsRpc = (
         [WS_METHODS.subscribeThreadTopics]: () => topics.stream,
         // The list names the projects a plugin leaves without checkpoints.
         [WS_METHODS.pluginsList]: () => withProjectLookup(plugins.list),
-        [WS_METHODS.pluginsImport]: (input) => withProjectLookup(plugins.importFolder(input.path)),
+        [WS_METHODS.pluginsImport]: (input) =>
+          withProjectLookup(plugins.importFolder(input.path, input.kind)),
         [WS_METHODS.pluginsRemove]: (input) => withProjectLookup(plugins.remove(input.id)),
         [WS_METHODS.pluginsSetEnabled]: (input) =>
           withProjectLookup(plugins.setEnabled(input.id, input.enabled)),

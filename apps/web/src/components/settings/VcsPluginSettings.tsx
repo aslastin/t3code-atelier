@@ -1,6 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, PluginListResult, PluginSummary } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  PluginKind,
+  PluginListResult,
+  PluginSummary,
+} from "@t3tools/contracts";
 import { CircleCheckIcon, TriangleAlertIcon } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
@@ -24,14 +29,12 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
-import { RefreshIcon } from "../ui/refresh-icon";
 import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { SettingsSection } from "./settingsLayout";
 
 // Atelier fork: plugins installed on the environment, with the way in and out. VCS plugins are
-// listed here; host plugins are listed with the other hosts, from the same list.
+// listed with the version control systems and host plugins with the other hosts.
 
 const STATUS_DOT: Record<PluginSummary["status"], string> = {
   available: "bg-success",
@@ -281,7 +284,13 @@ function PluginRow({
   );
 }
 
-function ImportForm({ environmentId }: { readonly environmentId: EnvironmentId }) {
+function ImportForm({
+  environmentId,
+  kind,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly kind: PluginKind;
+}) {
   const gt = useGT();
   const failureMessage = useFailureMessage();
   const importFolder = useAtomCommand(pluginEnvironment.importFolder, {
@@ -291,7 +300,7 @@ function ImportForm({ environmentId }: { readonly environmentId: EnvironmentId }
   const [path, setPath] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const inputId = `vcs-plugin-import-${environmentId}`;
+  const inputId = `${kind}-plugin-import-${environmentId}`;
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const environment = useEnvironment(environmentId);
   // The system picker shows this machine's folders: right only for the desktop's own server,
@@ -307,7 +316,7 @@ function ImportForm({ environmentId }: { readonly environmentId: EnvironmentId }
 
   const chooseFolder = async () => {
     if (!picksLocally) {
-      openCommandPalette({ importVcsPluginIn: environmentId });
+      openCommandPalette({ importVcsPluginIn: environmentId, importPluginKind: kind });
       return;
     }
     const initialPath = path.trim();
@@ -323,7 +332,7 @@ function ImportForm({ environmentId }: { readonly environmentId: EnvironmentId }
     if (folder === "") return;
     setBusy(true);
     setFailure(null);
-    const result = await importFolder({ environmentId, input: { path: folder } });
+    const result = await importFolder({ environmentId, input: { path: folder, kind } });
     setBusy(false);
     if (result._tag === "Success") setPath("");
     else setFailure(failureMessage(result));
@@ -336,9 +345,15 @@ function ImportForm({ environmentId }: { readonly environmentId: EnvironmentId }
         {environmentId === primaryEnvironmentId &&
         typeof window !== "undefined" &&
         window.desktopBridge !== undefined ? (
-          <T>Import a plugin folder from this machine</T>
+          kind === "vcs" ? (
+            <T>Import a VCS plugin folder from this machine</T>
+          ) : (
+            <T>Import a host plugin folder from this machine</T>
+          )
+        ) : kind === "vcs" ? (
+          <T>Import a VCS plugin folder from the server</T>
         ) : (
-          <T>Import a plugin folder from the server</T>
+          <T>Import a host plugin folder from the server</T>
         )}
       </label>
       <div className="flex items-center gap-2">
@@ -372,66 +387,42 @@ function ImportForm({ environmentId }: { readonly environmentId: EnvironmentId }
 
 const EMPTY: PluginListResult = { plugins: [], directory: "" };
 
-/** Settings → Source control: host plugins on one environment, listed with the other hosts. */
-export function HostPluginRows({ environmentId }: { readonly environmentId: EnvironmentId }) {
+/** An environment's plugins of both kinds, for the lists Settings → Source control shows them in. */
+export function usePlugins(environmentId: EnvironmentId | null, advertised: boolean) {
   const list = useEnvironmentQuery(
-    pluginEnvironment.list({ environmentId, input: {} }),
-    useMessages(),
-  );
-  const canManage = useAtomValue(pluginEnvironment.importFolder.permissionAtom(environmentId));
-  // Host plugins come in a list of their own, which a client older than them never reads.
-  return ((list.data ?? EMPTY).hosts ?? []).map((plugin) => (
-    <PluginRow
-      key={plugin.id}
-      environmentId={environmentId}
-      plugin={plugin}
-      canManage={canManage}
-    />
-  ));
-}
-
-/** Settings → Source control: VCS plugins on one environment. */
-export function VcsPluginSettings({
-  environmentId,
-  titleSuffix,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly titleSuffix: string;
-}) {
-  const gt = useGT();
-  const list = useEnvironmentQuery(
-    pluginEnvironment.list({ environmentId, input: {} }),
+    environmentId !== null && advertised
+      ? pluginEnvironment.list({ environmentId, input: {} })
+      : null,
     useMessages(),
   );
   const canManage = useAtomValue(pluginEnvironment.importFolder.permissionAtom(environmentId));
   const result = list.data ?? EMPTY;
-  const vcsPlugins = result.plugins;
+  return {
+    vcs: result.plugins,
+    // Host plugins come in a list of their own, which a client older than them never reads.
+    hosts: result.hosts ?? [],
+    error: list.error,
+    isPending: list.isPending,
+    refresh: list.refresh,
+    canManage,
+  };
+}
 
+/** One kind's plugins as rows, with the form that imports that kind, for the end of its list. */
+export function PluginRows({
+  environmentId,
+  kind,
+  plugins,
+  canManage,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly kind: PluginKind;
+  readonly plugins: ReadonlyArray<PluginSummary>;
+  readonly canManage: boolean;
+}) {
   return (
-    <SettingsSection
-      title={`${gt("VCS plugins")}${titleSuffix}`}
-      headerAction={
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                size="icon-xs"
-                variant="ghost-muted"
-                onClick={list.refresh}
-                disabled={list.isPending}
-                aria-label={gt("Refresh VCS plugins")}
-              >
-                <RefreshIcon refreshing={list.isPending} />
-              </Button>
-            }
-          />
-          <TooltipPopup>
-            <T>Reload the list</T>
-          </TooltipPopup>
-        </Tooltip>
-      }
-    >
-      {vcsPlugins.map((plugin) => (
+    <>
+      {plugins.map((plugin) => (
         <PluginRow
           key={plugin.id}
           environmentId={environmentId}
@@ -439,17 +430,7 @@ export function VcsPluginSettings({
           canManage={canManage}
         />
       ))}
-      {vcsPlugins.length === 0 ? (
-        <p className="px-3 py-3 text-xs text-muted-foreground sm:px-4">
-          {list.error ?? (
-            <T>
-              Plugins add a version control system T3 Code does not ship. See the plugin guide for
-              the manifest format.
-            </T>
-          )}
-        </p>
-      ) : null}
-      {canManage ? <ImportForm environmentId={environmentId} /> : null}
-    </SettingsSection>
+      {canManage ? <ImportForm environmentId={environmentId} kind={kind} /> : null}
+    </>
   );
 }

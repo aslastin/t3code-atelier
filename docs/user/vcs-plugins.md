@@ -8,16 +8,18 @@ commands your CLI already has. T3 Code runs them on the machine that hosts the e
 ## Install, update, and remove a plugin
 
 1. Put the plugin folder on the environment's machine.
-2. Open **Settings → Source control**. Under **VCS plugins**, enter the folder's path or pick it
-   with **Choose folder…**, then choose **Import**. You can also run **Import VCS plugin** from the
+2. Open **Settings → Source control**. At the end of **Version Control** for a VCS plugin, or of
+   **Source control providers** for a host plugin, enter the folder's path or pick it with
+   **Choose folder…**, then choose **Import**. You can also run **Import VCS plugin** from the
    command palette. For a remote environment, both browse that machine's folders, not yours.
 
 T3 Code checks the manifest and the files it names, runs the plugin's `check` command, and copies
 the folder to `<T3 home>/plugins/<id>/`. Importing a folder with the same `id` again replaces the
 installed copy. Edits to the original folder have no effect until you import it again.
 
-**Import VCS plugin** and the import form take both kinds. A VCS plugin is listed under **VCS
-plugins**, and a host plugin with the other hosts under **Source control providers**.
+A VCS plugin is listed under **Version Control**, and a host plugin with the other hosts under
+**Source control providers**. Each list imports its own kind and refuses a folder that holds the
+other; **Import VCS plugin** in the command palette takes both.
 
 Each plugin shows whether it works. A plugin whose `check` fails, or reports a problem, is marked
 **Unavailable**, with the failure or the problems under its name, and its repositories are not
@@ -294,7 +296,7 @@ such as `github`, or another installed plugin's.
   regard to case. A path the link cannot carry as it is, such as one with `..` in it or `&` in
   a query, gets no link, and no pull request is created for it.
 - `icon` is the host's mark, shown in Settings and on links to the host. `changeRequestIcon` is
-  optional and marks links to its pull requests and a thread's pull request rows. Both follow
+  optional and marks links to its pull requests. Both follow
   the rules for a VCS plugin's icon.
 - `changeRequest` names what the host calls a pull request. Without it, T3 Code says "pull
   request" and "PR". T3 Code's own sentences know "pull request", "merge request" and "change
@@ -304,18 +306,22 @@ such as `github`, or another installed plugin's.
   title and body, next to the repository's own template. T3 Code knows no place to read a
   pull request template from for a plugin host, so describe the expected shape in the hint.
 
-| Command               | Placeholders                                                   | Prints                                                                                                              |
-| --------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `check` (required)    |                                                                | As for a VCS plugin.                                                                                                |
-| `createChangeRequest` | `{base}`, `{title}`, `{bodyFile}`, `{remoteBranch}`, `{draft}` | `{ "number", "url" }`. `{bodyFile}` holds the body. `{draft}` is `true` or `false`; without it, drafts are refused. |
-| `findByBranch`        | `{remoteBranch}`                                               | `{ "number", "url", "state": "open" \| "merged" \| "closed", "title"?, "base"? }` for the branch, or `null`.        |
+| Command               | Placeholders                                                   | Prints                                                                                                                 |
+| --------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `check` (required)    |                                                                | As for a VCS plugin.                                                                                                   |
+| `createChangeRequest` | `{base}`, `{title}`, `{bodyFile}`, `{remoteBranch}`, `{draft}` | `{ "number", "url" }`. `{bodyFile}` holds the body. `{draft}` is `true` or `false`; without it, drafts are refused.    |
+| `findByBranch`        | `{remoteBranch}`                                               | `{ "number", "url", "state": "open" \| "merged" \| "closed", "title"?, "base"?, "files"? }` for the branch, or `null`. |
 
 Both commands run in the thread's worktree, or in the project folder when the thread has none,
 and are optional: without `createChangeRequest` the
 host only finds pull requests, and without `findByBranch` T3 Code does not know a branch's pull
 request or whether it merged. `{remoteBranch}` is the branch's name on the remote for Git, and the
 branch name T3 Code knows for a VCS plugin: map it in your script if the remote names it
-differently. `findByBranch` is asked again as the thread works, so keep it quick. Both
+differently. `findByBranch` is asked again as the thread works, so keep it quick. Its optional
+`files` is every file the pull request changes, as `{ "path", "additions", "deletions" }`: with
+it, a thread's pull request shows how many files and lines it changes, split into code, tests,
+docs and the rest. Leave it out when counting is slow; a list of more than 5,000 files is not
+counted. Both
 commands get a branch name and nothing that says where it was pushed, so on Git a branch pushed to another repository
 than `origin`'s, such as a fork or a mirror, gets no pull request found or created.
 `remotes.match` tells the two apart, so let it match every spelling of the repository's remote,

@@ -16,7 +16,8 @@ export function HostPluginIcon({
       alt=""
       aria-hidden
       draggable={false}
-      className={cn("shrink-0", className)}
+      // An image has no size of its own here: unsized, an SVG fills whatever holds it.
+      className={cn("size-4 shrink-0", className)}
       src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`}
     />
   );

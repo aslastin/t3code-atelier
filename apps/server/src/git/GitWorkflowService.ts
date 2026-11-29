@@ -693,6 +693,8 @@ export const make = Effect.gen(function* () {
         }).pipe(Effect.as(null)),
       ),
     );
+    // As a Git lookup does: a state other than the one last seen is synced to its threads now.
+    if (found !== null) yield* gitManager.notePullRequestState(found);
     // As for Git: a merged or closed match on the default branch is old history, not its own.
     const pr =
       found === null || (status.isDefaultRef && found.state !== "open")

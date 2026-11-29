@@ -147,6 +147,15 @@ describe("host plugins", () => {
           .importFolder(writeFakeVcsPlugin(yield* fs.makeTempDirectoryScoped(), { id: "perch" }))
           .pipe(Effect.flip);
         assert.include(clash.detail, 'A host plugin with the id "perch" is installed');
+        // Each list in Settings imports its own kind and names where the other one goes.
+        const wrongList = yield* plugins
+          .importFolder(writeFakeHostPlugin(yield* fs.makeTempDirectoryScoped()), "vcs")
+          .pipe(Effect.flip);
+        assert.include(wrongList.detail, "Import it under Source control providers");
+        const otherList = yield* plugins
+          .importFolder(writeFakeVcsPlugin(yield* fs.makeTempDirectoryScoped()), "host")
+          .pipe(Effect.flip);
+        assert.include(otherList.detail, "Import it under Version Control");
         // One host name is one host: a second plugin for it would share its links and settings.
         const sameHost = yield* plugins
           .importFolder(writeFakeHostPlugin(yield* fs.makeTempDirectoryScoped(), { id: "roost" }))
@@ -395,6 +404,27 @@ describe("host plugins", () => {
             repositoryKey: "perch.example/nest",
           });
         }
+        // A host that lists the files gives the totals and their split by what the files are.
+        setFakeChangeRequestState(installed, "feature", "closed", [
+          { path: "src/landing.ts", additions: 3, deletions: 1 },
+          { path: "README.md", additions: 2, deletions: 0 },
+        ]);
+        assert.deepInclude(
+          (yield* changeRequests.find({ cwd: repository, branch: "feature", refresh: true }))
+            ?.changes,
+          {
+            changedFiles: 2,
+            additions: 5,
+            deletions: 1,
+            breakdown: {
+              code: { additions: 3, deletions: 1 },
+              tests: { additions: 0, deletions: 0 },
+              mocks: { additions: 0, deletions: 0 },
+              generated: { additions: 0, deletions: 0 },
+              docs: { additions: 2, deletions: 0 },
+            },
+          },
+        );
         // Without a refresh, a lookup is answered from the last one for a minute.
         setFakeChangeRequestState(installed, "feature", "open");
         assert.strictEqual(

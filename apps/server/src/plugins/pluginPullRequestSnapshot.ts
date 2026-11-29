@@ -9,7 +9,7 @@ import type { GitBranchPullRequest } from "../git/GitManager.ts";
  */
 export function pluginPullRequestSnapshotFields(
   previous: ThreadPullRequestSnapshot | null,
-  found: Pick<GitBranchPullRequest, "state" | "title" | "baseRef" | "headRef">,
+  found: Pick<GitBranchPullRequest, "state" | "title" | "baseRef" | "headRef" | "changes">,
   nowIso: string,
 ): Omit<ThreadPullRequestSnapshot, "syncedAt"> {
   const unchanged =
@@ -17,7 +17,10 @@ export function pluginPullRequestSnapshotFields(
     previous.state === found.state &&
     previous.title === found.title &&
     previous.baseBranch === found.baseRef &&
-    previous.headBranch === found.headRef;
+    previous.headBranch === found.headRef &&
+    previous.changedFiles === found.changes?.changedFiles &&
+    previous.additions === found.changes?.additions &&
+    previous.deletions === found.changes?.deletions;
   const seenAt = unchanged ? (previous.updatedAt ?? nowIso) : nowIso;
   const terminalAt = (kept: string | null | undefined) => (unchanged ? (kept ?? seenAt) : seenAt);
   return {
@@ -29,5 +32,13 @@ export function pluginPullRequestSnapshotFields(
     updatedAt: seenAt,
     closedAt: found.state === "closed" ? terminalAt(previous?.closedAt) : null,
     mergedAt: found.state === "merged" ? terminalAt(previous?.mergedAt) : null,
+    ...(found.changes === undefined
+      ? {}
+      : {
+          changedFiles: found.changes.changedFiles,
+          additions: found.changes.additions,
+          deletions: found.changes.deletions,
+          changeBreakdown: found.changes.breakdown,
+        }),
   };
 }

@@ -168,6 +168,7 @@ const make = Effect.gen(function* () {
       closedAt: found.closedAt ?? null,
       mergedAt: found.mergedAt ?? null,
       headSha: found.headSha ?? null,
+      changes: found.changes,
       // As a project's key for a plugin host: the repository under the host's web address.
       repositoryKey: link === undefined ? null : `${link.host}/${link.repository}`,
     } satisfies GitBranchPullRequest;

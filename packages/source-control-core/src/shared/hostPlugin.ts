@@ -293,10 +293,8 @@ export function hostPluginLinkIconSvg(
   );
 }
 
-/** The icon for the host's change requests wherever one is named without its URL, as in a row. */
-export function hostPluginChangeRequestIconSvg(definition: SourceControlDefinition): string | null {
-  return definition.changeRequestIconSvg ?? definition.iconSvg ?? null;
-}
+/** What a host plugin's change request targets while the host has not said which branch. */
+export const UNKNOWN_BASE_BRANCH = "?";
 
 export interface HostPluginConflict {
   readonly id: string;

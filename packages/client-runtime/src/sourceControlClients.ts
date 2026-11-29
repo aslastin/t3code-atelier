@@ -26,8 +26,8 @@ export {
 } from "@t3tools/source-control-core/shared/definition";
 
 export {
-  hostPluginChangeRequestIconSvg,
   hostPluginLinkIconSvg,
+  UNKNOWN_BASE_BRANCH,
 } from "@t3tools/source-control-core/shared/hostPlugin";
 
 /**

@@ -97,7 +97,7 @@ import { isNonRepositoryGitStderr } from "../vcs/GitVcsDriverCore.ts";
 import * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
-import type { ChangeRequest } from "@t3tools/contracts";
+import type { ChangeRequest, ChangeRequestChanges } from "@t3tools/contracts";
 
 export interface GitActionProgressReporter {
   readonly publish: (event: GitActionProgressEvent) => Effect.Effect<void, never>;
@@ -123,6 +123,8 @@ export type GitBranchPullRequest = NonNullable<VcsStatusResult["pr"]> & {
   readonly closedAt?: string | null;
   readonly mergedAt?: string | null;
   readonly headSha?: string | null;
+  /** Atelier fork: what a host plugin's lookup says the change request changes. */
+  readonly changes?: ChangeRequestChanges | undefined;
 };
 
 interface SourceControlTextGenerationSettings {
@@ -249,6 +251,8 @@ export class GitManager extends Context.Service<
       never,
       Scope.Scope
     >;
+    /** Atelier fork: what a VCS plugin's status found, so a changed state is synced at once. */
+    readonly notePullRequestState: (pr: NotedPullRequestState) => Effect.Effect<void>;
   }
 >()("t3/git/GitManager") {}
 
@@ -333,6 +337,10 @@ interface PullRequestInfo extends OpenPrInfo, PullRequestHeadRemoteInfo {
   mergedAt?: string | null;
   updatedAt: Option.Option<DateTime.Utc>;
   headSha?: string | undefined;
+}
+
+interface NotedPullRequestState extends Pick<PullRequestInfo, "url" | "number" | "state"> {
+  readonly isDraft?: boolean | undefined;
 }
 
 const pullRequestUpdatedAtDescOrder: Order.Order<PullRequestInfo> = Order.mapInput(
@@ -1528,7 +1536,7 @@ export const make = Effect.gen(function* () {
     string,
     { readonly state: PullRequestInfo["state"]; readonly isDraft: boolean }
   >();
-  const noteLookupState = (pr: PullRequestInfo) =>
+  const noteLookupState = (pr: NotedPullRequestState) =>
     Effect.suspend(() => {
       const parsed = sourceControlDefinitions.parseChangeRequestUrl(pr.url)?.link;
       if (parsed === undefined || parsed.number !== pr.number) return Effect.void;
@@ -4386,6 +4394,7 @@ export const make = Effect.gen(function* () {
     subscribePullRequestStateChanges: PubSub.subscribe(pullRequestStateChanges).pipe(
       Effect.map((subscription) => Stream.fromSubscription(subscription)),
     ),
+    notePullRequestState: noteLookupState,
   });
 });
 

@@ -4,6 +4,7 @@ import {
   SourceControlProviderError,
   SourceControlProviderKind,
   type ChangeRequest,
+  type ChangeRequestChanges,
   type HostPluginDefinitionData,
   type HostPluginManifest,
   type VcsError,
@@ -15,7 +16,9 @@ import {
   compileRemoteMatch,
   definitionFromManifest,
   remoteMatchGroups,
+  UNKNOWN_BASE_BRANCH,
 } from "@t3tools/source-control-core/shared/hostPlugin";
+import { summarizeChangedFiles } from "@t3tools/shared/changedFileKind";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -27,8 +30,20 @@ import { usesPlaceholder } from "./pluginManifest.ts";
 // one by branch; reading one inside the app is not a plugin command yet, so `pullRequests` is
 // null and clients open its change requests in the browser.
 
-/** What a change request reads as while the host has not said which branch it targets. */
-const UNKNOWN_BASE_BRANCH = "?";
+// A longer list is not counted: a lookup runs every minute, and its split is only a glance.
+const MAX_COUNTED_FILES = 5_000;
+
+function changesOf(
+  files: NonNullable<HostPluginFindByBranchOutput>["files"],
+): ChangeRequestChanges | undefined {
+  if (files === undefined || files.length > MAX_COUNTED_FILES) return undefined;
+  return {
+    changedFiles: files.length,
+    additions: files.reduce((sum, file) => sum + file.additions, 0),
+    deletions: files.reduce((sum, file) => sum + file.deletions, 0),
+    breakdown: summarizeChangedFiles(files),
+  };
+}
 // A host may not list a change request the moment it is created.
 const CREATED_VISIBLE_FOR_MS = 2 * 60_000;
 
@@ -171,6 +186,7 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
                 headRefName: branch,
                 state: found.state,
                 updatedAt: Option.none(),
+                changes: changesOf(found.files),
               }
             : // A host that has shown the created one and now names none says it is gone.
               fresh && (unanswered || remembered.seen !== true)

@@ -10,7 +10,6 @@ import {
 import {
   changeRequestUrlReadsBack,
   definitionFromManifest,
-  hostPluginChangeRequestIconSvg,
   hostPluginLinkIconSvg,
   makeHostPluginDefinitionRegistry,
 } from "./hostPlugin.ts";
@@ -179,11 +178,9 @@ describe("definitionFromManifest", () => {
     expect(hostPluginLinkIconSvg(definition, changeRequest)).toBe(CHANGE_REQUEST_ICON);
     expect(hostPluginLinkIconSvg(definition, "https://perch.example/team/app/tree")).toBe(ICON);
     expect(hostPluginLinkIconSvg(definition, null)).toBe(ICON);
-    expect(hostPluginChangeRequestIconSvg(definition)).toBe(CHANGE_REQUEST_ICON);
     // Without a second icon, change requests use the host's own.
     const single = definitionFromManifest(data({ changeRequestIconSvg: null }));
     expect(hostPluginLinkIconSvg(single, changeRequest)).toBe(ICON);
-    expect(hostPluginChangeRequestIconSvg(single)).toBe(ICON);
     expect(
       hostPluginLinkIconSvg(definitionFromManifest(data({ iconSvg: null })), changeRequest),
     ).toBe(CHANGE_REQUEST_ICON);

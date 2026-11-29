@@ -459,6 +459,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
         repositoryKey: "perch.example/nest",
       });
       const contentInputs: Array<Record<string, unknown>> = [];
+      const notedStates: string[] = [];
       const workflow = yield* GitWorkflowService.make.pipe(
         Effect.provide(
           Layer.mergeAll(
@@ -473,6 +474,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
                 Effect.sync(() => {
                   contentInputs.push(input);
                   return { title: "Teach kites to land", body: "Softer landings." };
+                }),
+              notePullRequestState: (pr) =>
+                Effect.sync(() => {
+                  notedStates.push(`${pr.number}:${pr.state}`);
                 }),
             }),
             Layer.mock(PluginChangeRequests)({
@@ -577,6 +582,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       assert.strictEqual(calls.length, 3);
       found = pullRequest("merged");
       assert.strictEqual((yield* workflow.remoteStatus({ cwd }))?.pr?.state, "merged");
+      // What status found is passed on, so a thread's link need not wait for the next sweep.
+      assert.deepStrictEqual(notedStates, ["41:open", "41:merged"]);
 
       // From the base branch the request is refused before the branch is pushed.
       found = null;

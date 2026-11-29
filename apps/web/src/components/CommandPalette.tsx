@@ -53,6 +53,7 @@ import {
   AuthFilesystemReadScope,
   type DesktopWslState,
   type EnvironmentId,
+  type PluginKind,
   type FilesystemBrowseResult,
   SourceControlProviderKind,
   PRIMARY_LOCAL_ENVIRONMENT_ID,
@@ -322,7 +323,7 @@ function openIntentView(
         groups: [{ value: "themes", label: resolve(msg("Change theme")), items: [] }],
       };
     case "import-vcs-plugin":
-      return vcsPluginBrowseView(intent.environmentId);
+      return vcsPluginBrowseView(intent.environmentId, intent.pluginKind);
     case "search":
     case undefined:
       return null;
@@ -332,12 +333,16 @@ function openIntentView(
 const NEW_THREAD_NO_PROJECT_VALUE = "new-thread-in:no-project";
 
 // Atelier fork: a VCS plugin's folder is browsed as a project's is, from the home folder.
-function vcsPluginBrowseView(environmentId: EnvironmentId): CommandPaletteView {
+function vcsPluginBrowseView(
+  environmentId: EnvironmentId,
+  pluginKind?: PluginKind,
+): CommandPaletteView {
   return {
     addonIcon: <PuzzleIcon className={ADDON_ICON_CLASS} />,
     groups: [],
     initialQuery: "~/",
     importVcsPluginIn: environmentId,
+    ...(pluginKind ? { importPluginKind: pluginKind } : {}),
   };
 }
 
@@ -1124,7 +1129,10 @@ function OpenCommandPaletteDialog(props: {
     setIsImportingVcsPlugin(true);
     const result = await importVcsPluginFolder({
       environmentId: vcsPluginImportEnvironmentId,
-      input: { path: folder },
+      input: {
+        path: folder,
+        ...(currentView?.importPluginKind ? { kind: currentView.importPluginKind } : {}),
+      },
     });
     importingVcsPluginRef.current = false;
     if (!unmountedRef.current) setIsImportingVcsPlugin(false);

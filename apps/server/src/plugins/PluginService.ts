@@ -74,7 +74,11 @@ export class PluginService extends Context.Service<
   PluginService,
   {
     readonly list: Effect.Effect<PluginListResult>;
-    readonly importFolder: (source: string) => Effect.Effect<PluginListResult, PluginError>;
+    /** `expected` is the kind the importer asked for: the other kind is refused. */
+    readonly importFolder: (
+      source: string,
+      expected?: PluginKind,
+    ) => Effect.Effect<PluginListResult, PluginError>;
     readonly remove: (id: string) => Effect.Effect<PluginListResult, PluginError>;
     readonly setEnabled: (
       id: string,
@@ -599,7 +603,7 @@ const make = Effect.gen(function* () {
 
   const importFolder: PluginService["Service"]["importFolder"] = Effect.fn(
     "PluginService.importFolder",
-  )(function* (requested) {
+  )(function* (requested, expected) {
     const operation = "plugins.import";
     const source = yield* fs
       .realPath(path.resolve(expandHomePath(requested.trim(), yield* HostProcess.HomeDirectory)))
@@ -614,9 +618,17 @@ const make = Effect.gen(function* () {
       return yield* failure(operation, "This folder is already in the plugins folder.");
     const preview = yield* readManifest(fs, path, source);
     if (preview.manifest === null) return yield* failure(operation, preview.errors.join(" "));
-    yield* walkSource(source);
     const id = preview.manifest.id;
     const kind = preview.manifest.kind;
+    if (expected !== undefined && kind !== expected)
+      return yield* failure(
+        operation,
+        kind === "vcs"
+          ? "This folder holds a VCS plugin. Import it under Version Control."
+          : "This folder holds a host plugin. Import it under Source control providers.",
+        id,
+      );
+    yield* walkSource(source);
 
     return yield* lock.withPermits(1)(
       Effect.gen(function* () {

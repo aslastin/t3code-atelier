@@ -482,7 +482,7 @@ switch (command) {
     }
     const own = read()[args[0]];
     const found = own && fs.existsSync(lagging) ? JSON.parse(fs.readFileSync(lagging, "utf8")) : own;
-    out(found ? { number: found.number, url: found.url, state: found.state, title: found.title, base: found.base } : null);
+    out(found ? { number: found.number, url: found.url, state: found.state, title: found.title, base: found.base, files: found.files } : null);
     break;
   }
   default:
@@ -573,9 +573,12 @@ export function setFakeChangeRequestState(
   pluginDirectory: string,
   branch: string,
   state: "open" | "merged" | "closed",
+  /** What the host then lists as changed. */
+  files?: ReadonlyArray<{ path: string; additions: number; deletions: number }>,
 ) {
   const store = NodePath.join(pluginDirectory, "changes.json");
   const changes = JSON.parse(NodeFS.readFileSync(store, "utf8"));
   changes[branch].state = state;
+  if (files) changes[branch].files = files;
   NodeFS.writeFileSync(store, JSON.stringify(changes));
 }
