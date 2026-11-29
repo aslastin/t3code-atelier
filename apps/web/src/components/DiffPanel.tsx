@@ -1381,6 +1381,8 @@ export default function DiffPanel({
                     // Enter on the fetch row fetches and keeps the list open with its search.
                     if (
                       event.key !== "Enter" ||
+                      event.nativeEvent.isComposing ||
+                      event.keyCode === 229 ||
                       fetchRefsItemValue === null ||
                       highlightedBaseRefRef.current !== fetchRefsItemValue
                     )

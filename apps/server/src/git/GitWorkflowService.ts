@@ -42,6 +42,7 @@ import {
   toRemoteStatusPart,
 } from "@t3tools/shared/git";
 import { makePluginBackgroundFetch } from "../plugins/pluginBackgroundFetch.ts";
+import { withoutFirmlink } from "../plugins/VcsPluginDrivers.ts";
 import type { RemoveWorktreeRequest, VcsWorkflowOps } from "../vcs/VcsDriver.ts";
 import { VcsAutomaticFetchInterval } from "../vcs/VcsAutomaticFetchInterval.ts";
 import * as GitManager from "./GitManager.ts";
@@ -962,7 +963,11 @@ export const make = Effect.gen(function* () {
       const fetchRemote = handle.driver.workflow?.fetchRemote;
       if (options?.refreshUpstream !== false && fetchRemote !== undefined)
         yield* pluginBackgroundFetch(
-          handle.repository.rootPath,
+          // One key per checkout, however its path is spelled.
+          yield* fileSystem.realPath(handle.repository.rootPath).pipe(
+            Effect.orElseSucceed(() => handle.repository.rootPath),
+            Effect.flatMap((root) => withoutFirmlink(fileSystem, root)),
+          ),
           yield* automaticFetchInterval,
           fetchRemote({ cwd: input.cwd }),
         );

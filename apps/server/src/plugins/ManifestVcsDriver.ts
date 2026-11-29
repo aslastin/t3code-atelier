@@ -58,6 +58,8 @@ export interface ManifestVcsDriverInput {
 }
 
 const PATCH_TIMEOUT_MS = 120_000;
+// As Git's background fetch: a hung transport must not hold a process slot for good.
+const BACKGROUND_FETCH_TIMEOUT_MS = 5 * 60_000;
 // As Git's: a file shown whole around a change.
 const EXPAND_FILE_MAX_BYTES = 1024 * 1024;
 
@@ -490,8 +492,7 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     }),
     ...(commands.fetchRemote && {
       fetchRemote: Effect.fn("ManifestVcsDriver.fetchRemote")(function* (request) {
-        // The background caller sets its own safety limit, as Git's background fetch has one.
-        yield* text("fetchRemote", request.cwd, {}, null);
+        yield* text("fetchRemote", request.cwd, {}, BACKGROUND_FETCH_TIMEOUT_MS);
       }),
     }),
     ...(commands.fetchRefs && {

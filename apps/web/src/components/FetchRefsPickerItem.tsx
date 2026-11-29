@@ -36,18 +36,22 @@ export function useFetchRefsByPrefix(input: {
   const { environmentId, cwd } = input;
   const canFetch = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
   const fetchRefs = useAtomCommand(vcsEnvironment.fetchRefs, { reportFailure: false });
-  const [pending, setPending] = useState<{ readonly cwd: string; readonly prefix: string } | null>(
-    null,
-  );
+  // One fetch per checkout: a picker that moves to another one can fetch there meanwhile.
+  const [pending, setPending] = useState<ReadonlyMap<string, string>>(() => new Map());
   const prefix =
     environmentId !== null && cwd !== null && canFetch
       ? vcsFetchRefsPrefix(input.status, input.query)
       : null;
+  const pendingPrefix = cwd === null ? null : (pending.get(cwd) ?? null);
   const fetch = () => {
-    if (environmentId === null || cwd === null || prefix === null || pending !== null) return;
-    setPending({ cwd, prefix });
+    if (environmentId === null || cwd === null || prefix === null || pendingPrefix !== null) return;
+    setPending((current) => new Map(current).set(cwd, prefix));
     void fetchRefs({ environmentId, input: { cwd, refPrefix: prefix } }).then((result) => {
-      setPending(null);
+      setPending((current) => {
+        const next = new Map(current);
+        next.delete(cwd);
+        return next;
+      });
       if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
       toastManager.add({
         type: "error",
@@ -61,7 +65,7 @@ export function useFetchRefsByPrefix(input: {
     itemValue: prefix === null ? null : `${FETCH_REFS_ITEM}${prefix}`,
     prefix,
     /** The fetch running in this checkout, whatever the search says now. */
-    pendingPrefix: pending !== null && pending.cwd === cwd ? pending.prefix : null,
+    pendingPrefix,
     fetch,
   };
 }

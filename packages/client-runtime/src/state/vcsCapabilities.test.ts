@@ -110,6 +110,7 @@ describe("vcsCapabilities", () => {
     expect(vcsFetchRefsPrefix(fetching, "  users/alice/ ")).toBe("users/alice/");
     expect(vcsFetchRefsPrefix(fetching, " ")).toBeNull();
     expect(vcsFetchRefsPrefix(fetching, "-v")).toBeNull();
+    expect(vcsFetchRefsPrefix(fetching, "a".repeat(257))).toBeNull();
     expect(vcsFetchRefsPrefix(plugin(), "users/")).toBeNull();
     expect(vcsFetchRefsPrefix(git, "users/")).toBeNull();
     expect(vcsFetchRefsPrefix({}, "users/")).toBeNull();

@@ -5,16 +5,20 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Semaphore from "effect/Semaphore";
 
-// As Git's background fetch: a status read waits a little for it, a hung transport is stopped,
-// and failures back off so an unreachable server does not start a process every poll.
+import * as VcsProcess from "../vcs/VcsProcess.ts";
+
+// As Git's background fetch: a status read waits a little for it, and failures back off so an
+// unreachable server does not start a process every poll.
 const STATUS_WAIT = Duration.seconds(5);
-const FETCH_TIMEOUT = Duration.minutes(5);
 const FAILURE_BASE_COOLDOWN_MS = 30_000;
 const FAILURE_MAX_COOLDOWN_MS = 15 * 60_000;
+// As Git's status fetch cache: repositories polled once each over a long run stay bounded.
+const MAX_REPOSITORIES = 2_048;
 
 interface RepositoryFetch {
   running: Fiber.Fiber<void> | null;
-  nextAt: number;
+  startedAt: number;
+  retryAt: number;
   failures: number;
 }
 
@@ -27,29 +31,47 @@ export const makePluginBackgroundFetch = Effect.gen(function* () {
   const repositories = new Map<string, RepositoryFetch>();
   const starting = yield* Semaphore.make(1);
 
+  const remember = (root: string) => {
+    const state = repositories.get(root) ?? {
+      running: null,
+      startedAt: Number.NEGATIVE_INFINITY,
+      retryAt: 0,
+      failures: 0,
+    };
+    repositories.delete(root);
+    repositories.set(root, state);
+    for (const [key, entry] of repositories) {
+      if (repositories.size <= MAX_REPOSITORIES) break;
+      if (entry.running === null) repositories.delete(key);
+    }
+    return state;
+  };
+
   const start = Effect.fnUntraced(function* <E>(
     root: string,
     interval: Duration.Duration,
     fetch: Effect.Effect<void, E>,
   ) {
-    const state = repositories.get(root) ?? { running: null, nextAt: 0, failures: 0 };
-    repositories.set(root, state);
+    const state = remember(root);
     if (state.running !== null) return state.running;
-    const startedAt = yield* Clock.currentTimeMillis;
-    if (startedAt < state.nextAt) return null;
+    const now = yield* Clock.currentTimeMillis;
+    // The interval in effect now, so a shorter setting applies at once.
+    if (now < state.startedAt + Duration.toMillis(interval) || now < state.retryAt) return null;
+    state.startedAt = now;
     const fiber = yield* fetch.pipe(
-      Effect.timeout(FETCH_TIMEOUT),
+      // Leaves a process slot free for status reads and user actions while fetches hang.
+      Effect.provideService(VcsProcess.Background, true),
       Effect.exit,
       Effect.flatMap((exit) =>
         Effect.gen(function* () {
           state.running = null;
           if (Exit.isSuccess(exit)) {
             state.failures = 0;
-            state.nextAt = startedAt + Duration.toMillis(interval);
+            state.retryAt = 0;
             return;
           }
           state.failures += 1;
-          state.nextAt =
+          state.retryAt =
             (yield* Clock.currentTimeMillis) +
             Math.min(FAILURE_BASE_COOLDOWN_MS * 2 ** (state.failures - 1), FAILURE_MAX_COOLDOWN_MS);
           yield* Effect.logWarning("Background VCS plugin fetch failed", exit.cause);

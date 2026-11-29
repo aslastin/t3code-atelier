@@ -1,4 +1,9 @@
-import { GIT_VCS_KIND, type GitStackedAction, type VcsStatusLocalResult } from "@t3tools/contracts";
+import {
+  GIT_VCS_KIND,
+  VCS_FETCH_REFS_PREFIX_MAX_LENGTH,
+  type GitStackedAction,
+  type VcsStatusLocalResult,
+} from "@t3tools/contracts";
 
 // Atelier fork: a VCS plugin's driver reports what it can do in `status.capabilities`. Clients
 // hide what it cannot. Servers that omit capabilities keep the Git UI unchanged.
@@ -81,11 +86,14 @@ export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): 
 
 /**
  * The prefix a ref picker offers to fetch branches by, from its search text: none when the VCS
- * cannot, or when a CLI could take the text for an option.
+ * cannot, when a CLI could take the text for an option, or when the server would refuse it.
  */
 export function vcsFetchRefsPrefix(status: CapabilityStatus, query: string): string | null {
   const prefix = query.trim();
-  return vcsAllows(status, "fetchRefs") && prefix.length > 0 && !prefix.startsWith("-")
+  return vcsAllows(status, "fetchRefs") &&
+    prefix.length > 0 &&
+    prefix.length <= VCS_FETCH_REFS_PREFIX_MAX_LENGTH &&
+    !prefix.startsWith("-")
     ? prefix
     : null;
 }

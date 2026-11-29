@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { makePluginBackgroundFetch } from "./pluginBackgroundFetch.ts";
 
 const interval = Duration.seconds(30);
@@ -14,13 +15,17 @@ it.effect("fetches a repository once per interval and backs off after a failure"
     const run = yield* makePluginBackgroundFetch;
     let calls = 0;
     let fail = false;
-    const fetch = Effect.suspend(() => {
+    let background = false;
+    const fetch = Effect.gen(function* () {
       calls++;
-      return fail ? Effect.fail("offline") : Effect.void;
+      // Background work leaves a process slot to status reads while fetches hang.
+      background = yield* VcsProcess.Background;
+      if (fail) return yield* Effect.fail("offline");
     });
     yield* run("/repo", interval, fetch);
     yield* run("/repo", interval, fetch);
     assert.equal(calls, 1);
+    assert.isTrue(background);
     // Another repository has its own interval; a zero interval turns fetching off.
     yield* run("/other", interval, fetch);
     yield* run("/third", Duration.zero, fetch);
@@ -44,6 +49,32 @@ it.effect("fetches a repository once per interval and backs off after a failure"
     yield* TestClock.adjust(Duration.seconds(1));
     yield* run("/repo", interval, fetch);
     assert.equal(calls, 5);
+  }),
+);
+
+it.effect("keeps to the interval in effect, through failures and setting changes", () =>
+  Effect.gen(function* () {
+    const run = yield* makePluginBackgroundFetch;
+    const long = Duration.minutes(10);
+    let calls = 0;
+    let fail = true;
+    const fetch = Effect.suspend(() => {
+      calls++;
+      return fail ? Effect.fail("offline") : Effect.void;
+    });
+    yield* run("/repo", long, fetch);
+    // The failure's 30-second pause is shorter than the interval, which still holds.
+    yield* TestClock.adjust(Duration.seconds(31));
+    yield* run("/repo", long, fetch);
+    assert.equal(calls, 1);
+    fail = false;
+    yield* TestClock.adjust(long);
+    yield* run("/repo", long, fetch);
+    assert.equal(calls, 2);
+    // A shorter interval applies at once, not after the longer one runs out.
+    yield* TestClock.adjust(Duration.minutes(1));
+    yield* run("/repo", interval, fetch);
+    assert.equal(calls, 3);
   }),
 );
 
