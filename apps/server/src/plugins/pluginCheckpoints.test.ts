@@ -174,6 +174,24 @@ it("reads the diff panel's file list from a patch, one file's sections at a time
     ].join("\n"),
   );
   assert.strictEqual(noPrefix.unreadable, 1);
+  // A rename or copy names both paths; one line alone could name another file.
+  for (const kind of ["rename", "copy"])
+    assert.strictEqual(
+      readReviewPatch(
+        [
+          `diff --git a/x b/x`,
+          `${kind} from a/x`,
+          "--- a/x",
+          "+++ b/x",
+          "@@ -1 +1 @@",
+          "-o",
+          "+n",
+          "",
+        ].join("\n"),
+      ).unreadable,
+      1,
+      kind,
+    );
   // Quoted, spaced and renamed names with prefixes still read.
   const named = readReviewPatch(
     [

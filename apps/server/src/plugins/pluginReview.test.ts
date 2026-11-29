@@ -31,22 +31,43 @@ const patchOf = (line: string) =>
 
 /** A plugin over an in-memory checkout; with `hold` set, the next `refList` waits for release. */
 const memoPlugin = Effect.fn("memoPlugin")(function* (marked: boolean) {
-  const state = { line: "first", revision: "r1", diffRuns: 0, mergeBases: 0, hold: false };
+  const state = {
+    line: "first",
+    revision: "r1",
+    base: "base",
+    diffRuns: 0,
+    mergeBases: 0,
+    hold: false,
+    holdPatch: false,
+  };
   const heldRefs = yield* Deferred.make<void>();
   const refsAsked = yield* Deferred.make<void>();
+  const heldPatch = yield* Deferred.make<void>();
+  const patchAsked = yield* Deferred.make<void>();
   // Defined for any manifest that offers a view.
   const review = (yield* makePluginReview({
     manifest,
     reportError: () => Effect.void,
     readPatch: (_cwd, target) =>
-      Effect.sync(() => {
-        if (target.kind === "working-tree") state.diffRuns++;
-        return patchOf(state.line);
-      }),
+      Effect.suspend(() =>
+        target.kind === "branch-range" && state.holdPatch
+          ? Effect.sync(() => (state.holdPatch = false)).pipe(
+              Effect.andThen(Deferred.succeed(patchAsked, undefined)),
+              Effect.andThen(Deferred.await(heldPatch)),
+            )
+          : Effect.void,
+      ).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            if (target.kind === "working-tree") state.diffRuns++;
+            return patchOf(state.line);
+          }),
+        ),
+      ),
     readFileAt: (_cwd, revision) => Effect.succeed(`at ${revision}\n`),
     readCheckoutFile: () => Effect.sync(() => `${state.line}\n`),
     checkoutRevision: () => Effect.sync(() => state.revision),
-    mergeBase: () => Effect.sync(() => (state.mergeBases++, "base")),
+    mergeBase: () => Effect.sync(() => (state.mergeBases++, state.base)),
     listCommits: () => Effect.die("unused"),
     listRefs: () =>
       Effect.suspend(() =>
@@ -58,7 +79,7 @@ const memoPlugin = Effect.fn("memoPlugin")(function* (marked: boolean) {
             ),
       ).pipe(Effect.as([{ name: "main", default: marked }])),
   }))!;
-  return { review, state, heldRefs, refsAsked };
+  return { review, state, heldRefs, refsAsked, heldPatch, patchAsked };
 });
 
 const branchPreview = { cwd: "/repo", sourceKind: "branch-range" as const, metadataOnly: true };
@@ -161,5 +182,36 @@ it.effect("the files of a Changes view share one merge base until it refreshes",
     });
     yield* expand("f");
     assert.strictEqual(state.mergeBases, 3);
+  }),
+);
+
+it.effect("an expansion during branchDiff does not keep the merge base from before it", () =>
+  Effect.gen(function* () {
+    const { review, state, heldPatch, patchAsked } = yield* memoPlugin(true);
+    const expand = review.getDiffFileContents({
+      cwd: "/repo",
+      sourceKind: "branch-range",
+      changeType: "change",
+      baseRef: "main",
+      headRef: null,
+      oldPath: "f",
+      newPath: "f",
+    });
+    state.holdPatch = true;
+    const reading = yield* Effect.forkChild(
+      review.getDiffPreview({
+        cwd: "/repo",
+        baseRef: "main",
+        sourceKind: "branch-range",
+        file: { sourceKind: "branch-range", path: "f", previousPath: null },
+      }),
+    );
+    yield* Deferred.await(patchAsked);
+    assert.strictEqual((yield* expand).oldContents, "at base\n");
+    // The branch moves on while branchDiff runs; its patch is from after the move.
+    state.base = "moved";
+    yield* Deferred.succeed(heldPatch, undefined);
+    yield* Fiber.join(reading);
+    assert.strictEqual((yield* expand).oldContents, "at moved\n");
   }),
 );

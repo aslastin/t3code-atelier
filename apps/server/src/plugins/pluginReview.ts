@@ -168,9 +168,14 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     target: PluginPatchTarget,
     ignoreWhitespace: boolean,
   ) {
-    if (target.kind === "branch-range")
-      yield* Cache.invalidate(mergeBases, mergeBaseKey(cwd, target.baseRef));
+    // Before and after: an expansion while branchDiff runs may cache a merge base from before it.
+    const dropMergeBase =
+      target.kind === "branch-range"
+        ? Cache.invalidate(mergeBases, mergeBaseKey(cwd, target.baseRef))
+        : Effect.void;
+    yield* dropMergeBase;
     const read = readReviewPatch(yield* input.readPatch(cwd, target, ignoreWhitespace));
+    yield* dropMergeBase;
     // A part no file names would drop out of the list, and the view would look empty.
     if (read.unreadable > 0) {
       const command = PATCH_COMMANDS[target.kind];

@@ -1686,7 +1686,7 @@ function namesReviewFile(section: string): boolean {
     return name?.startsWith('"') && name.endsWith('"') ? unquoteGitPath(name.slice(1, -1)) : name;
   };
   const [movedFrom, movedTo] = [moved("from"), moved("to")];
-  if (movedFrom === undefined || movedTo === undefined) {
+  if (movedFrom === undefined && movedTo === undefined) {
     if (from !== to) return false;
   } else if (movedFrom !== from || movedTo !== to) return false;
   const rest = takeHeaderPath(header[0]!.slice("diff --git ".length), `a/${from}`);
