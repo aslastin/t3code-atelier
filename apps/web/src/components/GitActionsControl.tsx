@@ -13,6 +13,7 @@ import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
+  GIT_VCS_KIND,
   SourceControlProviderKind,
   type ProjectId,
   type ScopedThreadRef,
@@ -1078,12 +1079,17 @@ function CheckoutGitActionsControl({
   const { canReadFiles } = useFilesystemReadAccess(activeEnvironmentId, messages);
   // Same input as the Diff panel's branch query, so both read one cached result. Status
   // totals join the revision because edits, pulls and resets outside a turn leave the mutation
-  // id as is; so does the file count, as a VCS plugin's status may have no line counts.
+  // id as is. A VCS plugin's status may have no line counts, so its changed paths join too.
+  const pluginChangedPaths =
+    gitStatusForActions?.capabilities !== undefined &&
+    gitStatusForActions.capabilities.kind !== GIT_VCS_KIND
+      ? gitStatusForActions.workingTree.files.map((file) => file.path)
+      : null;
   const changesRevision = gitStatusForActions
     ? JSON.stringify([
         workspaceMutationId,
         gitStatusForActions.refName,
-        gitStatusForActions.workingTree.files.length,
+        pluginChangedPaths,
         gitStatusForActions.workingTree.insertions,
         gitStatusForActions.workingTree.deletions,
         gitStatusForActions.branchChanges?.baseRef,

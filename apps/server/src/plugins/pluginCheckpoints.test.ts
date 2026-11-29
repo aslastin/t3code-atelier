@@ -137,4 +137,9 @@ it("reads the diff panel's file list from a patch, one file's sections at a time
   const unprefixed = readReviewPatch("diff --git f f\nold mode 100644\nnew mode 100755\n");
   assert.strictEqual(unprefixed.unreadable, 1);
   assert.strictEqual(unprefixed.files.size, 0);
+  // " b/" inside a quoted name is no prefix of the second path.
+  const quoted = readReviewPatch(
+    'diff --git "a/dir b/x\\t" "a/dir b/x\\t"\nold mode 100644\nnew mode 100755\n',
+  );
+  assert.strictEqual(quoted.unreadable, 1);
 });

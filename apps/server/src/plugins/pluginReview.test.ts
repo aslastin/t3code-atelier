@@ -19,45 +19,59 @@ const manifest = Schema.decodeSync(VcsPluginManifest)({
     diff: ["memo", "diff"],
     refList: ["memo", "refs"],
     branchDiff: ["memo", "branch-diff", "{baseRef}"],
+    changedFiles: ["memo", "changed"],
+    readFile: ["memo", "show", "{revision}", "{path}"],
   },
 });
 
 const patchOf = (line: string) =>
   ["diff --git a/f b/f", "--- a/f", "+++ b/f", "@@ -1 +1 @@", "-old", `+${line}`, ""].join("\n");
 
+/** A plugin over an in-memory checkout; with `hold` set, the next `refList` waits for release. */
+const memoPlugin = Effect.fn("memoPlugin")(function* (marked: boolean) {
+  const state = { line: "first", revision: "r1", diffRuns: 0, hold: false };
+  const heldRefs = yield* Deferred.make<void>();
+  const refsAsked = yield* Deferred.make<void>();
+  // Defined for any manifest that offers a view.
+  const review = (yield* makePluginReview({
+    manifest,
+    reportError: () => Effect.void,
+    readPatch: (_cwd, target) =>
+      Effect.sync(() => {
+        if (target.kind === "working-tree") state.diffRuns++;
+        return patchOf(state.line);
+      }),
+    readFileAt: (_cwd, revision) => Effect.succeed(`at ${revision}\n`),
+    readCheckoutFile: () => Effect.sync(() => `${state.line}\n`),
+    checkoutRevision: () => Effect.sync(() => state.revision),
+    mergeBase: () => Effect.succeed("base"),
+    listCommits: () => Effect.die("unused"),
+    listRefs: () =>
+      Effect.suspend(() =>
+        !state.hold
+          ? Effect.void
+          : Effect.sync(() => (state.hold = false)).pipe(
+              Effect.andThen(Deferred.succeed(refsAsked, undefined)),
+              Effect.andThen(Deferred.await(heldRefs)),
+            ),
+      ).pipe(Effect.as([{ name: "main", default: marked }])),
+  }))!;
+  return { review, state, heldRefs, refsAsked };
+});
+
+const branchPreview = { cwd: "/repo", sourceKind: "branch-range" as const, metadataOnly: true };
+
 it.effect("a file read made while a preview waits for its base sees the edit before it", () =>
   // With a default, the file is read against the base the client knows; without one, Changes
   // shows the uncommitted changes.
   Effect.forEach([true, false], (marked) =>
     Effect.gen(function* () {
-      let line = "first";
-      let refLists = 0;
-      const heldRefs = yield* Deferred.make<void>();
-      const refsAsked = yield* Deferred.make<void>();
-      // Defined for any manifest that offers a view.
-      const review = (yield* makePluginReview({
-        manifest,
-        reportError: () => Effect.void,
-        readPatch: () => Effect.sync(() => patchOf(line)),
-        readFileAt: () => Effect.die("unused"),
-        readCheckoutFile: () => Effect.die("unused"),
-        checkoutRevision: () => Effect.die("unused"),
-        mergeBase: () => Effect.die("unused"),
-        listCommits: () => Effect.die("unused"),
-        listRefs: () =>
-          Effect.suspend(() =>
-            ++refLists !== 2
-              ? Effect.void
-              : Deferred.succeed(refsAsked, undefined).pipe(
-                  Effect.andThen(Deferred.await(heldRefs)),
-                ),
-          ).pipe(Effect.as([{ name: "main", default: marked }])),
-      }))!;
-      const preview = { cwd: "/repo", sourceKind: "branch-range" as const, metadataOnly: true };
-      yield* review.getDiffPreview(preview);
+      const { review, state, heldRefs, refsAsked } = yield* memoPlugin(marked);
+      yield* review.getDiffPreview(branchPreview);
 
-      line = "second";
-      const refreshing = yield* Effect.forkChild(review.getDiffPreview(preview));
+      state.line = "second";
+      state.hold = true;
+      const refreshing = yield* Effect.forkChild(review.getDiffPreview(branchPreview));
       yield* Deferred.await(refsAsked);
       const file = yield* review.getDiffPreview({
         cwd: "/repo",
@@ -70,4 +84,47 @@ it.effect("a file read made while a preview waits for its base sees the edit bef
       yield* Fiber.join(refreshing);
     }),
   ),
+);
+
+it.effect("unchanged lines read meanwhile come from the checkout's new revision", () =>
+  Effect.gen(function* () {
+    const { review, state, heldRefs, refsAsked } = yield* memoPlugin(false);
+    // Without a base, Changes shows and expands the uncommitted changes.
+    const expand = review.getDiffFileContents({
+      cwd: "/repo",
+      sourceKind: "branch-range",
+      changeType: "change",
+      baseRef: null,
+      headRef: null,
+      oldPath: "f",
+      newPath: "f",
+    });
+    yield* review.getDiffPreview(branchPreview);
+    assert.strictEqual((yield* expand).oldContents, "at r1\n");
+
+    state.revision = "r2";
+    state.hold = true;
+    const refreshing = yield* Effect.forkChild(review.getDiffPreview(branchPreview));
+    yield* Deferred.await(refsAsked);
+    assert.strictEqual((yield* expand).oldContents, "at r2\n");
+    yield* Deferred.succeed(heldRefs, undefined);
+    yield* Fiber.join(refreshing);
+  }),
+);
+
+it.effect("a preview of both views reads the uncommitted changes once", () =>
+  Effect.gen(function* () {
+    const { review, state } = yield* memoPlugin(false);
+    const preview = yield* review.getDiffPreview({ cwd: "/repo", metadataOnly: true });
+    assert.deepStrictEqual(
+      preview.sources.map((source) => source.kind),
+      ["working-tree", "branch-range"],
+    );
+    yield* review.getDiffPreview({
+      cwd: "/repo",
+      sourceKind: "working-tree",
+      file: { sourceKind: "working-tree", path: "f", previousPath: null },
+    });
+    assert.strictEqual(state.diffRuns, 1);
+  }),
 );

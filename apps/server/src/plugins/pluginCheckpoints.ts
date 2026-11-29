@@ -1660,9 +1660,9 @@ function patchSections(patch: string) {
   });
 }
 
-// The panel's patch parser names a file only from a header with Git's `a/` and `b/` prefixes;
-// native checkpoints still take patches without them.
-const REVIEW_PREFIXES = /^diff --git "?a\/[^\n]* "?b\//;
+// The panel's patch parser names a file only from a header with Git's `a/` and `b/` prefixes,
+// each path whole, quoted or not; native checkpoints still take patches without them.
+const hasReviewPrefixes = (section: string) => DIFF_HEADER.test(headerLines(section)[0] ?? "");
 
 // Header lines that change nothing by themselves, unlike a mode, a rename or a new file.
 const UNCHANGED_HEADER = /^(?:$|diff --git |index |--- |\+\+\+ )/;
@@ -1682,14 +1682,14 @@ export function readReviewPatch(patch: string) {
     .split(PATCH_PARTS)
     .filter((part) =>
       part.startsWith("diff --git ")
-        ? diffHeaderPaths(part) === null || !REVIEW_PREFIXES.test(part)
+        ? diffHeaderPaths(part) === null || !hasReviewPrefixes(part)
         : part.trim() !== "",
     ).length;
   const files = new Map<string, ReviewDiffFileStat>();
   const sections = new Map<string, string>();
   let kept = "";
   for (const { from, to, header, binary, additions, deletions, text } of patchSections(patch)) {
-    if (!REVIEW_PREFIXES.test(text)) continue;
+    if (!hasReviewPrefixes(text)) continue;
     // A file whose changes were all whitespace, with that ignored: as Git, it is no change.
     if (!binary && !text.includes("\n@@") && header.every((line) => UNCHANGED_HEADER.test(line)))
       continue;

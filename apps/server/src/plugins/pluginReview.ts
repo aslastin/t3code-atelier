@@ -187,16 +187,9 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     sourceKind: ReviewDiffPreviewSourceKind,
     target: PluginPatchTarget,
     request: Parameters<VcsReviewOps["getDiffPreview"]>[0],
-    dropped = false,
   ) {
     const ignoreWhitespace = request.ignoreWhitespace === true;
-    if (target.kind === "working-tree" && request.file === undefined)
-      yield* Cache.invalidate(checkoutRevisions, cwd);
     const key = patchKey(cwd, target, ignoreWhitespace);
-    // A preview reads afresh: only a read it starts knows of the change that prompted it. A
-    // file's read joins the newest one, and an older read finishing late stays out of the cache.
-    // Changes drops its patches earlier, before it looks for its base.
-    if (request.file === undefined && !dropped) yield* Cache.invalidate(patches, key);
     const patch = yield* Cache.get(patches, key);
     const fileKey =
       request.file === undefined
@@ -230,6 +223,20 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     } satisfies ReviewDiffPreviewSource;
   });
 
+  // A preview reads afresh: only a read it starts knows of the change that prompted it. It drops
+  // its cached patches once, before any wait: a file's read meanwhile then starts the newest
+  // read, which the preview joins, and an older read finishing late stays out of the cache.
+  const dropPatches = Effect.fnUntraced(function* (
+    cwd: string,
+    kinds: ReadonlyArray<PluginPatchTarget["kind"]>,
+  ) {
+    if (kinds.includes("working-tree")) yield* Cache.invalidate(checkoutRevisions, cwd);
+    for (const key of Array.from(yield* Cache.keys(patches))) {
+      const [keyCwd, target] = fromPatchKey(key);
+      if (keyCwd === cwd && kinds.includes(target.kind)) yield* Cache.invalidate(patches, key);
+    }
+  });
+
   const unsupported = (cwd: string, view: string) =>
     refuse("review", cwd, `${manifest.label} has no command for the ${view} view.`);
 
@@ -256,6 +263,11 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
                 return commits.find((commit) => commit.revision === commitSha)?.parent ?? null;
               }).pipe(Effect.orElseSucceed(() => null))
             : Effect.succeed(null);
+        if (request.file === undefined)
+          yield* Cache.invalidate(
+            patches,
+            patchKey(cwd, target, request.ignoreWhitespace === true),
+          );
         const [source, parentRevision] = yield* Effect.all(
           [readSource(cwd, "commit", target, request), parent],
           { concurrency: 2 },
@@ -266,27 +278,26 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
       if (requested !== undefined && !sources.includes(requested))
         return yield* unsupported(cwd, requested === "working-tree" ? "uncommitted" : "branch");
       const kinds = requested ? [requested] : sources.filter((source) => source !== "commit");
+      // Changes without a base shows the uncommitted changes, so their patch goes too.
+      if (request.file === undefined)
+        yield* dropPatches(cwd, [
+          ...kinds,
+          ...(kinds.includes("branch-range") && request.baseRef === undefined
+            ? (["working-tree"] as const)
+            : []),
+        ]);
       const read = Effect.fnUntraced(function* (sourceKind: ReviewDiffPreviewSourceKind) {
         if (sourceKind !== "branch-range")
           return yield* readSource(cwd, sourceKind, { kind: "working-tree" }, request);
-        // Before `refList` names the base: a file read meanwhile, against the base the client
-        // already knows or the uncommitted changes shown without one, must not get the patch
-        // from before this refresh.
-        if (request.file === undefined) {
-          for (const key of Array.from(yield* Cache.keys(patches))) {
-            const [keyCwd, target] = fromPatchKey(key);
-            if (keyCwd === cwd && target.kind !== "commit") yield* Cache.invalidate(patches, key);
-          }
-        }
         const baseRef = request.baseRef ?? (yield* defaultBaseRef(cwd));
         if (baseRef !== null) {
           yield* checkArgument("branchDiff", cwd, "base branch", baseRef);
           const target = { kind: "branch-range", baseRef } as const;
-          return yield* readSource(cwd, sourceKind, target, request, true);
+          return yield* readSource(cwd, sourceKind, target, request);
         }
         // As Git does without a base: the uncommitted changes.
         if (sources.includes("working-tree"))
-          return yield* readSource(cwd, sourceKind, { kind: "working-tree" }, request, true);
+          return yield* readSource(cwd, sourceKind, { kind: "working-tree" }, request);
         return yield* refuse(
           "branchDiff",
           cwd,
