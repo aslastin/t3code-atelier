@@ -200,6 +200,11 @@ it("reads the diff panel's file list from a patch, one file's sections at a time
       "diff --git a/dir b/x b/dir b/x",
       "old mode 100644",
       "new mode 100755",
+      // Git leaves U+2028 unquoted, and it ends no line.
+      "diff --git a/one b/part\u2028two",
+      "similarity index 100%",
+      "rename from one",
+      "rename to part\u2028two",
       "",
     ].join("\n"),
   );
@@ -209,6 +214,7 @@ it("reads the diff panel's file list from a patch, one file's sections at a time
     [
       ["café 2.txt", "café 1.txt"],
       ["dir b/x", null],
+      ["part\u2028two", "one"],
     ],
   );
 });

@@ -1687,8 +1687,8 @@ function namesReviewFile(section: string): boolean {
     if (from !== to) return false;
   } else {
     // One operation, both its lines: Git prints `from`, then `to`.
-    const movedFrom = moves.length === 2 ? /^(rename|copy) from (.*)$/.exec(moves[0]!) : null;
-    const movedTo = /^(rename|copy) to (.*)$/.exec(moves[1] ?? "");
+    const movedFrom = moves.length === 2 ? /^(rename|copy) from ([\s\S]+)$/.exec(moves[0]!) : null;
+    const movedTo = /^(rename|copy) to ([\s\S]+)$/.exec(moves[1] ?? "");
     if (movedFrom === null || movedTo === null || movedFrom[1] !== movedTo[1]) return false;
     if (unquoted(movedFrom[2]!) !== from || unquoted(movedTo[2]!) !== to) return false;
   }
