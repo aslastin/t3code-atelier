@@ -253,6 +253,15 @@ const make = Effect.gen(function* () {
         headBranch: existing.headRef,
         title: existing.title,
       };
+    // The lookup took its time, and the command works in the checkout as it is by now: a
+    // remote changed meanwhile would open the change request elsewhere than the link says.
+    const live = yield* providers.resolveHandle({ cwd: input.cwd, refresh: true });
+    if (repositoryOf(live.context) !== repositoryOf(handle.context))
+      return yield* failure(
+        "createPullRequest",
+        input.cwd,
+        "The repository's remote changed during this action. Try again.",
+      );
     // The body reaches the host's command as a file, never as an argument.
     const bodyFile = path.join(NodeOS.tmpdir(), `t3code-pr-body-${NodeCrypto.randomUUID()}.md`);
     yield* fileSystem

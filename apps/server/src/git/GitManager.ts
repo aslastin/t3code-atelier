@@ -2191,6 +2191,8 @@ export const make = Effect.gen(function* () {
       (yield* readLookupConfigValue(cwd, `branch.${branch}.pushRemote`)) ??
       (yield* readLookupConfigValue(cwd, "remote.pushDefault"));
     if (pushRemote === null || pushRemote === (headContext.remoteName ?? "origin")) return null;
+    // A push remote that is not there sends nothing anywhere: the branch is looked up as usual.
+    if ((yield* readRemoteUrlNullable(cwd, pushRemote)) === null) return null;
     // As `git push` sends it to a remote other than its upstream's: under the branch's own name.
     return yield* resolveBranchHeadContext(cwd, {
       branch,

@@ -104,19 +104,24 @@ export const resolveTarget = Effect.fn("PullRequestsToolkit.resolveTarget")(func
   const kind =
     sourceControlDefinitions.findByPublicHost(host)?.kind ??
     (recognizedKind === "gitcafe" ? recognizedKind : projectHost.kind);
-  const definition = kind === null ? null : sourceControlDefinitions.get(kind);
-  const url =
-    definition === null ||
-    // Atelier fork: a host plugin's links are its own web address, so another host named
-    // outright is not that forge: its pull request needs the URL.
-    (definition.changeRequestsOpenInBrowser === true && definition.publicHost !== host)
+  const built =
+    kind === null
       ? null
-      : definition.changeRequestUrl({
+      : sourceControlDefinitions.get(kind).changeRequestUrl({
           host,
           repository,
           number: input.number,
           remoteUrl: project?.repositoryIdentity?.locator.remoteUrl,
         });
+  // Atelier fork: a host plugin's links are its own web address, so another host named outright
+  // is not that forge: its pull request needs the URL. The link's own host or host:port is.
+  const own = built === null ? undefined : sourceControlDefinitions.parseChangeRequestUrl(built);
+  const url =
+    own?.definition.changeRequestsOpenInBrowser === true &&
+    host !== own.link.host &&
+    host !== own.link.authority
+      ? null
+      : built;
   if (url === null) {
     return yield* new PullRequestUrlUnavailableError({});
   }

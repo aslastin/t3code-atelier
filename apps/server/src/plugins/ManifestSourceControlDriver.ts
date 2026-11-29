@@ -138,6 +138,10 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
         if (printed !== null && fresh && printed.number === remembered.number) {
           if (printed.state !== "open") created.delete(key);
           else if (remembered.seen !== true) created.set(key, { ...remembered, seen: true });
+        } else if (fresh && remembered.seen === true && !unanswered) {
+          // It answered with none or with another one: the created one is no longer the
+          // branch's, and a lookup that fails next must not bring it back.
+          created.delete(key);
         }
         // The branch had no open change request when this one was created, so a host answering
         // with another number before it has shown this one has not caught up: what the create

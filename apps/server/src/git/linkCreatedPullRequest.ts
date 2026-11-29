@@ -75,11 +75,27 @@ export const linkCreatedPullRequest: <E>(input: {
       .pipe(Effect.map(Option.fromNullishOr));
     if (Option.isNone(thread)) return;
     const project = Option.getOrUndefined(yield* projects.getShell(thread.value.projectId));
-    const key = createdPullRequestKey(
-      input.result,
-      (yield* identities.resolve(input.cwd)) ?? project?.repositoryIdentity,
-    );
+    const actionIdentity = yield* identities.resolve(input.cwd);
+    const key = createdPullRequestKey(input.result, actionIdentity ?? project?.repositoryIdentity);
     if (key === null) return;
+    // Atelier fork: a host plugin's pull request is followed by the thread's own branch only, so
+    // one created in a repository the thread only tracks would stay as it was created. It is
+    // not linked, as discovery does not link it.
+    if (
+      sourceControlDefinitions.parseChangeRequestUrl(key.url)?.definition
+        .changeRequestsOpenInBrowser === true
+    ) {
+      const own = thread.value.worktreePath ?? project?.workspaceRoot;
+      const ownIdentity = own === undefined ? null : yield* identities.resolve(own);
+      if (
+        actionIdentity == null ||
+        ownIdentity == null ||
+        (actionIdentity.rootPath !== undefined && ownIdentity.rootPath !== undefined
+          ? actionIdentity.rootPath !== ownIdentity.rootPath
+          : actionIdentity.canonicalKey !== ownIdentity.canonicalKey)
+      )
+        return;
+    }
     const commandId = yield* input.commandId;
     yield* engine
       .dispatch({

@@ -321,9 +321,9 @@ HTTPS and SSH alike. Without a `repository` group, a remote's host and path name
 repository, whatever its login or port. A branch whose pushes are set to go to another remote
 (`pushRemote`) counts as pushed there. When the checkout has a remote named `upstream`, T3 Code
 takes that repository as the project's, and a pull request found in `origin`'s is not linked to
-the thread. T3 Code links a thread to its branch's pull request when it first
+the thread, unless the host numbers pull requests across repositories. T3 Code links a thread to its branch's pull request when it first
 finds it open, and follows the thread's own branch: a pull request in a repository the project
-only tracks is not linked.
+only tracks is not linked, whether T3 Code found it or created it there.
 
 For a VCS plugin's repository, **Create PR** pushes the branch when it has unpushed work, then
 opens the pull request against the branch `refList` marks as default. T3 Code cannot read a

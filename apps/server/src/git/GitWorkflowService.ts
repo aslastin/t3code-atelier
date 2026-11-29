@@ -289,11 +289,8 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
   const commitsOnly = action === "commit";
   const commit = action === "push" || action === "create_pr" ? undefined : ops?.commit;
   // "Create PR" pushes only what is not pushed yet.
-  const needsPush =
-    action !== "create_pr" ||
-    (yield* driverStatus(handle, { cwd }).pipe(
-      Effect.map((status) => !status.hasUpstream || status.aheadCount > 0),
-    ));
+  const initial = action === "create_pr" ? yield* driverStatus(handle, { cwd }) : null;
+  const needsPush = initial === null || !initial.hasUpstream || initial.aheadCount > 0;
   const push = commitsOnly || !needsPush ? undefined : ops?.push;
   const createBranch = input.featureBranch ? ops?.createBranch : undefined;
   // Check the whole request before committing anything on a driver that cannot push.
@@ -491,17 +488,17 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
                 cwd,
                 detail: `Check out a branch to create ${terms.shortLabelWithArticle}.`,
               });
-            // The push went from the branch and to the repository as they were then: another
-            // branch checked out or a remote changed meanwhile is not what was pushed.
-            // The push went from the branch checked out then: another one checked out since is
-            // not what was pushed. Compared as the checkout names it, not as the push prints it.
-            if (pushedFrom !== null && pushedFrom !== headBranch)
+            // The push went from the branch checked out then, or found it pushed already:
+            // another one checked out since is not it. Compared as the checkout names it, not
+            // as the push prints it.
+            const meant = pushedFrom ?? (push ? null : (initial?.refName ?? null));
+            if (meant !== null && meant !== headBranch)
               return yield* new GitCommandError({
                 vcs: handle.kind,
                 operation: `${handle.kind}.createChangeRequest`,
                 command: "createChangeRequest",
                 cwd,
-                detail: `${headBranch} was checked out while ${pushedFrom} was pushed. Check out ${pushedFrom}, then try again.`,
+                detail: `${headBranch} was checked out during this action, which began on ${meant}. Check out ${meant}, then try again.`,
               });
             // Asked of the repository the push went to: a remote changed since is refused.
             const existing = yield* changeRequests.find({

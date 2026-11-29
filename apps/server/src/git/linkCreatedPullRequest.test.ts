@@ -23,6 +23,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import { refreshPushedPullRequests } from "./refreshPushedPullRequests.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
+import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { createdPullRequestKey, linkCreatedPullRequest } from "./linkCreatedPullRequest.ts";
 
 const PROJECT_ID = ProjectId.make("project-1");
@@ -78,7 +79,8 @@ const layerDependenciesFor = (
   threadShell: PullRequestTestThread | null = thread,
 ) =>
   Layer.mergeAll(
-    // Only the tracked repository answers: anywhere else falls back to the project's identity.
+    // The tracked repository and the project's own folder answer: anywhere else falls back to
+    // the project's identity.
     Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
       resolve: (cwd) =>
         Effect.succeed(
@@ -91,10 +93,13 @@ const layerDependenciesFor = (
                   remoteName: "origin",
                   remoteUrl: "git@github.acme.test:Platform/Tracked.git",
                 },
+                rootPath: "/work/tracked",
                 displayName: "Platform/Tracked",
                 name: "Tracked",
               }
-            : null,
+            : cwd === project.workspaceRoot
+              ? { ...project.repositoryIdentity!, rootPath: project.workspaceRoot }
+              : null,
         ),
     }),
     Layer.mock(ProjectService.ProjectService)({
@@ -177,9 +182,40 @@ describe("linkCreatedPullRequest", () => {
         commandId,
       }).pipe(Effect.provide(layerDependenciesFor(dispatch)));
 
+      // A host plugin's pull request is followed by the thread's own branch only: created in a
+      // repository the thread only tracks it is not linked, in the thread's own it is.
+      yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          sourceControlDefinitions.setHostPlugins("link-created-test", [
+            {
+              id: SourceControlProviderKind.make("perch"),
+              label: "Perch",
+              vcs: ["kite"],
+              remoteMatch: "^kite://(?<repository>.+)$",
+              webUrl: "https://perch.example",
+              changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+              iconSvg: null,
+              changeRequestIconSvg: null,
+            },
+          ]),
+        ),
+        () => Effect.sync(() => sourceControlDefinitions.setHostPlugins("link-created-test", [])),
+      );
+      for (const cwd of ["/work/tracked", project.workspaceRoot])
+        yield* linkCreatedPullRequest({
+          threadId: THREAD_ID,
+          result: prResult({
+            status: "created",
+            number: 41,
+            url: "https://perch.example/nest/review/41",
+          }),
+          cwd,
+          commandId,
+        }).pipe(Effect.provide(layerDependenciesFor(dispatch)));
+
       expect(
         (yield* Ref.get(commands)).map((command) => "repository" in command && command.repository),
-      ).toEqual(["t3tools/t3code", "platform/tracked"]);
+      ).toEqual(["t3tools/t3code", "platform/tracked", "nest"]);
       expect((yield* Ref.get(commands)).slice(0, 1)).toEqual([
         {
           type: "thread.pull-request.link",

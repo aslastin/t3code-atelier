@@ -474,6 +474,9 @@ switch (command) {
       process.stderr.write("perch: the host did not answer\n");
       process.exit(1);
     }
+    // And moves the repository's remote while the lookup runs with a file named remote-on-find.
+    const moves = path.join(dir, "remote-on-find");
+    if (fs.existsSync(moves)) fs.renameSync(moves, path.join(process.cwd(), ".kite", "remote"));
     const own = read()[args[0]];
     const found = own && fs.existsSync(lagging) ? JSON.parse(fs.readFileSync(lagging, "utf8")) : own;
     out(found ? { number: found.number, url: found.url, state: found.state, title: found.title, base: found.base } : null);

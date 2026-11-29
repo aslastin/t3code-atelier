@@ -9,6 +9,7 @@ import { SourceControlProviderKind } from "@t3tools/contracts";
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -564,6 +565,16 @@ describe("host plugins", () => {
             number: 42,
           });
         }
+        // And once it named none after showing it, a lookup that fails does not bring it back.
+        const gone = yield* setup();
+        NodeFS.writeFileSync(`${gone.repository}/.kite/HEAD`, "feature\n");
+        const lookup = { cwd: gone.repository, branch: "feature", refresh: true };
+        yield* gone.changeRequests.pushAndCreate({ cwd: gone.repository, title: "T", body: "B" });
+        assert.strictEqual((yield* gone.changeRequests.find(lookup))?.number, 41);
+        NodeFS.writeFileSync(`${gone.installed}/lagging.json`, "null");
+        assert.isNull(yield* gone.changeRequests.find(lookup));
+        NodeFS.writeFileSync(`${gone.installed}/find-fails`, "");
+        assert.isTrue(Exit.isFailure(yield* Effect.exit(gone.changeRequests.find(lookup))));
       }),
     ),
   );
@@ -639,6 +650,16 @@ describe("host plugins", () => {
           .find({ cwd: swapped.repository, branch: "feature", repository: "perch\0nest" })
           .pipe(Effect.flip);
         assert.include(elsewhere.message, "remote changed during this action");
+
+        // The create's own lookup takes time too: a remote changed while it ran opens nothing.
+        const late = yield* setup();
+        NodeFS.writeFileSync(`${late.repository}/.kite/HEAD`, "feature\n");
+        NodeFS.writeFileSync(`${late.installed}/remote-on-find`, "kite://other\n");
+        const duringLookup = yield* late.changeRequests
+          .pushAndCreate({ cwd: late.repository, title: "T", body: "B" })
+          .pipe(Effect.flip);
+        assert.include(duringLookup.message, "remote changed during this action");
+        assert.isUndefined(fakeChangeRequest(late.installed, "feature"));
 
         // Nor does another branch checked out meanwhile get the pushed one's change request.
         const switched = yield* setup();

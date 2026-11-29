@@ -5245,6 +5245,10 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         yield* runGit(repoDir, ["push", "origin", "loose"]);
         yield* runGit(repoDir, ["push", "mirror", "loose"]);
         yield* runGit(repoDir, ["config", "branch.loose.pushRemote", "mirror"]);
+        // Never pushed: it tracks the base, and its push remote is not there.
+        yield* runGit(repoDir, ["checkout", "-b", "stale", "main"]);
+        yield* runGit(repoDir, ["branch", "--set-upstream-to=origin/main", "stale"]);
+        yield* runGit(repoDir, ["config", "branch.stale.pushRemote", "gone"]);
         yield* runGit(repoDir, ["checkout", "feature"]);
         for (const [remote, visible, local] of [
           ["origin", "https://host.example/scm/team/app.git", originDir],
@@ -5267,6 +5271,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
           providerScenario: {
             kind: "perch",
             prListByHeadSelector: {
+              stale: [own(93, "stale")],
               loose: [own(94, "loose")],
               main: [own(95, "main")],
               based: [own(96, "based")],
@@ -5280,6 +5285,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         expect(yield* find("spelled")).toMatchObject({ number: 97 });
         expect(yield* find("based")).toMatchObject({ number: 96 });
         expect(yield* find("loose")).toBeNull();
+        expect(yield* find("stale")).toBeNull();
         expect(yield* find("tracked")).toBeNull();
         expect(yield* find("feature")).toBeNull();
         const refused = yield* runStackedAction(manager, {

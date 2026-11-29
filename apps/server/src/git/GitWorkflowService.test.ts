@@ -388,6 +388,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       let refName = "feature";
       let repository = "perch\0nest";
       let duringPush = () => {};
+      let duringBaseRead = () => {};
       const status = (): VcsStatusResult => ({
         isRepo: true,
         isDefaultRef: false,
@@ -478,7 +479,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
               handles: () => Effect.succeed(true),
               hostCreates: () => creates,
               host: () => Effect.sync(() => ({ provider, repository, creates })),
-              defaultBranch: () => Effect.sync(() => base),
+              defaultBranch: () =>
+                Effect.sync(() => {
+                  duringBaseRead();
+                  return base;
+                }),
               // As the service: held to a repository, another one's answer is refused.
               find: (input) =>
                 input.repository !== undefined && input.repository !== repository
@@ -601,7 +606,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       // The push went from one branch to one repository: another branch checked out or a remote
       // changed while it ran gets no change request.
       for (const [change, message] of [
-        [() => (refName = "hotfix"), "hotfix was checked out while feature was pushed"],
+        [() => (refName = "hotfix"), "hotfix was checked out during this action"],
         [() => (repository = "perch\0other"), "remote changed during this action"],
       ] as const) {
         pushed = false;
@@ -614,6 +619,16 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
         repository = "perch\0nest";
       }
       duringPush = () => {};
+      // With nothing to push, the branch found pushed is the one meant: another one checked
+      // out while the base was read is not opened in its place.
+      pushed = true;
+      duringBaseRead = () => (refName = "hotfix");
+      const elsewhere = yield* workflow
+        .runStackedAction({ cwd, actionId: "elsewhere", action: "create_pr" })
+        .pipe(Effect.flip);
+      assert.include(elsewhere.message, "which began on feature");
+      duringBaseRead = () => {};
+      refName = "feature";
       assert.strictEqual(calls.filter((call) => call.startsWith("create")).length, 1);
 
       // A host that cannot create leaves the action unsupported, before anything runs.
