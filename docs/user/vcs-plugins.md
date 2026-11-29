@@ -169,7 +169,9 @@ The diff panel shows each turn's diff, and these views when their commands exist
   Changes lists any.
 
 A patch prints nothing but file sections, each with Git's `a/` and `b/` path prefixes, up to
-10 MB; anything else fails the view and shows on the plugin's row.
+10 MB; anything else fails the view and shows on the plugin's row. Print each section's `index` line,
+as `git diff` does: the panel reloads the unchanged lines it shows around a change only when the
+file's patch changes, and a change outside the hunks leaves a patch without it the same.
 `{ignoreWhitespace}` is `true` while the panel's **Ignore whitespace** is on, as with
 `git diff --ignore-all-space`, and `false` otherwise; without it the setting changes nothing.
 The panel shows the unchanged lines around a change by reading the whole file with `readFile`,
