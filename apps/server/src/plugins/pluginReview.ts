@@ -195,7 +195,9 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     const key = patchKey(cwd, target, ignoreWhitespace);
     // A preview reads afresh: only a read it starts knows of the change that prompted it. A
     // file's read joins the newest one, and an older read finishing late stays out of the cache.
-    if (request.file === undefined) yield* Cache.invalidate(patches, key);
+    // Changes drops its patches earlier, before it looks for its base.
+    if (request.file === undefined && target.kind !== "branch-range")
+      yield* Cache.invalidate(patches, key);
     const patch = yield* Cache.get(patches, key);
     const fileKey =
       request.file === undefined
@@ -268,6 +270,15 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
       const read = Effect.fnUntraced(function* (sourceKind: ReviewDiffPreviewSourceKind) {
         if (sourceKind !== "branch-range")
           return yield* readSource(cwd, sourceKind, { kind: "working-tree" }, request);
+        // Before `refList` names the base: a file read meanwhile, against the base the client
+        // already knows, must not get the patch from before this refresh.
+        if (request.file === undefined) {
+          for (const key of Array.from(yield* Cache.keys(patches))) {
+            const [keyCwd, target] = fromPatchKey(key);
+            if (keyCwd === cwd && target.kind === "branch-range")
+              yield* Cache.invalidate(patches, key);
+          }
+        }
         const baseRef = request.baseRef ?? (yield* defaultBaseRef(cwd));
         if (baseRef !== null) {
           yield* checkArgument("branchDiff", cwd, "base branch", baseRef);

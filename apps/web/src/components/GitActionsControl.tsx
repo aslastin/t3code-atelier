@@ -1100,10 +1100,16 @@ function CheckoutGitActionsControl({
     (pendingDefaultBranchAction?.action !== "push" || vcsAllows(gitStatusForActions, "switchRef"));
   // A plugin whose commit takes no file list commits every change: no file is left out.
   const offersPartialCommit = vcsAllows(gitStatusForActions, "partialCommit");
+  // A plugin with Uncommitted only: its status may carry no line counts, so the view gives them.
+  const changesSourceKind = vcsAllows(gitStatusForActions, "branchDiff")
+    ? "branch-range"
+    : vcsAllows(gitStatusForActions, "workingTreeDiff")
+      ? "working-tree"
+      : null;
   const changesPreview = useEnvironmentQuery(
     showChanges &&
       isRepo &&
-      vcsAllows(gitStatusForActions, "branchDiff") &&
+      changesSourceKind !== null &&
       canReadFiles &&
       changesRevision !== null &&
       activeEnvironmentId !== null &&
@@ -1113,10 +1119,12 @@ function CheckoutGitActionsControl({
             environmentId: activeEnvironmentId,
             input: {
               cwd: gitCwd,
-              ...(changesBaseRef ? { baseRef: changesBaseRef } : {}),
+              ...(changesBaseRef && changesSourceKind === "branch-range"
+                ? { baseRef: changesBaseRef }
+                : {}),
               ignoreWhitespace,
               metadataOnly: true,
-              sourceKind: "branch-range",
+              sourceKind: changesSourceKind,
             },
           }),
           changesRevision,
@@ -1125,7 +1133,7 @@ function CheckoutGitActionsControl({
   );
   const resolvedChangesTotals = resolveChangesTotals(
     gitStatusForActions,
-    changesPreview.data?.sources.find((source) => source.kind === "branch-range"),
+    changesPreview.data?.sources.find((source) => source.kind === changesSourceKind),
   );
   const changesTotals = resolvedChangesTotals ?? { insertions: 0, deletions: 0 };
   const changesBreakdown = resolvedChangesTotals?.breakdown ?? null;

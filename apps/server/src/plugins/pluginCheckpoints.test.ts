@@ -46,6 +46,11 @@ it("filters a pure rename whose header splits two ways by its rename lines", () 
   assert.strictEqual(filterPatch(patch, new Set(["part"])), "");
   assert.strictEqual(filterPatch(patch, new Set(["\u2028foo b/bar"])), leading);
   assert.strictEqual(filterPatch(patch, new Set(["bar b/new"])), "");
+  // A combined diff after a section is no part of it, so filtering for that file leaves it out.
+  const combined = ["diff --cc z", "--- a/z", "+++ b/z", "@@@ -1,1 -1,1 +1,1 @@@", "++z", ""].join(
+    "\n",
+  );
+  assert.strictEqual(filterPatch(rename + combined, new Set(["dst.txt"])), rename);
 });
 
 it("counts a text line that mentions a binary patch as text", () => {

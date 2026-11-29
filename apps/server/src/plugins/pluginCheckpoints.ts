@@ -1607,11 +1607,15 @@ function diffPathspecs(files: ReadonlyArray<string>, excludes: ReadonlyArray<str
   ];
 }
 
+// Any `diff ` line starts a part, so a combined `diff --cc` is never read as lines of the file
+// before it.
+const PATCH_PARTS = /(?<![^\n])(?=diff )/;
+
 /** Drops the sections of a Git patch inside an excluded folder. */
 function excludePatch(patch: string, excludes: ReadonlyArray<string>): string {
   if (excludes.length === 0) return patch;
   return patch
-    .split(/(?<![^\n])(?=diff --git )/)
+    .split(PATCH_PARTS)
     .filter((section) => {
       const header = diffHeaderPaths(section);
       return header === null || header.some((file) => inScope(file, "", excludes));
@@ -1621,7 +1625,7 @@ function excludePatch(patch: string, excludes: ReadonlyArray<string>): string {
 
 /** Keeps the sections of a Git patch whose old or new path is in `paths`. */
 export function filterPatch(patch: string, paths: ReadonlySet<string>): string {
-  const sections = patch.split(/(?<![^\n])(?=diff --git )/);
+  const sections = patch.split(PATCH_PARTS);
   return sections
     .filter((section) => {
       const header = diffHeaderPaths(section);
@@ -1629,10 +1633,6 @@ export function filterPatch(patch: string, paths: ReadonlySet<string>): string {
     })
     .join("");
 }
-
-// Any `diff ` line starts a part, so a combined `diff --cc` is never read as lines of the file
-// before it.
-const PATCH_PARTS = /(?<![^\n])(?=diff )/;
 
 /** Each file section of a Git patch, with its paths and line counts. */
 function patchSections(patch: string) {
