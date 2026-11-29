@@ -1678,8 +1678,17 @@ function namesReviewFile(section: string): boolean {
   if (paths === null) return false;
   const [from, to] = paths;
   const header = headerLines(section);
-  if (from !== to && !header.some((line) => /^(?:rename|copy) (?:from|to) /.test(line)))
-    return false;
+  // Without prefixes, folders named `a` and `b` look like them; the rename or copy lines name
+  // each path whole.
+  const moved = (side: "from" | "to") => {
+    const line = header.find((entry) => new RegExp(`^(?:rename|copy) ${side} `).test(entry));
+    const name = line?.replace(/^(?:rename|copy) (?:from|to) /, "");
+    return name?.startsWith('"') && name.endsWith('"') ? unquoteGitPath(name.slice(1, -1)) : name;
+  };
+  const [movedFrom, movedTo] = [moved("from"), moved("to")];
+  if (movedFrom === undefined || movedTo === undefined) {
+    if (from !== to) return false;
+  } else if (movedFrom !== from || movedTo !== to) return false;
   const rest = takeHeaderPath(header[0]!.slice("diff --git ".length), `a/${from}`);
   return rest !== null && rest.startsWith(" ") && takeHeaderPath(rest.slice(1), `b/${to}`) === "";
 }

@@ -4,6 +4,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
 
 import { makePluginReview } from "./pluginReview.ts";
 
@@ -150,5 +151,15 @@ it.effect("the files of a Changes view share one merge base until it refreshes",
     yield* review.getDiffPreview(branchPreview);
     yield* expand("f");
     assert.strictEqual(state.mergeBases, 2);
+    // So may a file's read that found its cached patch gone and ran branchDiff again.
+    yield* TestClock.adjust("2 minutes");
+    yield* review.getDiffPreview({
+      cwd: "/repo",
+      baseRef: "main",
+      sourceKind: "branch-range",
+      file: { sourceKind: "branch-range", path: "f", previousPath: null },
+    });
+    yield* expand("f");
+    assert.strictEqual(state.mergeBases, 3);
   }),
 );

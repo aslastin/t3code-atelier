@@ -4,11 +4,10 @@ import type { ReviewDiffPreviewSource } from "@t3tools/contracts";
 import { getRenderablePatch } from "~/lib/diffRendering";
 import { LRUCache } from "~/lib/lruCache";
 
-// The diff view keeps the unchanged lines it loaded with the object it was given, and drops a
-// load that finishes after that object was replaced. A refetch that returns the same patch for
-// the same request therefore gets the same object back. Only the same request: the same patch in
-// another view can sit in different surrounding lines.
-const reusedFiles = new LRUCache<FileDiffMetadata>(256, 32 * 1024 * 1024);
+// The diff view drops a load of unchanged lines that finishes after its object was replaced, so
+// a refetch of the same patch for the same request keeps the object while it is unloaded. Once
+// loaded, lines around the change may have moved unseen (a patch need not name its blobs).
+const reusedFiles = new LRUCache<WeakRef<FileDiffMetadata>>(256, 256);
 
 /** One file's patch from the review RPC, parsed for the diff panel; `requestKey` names the request. */
 export function parseReviewFilePatch(
@@ -27,9 +26,9 @@ export function parseReviewFilePatch(
   if (patch?.kind !== "files") return patch;
   const files = patch.files.map((file) => {
     const key = [requestKey, file.cacheKey ?? "", file.name, file.prevName ?? ""].join("\0");
-    const seen = reusedFiles.get(key);
-    if (seen !== null) return seen;
-    reusedFiles.set(key, file, file.additionCharacterCount + file.deletionCharacterCount + 1);
+    const seen = reusedFiles.get(key)?.deref();
+    if (seen?.isPartial === true) return seen;
+    reusedFiles.set(key, new WeakRef(file), 1);
     return file;
   });
   return { ...patch, files };

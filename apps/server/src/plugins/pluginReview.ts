@@ -143,11 +143,33 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
       : Effect.void;
 
   // A patch is read and indexed once; a file's request takes its sections from there.
+  // Where the branch left its base, for each file the Changes view expands: kept as long as the
+  // branch patch it belongs to, which drops it whenever branchDiff runs again.
+  const mergeBases = yield* Cache.makeWith(
+    (key: string) => {
+      const [cwd, baseRef] = fromMergeBaseKey(key);
+      const detail = `mergeBase printed no revision for ${baseRef}.`;
+      return input.mergeBase(cwd, baseRef).pipe(
+        Effect.map((revision) => revision.trim()),
+        Effect.filterOrElse(
+          (revision) => revision !== "",
+          () =>
+            input
+              .reportError("mergeBase", detail)
+              .pipe(Effect.andThen(Effect.fail(refuse("mergeBase", cwd, detail)))),
+        ),
+      );
+    },
+    { capacity: 8, timeToLive: (exit) => (Exit.isSuccess(exit) ? "10 minutes" : 0) },
+  );
+
   const load = Effect.fnUntraced(function* (
     cwd: string,
     target: PluginPatchTarget,
     ignoreWhitespace: boolean,
   ) {
+    if (target.kind === "branch-range")
+      yield* Cache.invalidate(mergeBases, mergeBaseKey(cwd, target.baseRef));
     const read = readReviewPatch(yield* input.readPatch(cwd, target, ignoreWhitespace));
     // A part no file names would drop out of the list, and the view would look empty.
     if (read.unreadable > 0) {
@@ -183,25 +205,6 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     capacity: 4,
     timeToLive: (exit) => (Exit.isSuccess(exit) ? "1 minute" : 0),
   });
-
-  // Where the branch left its base, for each file the Changes view expands, until it refreshes.
-  const mergeBases = yield* Cache.makeWith(
-    (key: string) => {
-      const [cwd, baseRef] = fromMergeBaseKey(key);
-      const detail = `mergeBase printed no revision for ${baseRef}.`;
-      return input.mergeBase(cwd, baseRef).pipe(
-        Effect.map((revision) => revision.trim()),
-        Effect.filterOrElse(
-          (revision) => revision !== "",
-          () =>
-            input
-              .reportError("mergeBase", detail)
-              .pipe(Effect.andThen(Effect.fail(refuse("mergeBase", cwd, detail)))),
-        ),
-      );
-    },
-    { capacity: 8, timeToLive: (exit) => (Exit.isSuccess(exit) ? "10 minutes" : 0) },
-  );
 
   const readSource = Effect.fnUntraced(function* (
     cwd: string,

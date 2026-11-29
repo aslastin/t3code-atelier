@@ -158,6 +158,22 @@ it("reads the diff panel's file list from a patch, one file's sections at a time
     "diff --git a/dir b/x a/dir b/x\nold mode 100644\nnew mode 100755\n",
   );
   assert.strictEqual(twice.unreadable, 1);
+  // Without prefixes, folders named `a` and `b` look like them; the rename lines tell.
+  const noPrefix = readReviewPatch(
+    [
+      "diff --git a/old b/new",
+      "similarity index 90%",
+      "rename from a/old",
+      "rename to b/new",
+      "--- a/old",
+      "+++ b/new",
+      "@@ -1 +1 @@",
+      "-x",
+      "+y",
+      "",
+    ].join("\n"),
+  );
+  assert.strictEqual(noPrefix.unreadable, 1);
   // Quoted, spaced and renamed names with prefixes still read.
   const named = readReviewPatch(
     [

@@ -31,3 +31,10 @@ it("gives a refetched patch for the same request the object the diff view alread
   expect(fileOf("request-a", "newer")).not.toBe(first);
   expect(fileOf("request-b", "new")).not.toBe(first);
 });
+
+it("reads a patch afresh once the diff view loaded its unchanged lines", () => {
+  const first = fileOf("request-c", "new")!;
+  // As the diff view hydrates it: lines around the change may have moved since, unseen in the patch.
+  first.isPartial = false;
+  expect(fileOf("request-c", "new")).not.toBe(first);
+});
