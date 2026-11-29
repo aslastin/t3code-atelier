@@ -275,6 +275,10 @@ jobs:
         working-directory: release-assets
         run: |
           set -euo pipefail
+          # A failed run leaves its draft, and the version job's read-only token cannot see drafts.
+          while [[ "$(gh release view "v$VERSION" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" == "true" ]]; do
+            gh release delete "v$VERSION" -R "$GITHUB_REPOSITORY" --yes
+          done
           gh release create "v$VERSION" -R "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
             --title "T3 Code (Atelier) $VERSION" \
             --notes "CLI archives of T3 Code (Atelier) $VERSION, built from $GITHUB_SHA. SSH environments of the installed app with the same version download them." \

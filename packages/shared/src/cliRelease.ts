@@ -87,7 +87,9 @@ export const CLI_RELEASE_CHANNELS: ReadonlyArray<CliReleaseChannel> = [
 ];
 
 export function cliReleaseChannelOf(version: string): CliReleaseChannel {
-  const channel = /^[^-+]+-(nightly|preview)\.\d{8}\.\d+(?:\+atelier\.\d+)?$/.exec(version)?.[1];
+  const channel = /^[^-+]+-(nightly|preview)\.\d{8}\.\d+(?:\+atelier\.[1-9]\d*)?$/.exec(
+    version,
+  )?.[1];
   return channel === "nightly" || channel === "preview" ? channel : "stable";
 }
 

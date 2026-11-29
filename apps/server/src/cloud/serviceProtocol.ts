@@ -1,4 +1,5 @@
 import type { ServerSelfUpdateOutcome } from "@t3tools/contracts";
+import { atelierBuildNumber } from "@t3tools/shared/atelierVersion";
 
 // Protocol 4 launchers coordinate selection writes and reconcile the unit. A remote update
 // replaces only the child, so an installed protocol-3 launcher stays until a local update or
@@ -207,7 +208,6 @@ function decodeServiceUpdate(value: unknown): ServiceUpdateRecord | undefined {
 }
 
 // Atelier: builds of one upstream version differ only in `+atelier.<N>`, so a higher N is newer.
-const atelierBuildNumber = (version: string) => BigInt(/\+atelier\.(\d+)$/.exec(version)?.[1] ?? 0);
 
 export function compareExactServiceVersions(left: string, right: string): number {
   const order = compareVersionPrecedence(left, right);

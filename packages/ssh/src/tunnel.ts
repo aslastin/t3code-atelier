@@ -7,6 +7,7 @@ import type {
   DesktopSshEnvironmentTarget,
 } from "@t3tools/contracts";
 import { waitForHttpReady as waitForHttpReadyShared } from "@t3tools/shared/httpReadiness";
+import { describesAtelierServer, isAtelierVersion } from "@t3tools/shared/atelierVersion";
 import { cliReleaseDownloadBaseUrl } from "@t3tools/shared/cliRelease";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as NetService from "@t3tools/shared/Net";
@@ -1398,10 +1399,6 @@ const readRemoteServerLogTail = Effect.fn("ssh/tunnel.readRemoteServerLogTail")(
   return result.stdout.trim();
 });
 
-const ATELIER_VERSION = /\+atelier\.[1-9]\d*$/u;
-const decodeDescriptorVersion = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ serverVersion: Schema.String })),
-);
 // The renderer's descriptor budget (client-runtime environment/descriptor.ts), so both see one answer.
 const SSH_DESCRIPTOR_TIMEOUT_MS = 10_000;
 const SSH_DESCRIPTOR_MAX_BYTES = 64 * 1024;
@@ -1412,7 +1409,7 @@ const forwardServesOtherBuild = Effect.fn("ssh/tunnel.forwardServesOtherBuild")(
   httpBaseUrl: string,
   runner: RemoteT3RunnerOptions | undefined,
 ) {
-  if (!ATELIER_VERSION.test(runner?.archiveVersion?.trim() ?? "")) return false;
+  if (!isAtelierVersion(runner?.archiveVersion?.trim() ?? "")) return false;
   const client = yield* HttpClient.HttpClient;
   const answer = yield* client
     .get(new URL("/.well-known/t3/environment", httpBaseUrl).toString())
@@ -1433,14 +1430,7 @@ const forwardServesOtherBuild = Effect.fn("ssh/tunnel.forwardServesOtherBuild")(
       Effect.timeoutOption(Duration.millis(SSH_DESCRIPTOR_TIMEOUT_MS)),
       Effect.orElseSucceed(() => Option.none()),
     );
-  return Option.exists(
-    answer,
-    ({ ok, body }) =>
-      ok &&
-      !Option.exists(decodeDescriptorVersion(body), ({ serverVersion }) =>
-        ATELIER_VERSION.test(serverVersion),
-      ),
-  );
+  return Option.exists(answer, ({ ok, body }) => ok && !describesAtelierServer(body));
 });
 
 const waitForHttpReady = (input: {

@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Argument, Command } from "effect/cli";
+import { describesAtelierServer, isAtelierVersion } from "@t3tools/shared/atelierVersion";
 
 import packageJson from "../../package.json" with { type: "json" };
 import { compareExactServiceVersions, isExactServiceVersion } from "../cloud/serviceProtocol.ts";
@@ -64,18 +65,9 @@ const pickPort = Command.make("pick-port", {
   ),
 );
 
-const ATELIER_VERSION = /\+atelier\.[1-9]\d*$/;
-const decodeDescriptorVersion = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ serverVersion: Schema.String })),
-);
-
 /** Atelier: a fork build answers only for a fork server, never the official one beside it. */
 export const servesOwnBuild = (descriptorJson: string, ownVersion: string) =>
-  !ATELIER_VERSION.test(ownVersion) ||
-  Option.match(decodeDescriptorVersion(descriptorJson), {
-    onNone: () => false,
-    onSome: ({ serverVersion }) => ATELIER_VERSION.test(serverVersion),
-  });
+  !isAtelierVersion(ownVersion) || describesAtelierServer(descriptorJson);
 
 const probe = (port: number, probeTimeoutMs: number, remainingMs: number) =>
   new Promise<"ready" | "refused" | "not-ready" | "foreign">((settle) => {
@@ -146,7 +138,7 @@ const waitReady = Command.make("wait-ready", {
       while (Date.now() < deadline) {
         const result = await probe(port, probeTimeoutMs, deadline - Date.now());
         if (result === "ready") return;
-        // The launcher reads 3 as "another build's server owns this port".
+        // Another build's server: the launcher treats 3 like 1, but needs no more probes to know.
         if (result === "foreign") {
           process.exitCode = 3;
           return;

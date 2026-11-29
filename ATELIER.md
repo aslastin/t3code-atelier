@@ -189,7 +189,9 @@ upstream version never counts as newer, whatever its `N`.
 An installed build finds its archive only after a release of the same version exists. Publish one
 whenever the version changes: after finishing a feature (`N` grows), and after a sync that brings a
 new upstream version (the upstream part grows, `N` stays). The workflow builds the tip of `main` and
-publishes only when it is the commit you built the app from. From the checkout you built:
+publishes only when it is the commit you built the app from. These releases also feed every other
+update of the fork's `t3`: `t3 update` on a host and a server updating its own runtime look only at
+this repository's releases, never upstream's. From the checkout you built:
 
 ```sh
 gh workflow run atelier-release.yml -R aslastin/t3code-atelier --ref main -f sha="$(git rev-parse HEAD)"

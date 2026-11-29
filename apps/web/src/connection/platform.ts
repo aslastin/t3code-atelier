@@ -24,6 +24,7 @@ import { bootstrapRemoteBearerSession } from "@t3tools/client-runtime/authorizat
 import { fetchRemoteEnvironmentDescriptor } from "@t3tools/client-runtime/environment";
 import { managedRelayAccountChanges, managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
 import { EnvironmentRpcRequestObserver } from "@t3tools/client-runtime/rpc";
+import { isAtelierVersion } from "@t3tools/shared/atelierVersion";
 import {
   AuthStandardClientScopes,
   type DesktopBridge,
@@ -246,15 +247,13 @@ const otherBuildError = (descriptor: ExecutionEnvironmentDescriptor) =>
 
 // Atelier: the official server can answer on the same host, behind a stale or another
 // host's forward. An Atelier desktop never pairs with it or sends it a saved token.
-const ATELIER_VERSION = /\+atelier\.[1-9]\d*$/u;
 const fetchSshDescriptor = (bridge: DesktopBridge, httpBaseUrl: string) =>
   Effect.tryPromise({
     try: () => bridge.fetchSshEnvironmentDescriptor(httpBaseUrl),
     catch: sshPreparationError,
   }).pipe(
     Effect.filterOrFail(
-      (descriptor) =>
-        !ATELIER_VERSION.test(APP_VERSION) || ATELIER_VERSION.test(descriptor.serverVersion),
+      (descriptor) => !isAtelierVersion(APP_VERSION) || isAtelierVersion(descriptor.serverVersion),
       otherBuildError,
     ),
   );

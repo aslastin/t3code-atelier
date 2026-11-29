@@ -1861,28 +1861,26 @@ const canBind = (port) =>
   );
 
   // An NFS home can carry a ~/.t3-atelier symlink whose target exists only on another host.
-  it.live.skipIf(windowsHost)(
-    "launches through a ~/.t3-atelier symlink whose target is missing",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-dangling-home-" });
-        const home = `${root}/home`;
-        const target = `${root}/shared/t3`;
-        yield* fs.makeDirectory(home, { recursive: true });
-        yield* fs.symlink(target, `${home}/.t3-atelier`);
-        const launch = `${root}/launch.sh`;
-        yield* fs.writeFileString(
-          launch,
-          SshTunnel.buildRemoteLaunchScript({
-            archiveVersion: "0.1.6",
-            releaseBaseUrl: "http://127.0.0.1:9",
-          }),
-        );
-        const result = yield* runScript(home, [launch, "test-state"]);
-        assert.notInclude(result.stderr, "File exists");
-        assert.isTrue(yield* fs.exists(`${target}/ssh-launch/test-state`), result.stderr);
-      }).pipe(Effect.provide(NodeServices.layer)),
+  it.live.skipIf(windowsHost)("launches through a dangling ~/.t3-atelier symlink", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-dangling-home-" });
+      const home = `${root}/home`;
+      const target = `${root}/shared/t3`;
+      yield* fs.makeDirectory(home, { recursive: true });
+      yield* fs.symlink(target, `${home}/.t3-atelier`);
+      const launch = `${root}/launch.sh`;
+      yield* fs.writeFileString(
+        launch,
+        SshTunnel.buildRemoteLaunchScript({
+          archiveVersion: "0.1.6",
+          releaseBaseUrl: "http://127.0.0.1:9",
+        }),
+      );
+      const result = yield* runScript(home, [launch, "test-state"]);
+      assert.notInclude(result.stderr, "File exists");
+      assert.isTrue(yield* fs.exists(`${target}/ssh-launch/test-state`), result.stderr);
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.live.skipIf(windowsHost)("a newer client still replaces an older managed server", () =>
