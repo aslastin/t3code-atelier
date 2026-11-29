@@ -1536,10 +1536,13 @@ const GITLINK_MODE = "160000";
 const DIFF_HEADER =
   /^diff --git (?:"a\/((?:[^"\\]|\\[\s\S])*)"|a\/([\s\S]+?)) (?:"b\/((?:[^"\\]|\\[\s\S])*)"|b\/([\s\S]+?))$/;
 
-/** The lines of a section before its first hunk. */
+/** The lines of a section before its first hunk, without a CR before each "\n". */
 function headerLines(section: string): ReadonlyArray<string> {
   const hunk = section.indexOf("\n@@");
-  return (hunk === -1 ? section : section.slice(0, hunk)).split("\n");
+  // Git quotes a name with a CR in it, so a bare one only ends a line.
+  return (hunk === -1 ? section : section.slice(0, hunk))
+    .split("\n")
+    .map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
 }
 
 /** A `--- a/x` or `+++ b/x` line's path, quoted or not; null for `/dev/null` or none. */
@@ -1641,7 +1644,7 @@ function patchSections(patch: string) {
     if (header === null) return [];
     const binary = text
       .split("\n")
-      .some((line) => line === "GIT binary patch" || /^Binary files [\s\S]* differ$/.test(line));
+      .some((line) => /^(?:GIT binary patch|Binary files [\s\S]* differ)\r?$/.test(line));
     let additions = 0;
     let deletions = 0;
     // Header lines come before the first hunk; inside one, "+++i;" is an added "++i;".
@@ -1657,6 +1660,10 @@ function patchSections(patch: string) {
   });
 }
 
+// The panel's patch parser names a file only from a header with Git's `a/` and `b/` prefixes;
+// native checkpoints still take patches without them.
+const REVIEW_PREFIXES = /^diff --git "?a\/[^\n]* "?b\//;
+
 /** How the diff panel finds one file's sections: by old path, then new path. */
 export const reviewFileKey = (path: string, previousPath: string | null) =>
   `${previousPath ?? path}\0${path}`;
@@ -1670,11 +1677,14 @@ export function readReviewPatch(patch: string) {
   const unreadable = patch
     .split(PATCH_PARTS)
     .filter((part) =>
-      part.startsWith("diff --git ") ? diffHeaderPaths(part) === null : part.trim() !== "",
+      part.startsWith("diff --git ")
+        ? diffHeaderPaths(part) === null || !REVIEW_PREFIXES.test(part)
+        : part.trim() !== "",
     ).length;
   const files = new Map<string, ReviewDiffFileStat>();
   const sections = new Map<string, string>();
   for (const { from, to, header, binary, additions, deletions, text } of patchSections(patch)) {
+    if (!REVIEW_PREFIXES.test(text)) continue;
     const previousPath = from === to ? null : from;
     const key = reviewFileKey(to, previousPath);
     const changeType: ReviewDiffChangeType =

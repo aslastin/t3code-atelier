@@ -1078,11 +1078,12 @@ function CheckoutGitActionsControl({
   const { canReadFiles } = useFilesystemReadAccess(activeEnvironmentId, messages);
   // Same input as the Diff panel's branch query, so both read one cached result. Status
   // totals join the revision because edits, pulls and resets outside a turn leave the mutation
-  // id as is.
+  // id as is; so does the file count, as a VCS plugin's status may have no line counts.
   const changesRevision = gitStatusForActions
     ? JSON.stringify([
         workspaceMutationId,
         gitStatusForActions.refName,
+        gitStatusForActions.workingTree.files.length,
         gitStatusForActions.workingTree.insertions,
         gitStatusForActions.workingTree.deletions,
         gitStatusForActions.branchChanges?.baseRef,

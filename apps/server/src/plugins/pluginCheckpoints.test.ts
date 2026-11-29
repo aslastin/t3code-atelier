@@ -123,4 +123,11 @@ it("reads the diff panel's file list from a patch, one file's sections at a time
     [["a", 1, 1]],
   );
   assert.strictEqual(readReviewPatch("\n").unreadable, 0);
+  // A plugin may end every line with CRLF; the file is still `a`.
+  const crlf = readReviewPatch(modified.replaceAll("\n", "\r\n"));
+  assert.deepStrictEqual([...crlf.files.keys()], [reviewFileKey("a", null)]);
+  // The panel finds a file by its prefixed name, so a section without prefixes is unreadable.
+  const unprefixed = readReviewPatch("diff --git f f\nold mode 100644\nnew mode 100755\n");
+  assert.strictEqual(unprefixed.unreadable, 1);
+  assert.strictEqual(unprefixed.files.size, 0);
 });
