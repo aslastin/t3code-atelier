@@ -8,6 +8,8 @@ import {
   VcsPluginOutputError,
   VcsUnsupportedOperationError,
   type CheckpointRef,
+  type ReviewDiffChangeType,
+  type ReviewDiffFileStat,
   type VcsError,
   type VcsPluginChangedFileStatus,
   type VcsPluginCheckpointStrategy,
@@ -29,7 +31,7 @@ import type { PluginCommandRunner } from "./pluginCommandRunner.ts";
 const CHECKPOINT_TIMEOUT_MS = 120_000;
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const READ_FILE_MAX_BYTES = 50_000_000;
-const CHANGED_FILES_MAX_BYTES = 5_000_000;
+export const CHANGED_FILES_MAX_BYTES = 5_000_000;
 // Git's own default for `gc.auto`: loose objects in the shadow repository before it is packed.
 const SHADOW_GC_AUTO = 6700;
 
@@ -1480,11 +1482,10 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
         }),
       );
     }
-    // Snapshots no ref holds stay on disk until Git packs and prunes them. `--auto` does so only
-    // past Git's threshold, named here because the server turns automatic collection off for
-    // every repository it runs Git in, and this store is T3 Code's own to collect. Unreachable
-    // objects are kept two weeks whatever the user's Git config says, so a capture writing its
-    // objects right now is never cut short.
+    // Snapshots no ref holds stay until Git packs and prunes them, past its threshold. It is
+    // named here: the server turns automatic collection off wherever it runs Git, and this store
+    // is T3 Code's to collect. Unreachable objects are kept two weeks whatever the user's Git
+    // config says, so a capture writing its objects right now is never cut short.
     if (shadowRefsDeleted)
       yield* git(
         location,
@@ -1551,10 +1552,13 @@ const GITLINK_MODE = "160000";
 const DIFF_HEADER =
   /^diff --git (?:"a\/((?:[^"\\]|\\[\s\S])*)"|a\/([\s\S]+?)) (?:"b\/((?:[^"\\]|\\[\s\S])*)"|b\/([\s\S]+?))$/;
 
-/** The lines of a section before its first hunk. */
+/** The lines of a section before its first hunk, without a CR before each "\n". */
 function headerLines(section: string): ReadonlyArray<string> {
   const hunk = section.indexOf("\n@@");
-  return (hunk === -1 ? section : section.slice(0, hunk)).split("\n");
+  // Git quotes a name with a CR in it, so a bare one only ends a line.
+  return (hunk === -1 ? section : section.slice(0, hunk))
+    .split("\n")
+    .map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
 }
 
 /** A `--- a/x` or `+++ b/x` line's path, quoted or not; null for `/dev/null` or none. */
@@ -1622,11 +1626,15 @@ function diffPathspecs(files: ReadonlyArray<string>, excludes: ReadonlyArray<str
   ];
 }
 
+// Any `diff ` line starts a part, so a combined `diff --cc` is never read as lines of the file
+// before it.
+const PATCH_PARTS = /(?<![^\n])(?=diff )/;
+
 /** Drops the sections of a Git patch inside an excluded folder. */
 function excludePatch(patch: string, excludes: ReadonlyArray<string>): string {
   if (excludes.length === 0) return patch;
   return patch
-    .split(/(?<![^\n])(?=diff --git )/)
+    .split(PATCH_PARTS)
     .filter((section) => {
       const header = diffHeaderPaths(section);
       return header === null || header.some((file) => inScope(file, "", excludes));
@@ -1636,7 +1644,7 @@ function excludePatch(patch: string, excludes: ReadonlyArray<string>): string {
 
 /** Keeps the sections of a Git patch whose old or new path is in `paths`. */
 export function filterPatch(patch: string, paths: ReadonlySet<string>): string {
-  const sections = patch.split(/(?<![^\n])(?=diff --git )/);
+  const sections = patch.split(PATCH_PARTS);
   return sections
     .filter((section) => {
       const header = diffHeaderPaths(section);
@@ -1645,28 +1653,130 @@ export function filterPatch(patch: string, paths: ReadonlySet<string>): string {
     .join("");
 }
 
-/** `git diff --numstat -z` records for a Git patch, for plugins that only print patches. */
-export function patchToNumstat(patch: string): string {
-  const records: string[] = [];
-  for (const section of patch.split(/(?<![^\n])(?=diff --git )/)) {
-    const header = diffHeaderPaths(section);
-    if (header === null) continue;
-    const binary = section
+/** Each file section of a Git patch, with its paths and line counts. */
+function patchSections(patch: string) {
+  return patch.split(PATCH_PARTS).flatMap((text) => {
+    const header = diffHeaderPaths(text);
+    if (header === null) return [];
+    const binary = text
       .split("\n")
-      .some((line) => line === "GIT binary patch" || /^Binary files [\s\S]* differ$/.test(line));
-    let added = 0;
-    let deleted = 0;
+      .some((line) => /^(?:GIT binary patch|Binary files [\s\S]* differ)\r?$/.test(line));
+    let additions = 0;
+    let deletions = 0;
     // Header lines come before the first hunk; inside one, "+++i;" is an added "++i;".
     let inHunk = false;
-    for (const line of section.split("\n")) {
+    for (const line of text.split("\n")) {
       if (line.startsWith("@@")) inHunk = true;
       else if (!inHunk) continue;
-      else if (line.startsWith("+")) added++;
-      else if (line.startsWith("-")) deleted++;
+      else if (line.startsWith("+")) additions++;
+      else if (line.startsWith("-")) deletions++;
     }
-    const counts = binary ? "-\t-" : `${added}\t${deleted}`;
     const [from, to] = header;
-    records.push(from === to ? `${counts}\t${to}` : `${counts}\t\0${from}\0${to}`);
+    return [{ from, to, header: headerLines(text), binary, additions, deletions, text }];
+  });
+}
+
+/** One `a/x` or `"a/x"` path at the start of `rest`, read whole as `expected`; what follows it. */
+function takeHeaderPath(rest: string, expected: string): string | null {
+  if (!rest.startsWith('"')) return rest.startsWith(expected) ? rest.slice(expected.length) : null;
+  let end = 1;
+  while (end < rest.length && rest[end] !== '"') end += rest[end] === "\\" ? 2 : 1;
+  return end < rest.length && unquoteGitPath(rest.slice(1, end)) === expected
+    ? rest.slice(end + 1)
+    : null;
+}
+
+// The panel's patch parser names a file from a header with Git's `a/` and `b/` prefixes, so the
+// header must name the section's own paths that way, each whole; native checkpoints still take
+// patches without prefixes. Two paths need a rename or copy: else one is named twice, unprefixed.
+function namesReviewFile(section: string): boolean {
+  const paths = diffHeaderPaths(section);
+  if (paths === null) return false;
+  const [from, to] = paths;
+  const header = headerLines(section);
+  // Without prefixes, folders named `a` and `b` look like them; the rename or copy lines name
+  // each path whole.
+  const unquoted = (name: string) =>
+    name.startsWith('"') && name.endsWith('"') ? unquoteGitPath(name.slice(1, -1)) : name;
+  const moves = header.filter((line) => /^(?:rename|copy) (?:from|to) /.test(line));
+  if (moves.length === 0) {
+    if (from !== to) return false;
+  } else {
+    // One operation, both its lines: Git prints `from`, then `to`.
+    const movedFrom = moves.length === 2 ? /^(rename|copy) from ([\s\S]+)$/.exec(moves[0]!) : null;
+    const movedTo = /^(rename|copy) to ([\s\S]+)$/.exec(moves[1] ?? "");
+    if (movedFrom === null || movedTo === null || movedFrom[1] !== movedTo[1]) return false;
+    if (unquoted(movedFrom[2]!) !== from || unquoted(movedTo[2]!) !== to) return false;
   }
+  const rest = takeHeaderPath(header[0]!.slice("diff --git ".length), `a/${from}`);
+  return rest !== null && rest.startsWith(" ") && takeHeaderPath(rest.slice(1), `b/${to}`) === "";
+}
+
+// Header lines that change nothing by themselves, unlike a mode, a rename or a new file.
+const UNCHANGED_HEADER = /^(?:$|diff --git |index |--- |\+\+\+ )/;
+
+/** How the diff panel finds one file's sections: by old path, then new path. */
+export const reviewFileKey = (path: string, previousPath: string | null) =>
+  `${previousPath ?? path}\0${path}`;
+
+/**
+ * A Git patch read for the diff panel of plugins that only print patches: one record per file,
+ * as Git's numstat gives, and its sections, both by `reviewFileKey`; the patch without sections
+ * that change nothing; and how many parts no file names, such as a section with custom path
+ * prefixes or text that is no patch at all.
+ */
+export function readReviewPatch(patch: string) {
+  const unreadable = patch
+    .split(PATCH_PARTS)
+    .filter((part) =>
+      part.startsWith("diff --git ") ? !namesReviewFile(part) : part.trim() !== "",
+    ).length;
+  const files = new Map<string, ReviewDiffFileStat>();
+  const sections = new Map<string, string>();
+  let kept = "";
+  for (const { from, to, header, binary, additions, deletions, text } of patchSections(patch)) {
+    if (!namesReviewFile(text)) continue;
+    // A file whose changes were all whitespace, with that ignored: as Git, it is no change.
+    if (!binary && !text.includes("\n@@") && header.every((line) => UNCHANGED_HEADER.test(line)))
+      continue;
+    kept += text;
+    const previousPath = from === to ? null : from;
+    const key = reviewFileKey(to, previousPath);
+    const changeType: ReviewDiffChangeType =
+      header.some((line) => line.startsWith("new file mode ")) || header.includes("--- /dev/null")
+        ? "new"
+        : header.some((line) => line.startsWith("deleted file mode ")) ||
+            header.includes("+++ /dev/null")
+          ? "deleted"
+          : from === to || header.some((line) => line.startsWith("copy from "))
+            ? "change"
+            : header.includes("similarity index 100%")
+              ? "rename-pure"
+              : "rename-changed";
+    const counted = { additions: binary ? 0 : additions, deletions: binary ? 0 : deletions };
+    const seen = files.get(key);
+    // A file replaced by a link, or the reverse, is a deletion and an addition of one path.
+    files.set(
+      key,
+      seen === undefined
+        ? { path: to, previousPath, changeType, ...counted }
+        : {
+            ...seen,
+            changeType: seen.changeType === changeType ? changeType : "change",
+            additions: seen.additions + counted.additions,
+            deletions: seen.deletions + counted.deletions,
+          },
+    );
+    sections.set(key, (sections.get(key) ?? "") + text);
+  }
+  return { files, sections, unreadable, text: kept };
+}
+
+/** `git diff --numstat -z` records for a Git patch, for plugins that only print patches. */
+export function patchToNumstat(patch: string): string {
+  const records = patchSections(patch).map(({ from, to, binary, additions, deletions }) => {
+    const counts = binary ? "-\t-" : `${additions}\t${deletions}`;
+    return from === to ? `${counts}\t${to}` : `${counts}\t\0${from}\0${to}`;
+  });
   return records.length === 0 ? "" : `${records.join("\0")}\0`;
 }

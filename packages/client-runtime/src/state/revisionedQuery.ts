@@ -121,7 +121,10 @@ export const workingTreeStatusRevision = (status: VcsStatusResult | null | undef
         status.refName,
         status.workingTree.insertions,
         status.workingTree.deletions,
-        status.workingTree.files.map((file) => [file.path, file.insertions, file.deletions]),
+        // Atelier fork: sorted, as a VCS plugin may list the same files in any order.
+        status.workingTree.files
+          .map((file) => [file.path, file.insertions, file.deletions] as const)
+          .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
       ])
     : undefined;
 

@@ -43,6 +43,17 @@ export const VcsDriverCapabilities = Schema.Struct({
   supportsPull: Schema.optionalKey(Schema.Boolean),
   /** Atelier fork: whether a VCS plugin can fetch a worktree's base, for "Start from remote". */
   supportsFetchBase: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Atelier fork: the diff panel views a VCS plugin offers. When absent, `supportsReviewDiff`
+   * offers all of them or none.
+   */
+  reviewSources: Schema.optionalKey(
+    Schema.Array(Schema.Literals(["working-tree", "branch-range", "commit"])),
+  ),
+  /** Atelier fork: the views whose unchanged lines a VCS plugin can show; Git's all. */
+  expandableReviewSources: Schema.optionalKey(
+    Schema.Array(Schema.Literals(["working-tree", "branch-range", "commit"])),
+  ),
 });
 export type VcsDriverCapabilities = typeof VcsDriverCapabilities.Type;
 

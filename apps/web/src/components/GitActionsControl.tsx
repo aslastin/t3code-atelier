@@ -1077,7 +1077,7 @@ function CheckoutGitActionsControl({
   // Same input and workspace revision as the Diff panel's branch query, so both read one
   // cached result, under the same status detail.
   const changesStatusRevision = branchChangesStatusRevision(gitStatusForActions) ?? null;
-  // A VCS plugin's driver has no branch review diff; its turn diffs come from checkpoints.
+  // Changes opens the diff panel; a VCS plugin may offer some of its views, or none.
   const offersReviewDiff = vcsAllows(gitStatusForActions, "reviewDiff");
   // A VCS plugin's commit starts no branch of its own.
   const offersFeatureBranch = vcsAllows(gitStatusForActions, "featureBranch");
@@ -1087,10 +1087,16 @@ function CheckoutGitActionsControl({
     (pendingDefaultBranchAction?.action !== "push" || vcsAllows(gitStatusForActions, "switchRef"));
   // A plugin whose commit takes no file list commits every change: no file is left out.
   const offersPartialCommit = vcsAllows(gitStatusForActions, "partialCommit");
+  // A plugin with Uncommitted only: its status may carry no line counts, so the view gives them.
+  const changesSourceKind = vcsAllows(gitStatusForActions, "branchDiff")
+    ? "branch-range"
+    : vcsAllows(gitStatusForActions, "workingTreeDiff")
+      ? "working-tree"
+      : null;
   const changesPreview = useEnvironmentQuery(
     showChanges &&
       isRepo &&
-      offersReviewDiff &&
+      changesSourceKind !== null &&
       canReadFiles &&
       changesStatusRevision !== null &&
       activeEnvironmentId !== null &&
@@ -1100,10 +1106,12 @@ function CheckoutGitActionsControl({
             environmentId: activeEnvironmentId,
             input: {
               cwd: gitCwd,
-              ...(changesBaseRef ? { baseRef: changesBaseRef } : {}),
+              ...(changesBaseRef && changesSourceKind === "branch-range"
+                ? { baseRef: changesBaseRef }
+                : {}),
               ignoreWhitespace,
               metadataOnly: true,
-              sourceKind: "branch-range",
+              sourceKind: changesSourceKind,
             },
           }),
           workspaceMutationId,
@@ -1113,7 +1121,7 @@ function CheckoutGitActionsControl({
   );
   const resolvedChangesTotals = resolveChangesTotals(
     gitStatusForActions,
-    changesPreview.data?.sources.find((source) => source.kind === "branch-range"),
+    changesPreview.data?.sources.find((source) => source.kind === changesSourceKind),
   );
   const changesTotals = resolvedChangesTotals ?? { insertions: 0, deletions: 0 };
   const changesBreakdown = resolvedChangesTotals?.breakdown ?? null;

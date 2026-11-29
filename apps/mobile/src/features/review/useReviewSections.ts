@@ -69,16 +69,19 @@ export function useReviewSections(input: {
   const selectedThread = useSelectedThreadProjection();
   const { selectedThreadCwd } = useSelectedThreadWorktree();
   const { selectedThreadProject } = useThreadSelection();
-  // A VCS plugin's repository has turn diffs, but no Git working-tree or branch previews.
+  // A VCS plugin's repository has turn diffs, and only the previews its commands allow.
   const vcsStatus = useEnvironmentQuery(
     enabled && environmentId !== undefined && selectedThreadCwd !== null
       ? vcsEnvironment.status({ environmentId, input: { cwd: selectedThreadCwd } })
       : null,
   );
-  const offersGitSections = vcsAllows(vcsStatus.data, "reviewDiff");
+  const offersGitSection = {
+    "working-tree": vcsAllows(vcsStatus.data, "workingTreeDiff"),
+    "branch-range": vcsAllows(vcsStatus.data, "branchDiff"),
+  } satisfies Record<ReviewGitSectionKind, boolean>;
   const diffPreviewQuery = (sourceKind: ReviewGitSectionKind) =>
     canReadFiles &&
-    offersGitSections &&
+    offersGitSection[sourceKind] &&
     enabled &&
     environmentId !== undefined &&
     selectedThreadCwd !== null
@@ -111,17 +114,17 @@ export function useReviewSections(input: {
 
   // Sections remembered from before the repository went to a VCS plugin are not its own.
   const gitSections = (
-    offersGitSections
-      ? ([
-          ["working-tree", workingTreePreview],
-          ["branch-range", branchPreview],
-        ] as const)
-      : []
+    [
+      ["working-tree", workingTreePreview],
+      ["branch-range", branchPreview],
+    ] as const
   ).flatMap(([kind, preview]) =>
-    (preview.data?.incomplete
-      ? lastGitSections
-      : (preview.data?.sources ?? lastGitSections)
-    ).filter((source) => source.kind === kind),
+    !offersGitSection[kind]
+      ? []
+      : (preview.data?.incomplete
+          ? lastGitSections
+          : (preview.data?.sources ?? lastGitSections)
+        ).filter((source) => source.kind === kind),
   );
 
   const lastTurnDiffs = useAtomValue(
@@ -142,12 +145,14 @@ export function useReviewSections(input: {
     checkpoints: readyCheckpoints,
     gitSections: canReadFiles || fileAccess.isPending ? gitSections : [],
     turnDiffById: reviewTurnDiffsBySectionId(readyCheckpoints, lastTurnDiffs),
-    gitSectionStates: offersGitSections
-      ? {
-          "working-tree": gitSectionState(fileAccess.isPending, workingTreePreview),
-          "branch-range": gitSectionState(fileAccess.isPending, branchPreview),
-        }
-      : { "working-tree": null, "branch-range": null },
+    gitSectionStates: {
+      "working-tree": offersGitSection["working-tree"]
+        ? gitSectionState(fileAccess.isPending, workingTreePreview)
+        : null,
+      "branch-range": offersGitSection["branch-range"]
+        ? gitSectionState(fileAccess.isPending, branchPreview)
+        : null,
+    },
     ...(selectedThreadProject ? { rootName: selectedThreadProject.title } : {}),
     resolve: messages,
   });

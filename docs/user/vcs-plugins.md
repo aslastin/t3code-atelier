@@ -61,6 +61,10 @@ repository inside keeps its own search. Searching through the plugin is planned 
     "branchCreate": ["myvcs", "checkout", "-b", "{newRef}"],
     "branchRename": ["myvcs", "branch", "-m", "{oldRef}", "{newRef}"],
     "fetchBase": ["./bin/fetch-base.mjs", "{ref}"],
+    "branchDiff": ["./bin/branch-diff.mjs", "{baseRef}"],
+    "commitList": ["./bin/commit-list.mjs", "{baseRef}"],
+    "commitDiff": ["myvcs", "diff", "{revision}^", "{revision}"],
+    "mergeBase": ["myvcs", "merge-base", "{baseRef}", "HEAD"],
     "worktreeCreate": ["myvcs", "worktree", "add", "{worktreePath}", "-b", "{newRef}", "{baseRef}"],
     "worktreeRemove": ["myvcs", "worktree", "remove", "{worktreePath}"],
     "worktreeAttach": ["myvcs", "worktree", "add", "{worktreePath}", "{ref}"],
@@ -89,14 +93,15 @@ repository inside keeps its own search. Searching through the plugin is planned 
 - Commands run in the project folder with a clean environment: `PATH`, `HOME`, the locale, the
   temporary folder, and `SSH_AUTH_SOCK` are passed on, plus `T3_PLUGIN_DIR` and
   `T3_PLUGIN_PROTOCOL`.
-- Most commands time out after 30 seconds. Checkpoint commands get two minutes. `commit`,
+- Most commands time out after 30 seconds. Checkpoint commands, and the patches the diff panel
+  reads, get two minutes. `commit`,
   `push`, `pull`, `fetchBase`, `worktreeCreate`, `worktreeAttach` and `worktreeRemove` run as
   long as they need.
 - A command succeeds when it exits with 0; its stderr is then ignored, so warnings there are
   harmless. When it fails, T3 Code shows the last line it wrote to stderr, up to 200 characters,
   as the reason. Make that line say what went wrong, and keep secrets out of it.
-- A command fails when it writes more than 1 MB to stdout or to stderr; checkpoint diffs,
-  `changedFiles` and `readFile` may print more. Keep progress output quiet.
+- A command fails when it writes more than 1 MB to stdout or to stderr; checkpoint diffs, the
+  diff panel's patches, `changedFiles` and `readFile` may print more. Keep progress output quiet.
 - Long text, such as a commit message, is passed as a file.
 - Output that does not match the contract below is an error. Settings shows the last one on the
   plugin's row. A field, command, or checkpoint strategy this server does not know is ignored and
@@ -106,29 +111,33 @@ repository inside keeps its own search. Searching through the plugin is planned 
 
 Commands print JSON only where the result is structured. Optional fields are marked `?`.
 
-| Command             | Placeholders                              | Prints                                                                                                                                                                               |
-| ------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `check` (required)  |                                           | `{ "version", "problems": [string] }`. Runs in the plugin folder. Settings shows each problem as the reason the plugin is unavailable, so say what to do, such as `Run myvcs login.` |
-| `status` (required) |                                           | `{ "ref": string \| null, "default"?, "hasPrimaryRemote"?, "files"?: [{ "path", "insertions"?, "deletions"?, "untracked"? }], "hasUpstream"?, "aheadCount"?, "behindCount"? }`       |
-| `refList`           |                                           | `{ "refs": [{ "name", "current"?, "default"?, "remote"?, "remoteName"? }] }`. Without it, only the current ref is offered.                                                           |
-| `commit`            | `{messageFile}`, `{pathsFile}`            | Anything, or `{ "commitSha"?, "subject"? }`. `{pathsFile}` lists the files to commit, one per line: the selected ones, or every changed file. Without it, only "commit all" works.   |
-| `push`              |                                           | Anything, or `{ "branch"?, "upstreamBranch"? }`.                                                                                                                                     |
-| `pull`              |                                           | Anything, or `{ "status"?: "pulled" \| "skipped_up_to_date", "ref"?, "upstreamRef"? }`.                                                                                              |
-| `diff`              | `{pathsFile}`                             | The uncommitted changes as a Git-format patch, only of the files `{pathsFile}` lists; an empty one means every change.                                                               |
-| `log`               |                                           | Recent commit subjects, one per line, newest first.                                                                                                                                  |
-| `branchCreate`      | `{newRef}`                                | Anything. Start `{newRef}` from the checkout and switch to it, keeping uncommitted changes.                                                                                          |
-| `branchRename`      | `{oldRef}`, `{newRef}`                    | Anything. Rename branch `{oldRef}` to `{newRef}`. T3 Code picks a `{newRef}` that `refList` does not list.                                                                           |
-| `fetchBase`         | `{ref}`                                   | The ref or revision a worktree should start from, such as a remote-tracking ref. Bring `{ref}` up to date from the remote without changing the checkout or its files.                |
-| `worktreeCreate`    | `{worktreePath}`, `{newRef}`, `{baseRef}` | Anything, or `{ "ref" }` when the VCS named the branch other than `{newRef}`. Create the checkout at `{worktreePath}`; T3 Code chooses it, as it does for Git.                       |
-| `worktreeRemove`    | `{worktreePath}`, `{force}`               | Anything. `{force}` is `true` when local changes may be discarded, as with `git worktree remove --force`, and `false` otherwise.                                                     |
-| `worktreeAttach`    | `{worktreePath}`, `{ref}`                 | Anything. Check out the existing `{ref}` at `{worktreePath}`.                                                                                                                        |
-| `worktreeList`      |                                           | `{ "worktrees": [{ "path", "ref"? }] }` with absolute paths; `ref` is the branch checked out there.                                                                                  |
-| `checkpointCapture` |                                           | The new snapshot's revision.                                                                                                                                                         |
-| `checkpointDiff`    | `{fromRevision}`, `{toRevision}`          | A Git-format patch between the two snapshots. Must fail when either revision cannot be read.                                                                                         |
-| `checkpointRestore` | `{revision}`                              | Anything.                                                                                                                                                                            |
-| `checkpointDelete`  | `{revision}`                              | Anything.                                                                                                                                                                            |
-| `changedFiles`      |                                           | `{ "revision", "files": [{ "path", "status": "modified" \| "added" \| "deleted", "executable"?, "symlink"? }] }`; both flags are as at `revision`.                                   |
-| `readFile`          | `{revision}`, `{path}`                    | The file's bytes, or a link's target. Exit with a non-zero code when it does not exist at that revision.                                                                             |
+| Command             | Placeholders                              | Prints                                                                                                                                                                                                                                                                                               |
+| ------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check` (required)  |                                           | `{ "version", "problems": [string] }`. Runs in the plugin folder. Settings shows each problem as the reason the plugin is unavailable, so say what to do, such as `Run myvcs login.`                                                                                                                 |
+| `status` (required) |                                           | `{ "ref": string \| null, "default"?, "hasPrimaryRemote"?, "files"?: [{ "path", "insertions"?, "deletions"?, "untracked"? }], "hasUpstream"?, "aheadCount"?, "behindCount"? }`                                                                                                                       |
+| `refList`           |                                           | `{ "refs": [{ "name", "current"?, "default"?, "remote"?, "remoteName"? }] }`. Without it, only the current ref is offered.                                                                                                                                                                           |
+| `commit`            | `{messageFile}`, `{pathsFile}`            | Anything, or `{ "commitSha"?, "subject"? }`. `{pathsFile}` lists the files to commit, one per line: the selected ones, or every changed file. Without it, only "commit all" works.                                                                                                                   |
+| `push`              |                                           | Anything, or `{ "branch"?, "upstreamBranch"? }`.                                                                                                                                                                                                                                                     |
+| `pull`              |                                           | Anything, or `{ "status"?: "pulled" \| "skipped_up_to_date", "ref"?, "upstreamRef"? }`.                                                                                                                                                                                                              |
+| `diff`              | `{pathsFile}`, `{ignoreWhitespace}`       | The uncommitted changes as a Git-format patch, only of the files `{pathsFile}` lists; an empty one means every change.                                                                                                                                                                               |
+| `log`               |                                           | Recent commit subjects, one per line, newest first.                                                                                                                                                                                                                                                  |
+| `branchCreate`      | `{newRef}`                                | Anything. Start `{newRef}` from the checkout and switch to it, keeping uncommitted changes.                                                                                                                                                                                                          |
+| `branchRename`      | `{oldRef}`, `{newRef}`                    | Anything. Rename branch `{oldRef}` to `{newRef}`. T3 Code picks a `{newRef}` that `refList` does not list.                                                                                                                                                                                           |
+| `fetchBase`         | `{ref}`                                   | The ref or revision a worktree should start from, such as a remote-tracking ref. Bring `{ref}` up to date from the remote without changing the checkout or its files.                                                                                                                                |
+| `branchDiff`        | `{baseRef}`, `{ignoreWhitespace}`         | A Git-format patch from the merge base with `{baseRef}` to the files in the checkout, so uncommitted changes count too.                                                                                                                                                                              |
+| `commitList`        | `{baseRef}`                               | `{ "commits": [{ "revision", "parent"?, "subject", "time" }] }`: the commits made on the branch since it left `{baseRef}`, newest first. `time` is an ISO 8601 date and time in the extended form, ending in `Z` or an offset such as `-05:00`; `parent` is the revision `commitDiff` compares with. |
+| `commitDiff`        | `{revision}`, `{ignoreWhitespace}`        | A Git-format patch of what the commit changed.                                                                                                                                                                                                                                                       |
+| `mergeBase`         | `{baseRef}`                               | The revision where the branch left `{baseRef}`, the one `branchDiff` starts from.                                                                                                                                                                                                                    |
+| `worktreeCreate`    | `{worktreePath}`, `{newRef}`, `{baseRef}` | Anything, or `{ "ref" }` when the VCS named the branch other than `{newRef}`. Create the checkout at `{worktreePath}`; T3 Code chooses it, as it does for Git.                                                                                                                                       |
+| `worktreeRemove`    | `{worktreePath}`, `{force}`               | Anything. `{force}` is `true` when local changes may be discarded, as with `git worktree remove --force`, and `false` otherwise.                                                                                                                                                                     |
+| `worktreeAttach`    | `{worktreePath}`, `{ref}`                 | Anything. Check out the existing `{ref}` at `{worktreePath}`.                                                                                                                                                                                                                                        |
+| `worktreeList`      |                                           | `{ "worktrees": [{ "path", "ref"? }] }` with absolute paths; `ref` is the branch checked out there.                                                                                                                                                                                                  |
+| `checkpointCapture` |                                           | The new snapshot's revision.                                                                                                                                                                                                                                                                         |
+| `checkpointDiff`    | `{fromRevision}`, `{toRevision}`          | A Git-format patch between the two snapshots. Must fail when either revision cannot be read.                                                                                                                                                                                                         |
+| `checkpointRestore` | `{revision}`                              | Anything.                                                                                                                                                                                                                                                                                            |
+| `checkpointDelete`  | `{revision}`                              | Anything.                                                                                                                                                                                                                                                                                            |
+| `changedFiles`      |                                           | `{ "revision", "files": [{ "path", "status": "modified" \| "added" \| "deleted", "executable"?, "symlink"? }] }`; both flags are as at `revision`.                                                                                                                                                   |
+| `readFile`          | `{revision}`, `{path}`                    | The file's bytes, or a link's target. Exit with a non-zero code when it does not exist at that revision.                                                                                                                                                                                             |
 
 "Anything" means T3 Code reads nothing from the output unless it is a JSON object. Paths are
 relative to the repository root and use `/`.
@@ -147,12 +156,34 @@ it does for Git, from the files `status` lists and, when the plugin has it, the 
 prints. With `log`, the message follows your repository's recent subjects. **Commit on a new
 branch** needs `branchCreate`; T3 Code names the branch as it does for Git. Pull requests come
 from a host, and host plugins are planned in
-[#17](https://github.com/aslastin/t3code-atelier/issues/17). The diff panel's working-tree, branch
-and commit views, and sparse checkouts, stay Git-only; a plugin's repository shows each turn's
-diff.
+[#17](https://github.com/aslastin/t3code-atelier/issues/17). Sparse checkouts stay Git-only.
+
+The diff panel shows each turn's diff, and these views when their commands exist:
+
+- **Uncommitted**, with `diff`: the patch it prints for an empty `{pathsFile}`.
+- **Changes**, with `branchDiff` and `refList`: the branch against the base you pick from
+  `refList`, or by default the branch it marks `default`, a remote one first.
+- **Commits**, with `commitList`, `commitDiff` and the commands of Changes: up to 100 of the
+  branch's commits since the same base, each with its patch. Print at most 101: one more than T3 Code shows says the
+  list goes on, and `commitList` may print up to 1 MB. Without a default branch, only a base picked in
+  Changes lists any.
+
+A patch prints nothing but file sections, each with Git's `a/` and `b/` path prefixes, up to
+10 MB; anything else fails the view and shows on the plugin's row. Print an `index` line in each section
+with hunks, as `git diff` does: the panel reloads the unchanged lines it shows around a change only
+when the file's patch changes, and a change outside the hunks leaves a patch without it the same.
+`{ignoreWhitespace}` is `true` while the panel's **Ignore whitespace** is on, as with
+`git diff --ignore-all-space`, and `false` otherwise; without it the setting changes nothing.
+The panel shows the unchanged lines around a change by reading the whole file with `readFile`,
+at the revision each view starts from: the one `changedFiles` reports for Uncommitted, `mergeBase`
+for Changes, and a commit's `parent` for Commits. The newer side comes from the checkout, or from
+`readFile` at the commit. A view without these cannot show them. A base or revision that starts
+with `-` is refused. The mobile app shows Uncommitted and Changes, as it does for Git.
 
 Within `t3-plugin/1`, new versions of T3 Code only add optional commands, optional output fields,
-and placeholders for new commands, so a plugin keeps working as T3 Code updates.
+and optional placeholders, so a plugin keeps working as T3 Code updates. A manifest that uses a
+newer command or placeholder, such as `{ignoreWhitespace}`, needs a T3 Code that knows it: an older
+one ignores the command, or refuses the placeholder.
 
 When a project is a subfolder of the repository, a new worktree's thread works in the same
 subfolder of the new checkout.

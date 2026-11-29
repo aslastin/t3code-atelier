@@ -10,8 +10,9 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { useContext, useState } from "react";
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { getRenderablePatch, resolveFileDiffPath, type RenderablePatch } from "~/lib/diffRendering";
+import { resolveFileDiffPath, type RenderablePatch } from "~/lib/diffRendering";
 import { reviewEnvironment } from "~/state/review";
+import { parseReviewFilePatch } from "./reviewFilePatch.logic";
 
 const filePathCollator = new Intl.Collator(undefined, {
   numeric: true,
@@ -226,19 +227,10 @@ type ReviewPatchTarget = Parameters<typeof reviewEnvironment.diffFilePatch>[0];
 const parsedPatchAtom = Atom.family((key: string) => {
   const [theme, target] = JSON.parse(key) as ["light" | "dark", ReviewPatchTarget];
   return Atom.map(reviewEnvironment.diffFilePatch(target), (result) =>
-    AsyncResult.map(result, (source) => {
-      let patch = getRenderablePatch(source.diff, `diff-panel:${theme}`, {
-        compactPartialHunkOffsets: true,
-      });
-      if (patch?.kind === "files" && patch.files.length === 1 && source.files?.length === 1) {
-        const stat = source.files[0]!;
-        const file = { ...patch.files[0]!, name: stat.path };
-        if (stat.previousPath !== null) file.prevName = stat.previousPath;
-        else delete file.prevName;
-        patch = { ...patch, files: [file] };
-      }
-      return { source, patch };
-    }),
+    AsyncResult.map(result, (source) => ({
+      source,
+      patch: parseReviewFilePatch(key, source, `diff-panel:${theme}`),
+    })),
   );
 });
 
