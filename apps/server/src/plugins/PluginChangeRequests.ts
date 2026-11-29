@@ -54,8 +54,8 @@ export class PluginChangeRequests extends Context.Service<
       options?: { readonly refresh?: boolean },
     ) => Effect.Effect<{
       readonly provider: SourceControlProviderInfo;
-      /** The remote that names the repository on that host. */
-      readonly remoteUrl: string;
+      /** The host and the repository on it, to tell whether a later look names the same one. */
+      readonly repository: string;
       readonly creates: boolean;
     } | null>;
     /**
@@ -71,7 +71,11 @@ export class PluginChangeRequests extends Context.Service<
       readonly branch: string;
       readonly refresh?: boolean | undefined;
     }) => Effect.Effect<GitBranchPullRequest | null, SourceControlProviderError>;
-    /** Opens the branch's change request, or returns the one already open. */
+    /**
+     * Opens the branch's change request, or returns the one already open. With `repository`, as
+     * `host` gave it before the branch was pushed, only in that repository: a remote changed
+     * since names one the branch may not be in.
+     */
     readonly create: (input: {
       readonly cwd: string;
       readonly branch: string;
@@ -79,6 +83,7 @@ export class PluginChangeRequests extends Context.Service<
       readonly title: string;
       readonly body: string;
       readonly draft?: boolean | undefined;
+      readonly repository?: string | undefined;
     }) => Effect.Effect<GitCreatePullRequestResult, PluginChangeRequestError>;
     /**
      * As Git's `createPullRequest`: pushes the checked-out branch when it has unpushed work, then
@@ -122,9 +127,23 @@ const make = Effect.gen(function* () {
   const failure = (operation: string, cwd: string, detail: string) =>
     new GitManagerError({ operation, cwd, detail });
 
-  const lookup = Effect.fn("PluginChangeRequests.lookup")(function* (key: string) {
-    const [cwd = "", branch = ""] = key.split("\0");
-    const handle = yield* providers.resolveHandle({ cwd });
+  // Two spellings of a remote, or the same remotes listed in another order, are one repository.
+  const repositoryOf = (
+    context: SourceControlProviderRegistry.SourceControlProviderHandle["context"],
+  ) =>
+    context === null
+      ? null
+      : `${context.provider.kind}\0${
+          sourceControlDefinitions
+            .get(context.provider.kind)
+            .repositoryKeyFromRemoteUrl?.(context.remoteUrl) ?? context.remoteUrl.trim()
+        }`;
+
+  const lookupWith = Effect.fn("PluginChangeRequests.lookupWith")(function* (
+    handle: SourceControlProviderRegistry.SourceControlProviderHandle,
+    cwd: string,
+    branch: string,
+  ) {
     if (handle.context === null) return null;
     const [found] = yield* handle.provider.listChangeRequests({
       cwd,
@@ -150,6 +169,10 @@ const make = Effect.gen(function* () {
       // As a project's key for a plugin host: the repository under the host's web address.
       repositoryKey: link === undefined ? null : `${link.host}/${link.repository}`,
     } satisfies GitBranchPullRequest;
+  });
+  const lookup = Effect.fn("PluginChangeRequests.lookup")(function* (key: string) {
+    const [cwd = "", branch = ""] = key.split("\0");
+    return yield* lookupWith(yield* providers.resolveHandle({ cwd }), cwd, branch);
   });
   const lookups = yield* Cache.makeWith(lookup, {
     capacity: LOOKUP_CAPACITY,
@@ -192,7 +215,19 @@ const make = Effect.gen(function* () {
   const create: PluginChangeRequests["Service"]["create"] = Effect.fn(
     "PluginChangeRequests.create",
   )(function* (input) {
-    const existing = yield* find({ cwd: input.cwd, branch: input.branch, refresh: true });
+    // One look at which host serves the folder answers for the whole create: the lookup, the
+    // command and the link all name the repository it found, whatever a remote says later.
+    const handle = yield* providers.resolveHandle({ cwd: input.cwd, refresh: true });
+    if (input.repository !== undefined && repositoryOf(handle.context) !== input.repository)
+      return yield* failure(
+        "createPullRequest",
+        input.cwd,
+        `The repository's remote changed while ${input.branch} was pushed. Try again.`,
+      );
+    const key = `${input.cwd}\0${input.branch}`;
+    const existing = yield* lookupWith(handle, input.cwd, input.branch).pipe(
+      Effect.ensuring(Cache.invalidate(lookups, key)),
+    );
     if (existing?.state === "open")
       return {
         status: "opened_existing" as const,
@@ -202,7 +237,6 @@ const make = Effect.gen(function* () {
         headBranch: existing.headRef,
         title: existing.title,
       };
-    const handle = yield* providers.resolveHandle({ cwd: input.cwd });
     // The body reaches the host's command as a file, never as an argument.
     const bodyFile = path.join(NodeOS.tmpdir(), `t3code-pr-body-${NodeCrypto.randomUUID()}.md`);
     yield* fileSystem
@@ -224,8 +258,9 @@ const make = Effect.gen(function* () {
       })
       .pipe(Effect.ensuring(fileSystem.remove(bodyFile, { force: true }).pipe(Effect.ignore)));
     // The change request exists by now, so a failed lookup only loses its link.
-    const created = yield* find({ cwd: input.cwd, branch: input.branch, refresh: true }).pipe(
+    const created = yield* lookupWith(handle, input.cwd, input.branch).pipe(
       Effect.orElseSucceed(() => null),
+      Effect.ensuring(Cache.invalidate(lookups, key)),
     );
     return created === null
       ? {
@@ -253,7 +288,7 @@ const make = Effect.gen(function* () {
       if (context === null) return null;
       return {
         provider: context.provider,
-        remoteUrl: context.remoteUrl,
+        repository: repositoryOf(context) ?? "",
         creates: hostCreates(context.provider.kind) === true,
       };
     },
@@ -319,20 +354,9 @@ const make = Effect.gen(function* () {
             `${branch} has work that is not pushed, and its VCS plugin cannot push.`,
           );
         yield* ops.push({ cwd: input.cwd });
-        // The push went to the remote as it was then: one changed meanwhile names a repository
-        // the branch may not be in.
-        const pushed = yield* host(input.cwd, { refresh: true });
-        if (
-          pushed?.remoteUrl !== serving.remoteUrl ||
-          pushed.provider.kind !== serving.provider.kind
-        )
-          return yield* failure(
-            operation,
-            input.cwd,
-            `The repository's remote changed while ${branch} was pushed. Try again.`,
-          );
       }
-      return yield* create({ ...input, branch, baseBranch });
+      // The push went to the remote as it was before it: the create holds to that one.
+      return yield* create({ ...input, branch, baseBranch, repository: serving.repository });
     }),
   });
 });

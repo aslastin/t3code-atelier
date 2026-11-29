@@ -2852,31 +2852,38 @@ describe("VCS plugin worktrees", () => {
     }).pipe(Effect.provide(cleanupTestLayer)),
   );
 
-  it.effect("rechecks that a live thread's branch is still there right before removal", () =>
+  it.effect.each([
+    { when: "between the first check and the lease" },
+    // The checkout still names the branch: only the repository's list tells.
+    { when: "while the checkout was last looked at", duringStatusRead: 2 },
+  ])("keeps a live thread's worktree whose branch left the repository $when", (row) =>
     Effect.gen(function* () {
       yield* TestClock.setTime(NOW_MS);
       const fixture = yield* cleanupFixture(undefined, undefined, { recreates: true });
       const thread = shell({ branch: "feature", worktreePath: fixture.pluginWorktree });
       fixture.setThreads([thread]);
+      let reads = 0;
+      let repositoryBranches = ["feature"];
       fixture.setPluginStatus({
         refName: "feature",
-        files: [],
+        get files() {
+          reads += 1;
+          if (reads === row.duringStatusRead) repositoryBranches = [];
+          return [];
+        },
         aheadCount: 0,
-        repositoryBranches: ["feature"],
+        get repositoryBranches() {
+          return repositoryBranches;
+        },
       });
-      // The branch goes away between the first check and the lease.
       fixture.setOpenSessionCwd(fixture.pluginWorktree);
       fixture.setSessionLive(false);
-      fixture.setOnLiveCheck(
-        Effect.sync(() =>
-          fixture.setPluginStatus({
-            refName: "feature",
-            files: [],
-            aheadCount: 0,
-            repositoryBranches: [],
+      if (row.duringStatusRead === undefined)
+        fixture.setOnLiveCheck(
+          Effect.sync(() => {
+            repositoryBranches = [];
           }),
-        ),
-      );
+        );
       const entry = (yield* fixture.service.runNow).entries.find(
         (candidate) => candidate.threadId === thread.id,
       );

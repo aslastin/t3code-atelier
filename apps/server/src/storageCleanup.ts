@@ -1849,13 +1849,12 @@ const make = Effect.gen(function* () {
               }
               if ((yield* pluginWorktreeKind(worktreePath, project.workspaceRoot)) !== pluginKind)
                 return keep("repository or branch changed since check");
-              if (yield* unrecoverable(first.recreates)) return keep(cannotRecreate);
               const lastPathReason = yield* worktreePathReason(worktreePath, false);
               if (lastPathReason !== null) return keep(lastPathReason);
               const blockedWhileMeasuring = yield* blockedSinceCheck();
               if (blockedWhileMeasuring !== null) return keep(blockedWhileMeasuring);
-              // The last look at the checkout: every command above ran before it, and only the
-              // removal follows, which looks once more itself right before it removes.
+              // Cleanup's last look at the checkout. What follows reads only the repository and
+              // the settings: the removal looks at the checkout once more itself.
               const last = yield* pluginWorktreeState(worktreePath, thread.branch, settings);
               if (
                 last.kind !== pluginKind ||
@@ -1864,6 +1863,8 @@ const make = Effect.gen(function* () {
               )
                 return keep("repository or branch changed since check");
               if (last.changes !== null) return keep(last.changes);
+              // The branch may leave the repository while the checkout still names it.
+              if (yield* unrecoverable(last.recreates)) return keep(cannotRecreate);
               if (yield* settingsChangedSinceCheck) return keep("settings changed since check");
               yield* gitWorkflow.removeWorktree({
                 cwd: project.workspaceRoot,

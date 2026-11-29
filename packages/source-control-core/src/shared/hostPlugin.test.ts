@@ -60,6 +60,16 @@ describe("definitionFromManifest", () => {
         "kite://nest",
       ),
     ).toBe("perch.example/nest");
+    // A URL and `user@host:path` name one repository there, as Git writes both for a remote.
+    const anyGit = definitionFromManifest(data({ vcs: ["git"], remoteMatch: "git\\.example" }));
+    for (const spelling of [
+      "https://git.example/team/app.git",
+      "ssh://git@git.example:2222/team/app.git",
+      "git@git.example:team/app.git",
+    ])
+      expect(anyGit.repositoryKeyFromRemoteUrl?.(spelling)).toBe(
+        "perch.example/git.example/team/app",
+      );
     expect(definition.vcs).toEqual(["kite"]);
     expect(definition.changeRequestsOpenInBrowser).toBe(true);
     expect(definition.changeRequest.shortLabelWithArticle).toBe("an MR");

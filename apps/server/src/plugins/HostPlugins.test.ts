@@ -347,7 +347,7 @@ describe("host plugins", () => {
         NodeFS.writeFileSync(`${repository}/.kite/HEAD`, "feature\n");
         assert.deepStrictEqual(yield* changeRequests.host(repository), {
           provider: { kind: PERCH, name: "Perch", baseUrl: "https://perch.example" },
-          remoteUrl: "kite://nest",
+          repository: "perch\0perch.example/nest",
           creates: true,
         });
         assert.isNull(yield* changeRequests.find({ cwd: repository, branch: "feature" }));
@@ -542,6 +542,26 @@ describe("host plugins", () => {
             { status: "created", number, title: "New" },
           );
         }
+        // Once the host showed the created one merged it has caught up: the branch's next
+        // change request is its own answer, not the merged one held as still open.
+        const reused = yield* setup();
+        NodeFS.writeFileSync(`${reused.repository}/.kite/HEAD`, "feature\n");
+        const again = { cwd: reused.repository, title: "T", body: "B" };
+        yield* reused.changeRequests.pushAndCreate(again);
+        setFakeChangeRequestState(reused.installed, "feature", "merged");
+        yield* reused.changeRequests.find({ ...again, branch: "feature", refresh: true });
+        NodeFS.writeFileSync(
+          `${reused.installed}/lagging.json`,
+          JSON.stringify({
+            number: 42,
+            url: "https://perch.example/nest/review/42",
+            state: "open",
+          }),
+        );
+        assert.deepInclude(yield* reused.changeRequests.pushAndCreate(again), {
+          status: "opened_existing",
+          number: 42,
+        });
       }),
     ),
   );

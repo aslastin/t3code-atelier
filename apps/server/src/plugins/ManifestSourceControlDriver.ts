@@ -126,6 +126,15 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
                 ),
               )
           : null;
+        // Once the host shows the created one merged or closed it has caught up, and the
+        // branch's next change request is its own answer.
+        if (
+          printed !== null &&
+          fresh &&
+          printed.number === remembered.number &&
+          printed.state !== "open"
+        )
+          created.delete(key);
         // The branch had no open change request when this one was created, so a host answering
         // with another number has not caught up: what the create printed stands meanwhile.
         const found =

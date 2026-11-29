@@ -245,12 +245,15 @@ export function definitionFromManifest(data: HostPluginDefinitionData): SourceCo
           repositoryKeyFromRemoteUrl: (remoteUrl: string) => {
             const groups = remoteMatchGroups(remotePattern, remoteUrl);
             if (groups === null) return null;
-            // Without a `repository` group, what follows the scheme names the repository.
+            // Without a `repository` group, the host and path name the repository, spelled
+            // alike for a URL and for `user@host:path`, as Git writes an SSH remote.
+            const named = remoteUrl.trim();
             const repository =
               groups.repository ??
-              remoteUrl
-                .trim()
-                .replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
+              (/^[a-z][a-z0-9+.-]*:\/\//i.test(named)
+                ? named.replace(/^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]*@)?([^/:]*)(?::\d+)?/i, "$1")
+                : named.replace(/^(?:[^@/\s]+@)?([^@:/\s]+):(?!\/)/, "$1/")
+              )
                 .replace(/\.git\/?$/i, "")
                 .replace(/^\/+|\/+$/g, "");
             return repository === "" ? null : `${webHost}/${canonicalRepositoryPath(repository)}`;

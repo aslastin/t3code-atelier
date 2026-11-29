@@ -48,6 +48,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import { HostPluginDrivers } from "../plugins/HostPluginDrivers.ts";
+import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
 import {
   fromRunner,
@@ -5192,53 +5193,87 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
     }),
   );
 
-  it.effect("finds and opens no host plugin change request for another repository's branch", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("t3code-git-manager-");
-      yield* initRepo(repoDir);
-      const originDir = yield* createBareRemote();
-      const mirrorDir = yield* createBareRemote();
-      yield* runGit(repoDir, ["remote", "add", "origin", originDir]);
-      yield* runGit(repoDir, ["push", "-u", "origin", "main"]);
-      yield* runGit(repoDir, ["remote", "add", "mirror", mirrorDir]);
-      yield* runGit(repoDir, ["checkout", "-b", "feature"]);
-      yield* runGit(repoDir, ["push", "-u", "mirror", "feature"]);
-      // The same path on another host: a host plugin's commands take the branch name alone, so
-      // the change request of the host's own `feature` would answer for this one.
-      yield* configureVisibleRemoteUrlWithLocalRewrite(
-        repoDir,
-        "origin",
-        "https://host.example/scm/team/app.git",
-        originDir,
-      );
-      yield* configureVisibleRemoteUrlWithLocalRewrite(
-        repoDir,
-        "mirror",
-        "https://other.example/scm/team/app.git",
-        mirrorDir,
-      );
-      const { manager, providerCalls } = yield* makeManager({
-        hostAuthoringHint: "",
-        providerScenario: {
-          prListOtherwise: [
-            {
-              number: 99,
-              title: "The host's own feature",
-              url: "https://host.example/99",
-              baseRefName: "main",
-              headRefName: "feature",
-              state: "open",
+  it.effect(
+    "tells a host plugin's repository from another by the plugin's reading of the remotes",
+    () =>
+      Effect.gen(function* () {
+        // The host's definition as its plugin supplies it, for as long as the test runs.
+        yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            sourceControlDefinitions.setHostPlugins("git-manager-test", [
+              {
+                id: SourceControlProviderKind.make("perch"),
+                label: "Perch",
+                vcs: ["git"],
+                remoteMatch:
+                  "^(?:https://host\\.example/scm/|git@host\\.example:)(?<repository>.+?)(?:\\.git)?$",
+                webUrl: "https://host.example",
+                changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+                iconSvg: null,
+                changeRequestIconSvg: null,
+              },
+            ]),
+          ),
+          () => Effect.sync(() => sourceControlDefinitions.setHostPlugins("git-manager-test", [])),
+        );
+        const repoDir = yield* makeTempDir("t3code-git-manager-");
+        yield* initRepo(repoDir);
+        const originDir = yield* createBareRemote();
+        const mirrorDir = yield* createBareRemote();
+        yield* runGit(repoDir, ["remote", "add", "origin", originDir]);
+        yield* runGit(repoDir, ["push", "-u", "origin", "main"]);
+        yield* runGit(repoDir, ["remote", "add", "mirror", mirrorDir]);
+        // The repository itself over SSH: another spelling, the same repository.
+        yield* runGit(repoDir, ["remote", "add", "publish", originDir]);
+        for (const [branch, remote] of [
+          ["spelled", "publish"],
+          ["tracked", "origin"],
+          ["feature", "mirror"],
+        ] as const) {
+          yield* runGit(repoDir, ["checkout", "-b", branch, "main"]);
+          yield* runGit(repoDir, ["push", "-u", remote, branch]);
+        }
+        // Tracks the repository's branch, yet pushes go to the mirror.
+        yield* runGit(repoDir, ["config", "branch.tracked.pushRemote", "mirror"]);
+        yield* runGit(repoDir, ["checkout", "feature"]);
+        for (const [remote, visible, local] of [
+          ["origin", "https://host.example/scm/team/app.git", originDir],
+          ["publish", "git@host.example:team/app.git", originDir],
+          // The same path on another host: a host plugin's commands take the branch name alone,
+          // so the change request of the host's own branch would answer for this one.
+          ["mirror", "https://other.example/scm/team/app.git", mirrorDir],
+        ] as const)
+          yield* configureVisibleRemoteUrlWithLocalRewrite(repoDir, remote, visible, local);
+        const own = (number: number, headRefName: string): FakeChangeRequest => ({
+          number,
+          title: `The host's own ${headRefName}`,
+          url: `https://host.example/team/app/review/${number}`,
+          baseRefName: "main",
+          headRefName,
+          state: "open",
+        });
+        const { manager, providerCalls } = yield* makeManager({
+          hostAuthoringHint: "",
+          providerScenario: {
+            kind: "perch",
+            prListByHeadSelector: {
+              spelled: [own(97, "spelled")],
+              tracked: [own(98, "tracked")],
+              feature: [own(99, "feature")],
             },
-          ],
-        },
-      });
-      expect(yield* manager.branchPullRequest({ cwd: repoDir, branch: "feature" })).toBeNull();
-      const refused = yield* runStackedAction(manager, { cwd: repoDir, action: "create_pr" }).pipe(
-        Effect.flip,
-      );
-      expect(refused.message).toContain("pushed to another repository");
-      expect(created(providerCalls)).toEqual([]);
-    }),
+          },
+        });
+        const find = (branch: string) => manager.branchPullRequest({ cwd: repoDir, branch });
+        expect(yield* find("spelled")).toMatchObject({ number: 97 });
+        expect(yield* find("tracked")).toBeNull();
+        expect(yield* find("feature")).toBeNull();
+        const refused = yield* runStackedAction(manager, {
+          cwd: repoDir,
+          action: "create_pr",
+        }).pipe(Effect.flip);
+        expect(refused.message).toContain("pushed to another repository");
+        expect(created(providerCalls)).toEqual([]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

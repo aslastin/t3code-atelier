@@ -384,10 +384,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       const calls: string[] = [];
       let pushed = false;
       let committed = false;
+      let refName = "feature";
+      let repository = "perch\0nest";
+      let duringPush = () => {};
       const status = (): VcsStatusResult => ({
         isRepo: true,
         isDefaultRef: false,
-        refName: "feature",
+        refName,
         hasPrimaryRemote: true,
         hasWorkingTreeChanges: !committed,
         workingTree: {
@@ -417,6 +420,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
               Effect.sync(() => {
                 calls.push("push");
                 pushed = true;
+                duringPush();
                 return { status: "pushed" as const };
               }),
             recentCommitSubjects: () => Effect.succeed(["Teach kites to land"]),
@@ -471,7 +475,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
             Layer.mock(PluginChangeRequests)({
               handles: () => Effect.succeed(true),
               hostCreates: () => creates,
-              host: () => Effect.sync(() => ({ provider, remoteUrl: "kite://nest", creates })),
+              host: () => Effect.sync(() => ({ provider, repository, creates })),
               defaultBranch: () => Effect.sync(() => base),
               find: () => Effect.sync(() => found),
               create: (input) =>
@@ -580,6 +584,24 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       assert.include(noBase.message, "default branch is unknown");
       assert.strictEqual(calls.length, 3);
       base = "trunk";
+
+      // The push went from one branch to one repository: another branch checked out or a remote
+      // changed while it ran gets no change request.
+      for (const [change, message] of [
+        [() => (refName = "hotfix"), "hotfix was checked out while feature was pushed"],
+        [() => (repository = "perch\0other"), "remote changed during this action"],
+      ] as const) {
+        pushed = false;
+        duringPush = change;
+        const moved = yield* workflow
+          .runStackedAction({ cwd, actionId: "moved", action: "create_pr" })
+          .pipe(Effect.flip);
+        assert.include(moved.message, message);
+        refName = "feature";
+        repository = "perch\0nest";
+      }
+      duringPush = () => {};
+      assert.strictEqual(calls.filter((call) => call.startsWith("create")).length, 1);
 
       // A host that cannot create leaves the action unsupported, before anything runs.
       creates = false;

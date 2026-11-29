@@ -469,6 +469,9 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
         }),
       )
     : skipped;
+  // The branch a push for a change request goes from: the change request is for that one.
+  const pushedFrom =
+    push && opensChangeRequest ? (yield* driverStatus(handle, { cwd })).refName : null;
   const pushed: GitRunStackedActionResult["push"] = push
     ? yield* runPhase("push", push({ cwd }))
     : skipped;
@@ -487,6 +490,24 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
                 command: "createChangeRequest",
                 cwd,
                 detail: `Check out a branch to create ${terms.shortLabelWithArticle}.`,
+              });
+            // The push went from the branch and to the repository as they were then: another
+            // branch checked out or a remote changed meanwhile is not what was pushed.
+            const pushedBranch = pushed.branch ?? pushedFrom;
+            const moved =
+              pushedBranch !== null && pushedBranch !== headBranch
+                ? `${headBranch} was checked out while ${pushedBranch} was pushed. Check out ${pushedBranch}, then try again.`
+                : (yield* changeRequests.host(cwd, { refresh: true }))?.repository !==
+                    host?.repository
+                  ? "The repository's remote changed during this action. Try again."
+                  : null;
+            if (moved !== null)
+              return yield* new GitCommandError({
+                vcs: handle.kind,
+                operation: `${handle.kind}.createChangeRequest`,
+                command: "createChangeRequest",
+                cwd,
+                detail: moved,
               });
             const existing = yield* changeRequests.find({ cwd, branch: headBranch, refresh: true });
             if (existing?.state === "open")
@@ -543,6 +564,7 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
               branch: headBranch,
               baseBranch,
               ...content,
+              ...(host === null ? {} : { repository: host.repository }),
             });
           }),
         )

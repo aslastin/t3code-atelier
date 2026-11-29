@@ -852,11 +852,22 @@ export const make = Effect.gen(function* () {
       : head.isCrossRepository);
   // With a host plugin installed, a create reads afresh which host serves the folder: the one
   // kept for a few seconds may be the repository a remote named before it was changed.
-  const createProvider = (cwd: string) =>
-    sourceControlProviders.resolve({
+  const createHandle = (cwd: string) =>
+    sourceControlProviders.resolveHandle({
       cwd,
       ...((hostPlugins?.entries().length ?? 0) > 0 ? { refresh: true } : {}),
     });
+  /** The host and the repository on it that a create goes to, to hold it to across a push. */
+  const createRepository = (handle: SourceControlProviderRegistry.SourceControlProviderHandle) =>
+    `${handle.provider.kind}\0${
+      handle.context == null
+        ? ""
+        : sourceControlDefinitions.repositoryKeyFromRemote(handle.context.remoteUrl)
+    }`;
+  const isPluginHostRemote = (remoteUrl: string | null) => {
+    const kind = remoteUrl === null ? undefined : recognizeGitRemote(remoteUrl)?.kind;
+    return kind !== undefined && pluginChangeRequests?.hostCreates(kind) !== undefined;
+  };
   const changeRequestAuthoringHint = (kind: string) =>
     hostPlugins?.entries().find((entry) => entry.kind === kind)?.authoringHint ?? undefined;
   // Git fetches from a remote's first URL; `config --get` returns the last of several.
@@ -1979,19 +1990,30 @@ export const make = Effect.gen(function* () {
         Effect.orElseSucceed(() => 0),
       )) === 1 &&
       (yield* targetsRemote(cwd, remoteName, remoteRepository));
-    const isForeignRemote = remoteName !== null && remoteName !== "origin" && !isOnlyRemote;
+    // Atelier fork: a host plugin tells its repositories apart by its own key of both remotes.
+    // Two spellings of one are the same repository; the same path on another host is not.
+    const pluginSame =
+      remoteRepository.remoteUrlKey !== null &&
+      originRepository.remoteUrlKey !== null &&
+      isPluginHostRemote(originRepository.remoteUrl)
+        ? remoteRepository.remoteUrlKey === originRepository.remoteUrlKey
+        : null;
+    const isForeignRemote =
+      pluginSame !== true && remoteName !== null && remoteName !== "origin" && !isOnlyRemote;
 
     const isCrossRepository =
-      (remoteRepository.repositoryNameWithOwner !== null &&
-      originRepository.repositoryNameWithOwner !== null
-        ? remoteRepository.repositoryNameWithOwner.toLowerCase() !==
-          originRepository.repositoryNameWithOwner.toLowerCase()
-        : isForeignRemote && remoteRepository.repositoryNameWithOwner !== null) ||
-      // A fork as origin, with the host targeting another remote such as upstream.
-      (remoteName !== null &&
-        !isOnlyRemote &&
-        remoteRepository.repositoryNameWithOwner !== null &&
-        !(yield* targetsRemote(cwd, remoteName, remoteRepository)));
+      pluginSame !== null
+        ? !pluginSame
+        : (remoteRepository.repositoryNameWithOwner !== null &&
+          originRepository.repositoryNameWithOwner !== null
+            ? remoteRepository.repositoryNameWithOwner.toLowerCase() !==
+              originRepository.repositoryNameWithOwner.toLowerCase()
+            : isForeignRemote && remoteRepository.repositoryNameWithOwner !== null) ||
+          // A fork as origin, with the host targeting another remote such as upstream.
+          (remoteName !== null &&
+            !isOnlyRemote &&
+            remoteRepository.repositoryNameWithOwner !== null &&
+            !(yield* targetsRemote(cwd, remoteName, remoteRepository)));
 
     const ownerHeadSelector =
       remoteRepository.ownerLogin && headBranch.length > 0
@@ -2161,6 +2183,31 @@ export const make = Effect.gen(function* () {
     },
   ) {
     const headContext = yield* resolveBranchHeadContext(cwd, details);
+    // Atelier fork: a host plugin finds a change request by the branch's name alone, so the
+    // branch's head is where a push sends it, as for a create: a push remote may be a fork.
+    if (pluginChangeRequests !== undefined && (hostPlugins?.entries().length ?? 0) > 0) {
+      const kind = yield* sourceControlProvider(cwd).pipe(
+        Effect.map((provider) => provider.kind),
+        Effect.orElseSucceed(() => null),
+      );
+      // As plain `git push` picks it, for any branch, checked out or not.
+      const pushRemote =
+        kind === null ||
+        pluginChangeRequests.hostCreates(kind) === undefined ||
+        headContext.remoteName === null
+          ? null
+          : ((yield* readLookupConfigValue(cwd, `branch.${details.branch}.pushRemote`)) ??
+            (yield* readLookupConfigValue(cwd, "remote.pushDefault")));
+      if (pushRemote !== null && pushRemote !== headContext.remoteName)
+        return {
+          headContext: yield* resolveBranchHeadContext(cwd, {
+            branch: details.branch,
+            upstreamRef: `${pushRemote}/${headContext.headBranch}`,
+            remoteName: pushRemote,
+          }),
+          lookup: true,
+        };
+    }
     if (details.upstreamRef === null) {
       const remoteName = yield* findPublishedBranchRemote(cwd, details.branch).pipe(
         Effect.orElseSucceed(() => null),
@@ -2749,8 +2796,18 @@ export const make = Effect.gen(function* () {
       readonly baseRef: string;
       readonly headBranch: string;
     }) => Effect.Effect<{ readonly title: string; readonly body: string }, E>,
+    /** A host plugin's repository as it was before the branch was pushed for this. */
+    heldRepository?: string,
   ) {
-    const provider = yield* createProvider(cwd);
+    const handle = yield* createHandle(cwd);
+    const provider = handle.provider;
+    // The push went to the remote as it was: one changed since names another repository.
+    if (heldRepository !== undefined && createRepository(handle) !== heldRepository)
+      return yield* new GitManagerError({
+        operation: "runPrStep",
+        cwd,
+        detail: "The repository's remote changed during this action. Try again.",
+      });
     const terms = sourceControlDefinitions.get(provider.kind).changeRequest;
     const details = yield* gitCore.statusDetails(cwd);
     const branch = details.branch ?? fallbackBranch;
@@ -2888,6 +2945,7 @@ export const make = Effect.gen(function* () {
     threadId: ThreadId | undefined,
     emit: GitActionProgressEmitter,
     pushRemoteRef?: { readonly remoteName: string; readonly upstreamRef: string },
+    heldRepository?: string,
   ) =>
     openPrFromBranch(
       cwd,
@@ -2931,6 +2989,7 @@ export const make = Effect.gen(function* () {
             projectId: settings.projectId,
           });
         }),
+      heldRepository,
     );
 
   // Atelier fork: a host plugin says up front what it cannot do, so a change request it would
@@ -2941,7 +3000,8 @@ export const make = Effect.gen(function* () {
   ) {
     if (pluginChangeRequests === undefined || (hostPlugins?.entries().length ?? 0) === 0) return;
     // The host the create itself goes to, not the one status names for the branch's remote.
-    const provider = yield* createProvider(cwd);
+    const handle = yield* createHandle(cwd);
+    const provider = handle.provider;
     const creates = pluginChangeRequests.hostCreates(provider.kind);
     if (creates === undefined) return;
     const label = hostPluginLabel(provider.kind);
@@ -2952,6 +3012,7 @@ export const make = Effect.gen(function* () {
         : null;
     if (detail !== null)
       return yield* new GitManagerError({ operation: "createPullRequest", cwd, detail });
+    return createRepository(handle);
   });
 
   const createPullRequest: GitManager["Service"]["createPullRequest"] = Effect.fn(
@@ -2962,7 +3023,7 @@ export const make = Effect.gen(function* () {
         .pushAndCreate(input)
         .pipe(Effect.ensuring(invalidateStatus(input.cwd)));
     const status = yield* gitCore.statusDetails(input.cwd);
-    yield* ensureHostPluginCreates(input.cwd, input.draft === true);
+    const heldRepository = yield* ensureHostPluginCreates(input.cwd, input.draft === true);
     const needsPush = yield* createPrNeedsPush(input.cwd, status);
     if (needsPush && status.branch) {
       yield* ensurePrHeadIsNotBase(
@@ -3003,6 +3064,7 @@ export const make = Effect.gen(function* () {
         input.baseBranch,
         input.draft === true,
         () => Effect.succeed({ title: input.title, body: input.body }),
+        heldRepository,
       );
     }).pipe(
       // A push changes the ahead count, and a new PR changes the branch's PR lookup, so
@@ -4050,7 +4112,9 @@ export const make = Effect.gen(function* () {
           (input.action === "create_pr" &&
             (!initialStatus.hasUpstream || (yield* createPrNeedsPush(input.cwd, initialStatus))));
         const wantsPr = input.action === "create_pr" || input.action === "commit_push_pr";
-        if (wantsPr) yield* ensureHostPluginCreates(input.cwd, false);
+        const heldRepository = wantsPr
+          ? yield* ensureHostPluginCreates(input.cwd, false)
+          : undefined;
 
         if (input.featureBranch && !wantsCommit) {
           return yield* new GitManagerError({
@@ -4176,6 +4240,7 @@ export const make = Effect.gen(function* () {
                     "pushRemote" in push && push.pushRemote && push.upstreamBranch
                       ? { remoteName: push.pushRemote, upstreamRef: push.upstreamBranch }
                       : undefined,
+                    heldRepository,
                   ),
                 ),
               )
