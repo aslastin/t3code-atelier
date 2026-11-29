@@ -5,7 +5,6 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 
-import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { makePluginBackgroundFetch } from "./pluginBackgroundFetch.ts";
 
 const interval = Duration.seconds(30);
@@ -15,17 +14,13 @@ it.effect("fetches a repository once per interval and backs off after a failure"
     const run = yield* makePluginBackgroundFetch;
     let calls = 0;
     let fail = false;
-    let background = false;
-    const fetch = Effect.gen(function* () {
+    const fetch = Effect.suspend(() => {
       calls++;
-      // Background work leaves a process slot to status reads while fetches hang.
-      background = yield* VcsProcess.Background;
-      if (fail) return yield* Effect.fail("offline");
+      return fail ? Effect.fail("offline") : Effect.void;
     });
     yield* run("/repo", interval, fetch);
     yield* run("/repo", interval, fetch);
     assert.equal(calls, 1);
-    assert.isTrue(background);
     // Another repository has its own interval; a zero interval turns fetching off.
     yield* run("/other", interval, fetch);
     yield* run("/third", Duration.zero, fetch);
@@ -102,5 +97,34 @@ it.effect(
       yield* Fiber.join(third);
       assert.equal(calls, 1);
       yield* Deferred.succeed(release, undefined);
+    }),
+);
+
+it.effect(
+  "runs two fetches at a time across repositories, counting the interval from the start",
+  () =>
+    Effect.gen(function* () {
+      const run = yield* makePluginBackgroundFetch;
+      const release = yield* Deferred.make<void>();
+      const started: string[] = [];
+      const fetch = (root: string) =>
+        Effect.suspend(() => {
+          started.push(root);
+          return root === "/c" ? Effect.void : Deferred.await(release);
+        });
+      const waits = yield* Effect.forEach(["/a", "/b", "/c"], (root) =>
+        Effect.forkChild(run(root, interval, fetch(root))),
+      );
+      yield* TestClock.adjust(Duration.seconds(5));
+      yield* Effect.forEach(waits, Fiber.join);
+      assert.deepEqual(started, ["/a", "/b"]);
+      // The queued fetch starts when a slot frees, and its interval counts from then.
+      yield* TestClock.adjust(Duration.seconds(40));
+      yield* Deferred.succeed(release, undefined);
+      yield* run("/c", interval, fetch("/c"));
+      assert.deepEqual(started, ["/a", "/b", "/c"]);
+      yield* TestClock.adjust(Duration.seconds(1));
+      yield* run("/c", interval, fetch("/c"));
+      assert.deepEqual(started, ["/a", "/b", "/c"]);
     }),
 );

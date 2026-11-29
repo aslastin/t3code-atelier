@@ -38,18 +38,18 @@ export function useFetchRefsByPrefix(input: {
   const fetchRefs = useAtomCommand(vcsEnvironment.fetchRefs, { reportFailure: false });
   // One fetch per checkout: a picker that moves to another one can fetch there meanwhile.
   const [pending, setPending] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const checkout = environmentId === null || cwd === null ? null : `${environmentId}\0${cwd}`;
   const prefix =
-    environmentId !== null && cwd !== null && canFetch
-      ? vcsFetchRefsPrefix(input.status, input.query)
-      : null;
-  const pendingPrefix = cwd === null ? null : (pending.get(cwd) ?? null);
+    checkout !== null && canFetch ? vcsFetchRefsPrefix(input.status, input.query) : null;
+  const pendingPrefix = checkout === null ? null : (pending.get(checkout) ?? null);
   const fetch = () => {
-    if (environmentId === null || cwd === null || prefix === null || pendingPrefix !== null) return;
-    setPending((current) => new Map(current).set(cwd, prefix));
+    if (environmentId === null || cwd === null || checkout === null) return;
+    if (prefix === null || pendingPrefix !== null) return;
+    setPending((current) => new Map(current).set(checkout, prefix));
     void fetchRefs({ environmentId, input: { cwd, refPrefix: prefix } }).then((result) => {
       setPending((current) => {
         const next = new Map(current);
-        next.delete(cwd);
+        next.delete(checkout);
         return next;
       });
       if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;

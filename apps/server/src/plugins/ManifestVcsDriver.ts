@@ -881,7 +881,8 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
       supportsPartialCommit: usesPlaceholder(commands.commit, "pathsFile"),
       supportsPull: commands.pull !== undefined,
       supportsFetchBase: commands.fetchBase !== undefined,
-      supportsFetchRefs: commands.fetchRefs !== undefined,
+      // What it fetches shows only through refList.
+      supportsFetchRefs: commands.fetchRefs !== undefined && commands.refList !== undefined,
       reviewSources: pluginReviewSources(manifest),
       expandableReviewSources: pluginExpandableReviewSources(manifest),
     },
