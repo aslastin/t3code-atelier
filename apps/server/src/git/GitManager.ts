@@ -2912,27 +2912,29 @@ export const make = Effect.gen(function* () {
       phase: "pr",
       label: `Creating ${terms.singular}...`,
     });
-    yield* stillHeld;
-    yield* provider
-      .createChangeRequest({
-        cwd,
-        baseRefName: baseBranch,
-        headSelector: headContext.preferredHeadSelector,
-        ...(provider.kind === "gitlab" &&
-        headContext.isCrossRepository &&
-        headContext.headRepositoryNameWithOwner
-          ? {
-              source: {
-                repository: headContext.headRepositoryNameWithOwner,
-                refName: headContext.headBranch,
-              },
-            }
-          : {}),
-        title: generated.title,
-        bodyFile,
-        ...(draft ? { draft: true } : {}),
-      })
-      .pipe(Effect.ensuring(fileSystem.remove(bodyFile).pipe(Effect.ignore)));
+    yield* stillHeld.pipe(
+      Effect.andThen(
+        provider.createChangeRequest({
+          cwd,
+          baseRefName: baseBranch,
+          headSelector: headContext.preferredHeadSelector,
+          ...(provider.kind === "gitlab" &&
+          headContext.isCrossRepository &&
+          headContext.headRepositoryNameWithOwner
+            ? {
+                source: {
+                  repository: headContext.headRepositoryNameWithOwner,
+                  refName: headContext.headBranch,
+                },
+              }
+            : {}),
+          title: generated.title,
+          bodyFile,
+          ...(draft ? { draft: true } : {}),
+        }),
+      ),
+      Effect.ensuring(fileSystem.remove(bodyFile).pipe(Effect.ignore)),
+    );
 
     // The PR already exists at this point, so a failed lookup only loses its metadata.
     const created = yield* findOpenPr(cwd, headContext, undefined, provider).pipe(

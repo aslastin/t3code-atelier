@@ -384,6 +384,8 @@ const cleanupFixture = (
     let pluginPullRequestLater: PluginPullRequestState | undefined;
     // Runs while the host is asked the second time, as an edit saved meanwhile would.
     let duringSecondPluginLookup: Effect.Effect<void> = Effect.void;
+    let pluginStatusReads = 0;
+    let duringLastPluginStatus: Effect.Effect<void> = Effect.void;
     const pluginRemovals: Array<{ readonly path: string }> = [];
     let pluginLookups = 0;
     let pluginStatus = {
@@ -550,13 +552,18 @@ const cleanupFixture = (
         ...(plugin && {
           listWorktrees: () =>
             Effect.succeed(plugin.listsGitWorktree ? [pluginWorktree, worktree] : [pluginWorktree]),
+          // Cleanup reads it twice: before the lease, and as its last look under it.
           status: () =>
-            Effect.sync(() => ({
-              refName: pluginStatus.refName,
-              capabilities: { kind: "kite" },
-              workingTree: { files: pluginStatus.files },
-              aheadCount: pluginStatus.aheadCount,
-            })),
+            Effect.suspend(() =>
+              ++pluginStatusReads === 2 ? duringLastPluginStatus : Effect.void,
+            ).pipe(
+              Effect.map(() => ({
+                refName: pluginStatus.refName,
+                capabilities: { kind: "kite" },
+                workingTree: { files: pluginStatus.files },
+                aheadCount: pluginStatus.aheadCount,
+              })),
+            ),
           listLocalBranchNames: () => Effect.sync(() => pluginStatus.repositoryBranches),
           // The project's own repository belongs to the Kite plugin.
           vcsKind: () => Effect.succeed("kite"),
@@ -701,6 +708,9 @@ const cleanupFixture = (
       pluginRemovals: () => pluginRemovals,
       duringSecondPluginLookup: (run: Effect.Effect<void>) => {
         duringSecondPluginLookup = run;
+      },
+      duringLastPluginStatus: (run: Effect.Effect<void>) => {
+        duringLastPluginStatus = run;
       },
       setPluginStatus: (next: typeof pluginStatus) => {
         pluginStatus = next;
@@ -2412,6 +2422,14 @@ describe("VCS plugin worktrees", () => {
       reason: "Contains a nested Git repository",
     },
     {
+      // T3 Code's own records are read after the last look and the walk, which take the longest.
+      name: "a worktree a folder of which became a project while it was looked at last",
+      recreates: true,
+      pullRequest: "merged" as const,
+      projectAddedMeanwhile: true,
+      reason: "Contains a project checkout",
+    },
+    {
       name: "a worktree whose pull request merged but which holds changes",
       recreates: true,
       pullRequest: "merged" as const,
@@ -2470,6 +2488,10 @@ describe("VCS plugin worktrees", () => {
       if (row.movedMeanwhile)
         fixture.duringSecondPluginLookup(
           Effect.sync(() => fixture.setThreads([{ ...thread, branch: "other" }])),
+        );
+      if (row.projectAddedMeanwhile)
+        fixture.duringLastPluginStatus(
+          Effect.sync(() => fixture.setProjectRoots([fixture.repo, fixture.pluginWorktree])),
         );
       if (row.nestedMeanwhile)
         fixture.duringSecondPluginLookup(

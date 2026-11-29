@@ -82,8 +82,8 @@ export const linkCreatedPullRequest: <E>(input: {
     if (key === null) return;
     // Atelier fork: a host plugin's pull request is followed by the thread's own branch only, so
     // one created in a repository the thread only tracks would stay as it was created. It is
-    // not linked, as discovery does not link it: the same folder on disk, and the project's
-    // repository on the host.
+    // linked as discovery links one: made in the thread's own folder on disk, and in the
+    // repository the project's folder names now, which a remote changed since may not be.
     const parsed = sourceControlDefinitions.parseChangeRequestUrl(key.url);
     if (parsed?.definition.changeRequestsOpenInBrowser === true) {
       const fileSystem = yield* FileSystem.FileSystem;
@@ -91,15 +91,20 @@ export const linkCreatedPullRequest: <E>(input: {
         fileSystem.realPath(folder).pipe(Effect.orElseSucceed(() => folder));
       const own = thread.value.worktreePath ?? project?.workspaceRoot;
       const ownIdentity = own === undefined ? null : yield* identities.resolve(own);
+      const projectIdentity =
+        project === undefined
+          ? null
+          : yield* identities.resolve(project.workspaceRoot, { refresh: true });
       if (
         actionIdentity == null ||
         ownIdentity == null ||
+        projectIdentity == null ||
         (actionIdentity.rootPath !== undefined && ownIdentity.rootPath !== undefined
           ? (yield* onDisk(actionIdentity.rootPath)) !== (yield* onDisk(ownIdentity.rootPath))
           : actionIdentity.canonicalKey !== ownIdentity.canonicalKey) ||
         sourceControlDefinitions.canonicalRepositoryKey(
           `${parsed.link.host}/${parsed.link.repository}`,
-        ) !== sourceControlDefinitions.canonicalRepositoryKey(ownIdentity.canonicalKey)
+        ) !== sourceControlDefinitions.canonicalRepositoryKey(projectIdentity.canonicalKey)
       )
         return;
     }

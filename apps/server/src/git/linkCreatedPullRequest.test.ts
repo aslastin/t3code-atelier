@@ -79,41 +79,53 @@ function prResult(pr: GitRunStackedActionResult["pr"]): Pick<GitRunStackedAction
 const layerDependenciesFor = (
   dispatch: Orchestrator.OrchestratorV2Shape["dispatch"],
   threadShell: PullRequestTestThread | null = thread,
+  kiteProjectRepository?: string,
 ) =>
   Layer.mergeAll(
-    // The tracked repository and a Kite worktree answer: anywhere else falls back to the
-    // project's identity.
+    // The tracked repository, a Kite worktree and a Kite project's folder answer: anywhere
+    // else falls back to the project's identity.
     Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
       resolve: (cwd) =>
         Effect.succeed(
-          cwd === "/work/tracked"
+          cwd === project.workspaceRoot && kiteProjectRepository !== undefined
             ? {
-                ...project.repositoryIdentity!,
-                canonicalKey: "github.acme.test/platform/tracked",
+                canonicalKey: `perch.example/${kiteProjectRepository}`,
                 locator: {
                   source: "git-remote" as const,
                   remoteName: "origin",
-                  remoteUrl: "git@github.acme.test:Platform/Tracked.git",
+                  remoteUrl: `kite://${kiteProjectRepository}`,
                 },
-                rootPath: "/work/tracked",
-                displayName: "Platform/Tracked",
-                name: "Tracked",
+                rootPath: project.workspaceRoot,
+                provider: SourceControlProviderKind.make("perch"),
               }
-            : cwd === KITE_WORKTREE
+            : cwd === "/work/tracked"
               ? {
-                  canonicalKey: "perch.example/nest",
+                  ...project.repositoryIdentity!,
+                  canonicalKey: "github.acme.test/platform/tracked",
                   locator: {
                     source: "git-remote" as const,
                     remoteName: "origin",
-                    remoteUrl: "kite://nest",
+                    remoteUrl: "git@github.acme.test:Platform/Tracked.git",
                   },
-                  rootPath: KITE_WORKTREE,
-                  provider: SourceControlProviderKind.make("perch"),
-                  displayName: "nest",
-                  owner: "nest",
-                  name: "nest",
+                  rootPath: "/work/tracked",
+                  displayName: "Platform/Tracked",
+                  name: "Tracked",
                 }
-              : null,
+              : cwd === KITE_WORKTREE
+                ? {
+                    canonicalKey: "perch.example/nest",
+                    locator: {
+                      source: "git-remote" as const,
+                      remoteName: "origin",
+                      remoteUrl: "kite://nest",
+                    },
+                    rootPath: KITE_WORKTREE,
+                    provider: SourceControlProviderKind.make("perch"),
+                    displayName: "nest",
+                    owner: "nest",
+                    name: "nest",
+                  }
+                : null,
         ),
     }),
     FileSystem.layerNoop({ realPath: (folder) => Effect.succeed(folder) }),
@@ -197,8 +209,9 @@ describe("linkCreatedPullRequest", () => {
         commandId,
       }).pipe(Effect.provide(layerDependenciesFor(dispatch)));
 
-      // A host plugin's pull request is followed by the thread's own branch only: created in a
-      // repository the thread only tracks it is not linked, in the thread's own it is.
+      // A host plugin's pull request is followed by the thread's own branch only: it is linked
+      // when created in the thread's own checkout and in the repository the project's folder
+      // names, and not in a repository the thread only tracks or in a checkout naming another.
       yield* Effect.acquireRelease(
         Effect.sync(() =>
           sourceControlDefinitions.setHostPlugins("link-created-test", [
@@ -216,7 +229,11 @@ describe("linkCreatedPullRequest", () => {
         ),
         () => Effect.sync(() => sourceControlDefinitions.setHostPlugins("link-created-test", [])),
       );
-      for (const cwd of ["/work/tracked", KITE_WORKTREE])
+      for (const [cwd, projectRepository] of [
+        ["/work/tracked", "nest"],
+        [KITE_WORKTREE, "other"],
+        [KITE_WORKTREE, "nest"],
+      ] as const)
         yield* linkCreatedPullRequest({
           threadId: THREAD_ID,
           result: prResult({
@@ -228,7 +245,11 @@ describe("linkCreatedPullRequest", () => {
           commandId,
         }).pipe(
           Effect.provide(
-            layerDependenciesFor(dispatch, { ...thread, worktreePath: KITE_WORKTREE }),
+            layerDependenciesFor(
+              dispatch,
+              { ...thread, worktreePath: KITE_WORKTREE },
+              projectRepository,
+            ),
           ),
         );
 

@@ -654,15 +654,16 @@ describe("ManifestVcsDriver", () => {
           onlyIfUnchanged: { refName },
         }).pipe(Effect.flip);
       assert.include((yield* guarded("t3code/feature")).message, "uncommitted changes (1 file)");
-      // Nor does a file listed since cleanup looked go: a repository moved in is one.
+      NodeFS.writeFileSync(`${worktree.path}/a.txt`, original);
+      // Nor does an untracked file listed since cleanup looked go, with nothing else changed:
+      // a repository moved in is one.
       const listedSince = yield* workflow.removeWorktree!({
         cwd: `${repository}/sub`,
         path: worktree.projectPath!,
         force: true,
-        onlyIfUnchanged: { refName: "t3code/feature", files: ["a.txt"] },
+        onlyIfUnchanged: { refName: "t3code/feature", files: [] },
       }).pipe(Effect.flip);
       assert.include(listedSince.message, "files that were not there when it was checked");
-      NodeFS.writeFileSync(`${worktree.path}/a.txt`, original);
       assert.include((yield* guarded("t3code/other")).message, "is on another branch");
       NodeFS.writeFileSync(`${worktree.path}/.kite/ahead`, "1\n");
       assert.include((yield* guarded("t3code/feature")).message, "commits that are not pushed");

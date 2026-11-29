@@ -153,10 +153,13 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
       });
       yield* git(pluginDir, ["init"]);
       yield* git(pluginDir, ["remote", "add", "origin", "git@perch-work:owner/repo.git"]);
-      expect(yield* resolver.resolve(pluginDir)).toMatchObject({
+      const pluginIdentity = yield* resolver.resolve(pluginDir);
+      expect(pluginIdentity).toMatchObject({
         canonicalKey: "perch.example/owner/repo",
         provider: "perch",
       });
+      // The one remote is not also listed as an origin under the name the alias resolves to.
+      expect(pluginIdentity?.origin).toBeUndefined();
     }).pipe(Effect.provide(ProcessRunner.layer)),
   );
 

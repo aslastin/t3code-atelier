@@ -1847,10 +1847,8 @@ const make = Effect.gen(function* () {
                 return keep("repository or branch changed since check");
               const lastPathReason = yield* worktreePathReason(worktreePath, false);
               if (lastPathReason !== null) return keep(lastPathReason);
-              const blockedWhileMeasuring = yield* blockedSinceCheck();
-              if (blockedWhileMeasuring !== null) return keep(blockedWhileMeasuring);
-              // Cleanup's last look at the checkout. What follows reads only the repository and
-              // the settings: the removal looks at the checkout once more itself.
+              // Cleanup's last look at the checkout. What follows reads the repository, the
+              // settings and T3 Code's own records: the removal looks at the checkout itself.
               const last = yield* pluginWorktreeState(worktreePath, thread.branch, settings);
               if (
                 last.kind !== pluginKind ||
@@ -1865,6 +1863,9 @@ const make = Effect.gen(function* () {
                 const walkedAgain = yield* measureWorktree(worktreePath, "plugin");
                 if (walkedAgain.reason !== null) return keep(walkedAgain.reason);
               }
+              // After the walk, which takes long enough for a project or a thread to move in.
+              const blockedWhileMeasuring = yield* blockedSinceCheck();
+              if (blockedWhileMeasuring !== null) return keep(blockedWhileMeasuring);
               // The branch may leave the repository while the checkout still names it.
               if (yield* unrecoverable(last.recreates)) return keep(cannotRecreate);
               if (yield* settingsChangedSinceCheck) return keep("settings changed since check");

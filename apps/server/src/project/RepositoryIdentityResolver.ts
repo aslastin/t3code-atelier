@@ -187,13 +187,25 @@ const sshResolvedRemoteUrl = Effect.fn("RepositoryIdentityResolver.sshResolvedRe
   },
 );
 
+// Atelier fork: a host plugin claims the remote as it is written and keys it by its own web
+// address, so an SSH alias resolved to another host name would key it apart from its links.
+function repositoryKeyOf(remoteUrl: string, keyUrl: string): string {
+  const kind = recognizeGitRemote(remoteUrl)?.kind;
+  const pluginHost = kind === undefined ? undefined : sourceControlDefinitions.find(kind);
+  return (
+    (pluginHost?.changeRequestsOpenInBrowser === true
+      ? pluginHost.repositoryKeyFromRemoteUrl?.(remoteUrl)
+      : null) ?? sourceControlDefinitions.repositoryKeyFromRemote(keyUrl)
+  );
+}
+
 function buildRepositoryOrigin(
   originUrl: string | undefined,
   originKeyUrl: string | undefined,
   canonicalKey: string,
 ): RepositoryIdentity["origin"] {
   if (!originUrl) return undefined;
-  const originKey = sourceControlDefinitions.repositoryKeyFromRemote(originKeyUrl ?? originUrl);
+  const originKey = repositoryKeyOf(originUrl, originKeyUrl ?? originUrl);
   if (originKey === canonicalKey) return undefined;
   const displayName = repositoryPathOf(originKey, originUrl);
   return { canonicalKey: originKey, remoteUrl: originUrl, ...(displayName ? { displayName } : {}) };
@@ -208,16 +220,7 @@ function buildRepositoryIdentity(input: {
   readonly rootPath: string;
 }): RepositoryIdentity {
   const sourceControlProvider = recognizeGitRemote(input.remoteUrl);
-  // Atelier fork: a host plugin claims the remote as it is written and keys it by its own web
-  // address, so an SSH alias resolved to another host name would key it apart from its links.
-  const pluginHost =
-    sourceControlProvider === null
-      ? undefined
-      : sourceControlDefinitions.find(sourceControlProvider.kind);
-  const canonicalKey =
-    (pluginHost?.changeRequestsOpenInBrowser === true
-      ? pluginHost.repositoryKeyFromRemoteUrl?.(input.remoteUrl)
-      : null) ?? sourceControlDefinitions.repositoryKeyFromRemote(input.keyUrl);
+  const canonicalKey = repositoryKeyOf(input.remoteUrl, input.keyUrl);
   const repositoryPath = repositoryPathOf(canonicalKey, input.remoteUrl);
   const repositoryPathSegments = repositoryPath.split("/").filter((segment) => segment.length > 0);
   const [owner] = repositoryPathSegments;
