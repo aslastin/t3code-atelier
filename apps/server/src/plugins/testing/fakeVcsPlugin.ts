@@ -88,13 +88,15 @@ const copyTree = (from, to) => {
     fs.copyFileSync(path.join(from, file), path.join(to, file));
   }
 };
-const patch = (fromDir, toDir) => {
+// "true" leaves out files whose only change is whitespace, as a VCS's diff -w would.
+const patch = (fromDir, toDir, ignoreWhitespace = "false") => {
   const names = new Set([...walk(fromDir), ...walk(toDir)]);
   let text = "";
   for (const file of [...names].sort()) {
     const a = fs.existsSync(path.join(fromDir, file)) ? fs.readFileSync(path.join(fromDir, file), "utf8") : null;
     const b = fs.existsSync(path.join(toDir, file)) ? fs.readFileSync(path.join(toDir, file), "utf8") : null;
     if (a === b) continue;
+    if (ignoreWhitespace === "true" && (a ?? "").replace(/\s/g, "") === (b ?? "").replace(/\s/g, "")) continue;
     const lines = (value) => (value === null || value === "" ? [] : value.replace(/\n$/, "").split("\n"));
     const before = lines(a);
     const after = lines(b);
@@ -258,6 +260,9 @@ switch (command) {
     const message = fs.readFileSync(messageFile, "utf8").trim();
     const only = pathsFile ? fs.readFileSync(pathsFile, "utf8").split("\n").filter(Boolean) : null;
     const base = path.join(kite, "base");
+    // Each commit keeps the tree it made, after the one the branch started from.
+    const commits = path.join(kite, "commits");
+    if (!fs.existsSync(path.join(commits, "kite-0"))) copyTree(base, path.join(commits, "kite-0"));
     for (const change of changes()) {
       if (only && !only.includes(change.path)) continue;
       const from = path.join(root, change.path);
@@ -272,6 +277,7 @@ switch (command) {
     const log = path.join(kite, "commits.log");
     fs.appendFileSync(log, message.split("\n")[0] + "\n");
     const count = fs.readFileSync(log, "utf8").split("\n").filter(Boolean).length;
+    copyTree(base, path.join(commits, "kite-" + count));
     // A test makes the commit print what a CLI prints for people, not JSON.
     if (fs.existsSync(path.join(kite, "plain-commit"))) process.stdout.write("{main} committed.\n");
     else out({ commitSha: "kite-" + count, subject: message.split("\n")[0] });
@@ -281,6 +287,43 @@ switch (command) {
     const log = path.join(kite, "commits.log");
     const subjects = fs.existsSync(log) ? fs.readFileSync(log, "utf8").split("\n").filter(Boolean) : [];
     process.stdout.write(subjects.reverse().join("\n") + "\n");
+    break;
+  }
+  // Every commit is on the branch, since it left the base it was asked about.
+  case "commit-list": {
+    const [baseRef] = args;
+    if (![...new Set(["main", ...readRefs()])].includes(baseRef)) fail("unknown ref " + baseRef);
+    const log = path.join(kite, "commits.log");
+    const subjects = fs.existsSync(log) ? fs.readFileSync(log, "utf8").split("\n").filter(Boolean) : [];
+    const commits = subjects.map((subject, index) => ({
+      revision: "kite-" + (index + 1),
+      parent: "kite-" + index,
+      subject,
+      time: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(),
+    }));
+    out({ commits: commits.reverse() });
+    break;
+  }
+  case "commit-diff": {
+    const [revision] = args;
+    const number = Number(/^kite-(\d+)$/.exec(revision)?.[1] ?? 0);
+    const commits = path.join(kite, "commits");
+    if (number < 1 || !fs.existsSync(path.join(commits, revision))) fail("unknown revision " + revision);
+    process.stdout.write(patch(path.join(commits, "kite-" + (number - 1)), path.join(commits, revision), args[1]));
+    break;
+  }
+  // Where the branch left its base: the tree before its first commit, or the base itself.
+  case "merge-base": {
+    const [baseRef] = args;
+    if (![...new Set(["main", ...readRefs()])].includes(baseRef)) fail("unknown ref " + baseRef);
+    process.stdout.write((fs.existsSync(path.join(kite, "commits", "kite-0")) ? "kite-0" : baseRevision()) + "\n");
+    break;
+  }
+  case "branch-diff": {
+    const [baseRef] = args;
+    if (![...new Set(["main", ...readRefs()])].includes(baseRef)) fail("unknown ref " + baseRef);
+    const start = path.join(kite, "commits", "kite-0");
+    process.stdout.write(patch(fs.existsSync(start) ? start : path.join(kite, "base"), root, args[1]));
     break;
   }
   // The remote is the repository itself here: the fetched base is the branch as it is.
@@ -304,7 +347,7 @@ switch (command) {
     break;
   }
   case "diff":
-    process.stdout.write(patch(path.join(kite, "base"), root));
+    process.stdout.write(patch(path.join(kite, "base"), root, args[0]));
     break;
   // Pushing and pulling have no remote here; a test can make the push fail with a reason.
   case "push":
@@ -334,8 +377,10 @@ switch (command) {
   case "show": {
     if (fs.existsSync(path.join(kite, "broken-show"))) fail("the store is unavailable");
     const [revision, file] = args;
-    const target = path.join(kite, "base", file);
-    if (revision !== baseRevision() || !fs.existsSync(target)) fail("no such file");
+    // The base's revision, or a commit's tree.
+    const isCommit = /^kite-\d+$/.test(revision);
+    const target = path.join(kite, isCommit ? path.join("commits", revision) : "base", file);
+    if ((!isCommit && revision !== baseRevision()) || !fs.existsSync(target)) fail("no such file");
     process.stdout.write(
       fs.lstatSync(target).isSymbolicLink() ? fs.readlinkSync(target) : fs.readFileSync(target),
     );
@@ -387,11 +432,15 @@ export function writeFakeVcsPlugin(directory: string, options: FakeVcsPluginOpti
           push: [kite, "push"],
           pull: [kite, "pull"],
           commit: [kite, "commit", "{messageFile}", "{pathsFile}"],
-          diff: [kite, "diff"],
+          diff: [kite, "diff", "{ignoreWhitespace}"],
           log: [kite, "log"],
           branchCreate: [kite, "branch-create", "{newRef}"],
           branchRename: [kite, "branch-rename", "{oldRef}", "{newRef}"],
           fetchBase: [kite, "fetch-base", "{ref}"],
+          branchDiff: [kite, "branch-diff", "{baseRef}", "{ignoreWhitespace}"],
+          commitList: [kite, "commit-list", "{baseRef}"],
+          commitDiff: [kite, "commit-diff", "{revision}", "{ignoreWhitespace}"],
+          mergeBase: [kite, "merge-base", "{baseRef}"],
           worktreeCreate: [kite, "worktree-add", "{worktreePath}", "{newRef}", "{baseRef}"],
           worktreeRemove: [kite, "worktree-remove", "{worktreePath}", "{force}"],
           worktreeAttach: [kite, "worktree-attach", "{worktreePath}", "{ref}"],

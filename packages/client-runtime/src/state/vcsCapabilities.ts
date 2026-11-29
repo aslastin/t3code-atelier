@@ -10,6 +10,9 @@ export type VcsCapability =
   | "pullRequestCheckout"
   | "worktree"
   | "reviewDiff"
+  | "workingTreeDiff"
+  | "branchDiff"
+  | "commitDiff"
   | "featureBranch"
   | "publish"
   | "pull"
@@ -18,6 +21,12 @@ export type VcsCapability =
   | "startFromRemote";
 
 type CapabilityStatus = Pick<VcsStatusLocalResult, "capabilities"> | null | undefined;
+type Capabilities = NonNullable<VcsStatusLocalResult["capabilities"]>;
+
+const offersReviewSource = (
+  capabilities: Capabilities,
+  source: NonNullable<Capabilities["reviewSources"]>[number],
+) => capabilities.reviewSources?.includes(source) ?? capabilities.supportsReviewDiff;
 
 export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): boolean {
   const capabilities = status?.capabilities;
@@ -39,8 +48,15 @@ export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): 
       return capabilities.kind === GIT_VCS_KIND && capabilities.supportsPush;
     case "worktree":
       return capabilities.supportsWorktrees;
+    // Any of the diff panel's uncommitted, branch and commit views.
     case "reviewDiff":
-      return capabilities.supportsReviewDiff;
+      return capabilities.supportsReviewDiff || (capabilities.reviewSources?.length ?? 0) > 0;
+    case "workingTreeDiff":
+      return offersReviewSource(capabilities, "working-tree");
+    case "branchDiff":
+      return offersReviewSource(capabilities, "branch-range");
+    case "commitDiff":
+      return offersReviewSource(capabilities, "commit");
     // "Commit on a new branch": Git, or a plugin that can start a branch from the checkout.
     case "featureBranch":
       return capabilities.kind === GIT_VCS_KIND || capabilities.supportsBranchCreate === true;
@@ -57,6 +73,27 @@ export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): 
     case "partialCommit":
       return capabilities.supportsPartialCommit !== false;
   }
+}
+
+/** Whether the diff panel can show the unchanged lines around a change in this view. */
+export function vcsExpandsDiffContext(
+  status: CapabilityStatus,
+  source: {
+    readonly kind: NonNullable<Capabilities["reviewSources"]>[number];
+    readonly baseRef: string | null;
+  },
+): boolean {
+  // Until the repository's status arrives, its VCS is unknown: a plugin may not offer it.
+  if (status == null) return false;
+  const capabilities = status.capabilities;
+  if (capabilities !== undefined && capabilities.kind !== GIT_VCS_KIND) {
+    // A plugin's branch view without a base shows the uncommitted changes.
+    const view =
+      source.kind === "branch-range" && source.baseRef === null ? "working-tree" : source.kind;
+    if (!(capabilities.expandableReviewSources?.includes(view) ?? false)) return false;
+  }
+  // A commit's unchanged lines are read at its parent.
+  return source.kind !== "commit" || source.baseRef !== null;
 }
 
 /** Drops menu items the repository's VCS cannot run. */

@@ -1,7 +1,12 @@
 import { VcsDriverKind, type VcsDriverCapabilities } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { limitGitMenuItems, limitGitQuickAction, vcsAllows } from "./vcsCapabilities.ts";
+import {
+  limitGitMenuItems,
+  limitGitQuickAction,
+  vcsAllows,
+  vcsExpandsDiffContext,
+} from "./vcsCapabilities.ts";
 
 const plugin = (overrides: Partial<VcsDriverCapabilities> = {}) => ({
   capabilities: {
@@ -99,6 +104,34 @@ describe("vcsCapabilities", () => {
     expect(vcsAllows(plugin({ supportsPull: true }), "startFromRemote")).toBe(false);
     expect(vcsAllows(plugin({ supportsFetchBase: true }), "startFromRemote")).toBe(true);
     expect(vcsAllows(git, "startFromRemote")).toBe(true);
+  });
+
+  it("offers each diff panel view only where the plugin declared it", () => {
+    const git = plugin({ kind: VcsDriverKind.make("git"), supportsReviewDiff: true });
+    // The one flag older clients read stays off unless the plugin has every view.
+    const workingTree = plugin({ reviewSources: ["working-tree"] });
+    expect(vcsAllows(workingTree, "reviewDiff")).toBe(true);
+    expect(vcsAllows(workingTree, "workingTreeDiff")).toBe(true);
+    expect(vcsAllows(workingTree, "branchDiff")).toBe(false);
+    expect(vcsAllows(workingTree, "commitDiff")).toBe(false);
+    expect(vcsAllows(plugin(), "workingTreeDiff")).toBe(false);
+    // Git lists no views: it has them all.
+    expect(vcsAllows(git, "commitDiff")).toBe(true);
+    const uncommitted = { kind: "working-tree", baseRef: null } as const;
+    const commit = { kind: "commit", baseRef: "parent" } as const;
+    expect(vcsExpandsDiffContext(git, commit)).toBe(true);
+    expect(vcsExpandsDiffContext(null, uncommitted)).toBe(false);
+    // A server that reports no capabilities is Git.
+    expect(vcsExpandsDiffContext({}, uncommitted)).toBe(true);
+    expect(vcsExpandsDiffContext(workingTree, uncommitted)).toBe(false);
+    const expands = plugin({ expandableReviewSources: ["working-tree", "commit"] });
+    expect(vcsExpandsDiffContext(expands, uncommitted)).toBe(true);
+    expect(vcsExpandsDiffContext(expands, commit)).toBe(true);
+    // Without its parent, a commit has nothing to read the unchanged lines at.
+    expect(vcsExpandsDiffContext(expands, { kind: "commit", baseRef: null })).toBe(false);
+    // A branch view without a base shows, and expands as, the uncommitted changes.
+    expect(vcsExpandsDiffContext(expands, { kind: "branch-range", baseRef: null })).toBe(true);
+    expect(vcsExpandsDiffContext(expands, { kind: "branch-range", baseRef: "main" })).toBe(false);
   });
 
   it("narrows a quick action to the steps the plugin supports", () => {

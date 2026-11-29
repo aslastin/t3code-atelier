@@ -1,4 +1,4 @@
-import { vcsAllows } from "@t3tools/client-runtime/state/vcs-capabilities";
+import { vcsAllows, vcsExpandsDiffContext } from "@t3tools/client-runtime/state/vcs-capabilities";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { useAtomValue } from "@effect/atom-react";
@@ -42,7 +42,7 @@ import { useCheckpointDiff, useTurnItemDetail } from "~/state/queries";
 import { revisionedQuery } from "~/state/revisionedQuery";
 import { cn } from "~/lib/utils";
 import {
-  type DiffPanelSelection,
+  resolveOfferedDiffSelection,
   resolveToolCallDiffTarget,
   selectThreadBranchBaseRef,
   selectThreadDiffPanelSelection,
@@ -350,10 +350,9 @@ export default function DiffPanel({
   const hasRepositoryChanges = turnDiffSummaries.some(
     (summary) => summary.repositories !== undefined,
   );
-  // A plain folder holding tracked repositories has no branch or working tree of its own; every
-  // way into the panel lands on its latest turn.
-  // A VCS plugin's repository has turn diffs, but no Git branch, working-tree or commit views.
-  // A selected repository answers for itself: it may belong to a plugin the thread's folder does not.
+  // A plain folder holding tracked repositories has no branch or working tree: every way in lands
+  // on its latest turn. A VCS plugin offers only the views its commands allow. A selected
+  // repository answers for itself: it may belong to a plugin the thread's folder does not.
   const selectedRepositoryStatusQuery = useEnvironmentQuery(
     activeThread != null && gitRepository !== null
       ? vcsEnvironment.status({
@@ -362,18 +361,22 @@ export default function DiffPanel({
         })
       : null,
   );
-  const offersGitScopes = vcsAllows(
-    gitRepository === null ? gitStatusQuery.data : selectedRepositoryStatusQuery.data,
-    "reviewDiff",
-  );
+  const scopeStatusQuery = gitRepository === null ? gitStatusQuery : selectedRepositoryStatusQuery;
+  const scopeStatus = scopeStatusQuery.data;
+  const offersGitScopes = vcsAllows(scopeStatus, "reviewDiff");
+  const offersBranchScope = vcsAllows(scopeStatus, "branchDiff");
+  const offersUncommittedScope = vcsAllows(scopeStatus, "workingTreeDiff");
+  const offersCommitScopes = vcsAllows(scopeStatus, "commitDiff");
   const turnDiffsOnly = (!isGitRepo && hasRepositoryChanges) || (isGitRepo && !offersGitScopes);
-  const diffSelection: DiffPanelSelection =
-    turnDiffsOnly &&
-    latestTurn !== undefined &&
-    storedDiffSelection.kind !== "turn" &&
-    storedDiffSelection.kind !== "tool-call"
-      ? { kind: "turn", turnId: latestTurn.runId, filePath: null, revealRequestId: 0 }
-      : storedDiffSelection;
+  const diffSelection = resolveOfferedDiffSelection(storedDiffSelection, {
+    turnDiffsOnly,
+    latestTurnId: latestTurn?.runId ?? null,
+    offers: {
+      branch: offersBranchScope,
+      unstaged: offersUncommittedScope,
+      commit: offersCommitScopes,
+    },
+  });
   const rememberedBaseRef = useDiffPanelStore((state) =>
     selectThreadBranchBaseRef(state, routeThreadRef),
   );
@@ -453,8 +456,15 @@ export default function DiffPanel({
     },
     { enabled: (isGitRepo || hasRepositoryChanges) && selectedTurn !== undefined },
   );
+  // A selection no view backs, as when a plugin offers only commits and none is picked yet.
+  const offersSelectedGitScope =
+    selectedCommitSha !== null
+      ? offersCommitScopes
+      : selectedGitScope === "unstaged"
+        ? offersUncommittedScope
+        : offersBranchScope;
   const branchDiffPreviewInput =
-    canReadFiles && offersGitScopes && isGitSelection && activeThread && gitCwd
+    canReadFiles && offersSelectedGitScope && isGitSelection && activeThread && gitCwd
       ? {
           cwd: gitCwd,
           ...(selectedBaseRef ? { baseRef: selectedBaseRef } : {}),
@@ -472,7 +482,7 @@ export default function DiffPanel({
         }
       : undefined;
   const canRefreshGitDiff =
-    isGitRepo && offersGitScopes && isGitSelection && activeThread != null && gitCwd != null;
+    isGitRepo && offersSelectedGitScope && isGitSelection && activeThread != null && gitCwd != null;
   // Read under the workspace mutation id, so each mutation refetches the diff; the panel stays
   // mounted while hidden, so a mutation made then is already reflected when it shows.
   const branchDiffPreview = useEnvironmentQuery(
@@ -488,7 +498,7 @@ export default function DiffPanel({
     messages,
   );
   const branchCommitsQuery = useEnvironmentQuery(
-    visible && isGitRepo && offersGitScopes && canReadFiles && activeThread && gitCwd
+    visible && isGitRepo && offersCommitScopes && canReadFiles && activeThread && gitCwd
       ? reviewEnvironment.branchCommits({
           environmentId: activeThread.environmentId,
           input: {
@@ -521,9 +531,12 @@ export default function DiffPanel({
     selectedGitSource?.baseRef ??
     selectedBaseRef ??
     gt("Automatic", { $context: "compare against the default base ref" });
+  // A VCS plugin's commit patch carries no subject; the branch's commit list has it.
   const selectedCommitSubject =
     selectedCommitSha !== null && selectedGitSource?.headRef === selectedCommitSha
-      ? selectedGitSource.commitSubject
+      ? (selectedGitSource.commitSubject ??
+        (branchCommits?.commits.find((commit) => commit.sha === selectedCommitSha)?.subject ||
+          undefined))
       : undefined;
   const selectedGitScopeLabel =
     selectedCommitSha !== null
@@ -655,7 +668,13 @@ export default function DiffPanel({
         )
       : null;
   const currentLoadDiffFiles =
-    isGitSelection && activeThread && preview && selectedGitSource && canReadFiles
+    isGitSelection &&
+    activeThread &&
+    preview &&
+    selectedGitSource &&
+    // A status that failed names no VCS: expand as for Git; the server refuses a plugin.
+    vcsExpandsDiffContext(scopeStatus ?? (scopeStatusQuery.error ? {} : null), selectedGitSource) &&
+    canReadFiles
       ? createGitDiffFileContentsLoader(getDiffFileContents, {
           environmentId: activeThread.environmentId,
           cwd: preview.cwd,
@@ -857,7 +876,14 @@ export default function DiffPanel({
     if (revealDiffFile(selectedFilePath)) {
       externalRevealRef.current = key;
     }
-  }, [collapseScopeKey, selectedFilePath, selectedFileRevealRequestId, revealDiffFile]);
+    // The compiler cannot tell this ref is stable once the selection comes from a helper.
+  }, [
+    collapseScopeKey,
+    selectedFilePath,
+    selectedFileRevealRequestId,
+    revealDiffFile,
+    externalRevealRef,
+  ]);
 
   // A tracked repository's file is named from the thread's folder; on disk it belongs to the
   // repository's own folder, which may sit outside the thread's.
@@ -1037,16 +1063,20 @@ export default function DiffPanel({
             <DropdownMenuRadioGroup value={selectedScopeValue} onValueChange={selectScopeValue}>
               {turnDiffsOnly ? null : (
                 <>
-                  <DropdownMenuRadioItem value="branch" closeOnClick>
-                    <span>
-                      <T>Changes</T>
-                    </span>
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="unstaged" closeOnClick>
-                    <span>
-                      <T>Uncommitted</T>
-                    </span>
-                  </DropdownMenuRadioItem>
+                  {offersBranchScope ? (
+                    <DropdownMenuRadioItem value="branch" closeOnClick>
+                      <span>
+                        <T>Changes</T>
+                      </span>
+                    </DropdownMenuRadioItem>
+                  ) : null}
+                  {offersUncommittedScope ? (
+                    <DropdownMenuRadioItem value="unstaged" closeOnClick>
+                      <span>
+                        <T>Uncommitted</T>
+                      </span>
+                    </DropdownMenuRadioItem>
+                  ) : null}
                 </>
               )}
               <DropdownMenuRadioItem value="latest" closeOnClick>
@@ -1085,7 +1115,7 @@ export default function DiffPanel({
                 </DropdownMenuRadioGroup>
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-            {turnDiffsOnly ? null : (
+            {turnDiffsOnly || !offersCommitScopes ? null : (
               <DropdownMenuSub
                 onOpenChange={(open) => {
                   setOpenCommitMenu(open ? (branchCommitsQuery.data ?? null) : null);
@@ -1191,42 +1221,43 @@ export default function DiffPanel({
           </DropdownMenuContent>
         </DropdownMenu>
         {/* Still offered on a plugin repository's turn diffs, the thread's own folder included,
-            so another repository can be chosen. */}
-        {(isGitSelection || (isGitRepo && !offersGitScopes)) && gitRepositories.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={<Button size="xs" variant="ghost-muted" />}
-              className="min-w-14 max-w-48 shrink"
-              aria-label={gt("Repository: {name}", {
-                name: gitRepository?.name ?? threadFolderName,
-              })}
-            >
-              <span className="truncate">{gitRepository?.name ?? threadFolderName}</span>
-              <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-h-80 max-w-72">
-              <DropdownMenuRadioGroup
-                value={gitRepository?.repositoryPath ?? THREAD_FOLDER}
-                onValueChange={selectGitRepository}
+            so another repository can be chosen when no branch or uncommitted view leads back. */}
+        {(isGitSelection || (isGitRepo && !offersBranchScope && !offersUncommittedScope)) &&
+          gitRepositories.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<Button size="xs" variant="ghost-muted" />}
+                className="min-w-14 max-w-48 shrink"
+                aria-label={gt("Repository: {name}", {
+                  name: gitRepository?.name ?? threadFolderName,
+                })}
               >
-                {threadFolderIsRepo ? (
-                  <DropdownMenuRadioItem value={THREAD_FOLDER} closeOnClick>
-                    <span className="min-w-0 truncate">{threadFolderName}</span>
-                  </DropdownMenuRadioItem>
-                ) : null}
-                {gitRepositories.map((repository) => (
-                  <DropdownMenuRadioItem
-                    key={repository.repositoryPath}
-                    value={repository.repositoryPath}
-                    closeOnClick
-                  >
-                    <span className="min-w-0 truncate">{repository.name}</span>
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+                <span className="truncate">{gitRepository?.name ?? threadFolderName}</span>
+                <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="max-h-80 max-w-72">
+                <DropdownMenuRadioGroup
+                  value={gitRepository?.repositoryPath ?? THREAD_FOLDER}
+                  onValueChange={selectGitRepository}
+                >
+                  {threadFolderIsRepo ? (
+                    <DropdownMenuRadioItem value={THREAD_FOLDER} closeOnClick>
+                      <span className="min-w-0 truncate">{threadFolderName}</span>
+                    </DropdownMenuRadioItem>
+                  ) : null}
+                  {gitRepositories.map((repository) => (
+                    <DropdownMenuRadioItem
+                      key={repository.repositoryPath}
+                      value={repository.repositoryPath}
+                      closeOnClick
+                    >
+                      <span className="min-w-0 truncate">{repository.name}</span>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         {repositorySections.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger

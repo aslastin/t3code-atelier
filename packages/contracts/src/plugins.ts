@@ -40,6 +40,14 @@ export const VcsPluginCommands = Schema.Struct({
   branchRename: Schema.optionalKey(PluginArgv),
   /** Fetches a branch from the remote without touching the checkout, for "Start from remote". */
   fetchBase: Schema.optionalKey(PluginArgv),
+  /** The patch from the merge base with `{baseRef}` to the checkout, for the diff panel. */
+  branchDiff: Schema.optionalKey(PluginArgv),
+  /** The branch's commits since `{baseRef}`, newest first, for the diff panel. */
+  commitList: Schema.optionalKey(PluginArgv),
+  /** One commit's patch, for the diff panel. */
+  commitDiff: Schema.optionalKey(PluginArgv),
+  /** The revision the branch left `{baseRef}` at, for the unchanged lines around a change. */
+  mergeBase: Schema.optionalKey(PluginArgv),
   /** Checks an existing ref out into a new worktree, to bring back one that was removed. */
   worktreeAttach: Schema.optionalKey(PluginArgv),
   worktreeList: Schema.optionalKey(PluginArgv),
@@ -264,6 +272,32 @@ export const HostPluginFindByBranchOutput = Schema.NullOr(
   }),
 );
 export type HostPluginFindByBranchOutput = typeof HostPluginFindByBranchOutput.Type;
+
+const ISO_DATE_TIME =
+  /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+// `Date.parse` alone takes "0", and rolls February 30 over to March.
+const isIsoDateTime = (time: string) => {
+  const match = ISO_DATE_TIME.exec(time);
+  if (match === null || Number.isNaN(Date.parse(time))) return false;
+  const [year, month, day] = match.slice(1, 4).map(Number) as [number, number, number];
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return days !== undefined && day >= 1 && day <= days;
+};
+
+export const VcsPluginCommitListOutput = Schema.Struct({
+  commits: Schema.Array(
+    Schema.Struct({
+      revision: TrimmedNonEmptyString,
+      /** The revision the commit's patch starts from, for the unchanged lines around a change. */
+      parent: Schema.optionalKey(TrimmedNonEmptyString),
+      subject: Schema.String,
+      /** ISO 8601, so the commit menu can say how long ago. */
+      time: Schema.String.check(Schema.makeFilter(isIsoDateTime)),
+    }),
+  ),
+});
 
 export const VcsPluginChangedFileStatus = Schema.Literals(["modified", "added", "deleted"]);
 export type VcsPluginChangedFileStatus = typeof VcsPluginChangedFileStatus.Type;

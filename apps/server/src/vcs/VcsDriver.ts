@@ -5,6 +5,12 @@ import type {
   GitCommandError,
   GitRunStackedActionInput,
   GitRunStackedActionResult,
+  ReviewBranchCommitsInput,
+  ReviewBranchCommitsResult,
+  ReviewDiffFileContentsInput,
+  ReviewDiffFileContentsResult,
+  ReviewDiffPreviewInput,
+  ReviewDiffPreviewResult,
   VcsCreateRefInput,
   VcsCreateRefResult,
   VcsCreateWorktreeInput,
@@ -188,10 +194,25 @@ export interface VcsWorkflowOps {
   readonly switchRef?: WorkflowOperation<VcsSwitchRefInput, VcsSwitchRefResult>;
 }
 
+/** Atelier fork: the diff panel's working-tree, branch and commit views, for a VCS plugin. */
+export interface VcsReviewOps {
+  readonly getBranchCommits: (
+    input: ReviewBranchCommitsInput,
+  ) => Effect.Effect<ReviewBranchCommitsResult, GitCommandError>;
+  readonly getDiffPreview: (
+    input: ReviewDiffPreviewInput,
+  ) => Effect.Effect<ReviewDiffPreviewResult, GitCommandError>;
+  /** The whole file before and after, so the panel can show the unchanged lines too. */
+  readonly getDiffFileContents: (
+    input: ReviewDiffFileContentsInput,
+  ) => Effect.Effect<ReviewDiffFileContentsResult, GitCommandError>;
+}
+
 export class VcsDriver extends Context.Service<
   VcsDriver,
   {
     readonly workflow?: VcsWorkflowOps;
+    readonly review?: VcsReviewOps;
     readonly capabilities?: VcsDriverCapabilities;
     readonly execute: (
       input: Omit<VcsProcess.VcsProcessInput, "command">,

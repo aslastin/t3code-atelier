@@ -48,6 +48,17 @@ export const VcsDriverCapabilities = Schema.Struct({
    * them available in a VCS plugin's repository; false withholds creating in a Git one.
    */
   supportsChangeRequests: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Atelier fork: the diff panel views a VCS plugin offers. When absent, `supportsReviewDiff`
+   * offers all of them or none.
+   */
+  reviewSources: Schema.optionalKey(
+    Schema.Array(Schema.Literals(["working-tree", "branch-range", "commit"])),
+  ),
+  /** Atelier fork: the views whose unchanged lines a VCS plugin can show; Git's all. */
+  expandableReviewSources: Schema.optionalKey(
+    Schema.Array(Schema.Literals(["working-tree", "branch-range", "commit"])),
+  ),
 });
 export type VcsDriverCapabilities = typeof VcsDriverCapabilities.Type;
 
