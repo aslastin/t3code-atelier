@@ -123,6 +123,13 @@ it("reads the diff panel's file list from a patch, one file's sections at a time
     [["a", 1, 1]],
   );
   assert.strictEqual(readReviewPatch("\n").unreadable, 0);
+  // With whitespace ignored, a plugin may name a file whose changes were all whitespace; Git
+  // leaves such a file out, and so does the panel.
+  const blank = ["diff --git a/w b/w", "--- a/w", "+++ b/w", ""].join("\n");
+  const withBlank = readReviewPatch(blank + modified);
+  assert.deepStrictEqual([...withBlank.files.keys()], [reviewFileKey("a", null)]);
+  assert.strictEqual(withBlank.text, modified);
+  assert.strictEqual(withBlank.unreadable, 0);
   // A plugin may end every line with CRLF; the file is still `a`.
   const crlf = readReviewPatch(modified.replaceAll("\n", "\r\n"));
   assert.deepStrictEqual([...crlf.files.keys()], [reviewFileKey("a", null)]);

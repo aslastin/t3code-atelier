@@ -146,8 +146,7 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     target: PluginPatchTarget,
     ignoreWhitespace: boolean,
   ) {
-    const text = yield* input.readPatch(cwd, target, ignoreWhitespace);
-    const read = readReviewPatch(text);
+    const read = readReviewPatch(yield* input.readPatch(cwd, target, ignoreWhitespace));
     // A part no file names would drop out of the list, and the view would look empty.
     if (read.unreadable > 0) {
       const command = PATCH_COMMANDS[target.kind];
@@ -155,7 +154,7 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
       yield* input.reportError(command, detail);
       return yield* refuse(command, cwd, detail);
     }
-    return { ...read, text };
+    return read;
   });
   // A view's per-file requests reuse the patch its preview just read, instead of running the
   // plugin once per file.

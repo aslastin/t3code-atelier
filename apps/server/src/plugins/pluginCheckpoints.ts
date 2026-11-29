@@ -1664,14 +1664,18 @@ function patchSections(patch: string) {
 // native checkpoints still take patches without them.
 const REVIEW_PREFIXES = /^diff --git "?a\/[^\n]* "?b\//;
 
+// Header lines that change nothing by themselves, unlike a mode, a rename or a new file.
+const UNCHANGED_HEADER = /^(?:$|diff --git |index |--- |\+\+\+ )/;
+
 /** How the diff panel finds one file's sections: by old path, then new path. */
 export const reviewFileKey = (path: string, previousPath: string | null) =>
   `${previousPath ?? path}\0${path}`;
 
 /**
  * A Git patch read for the diff panel of plugins that only print patches: one record per file,
- * as Git's numstat gives, and its sections, both by `reviewFileKey`; and how many parts no file names,
- * such as a section with custom path prefixes or text that is no patch at all.
+ * as Git's numstat gives, and its sections, both by `reviewFileKey`; the patch without sections
+ * that change nothing; and how many parts no file names, such as a section with custom path
+ * prefixes or text that is no patch at all.
  */
 export function readReviewPatch(patch: string) {
   const unreadable = patch
@@ -1683,8 +1687,13 @@ export function readReviewPatch(patch: string) {
     ).length;
   const files = new Map<string, ReviewDiffFileStat>();
   const sections = new Map<string, string>();
+  let kept = "";
   for (const { from, to, header, binary, additions, deletions, text } of patchSections(patch)) {
     if (!REVIEW_PREFIXES.test(text)) continue;
+    // A file whose changes were all whitespace, with that ignored: as Git, it is no change.
+    if (!binary && !text.includes("\n@@") && header.every((line) => UNCHANGED_HEADER.test(line)))
+      continue;
+    kept += text;
     const previousPath = from === to ? null : from;
     const key = reviewFileKey(to, previousPath);
     const changeType: ReviewDiffChangeType =
@@ -1714,7 +1723,7 @@ export function readReviewPatch(patch: string) {
     );
     sections.set(key, (sections.get(key) ?? "") + text);
   }
-  return { files, sections, unreadable };
+  return { files, sections, unreadable, text: kept };
 }
 
 /** `git diff --numstat -z` records for a Git patch, for plugins that only print patches. */
