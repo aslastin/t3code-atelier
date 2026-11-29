@@ -67,6 +67,8 @@ repository inside keeps its own search. Searching through the plugin is planned 
     "branchCreate": ["myvcs", "checkout", "-b", "{newRef}"],
     "branchRename": ["myvcs", "branch", "-m", "{oldRef}", "{newRef}"],
     "fetchBase": ["./bin/fetch-base.mjs", "{ref}"],
+    "fetchRemote": ["myvcs", "fetch", "--mine"],
+    "fetchRefs": ["myvcs", "fetch", "--prefix", "{refPrefix}"],
     "branchDiff": ["./bin/branch-diff.mjs", "{baseRef}"],
     "commitList": ["./bin/commit-list.mjs", "{baseRef}"],
     "commitDiff": ["myvcs", "diff", "{revision}^", "{revision}"],
@@ -102,9 +104,9 @@ repository inside keeps its own search. Searching through the plugin is planned 
   temporary folder, and `SSH_AUTH_SOCK` are passed on, plus `T3_PLUGIN_DIR` and
   `T3_PLUGIN_PROTOCOL`.
 - Most commands time out after 30 seconds. Checkpoint commands, and the patches the diff panel
-  reads, get two minutes. `commit`,
-  `push`, `pull`, `fetchBase`, `worktreeCreate`, `worktreeAttach` and `worktreeRemove` run as
-  long as they need.
+  reads, get two minutes. `fetchRemote` is stopped after five minutes. `commit`,
+  `push`, `pull`, `fetchBase`, `fetchRefs`, `worktreeCreate`, `worktreeAttach` and
+  `worktreeRemove` run as long as they need.
 - A command succeeds when it exits with 0; its stderr is then ignored, so warnings there are
   harmless. When it fails, T3 Code shows the last line it wrote to stderr, up to 200 characters,
   as the reason. Make that line say what went wrong, and keep secrets out of it.
@@ -132,6 +134,8 @@ Commands print JSON only where the result is structured. Optional fields are mar
 | `branchCreate`      | `{newRef}`                                | Anything. Start `{newRef}` from the checkout and switch to it, keeping uncommitted changes.                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `branchRename`      | `{oldRef}`, `{newRef}`                    | Anything. Rename branch `{oldRef}` to `{newRef}`. T3 Code picks a `{newRef}` that `refList` does not list.                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `fetchBase`         | `{ref}`                                   | The ref or revision a worktree should start from, such as a remote-tracking ref. Bring `{ref}` up to date from the remote without changing the checkout or its files.                                                                                                                                                                                                                                                                                                                                                     |
+| `fetchRemote`       |                                           | Anything. Bring the remote branches you choose up to date, such as the user's own, without changing the checkout or its files. Run in the background, on the automatic fetch interval.                                                                                                                                                                                                                                                                                                                                    |
+| `fetchRefs`         | `{refPrefix}`                             | Anything. Bring the remote branches whose names start with `{refPrefix}` into `refList`; fetching more, such as the whole folder the prefix is in, is fine.                                                                                                                                                                                                                                                                                                                                                               |
 | `branchDiff`        | `{baseRef}`, `{ignoreWhitespace}`         | A Git-format patch from the merge base with `{baseRef}` to the files in the checkout, so uncommitted changes count too.                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `commitList`        | `{baseRef}`                               | `{ "commits": [{ "revision", "parent"?, "subject", "time" }] }`: the commits made on the branch since it left `{baseRef}`, newest first. `time` is an ISO 8601 date and time in the extended form, ending in `Z` or an offset such as `-05:00`; `parent` is the revision `commitDiff` compares with.                                                                                                                                                                                                                      |
 | `commitDiff`        | `{revision}`, `{ignoreWhitespace}`        | A Git-format patch of what the commit changed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -167,6 +171,15 @@ prints. With `log`, the message follows your repository's recent subjects. **Com
 branch** needs `branchCreate`; T3 Code names the branch as it does for Git. Pull requests come
 from a host: with `remoteList`, a [host plugin](#host-plugins) that lists your VCS can serve the
 repository. Sparse checkouts stay Git-only.
+
+T3 Code runs `fetchRemote` as it fetches a Git remote: while a client shows the repository, at
+most once per **Settings → Maintenance → Background activity** Git fetch interval, which turns it off at 0.
+A failure is logged and shown on the plugin's row, and the next try waits longer, up to 15
+minutes. With `fetchRefs`, the ref pickers (a branch, a new worktree's base, and the diff
+panel's base) offer **Fetch branches starting with "…"** for the text in their search, so a
+server with more branches than a checkout can hold still lets you pick any of them. The lists
+show what `refList` reports afterwards, filtered by what you typed. A prefix that is empty or
+starts with `-` is refused. The mobile app shows the fetched branches.
 
 The diff panel shows each turn's diff, and these views when their commands exist:
 

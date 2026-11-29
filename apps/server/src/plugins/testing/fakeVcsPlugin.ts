@@ -134,6 +134,10 @@ const readRefs = () => {
   const file = path.join(kite, "refs.json");
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
 };
+const readJson = (name) => {
+  const file = path.join(kite, name);
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
+};
 const readList = () => {
   const file = path.join(kite, "worktrees.json");
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
@@ -223,7 +227,24 @@ switch (command) {
   case "refs": {
     const head = fs.readFileSync(path.join(kite, "HEAD"), "utf8").trim();
     const names = [...new Set(["main", ...readRefs()])];
-    out({ refs: names.map((name) => ({ name, current: name === head, default: name === "main" })) });
+    out({
+      refs: [
+        ...names.map((name) => ({ name, current: name === head, default: name === "main" })),
+        ...readJson("fetched.json").map((name) => ({ name, remote: true, remoteName: "server" })),
+      ],
+    });
+    break;
+  }
+  // The server's branches are listed in .kite/server.json; fetching copies some into the
+  // checkout's list, as a VCS keeps remote-tracking refs. A test can make the server unreachable.
+  case "fetch-remote":
+  case "fetch-refs": {
+    if (fs.existsSync(path.join(kite, "offline"))) fail("Kite cannot reach the server");
+    // The background fetch brings release branches; a prefix brings its whole folder.
+    const [prefix] = args;
+    const folder = command === "fetch-refs" ? prefix.slice(0, prefix.lastIndexOf("/") + 1) : "release/";
+    const brought = readJson("server.json").filter((name) => name.startsWith(folder));
+    fs.writeFileSync(path.join(kite, "fetched.json"), JSON.stringify([...new Set([...readJson("fetched.json"), ...brought])]));
     break;
   }
   case "worktree-list":
@@ -484,6 +505,8 @@ export function writeFakeVcsPlugin(directory: string, options: FakeVcsPluginOpti
           branchCreate: [kite, "branch-create", "{newRef}"],
           branchRename: [kite, "branch-rename", "{oldRef}", "{newRef}"],
           fetchBase: [kite, "fetch-base", "{ref}"],
+          fetchRemote: [kite, "fetch-remote"],
+          fetchRefs: [kite, "fetch-refs", "{refPrefix}"],
           branchDiff: [kite, "branch-diff", "{baseRef}", "{ignoreWhitespace}"],
           commitList: [kite, "commit-list", "{baseRef}"],
           commitDiff: [kite, "commit-diff", "{revision}", "{ignoreWhitespace}"],

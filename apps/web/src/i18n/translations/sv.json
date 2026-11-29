@@ -2070,6 +2070,25 @@
   "a5bfe044d751bffe": "Bärbar dator",
   "d91537cb9c815d62": "Mini-PC",
   "102025507f853a25": "Arbetsstation",
+  "1c8a272c9f3de870": "Det gick inte att hämta grenar som börjar med ”{prefix}”",
+  "e15665af1eca8d8f": [
+    "Hämtar grenar som börjar med ”",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”…"
+  ],
+  "56e6fbe10a08dead": [
+    "Hämta grenar som börjar med ”",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
   "3826acf499042b3b": "Pullar de senaste ändringarna...",
   "4d104843b652df2c": "Startar versionshanteringsåtgärd...",
   "a5c3147accb79692": "Skapa {term, select, mr {MR} cr {ändringsbegäran} other {PR}}",

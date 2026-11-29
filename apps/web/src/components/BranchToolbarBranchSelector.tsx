@@ -78,6 +78,7 @@ import { ComboboxItem, ComboboxTrigger } from "./ui/combobox";
 import { ComposerControl } from "./chat/ComposerControl";
 import { MiddleTruncate } from "./ui/middle-truncate";
 import { BranchPicker, BranchPickerRefItem } from "./BranchPicker";
+import { FetchRefsPickerItem, useFetchRefsByPrefix } from "./FetchRefsPickerItem";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 
 export interface BranchToolbarBranchSelectorHandle {
@@ -327,12 +328,24 @@ export function BranchToolbarBranchSelector({
     ? `__create_new_branch__:${trimmedBranchQuery}`
     : null;
   const pickerCreateBranchItemValue = hasExactBranchMatch ? null : createBranchItemValue;
+  const fetchRefsByPrefix = useFetchRefsByPrefix({
+    environmentId,
+    cwd: branchCwd,
+    status: branchStatusQuery.data,
+    query: branchQuery,
+  });
+  // Only a list that shows remote refs gains anything from fetching them.
+  const fetchRefsItemValue =
+    canChangeThreadBranch && (canSwitchRefs || isSelectingWorktreeBase)
+      ? fetchRefsByPrefix.itemValue
+      : null;
   const branchPickerItems = [
     ...(checkoutPullRequestItemValue ? [checkoutPullRequestItemValue] : []),
     ...refs
       .filter((ref) => canSwitchRefs || isSelectingWorktreeBase || ref.current || ref.worktreePath)
       .map((refName) => refName.name),
     ...(pickerCreateBranchItemValue ? [pickerCreateBranchItemValue] : []),
+    ...(fetchRefsItemValue ? [fetchRefsItemValue] : []),
   ];
   const filteredBranchPickerItems =
     normalizedBranchQuery.length === 0
@@ -343,6 +356,7 @@ export function BranchToolbarBranchSelector({
             normalizedQuery: normalizedBranchQuery,
             createBranchItemValue: pickerCreateBranchItemValue,
             checkoutPullRequestItemValue,
+            fetchRefsItemValue,
           }),
         );
   const hasNextPage =
@@ -750,6 +764,8 @@ export function BranchToolbarBranchSelector({
       onCheckoutPullRequestRequest(prReference);
     } else if (itemValue === createBranchItemValue) {
       createRef(trimmedBranchQuery);
+    } else if (itemValue === fetchRefsItemValue) {
+      fetchRefsByPrefix.fetch();
     } else {
       const refName = branchByName.get(itemValue);
       if (refName) void selectBranch(refName);
@@ -796,6 +812,19 @@ export function BranchToolbarBranchSelector({
             </T>
           </span>
         </ComboboxItem>
+      );
+    }
+
+    if (fetchRefsItemValue && itemValue === fetchRefsItemValue && fetchRefsByPrefix.prefix) {
+      return (
+        <FetchRefsPickerItem
+          key={itemValue}
+          index={index}
+          value={itemValue}
+          prefix={fetchRefsByPrefix.prefix}
+          pendingPrefix={fetchRefsByPrefix.pendingPrefix}
+          onFetch={() => selectPickerItem(itemValue)}
+        />
       );
     }
 
@@ -853,7 +882,9 @@ export function BranchToolbarBranchSelector({
           ? "checkout-pull-request"
           : item === createBranchItemValue
             ? "create-branch"
-            : "branch"
+            : item === fetchRefsItemValue
+              ? "fetch-refs"
+              : "branch"
       }
       originControl={
         isSelectingWorktreeBase && canStartFromRemote

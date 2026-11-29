@@ -488,6 +488,28 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
         return { baseRef };
       }),
     }),
+    ...(commands.fetchRemote && {
+      fetchRemote: Effect.fn("ManifestVcsDriver.fetchRemote")(function* (request) {
+        // The background caller sets its own safety limit, as Git's background fetch has one.
+        yield* text("fetchRemote", request.cwd, {}, null);
+      }),
+    }),
+    ...(commands.fetchRefs && {
+      fetchRefs: Effect.fn("ManifestVcsDriver.fetchRefs")(function* (request) {
+        const { refPrefix } = request;
+        // A CLI could take a leading `-` for an option.
+        if (refPrefix === "" || refPrefix.startsWith("-"))
+          return yield* new GitCommandError({
+            vcs: kind,
+            operation: `${kind}.fetchRefs`,
+            command: "fetchRefs",
+            cwd: request.cwd,
+            detail: `"${refPrefix}" cannot start branch names to fetch.`,
+          });
+        // Network work: no deadline, as `git fetch` has none.
+        yield* text("fetchRefs", request.cwd, { refPrefix }, null);
+      }),
+    }),
     ...(commands.diff && {
       workingDiff: Effect.fn("ManifestVcsDriver.workingDiff")(function* (request) {
         // An empty {pathsFile} asks for every change, so an empty selection never reaches it.
@@ -858,6 +880,7 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
       supportsPartialCommit: usesPlaceholder(commands.commit, "pathsFile"),
       supportsPull: commands.pull !== undefined,
       supportsFetchBase: commands.fetchBase !== undefined,
+      supportsFetchRefs: commands.fetchRefs !== undefined,
       reviewSources: pluginReviewSources(manifest),
       expandableReviewSources: pluginExpandableReviewSources(manifest),
     },

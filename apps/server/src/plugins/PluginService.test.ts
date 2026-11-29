@@ -790,17 +790,45 @@ describe("ManifestVcsDriver", () => {
     }).pipe(Effect.provide(layer), Effect.scoped),
   );
 
-  it.live("fetches a worktree's base through the plugin, for Start from remote", () =>
-    Effect.gen(function* () {
-      const { driver, repository } = yield* setup();
-      assert.isTrue(driver!.capabilities?.supportsFetchBase);
-      const fetched = yield* driver!.workflow!.fetchWorktreeBase!({
-        cwd: repository,
-        refName: "main",
-      });
-      assert.deepStrictEqual(fetched, { baseRef: "main" });
-      assert.include(fakeCalls(repository), "fetch-base main");
-    }).pipe(Effect.provide(layer), Effect.scoped),
+  it.live(
+    "fetches a worktree's base, remote branches by prefix, and the remote through the plugin",
+    () =>
+      Effect.gen(function* () {
+        const { driver, repository } = yield* setup();
+        const workflow = driver!.workflow!;
+        assert.isTrue(driver!.capabilities?.supportsFetchBase);
+        const fetched = yield* workflow.fetchWorktreeBase!({
+          cwd: repository,
+          refName: "main",
+        });
+        assert.deepStrictEqual(fetched, { baseRef: "main" });
+        assert.include(fakeCalls(repository), "fetch-base main");
+
+        NodeFS.writeFileSync(
+          `${repository}/.kite/server.json`,
+          JSON.stringify(["users/alice/fix", "users/bob/docs", "release/1.0"]),
+        );
+        const remoteRefs = Effect.map(
+          workflow.listRefs!({ cwd: repository, refKind: "remote" }),
+          (result) => result.refs.map((ref) => ref.name),
+        );
+        assert.isTrue(driver!.capabilities?.supportsFetchRefs);
+        yield* workflow.fetchRefs!({ cwd: `${repository}/sub`, refPrefix: "users/alice/f" });
+        assert.deepStrictEqual(yield* remoteRefs, ["users/alice/fix"]);
+        yield* workflow.fetchRemote!({ cwd: repository });
+        assert.deepStrictEqual(yield* remoteRefs, ["users/alice/fix", "release/1.0"]);
+        // A CLI could take these for an option, or for no prefix at all.
+        for (const refPrefix of ["-v", ""]) {
+          const refused = yield* workflow.fetchRefs!({ cwd: repository, refPrefix }).pipe(
+            Effect.flip,
+          );
+          assert.include(refused.message, "cannot start branch names");
+        }
+        assert.deepStrictEqual(
+          fakeCalls(repository).filter((call) => call.startsWith("fetch-re")),
+          ["fetch-refs users/alice/f", "fetch-remote"],
+        );
+      }).pipe(Effect.provide(layer), Effect.scoped),
   );
 
   it.live("creates a worktree where T3 puts it, keeps the project subfolder, and removes it", () =>

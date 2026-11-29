@@ -36,6 +36,8 @@ export const COMMAND_PLACEHOLDERS: Readonly<Record<ManifestCommandName, Readonly
   branchCreate: ["repositoryRoot", "newRef"],
   branchRename: ["repositoryRoot", "oldRef", "newRef"],
   fetchBase: ["repositoryRoot", "ref"],
+  fetchRemote: ["repositoryRoot"],
+  fetchRefs: ["repositoryRoot", "refPrefix"],
   branchDiff: ["repositoryRoot", "baseRef", "ignoreWhitespace"],
   commitList: ["repositoryRoot", "baseRef"],
   commitDiff: ["repositoryRoot", "revision", "ignoreWhitespace"],

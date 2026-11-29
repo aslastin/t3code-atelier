@@ -40,6 +40,10 @@ export const VcsPluginCommands = Schema.Struct({
   branchRename: Schema.optionalKey(PluginArgv),
   /** Fetches a branch from the remote without touching the checkout, for "Start from remote". */
   fetchBase: Schema.optionalKey(PluginArgv),
+  /** Brings the branches the plugin picks up to date from the remote, on the fetch interval. */
+  fetchRemote: Schema.optionalKey(PluginArgv),
+  /** Brings remote branches whose names start with `{refPrefix}` into `refList`. */
+  fetchRefs: Schema.optionalKey(PluginArgv),
   /** The patch from the merge base with `{baseRef}` to the checkout, for the diff panel. */
   branchDiff: Schema.optionalKey(PluginArgv),
   /** The branch's commits since `{baseRef}`, newest first, for the diff panel. */

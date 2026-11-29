@@ -182,6 +182,13 @@ export interface VcsWorkflowOps {
     { readonly cwd: string; readonly refName: string },
     { readonly baseRef: string }
   >;
+  /** Atelier fork: brings the branches the VCS picks up to date from the remote, in the background. */
+  readonly fetchRemote?: WorkflowOperation<{ readonly cwd: string }, void>;
+  /** Atelier fork: brings remote branches whose names start with `refPrefix` into the ref list. */
+  readonly fetchRefs?: WorkflowOperation<
+    { readonly cwd: string; readonly refPrefix: string },
+    void
+  >;
   /** Forgets worktrees whose folder is gone, before one is created at the same path again. */
   readonly pruneWorktrees?: WorkflowOperation<{ readonly cwd: string }, void>;
   readonly commit?: WorkflowOperation<

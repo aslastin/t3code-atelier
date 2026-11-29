@@ -2070,6 +2070,25 @@
   "a5bfe044d751bffe": "Portátil",
   "d91537cb9c815d62": "Mini PC",
   "102025507f853a25": "Estación de trabajo",
+  "1c8a272c9f3de870": "No se pudieron obtener las ramas que empiezan por \"{prefix}\"",
+  "e15665af1eca8d8f": [
+    "Obteniendo ramas que empiezan por \"",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "\"…"
+  ],
+  "56e6fbe10a08dead": [
+    "Obtener ramas que empiezan por \"",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "\""
+  ],
   "3826acf499042b3b": "Obteniendo los últimos cambios...",
   "4d104843b652df2c": "Iniciando la acción de control de versiones...",
   "a5c3147accb79692": "Crear {term, select, mr {MR} cr {solicitud de cambios} other {PR}}",
