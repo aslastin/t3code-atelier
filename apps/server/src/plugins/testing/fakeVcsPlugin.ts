@@ -312,9 +312,12 @@ switch (command) {
       process.stderr.write("Connecting…\nKite rejected the push: sign in with kite login\n");
       process.exit(1);
     }
-    // A test changes the remote as the push finishes by writing the next one to remote-after-push.
-    if (fs.existsSync(path.join(kite, "remote-after-push")))
-      fs.renameSync(path.join(kite, "remote-after-push"), path.join(kite, "remote"));
+    // A test changes the remote or the checked-out branch as the push finishes by writing the
+    // next one to remote-after-push or head-after-push.
+    for (const name of ["remote", "HEAD"]) {
+      const next = path.join(kite, name.toLowerCase() + "-after-push");
+      if (fs.existsSync(next)) fs.renameSync(next, path.join(kite, name));
+    }
     process.stdout.write("Pushed.\n");
     break;
   case "pull":

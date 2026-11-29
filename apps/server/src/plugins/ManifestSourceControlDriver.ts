@@ -46,6 +46,8 @@ interface CreatedChangeRequest {
   readonly title: string;
   readonly base: string;
   readonly atMs: number;
+  /** The host has answered with this one since: it has caught up, and its answers stand. */
+  readonly seen?: boolean;
 }
 
 export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlDriver.make")(
@@ -112,6 +114,7 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
           created.delete(key);
         const fresh = remembered !== undefined && now - remembered.atMs <= CREATED_VISIBLE_FOR_MS;
         // Without the command, or while it fails, the host still knows what it just created.
+        let unanswered = !runner.has("findByBranch");
         const printed = runner.has("findByBranch")
           ? yield* runner
               .runJson("findByBranch", HostPluginFindByBranchOutput, {
@@ -122,23 +125,30 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
                 Effect.mapError(failed("listChangeRequests", request.cwd)),
                 Effect.catchIf(
                   () => fresh,
-                  () => Effect.succeed(null),
+                  () =>
+                    Effect.sync(() => {
+                      unanswered = true;
+                      return null;
+                    }),
                 ),
               )
           : null;
-        // Once the host shows the created one merged or closed it has caught up, and the
-        // branch's next change request is its own answer.
-        if (
+        // Once the host answers with the created one it has caught up: merged or closed, the
+        // create is forgotten; open, any later answer naming another one is the host's own.
+        if (printed !== null && fresh && printed.number === remembered.number) {
+          if (printed.state !== "open") created.delete(key);
+          else if (remembered.seen !== true) created.set(key, { ...remembered, seen: true });
+        }
+        // The branch had no open change request when this one was created, so a host answering
+        // with another number before it has shown this one has not caught up: what the create
+        // printed stands meanwhile.
+        const found =
           printed !== null &&
           fresh &&
-          printed.number === remembered.number &&
-          printed.state !== "open"
-        )
-          created.delete(key);
-        // The branch had no open change request when this one was created, so a host answering
-        // with another number has not caught up: what the create printed stands meanwhile.
-        const found =
-          printed !== null && fresh && printed.number !== remembered.number ? null : printed;
+          remembered.seen !== true &&
+          printed.number !== remembered.number
+            ? null
+            : printed;
         const url = found === null ? null : linkOf(found.number, request.context);
         if (found !== null && url === null) return yield* noLink("findByBranch", request.cwd);
         const changeRequest: ChangeRequest | null =
@@ -158,7 +168,8 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
                 state: found.state,
                 updatedAt: Option.none(),
               }
-            : fresh
+            : // A host that has shown the created one and now names none says it is gone.
+              fresh && (unanswered || remembered.seen !== true)
               ? {
                   provider: kind,
                   number: remembered.number,

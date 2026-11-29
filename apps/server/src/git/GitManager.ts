@@ -2172,6 +2172,33 @@ export const make = Effect.gen(function* () {
     return remoteUrl === null ? null : remoteName;
   });
 
+  // Atelier fork: a host plugin finds a change request by the branch's name alone, so the
+  // branch's head is where a push sends it, as for a create: a configured push remote may be a
+  // fork. Null for any other host, and when pushes go where the branch already looks.
+  const pluginHostPushHead = Effect.fn("GitManager.pluginHostPushHead")(function* (
+    cwd: string,
+    branch: string,
+    headContext: Pick<BranchHeadContext, "remoteName">,
+  ) {
+    if (pluginChangeRequests === undefined || (hostPlugins?.entries().length ?? 0) === 0)
+      return null;
+    const kind = yield* sourceControlProvider(cwd).pipe(
+      Effect.map((provider) => provider.kind),
+      Effect.orElseSucceed(() => null),
+    );
+    if (kind === null || pluginChangeRequests.hostCreates(kind) === undefined) return null;
+    const pushRemote =
+      (yield* readLookupConfigValue(cwd, `branch.${branch}.pushRemote`)) ??
+      (yield* readLookupConfigValue(cwd, "remote.pushDefault"));
+    if (pushRemote === null || pushRemote === (headContext.remoteName ?? "origin")) return null;
+    // As `git push` sends it to a remote other than its upstream's: under the branch's own name.
+    return yield* resolveBranchHeadContext(cwd, {
+      branch,
+      upstreamRef: `${pushRemote}/${branch}`,
+      remoteName: pushRemote,
+    });
+  });
+
   // worktree add can set the branch's base as upstream; that is not its published PR head.
   const resolveLookupHeadContext = Effect.fn("resolveLookupHeadContext")(function* (
     cwd: string,
@@ -2183,31 +2210,8 @@ export const make = Effect.gen(function* () {
     },
   ) {
     const headContext = yield* resolveBranchHeadContext(cwd, details);
-    // Atelier fork: a host plugin finds a change request by the branch's name alone, so the
-    // branch's head is where a push sends it, as for a create: a push remote may be a fork.
-    if (pluginChangeRequests !== undefined && (hostPlugins?.entries().length ?? 0) > 0) {
-      const kind = yield* sourceControlProvider(cwd).pipe(
-        Effect.map((provider) => provider.kind),
-        Effect.orElseSucceed(() => null),
-      );
-      // As plain `git push` picks it, for any branch, checked out or not.
-      const pushRemote =
-        kind === null ||
-        pluginChangeRequests.hostCreates(kind) === undefined ||
-        headContext.remoteName === null
-          ? null
-          : ((yield* readLookupConfigValue(cwd, `branch.${details.branch}.pushRemote`)) ??
-            (yield* readLookupConfigValue(cwd, "remote.pushDefault")));
-      if (pushRemote !== null && pushRemote !== headContext.remoteName)
-        return {
-          headContext: yield* resolveBranchHeadContext(cwd, {
-            branch: details.branch,
-            upstreamRef: `${pushRemote}/${headContext.headBranch}`,
-            remoteName: pushRemote,
-          }),
-          lookup: true,
-        };
-    }
+    const pushed = yield* pluginHostPushHead(cwd, details.branch, headContext);
+    if (pushed !== null) return { headContext: pushed, lookup: true };
     if (details.upstreamRef === null) {
       const remoteName = yield* findPublishedBranchRemote(cwd, details.branch).pipe(
         Effect.orElseSucceed(() => null),
@@ -2301,8 +2305,10 @@ export const make = Effect.gen(function* () {
     > &
       Partial<Pick<BranchHeadContext, "headRemoteUrlKey" | "targetRemoteUrlKey">>,
     ownerHeadSelector?: string,
+    /** The host a create already resolved, so its lookups ask the repository it creates in. */
+    resolved?: SourceControlProvider.SourceControlProvider["Service"],
   ) {
-    const provider = yield* sourceControlProvider(cwd);
+    const provider = resolved ?? (yield* sourceControlProvider(cwd));
     if (pluginHostServesAnother(provider.kind, headContext)) return null;
     const probe = headBranchProbe(provider, headContext.headSelectors, "open", ownerHeadSelector);
     for (const headSelector of probe.headSelectors) {
@@ -2450,10 +2456,16 @@ export const make = Effect.gen(function* () {
       finalBranchContext?.hasUpstream === true;
 
     if (shouldLookupExistingOpenPr && finalBranchContext) {
+      const pushedBranch = finalBranchContext.branch;
       latestOpenPr = yield* resolveBranchHeadContext(cwd, {
-        branch: finalBranchContext.branch,
+        branch: pushedBranch,
         upstreamRef: finalBranchContext.upstreamRef,
       }).pipe(
+        Effect.flatMap((headContext) =>
+          pluginHostPushHead(cwd, pushedBranch, headContext).pipe(
+            Effect.map((pushed) => pushed ?? headContext),
+          ),
+        ),
         Effect.flatMap((headContext) => findOpenPr(cwd, headContext)),
         Effect.orElseSucceed(() => null),
       );
@@ -2840,7 +2852,7 @@ export const make = Effect.gen(function* () {
         detail: `The ${hostPluginLabel(provider.kind)} plugin cannot open a change request from a branch pushed to another repository.`,
       });
 
-    const existing = yield* findOpenPr(cwd, headContext);
+    const existing = yield* findOpenPr(cwd, headContext, undefined, provider);
     if (existing) {
       return {
         status: "opened_existing" as const,
@@ -2911,7 +2923,7 @@ export const make = Effect.gen(function* () {
       .pipe(Effect.ensuring(fileSystem.remove(bodyFile).pipe(Effect.ignore)));
 
     // The PR already exists at this point, so a failed lookup only loses its metadata.
-    const created = yield* findOpenPr(cwd, headContext).pipe(
+    const created = yield* findOpenPr(cwd, headContext, undefined, provider).pipe(
       Effect.catch((error) =>
         Effect.logWarning("GitManager.runPrStep lookup after create failed", {
           provider: provider.kind,

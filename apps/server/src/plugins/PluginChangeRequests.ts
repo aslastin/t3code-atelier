@@ -6,7 +6,7 @@ import {
   GIT_VCS_KIND,
   GitCommandError,
   GitManagerError,
-  type SourceControlProviderError,
+  SourceControlProviderError,
   type SourceControlProviderInfo,
 } from "@t3tools/contracts";
 import * as Cache from "effect/Cache";
@@ -70,6 +70,8 @@ export class PluginChangeRequests extends Context.Service<
       readonly cwd: string;
       readonly branch: string;
       readonly refresh?: boolean | undefined;
+      /** As `host` gave it: the answer is refused when another repository gave it. */
+      readonly repository?: string | undefined;
     }) => Effect.Effect<GitBranchPullRequest | null, SourceControlProviderError>;
     /**
      * Opens the branch's change request, or returns the one already open. With `repository`, as
@@ -190,6 +192,20 @@ const make = Effect.gen(function* () {
   const find: PluginChangeRequests["Service"]["find"] = Effect.fn("PluginChangeRequests.find")(
     function* (input) {
       const key = `${input.cwd}\0${input.branch}`;
+      if (input.repository !== undefined) {
+        // Asked of the one host this look found, so the answer is that repository's or none.
+        const handle = yield* providers.resolveHandle({ cwd: input.cwd, refresh: true });
+        if (repositoryOf(handle.context) !== input.repository)
+          return yield* new SourceControlProviderError({
+            provider: handle.provider.kind,
+            operation: "listChangeRequests",
+            cwd: input.cwd,
+            detail: "The repository's remote changed during this action. Try again.",
+          });
+        return yield* lookupWith(handle, input.cwd, input.branch).pipe(
+          Effect.ensuring(Cache.invalidate(lookups, key)),
+        );
+      }
       if (input.refresh === true) {
         // Which host serves the folder is kept for a few seconds too: a remote changed since
         // must not leave the previous repository answering.
@@ -354,6 +370,15 @@ const make = Effect.gen(function* () {
             `${branch} has work that is not pushed, and its VCS plugin cannot push.`,
           );
         yield* ops.push({ cwd: input.cwd });
+        // The push takes the checked-out branch: another one checked out while the base was
+        // read is what went out, and the change request would be for the wrong one.
+        const pushedFrom = (yield* ops.status({ cwd: input.cwd })).refName;
+        if (pushedFrom !== branch)
+          return yield* failure(
+            operation,
+            input.cwd,
+            `${pushedFrom ?? "Another revision"} was checked out while ${branch} was pushed. Check out ${branch}, then try again.`,
+          );
       }
       // The push went to the remote as it was before it: the create holds to that one.
       return yield* create({ ...input, branch, baseBranch, repository: serving.repository });

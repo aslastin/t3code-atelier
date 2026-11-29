@@ -317,7 +317,11 @@ differently. `findByBranch` is asked again as the thread works, so keep it quick
 commands get a branch name and no repository, so on Git a branch pushed to another repository
 than `origin`'s, such as a fork or a mirror, gets no pull request found or created.
 `remotes.match` tells the two apart, so let it match every spelling of the repository's remote,
-HTTPS and SSH alike. T3 Code links a thread to its branch's pull request when it first
+HTTPS and SSH alike. Without a `repository` group, a remote's host and path name the
+repository, whatever its login or port. A branch whose pushes are set to go to another remote
+(`pushRemote`) counts as pushed there. When the checkout has a remote named `upstream`, T3 Code
+takes that repository as the project's, and a pull request found in `origin`'s is not linked to
+the thread. T3 Code links a thread to its branch's pull request when it first
 finds it open, and follows the thread's own branch: a pull request in a repository the project
 only tracks is not linked.
 

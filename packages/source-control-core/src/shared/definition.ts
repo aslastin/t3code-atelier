@@ -960,7 +960,13 @@ export function makeSourceControlDefinitionRegistry(
         : null;
     },
     recognizeRemote: (remoteUrl, vcs) => {
-      const remote = parseGitRemoteHost(remoteUrl);
+      // Atelier fork: a VCS plugin's remote is what its plugin prints, which need not name a
+      // host as a Git remote does: its host plugin matches it as written.
+      const remote =
+        parseGitRemoteHost(remoteUrl) ??
+        (vcs?.plugin === true && remoteUrl.trim() !== ""
+          ? { remoteUrl: remoteUrl.trim(), host: "", hostname: "" }
+          : null);
       if (remote === null) return null;
       const host = remoteHost(remote, vcs);
       if (host !== undefined) return host.recognizeRemote(remote);

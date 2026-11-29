@@ -542,26 +542,28 @@ describe("host plugins", () => {
             { status: "created", number, title: "New" },
           );
         }
-        // Once the host showed the created one merged it has caught up: the branch's next
-        // change request is its own answer, not the merged one held as still open.
-        const reused = yield* setup();
-        NodeFS.writeFileSync(`${reused.repository}/.kite/HEAD`, "feature\n");
-        const again = { cwd: reused.repository, title: "T", body: "B" };
-        yield* reused.changeRequests.pushAndCreate(again);
-        setFakeChangeRequestState(reused.installed, "feature", "merged");
-        yield* reused.changeRequests.find({ ...again, branch: "feature", refresh: true });
-        NodeFS.writeFileSync(
-          `${reused.installed}/lagging.json`,
-          JSON.stringify({
+        // Once the host showed the created one it has caught up: merged, the create is
+        // forgotten; open, a later answer naming another one is a new change request.
+        for (const shown of ["merged", "open"] as const) {
+          const reused = yield* setup();
+          NodeFS.writeFileSync(`${reused.repository}/.kite/HEAD`, "feature\n");
+          const again = { cwd: reused.repository, title: "T", body: "B" };
+          yield* reused.changeRequests.pushAndCreate(again);
+          setFakeChangeRequestState(reused.installed, "feature", shown);
+          yield* reused.changeRequests.find({ ...again, branch: "feature", refresh: true });
+          NodeFS.writeFileSync(
+            `${reused.installed}/lagging.json`,
+            JSON.stringify({
+              number: 42,
+              url: "https://perch.example/nest/review/42",
+              state: "open",
+            }),
+          );
+          assert.deepInclude(yield* reused.changeRequests.pushAndCreate(again), {
+            status: "opened_existing",
             number: 42,
-            url: "https://perch.example/nest/review/42",
-            state: "open",
-          }),
-        );
-        assert.deepInclude(yield* reused.changeRequests.pushAndCreate(again), {
-          status: "opened_existing",
-          number: 42,
-        });
+          });
+        }
       }),
     ),
   );
@@ -632,6 +634,21 @@ describe("host plugins", () => {
           .pipe(Effect.flip);
         assert.include(changed.message, "remote changed while feature was pushed");
         assert.isUndefined(fakeChangeRequest(swapped.installed, "feature"));
+        // A lookup held to a repository refuses the answer of another one.
+        const elsewhere = yield* swapped.changeRequests
+          .find({ cwd: swapped.repository, branch: "feature", repository: "perch\0nest" })
+          .pipe(Effect.flip);
+        assert.include(elsewhere.message, "remote changed during this action");
+
+        // Nor does another branch checked out meanwhile get the pushed one's change request.
+        const switched = yield* setup();
+        NodeFS.writeFileSync(`${switched.repository}/.kite/HEAD`, "feature\n");
+        NodeFS.writeFileSync(`${switched.repository}/.kite/head-after-push`, "hotfix\n");
+        const otherBranch = yield* switched.changeRequests
+          .pushAndCreate({ cwd: switched.repository, title: "T", body: "B" })
+          .pipe(Effect.flip);
+        assert.include(otherBranch.message, "hotfix was checked out while feature was pushed");
+        assert.isUndefined(fakeChangeRequest(switched.installed, "feature"));
 
         // A remote that matches without naming the repository the link needs: nothing is
         // created, so a retry cannot open a second change request.

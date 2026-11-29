@@ -229,6 +229,20 @@ describe("makeHostPluginDefinitionRegistry", () => {
     expect(versions).toEqual([1, 2, 3]);
     expect(conflicts).toEqual([]);
     unsubscribe();
+
+    // A listener that subscribes again while it is told, as an atom rebuilt by the change does,
+    // is told once.
+    let told = 0;
+    let again = () => {};
+    const resubscribe = () => {
+      told += 1;
+      again();
+      again = registry.subscribe(resubscribe);
+    };
+    again = registry.subscribe(resubscribe);
+    set("laptop", [data()]);
+    expect(told).toBe(1);
+    again();
   });
 
   it("keys a Git remote without a host plugin that does not serve Git", () => {
@@ -242,6 +256,11 @@ describe("makeHostPluginDefinitionRegistry", () => {
     expect(registry.repositoryKeyFromRemote("https://github.com/Acme/App.git")).toBe(
       "perch.example/acme/app",
     );
+    // A VCS plugin's remote is what its plugin prints: it need not name a host as Git's does.
+    set("laptop", [data({ remoteMatch: "^file:///srv/kite/(?<repository>.+)$" })]);
+    const local = "file:///srv/kite/nest";
+    expect(registry.recognizeRemote(local, { kind: "kite", plugin: true })?.kind).toBe("perch");
+    expect(registry.recognizeRemote(local, { kind: "git", plugin: false })).toBeNull();
   });
 
   it("keeps the first environment's definition when two send one id", () => {

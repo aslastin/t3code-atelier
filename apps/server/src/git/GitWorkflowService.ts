@@ -493,23 +493,23 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
               });
             // The push went from the branch and to the repository as they were then: another
             // branch checked out or a remote changed meanwhile is not what was pushed.
-            const pushedBranch = pushed.branch ?? pushedFrom;
-            const moved =
-              pushedBranch !== null && pushedBranch !== headBranch
-                ? `${headBranch} was checked out while ${pushedBranch} was pushed. Check out ${pushedBranch}, then try again.`
-                : (yield* changeRequests.host(cwd, { refresh: true }))?.repository !==
-                    host?.repository
-                  ? "The repository's remote changed during this action. Try again."
-                  : null;
-            if (moved !== null)
+            // The push went from the branch checked out then: another one checked out since is
+            // not what was pushed. Compared as the checkout names it, not as the push prints it.
+            if (pushedFrom !== null && pushedFrom !== headBranch)
               return yield* new GitCommandError({
                 vcs: handle.kind,
                 operation: `${handle.kind}.createChangeRequest`,
                 command: "createChangeRequest",
                 cwd,
-                detail: moved,
+                detail: `${headBranch} was checked out while ${pushedFrom} was pushed. Check out ${pushedFrom}, then try again.`,
               });
-            const existing = yield* changeRequests.find({ cwd, branch: headBranch, refresh: true });
+            // Asked of the repository the push went to: a remote changed since is refused.
+            const existing = yield* changeRequests.find({
+              cwd,
+              branch: headBranch,
+              refresh: true,
+              ...(host === null ? {} : { repository: host.repository }),
+            });
             if (existing?.state === "open")
               return {
                 status: "opened_existing" as const,
@@ -648,9 +648,13 @@ export const make = Effect.gen(function* () {
         local.sourceControlProvider === undefined
           ? undefined
           : changeRequests.hostCreates(local.sourceControlProvider.kind);
-      return creates === false && local.capabilities !== undefined
-        ? { ...local, capabilities: { ...local.capabilities, supportsChangeRequests: false } }
-        : local;
+      if (creates !== false || local.capabilities === undefined) return local;
+      // Status names the host of the branch's remote; a create goes to the one `origin` names,
+      // which may be a host that can open one.
+      const destination = yield* changeRequests.host(cwd);
+      return destination !== null && changeRequests.hostCreates(destination.provider.kind) !== false
+        ? local
+        : { ...local, capabilities: { ...local.capabilities, supportsChangeRequests: false } };
     }
     if (!(yield* changeRequests.handles(cwd))) return local;
     const host = yield* changeRequests.host(cwd);

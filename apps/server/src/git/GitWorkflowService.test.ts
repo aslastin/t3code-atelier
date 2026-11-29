@@ -4,6 +4,7 @@ import * as Option from "effect/Option";
 import {
   GIT_VCS_KIND,
   ProjectId,
+  SourceControlProviderError,
   VcsDriverKind,
   type VcsStatusResult,
   type VcsDriverCapabilities,
@@ -421,7 +422,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
                 calls.push("push");
                 pushed = true;
                 duringPush();
-                return { status: "pushed" as const };
+                // As the remote names it, which is not how the checkout does.
+                return { status: "pushed" as const, branch: "refs/heads/feature" };
               }),
             recentCommitSubjects: () => Effect.succeed(["Teach kites to land"]),
             createBranch: (input) =>
@@ -477,7 +479,18 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
               hostCreates: () => creates,
               host: () => Effect.sync(() => ({ provider, repository, creates })),
               defaultBranch: () => Effect.sync(() => base),
-              find: () => Effect.sync(() => found),
+              // As the service: held to a repository, another one's answer is refused.
+              find: (input) =>
+                input.repository !== undefined && input.repository !== repository
+                  ? Effect.fail(
+                      new SourceControlProviderError({
+                        provider: "perch" as never,
+                        operation: "listChangeRequests",
+                        cwd,
+                        detail: "The repository's remote changed during this action. Try again.",
+                      }),
+                    )
+                  : Effect.sync(() => found),
               create: (input) =>
                 Effect.sync(() => {
                   calls.push(`create ${input.branch} -> ${input.baseBranch}: ${input.title}`);

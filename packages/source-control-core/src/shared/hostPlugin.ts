@@ -371,7 +371,9 @@ export function makeHostPluginDefinitionRegistry(
     }
     current = definitions.length === 0 ? builtIn : build(definitions);
     version += 1;
-    for (const listener of listeners) listener();
+    // A copy: a listener that subscribes again while it is told would be told again, forever.
+    const told = Array.from(listeners);
+    for (const listener of told) listener();
     return conflicts;
   };
 

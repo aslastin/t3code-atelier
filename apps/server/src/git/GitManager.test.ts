@@ -5235,6 +5235,16 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         }
         // Tracks the repository's branch, yet pushes go to the mirror.
         yield* runGit(repoDir, ["config", "branch.tracked.pushRemote", "mirror"]);
+        // Tracks the base and is published under its own name, over the SSH spelling.
+        yield* runGit(repoDir, ["checkout", "-b", "based", "main"]);
+        yield* runGit(repoDir, ["push", "publish", "based"]);
+        yield* runGit(repoDir, ["branch", "--set-upstream-to=origin/main", "based"]);
+        yield* runGit(repoDir, ["config", "branch.based.pushRemote", "publish"]);
+        // No upstream, on both remotes, and pushes go to the mirror.
+        yield* runGit(repoDir, ["checkout", "-b", "loose", "main"]);
+        yield* runGit(repoDir, ["push", "origin", "loose"]);
+        yield* runGit(repoDir, ["push", "mirror", "loose"]);
+        yield* runGit(repoDir, ["config", "branch.loose.pushRemote", "mirror"]);
         yield* runGit(repoDir, ["checkout", "feature"]);
         for (const [remote, visible, local] of [
           ["origin", "https://host.example/scm/team/app.git", originDir],
@@ -5257,6 +5267,9 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
           providerScenario: {
             kind: "perch",
             prListByHeadSelector: {
+              loose: [own(94, "loose")],
+              main: [own(95, "main")],
+              based: [own(96, "based")],
               spelled: [own(97, "spelled")],
               tracked: [own(98, "tracked")],
               feature: [own(99, "feature")],
@@ -5265,6 +5278,8 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         });
         const find = (branch: string) => manager.branchPullRequest({ cwd: repoDir, branch });
         expect(yield* find("spelled")).toMatchObject({ number: 97 });
+        expect(yield* find("based")).toMatchObject({ number: 96 });
+        expect(yield* find("loose")).toBeNull();
         expect(yield* find("tracked")).toBeNull();
         expect(yield* find("feature")).toBeNull();
         const refused = yield* runStackedAction(manager, {
