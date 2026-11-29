@@ -1680,15 +1680,18 @@ function namesReviewFile(section: string): boolean {
   const header = headerLines(section);
   // Without prefixes, folders named `a` and `b` look like them; the rename or copy lines name
   // each path whole.
-  const moved = (side: "from" | "to") => {
-    const line = header.find((entry) => new RegExp(`^(?:rename|copy) ${side} `).test(entry));
-    const name = line?.replace(/^(?:rename|copy) (?:from|to) /, "");
-    return name?.startsWith('"') && name.endsWith('"') ? unquoteGitPath(name.slice(1, -1)) : name;
-  };
-  const [movedFrom, movedTo] = [moved("from"), moved("to")];
-  if (movedFrom === undefined && movedTo === undefined) {
+  const unquoted = (name: string) =>
+    name.startsWith('"') && name.endsWith('"') ? unquoteGitPath(name.slice(1, -1)) : name;
+  const moves = header.filter((line) => /^(?:rename|copy) (?:from|to) /.test(line));
+  if (moves.length === 0) {
     if (from !== to) return false;
-  } else if (movedFrom !== from || movedTo !== to) return false;
+  } else {
+    // One operation, both its lines: Git prints `from`, then `to`.
+    const movedFrom = moves.length === 2 ? /^(rename|copy) from (.*)$/.exec(moves[0]!) : null;
+    const movedTo = /^(rename|copy) to (.*)$/.exec(moves[1] ?? "");
+    if (movedFrom === null || movedTo === null || movedFrom[1] !== movedTo[1]) return false;
+    if (unquoted(movedFrom[2]!) !== from || unquoted(movedTo[2]!) !== to) return false;
+  }
   const rest = takeHeaderPath(header[0]!.slice("diff --git ".length), `a/${from}`);
   return rest !== null && rest.startsWith(" ") && takeHeaderPath(rest.slice(1), `b/${to}`) === "";
 }

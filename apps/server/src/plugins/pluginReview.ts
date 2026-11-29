@@ -163,19 +163,28 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     { capacity: 8, timeToLive: (exit) => (Exit.isSuccess(exit) ? "10 minutes" : 0) },
   );
 
+  // Reading the checkout's revision can be slow; a view's files share one, until it refreshes.
+  const checkoutRevisions = yield* Cache.makeWith((cwd: string) => input.checkoutRevision(cwd), {
+    capacity: 4,
+    timeToLive: (exit) => (Exit.isSuccess(exit) ? "1 minute" : 0),
+  });
+
   const load = Effect.fnUntraced(function* (
     cwd: string,
     target: PluginPatchTarget,
     ignoreWhitespace: boolean,
   ) {
-    // Before and after: an expansion while branchDiff runs may cache a merge base from before it.
-    const dropMergeBase =
+    // Before and after: an expansion while the patch is read may cache the revision it starts
+    // from as it was before.
+    const dropStart =
       target.kind === "branch-range"
         ? Cache.invalidate(mergeBases, mergeBaseKey(cwd, target.baseRef))
-        : Effect.void;
-    yield* dropMergeBase;
+        : target.kind === "working-tree"
+          ? Cache.invalidate(checkoutRevisions, cwd)
+          : Effect.void;
+    yield* dropStart;
     const read = readReviewPatch(yield* input.readPatch(cwd, target, ignoreWhitespace));
-    yield* dropMergeBase;
+    yield* dropStart;
     // A part no file names would drop out of the list, and the view would look empty.
     if (read.unreadable > 0) {
       const command = PATCH_COMMANDS[target.kind];
@@ -205,12 +214,6 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
   });
 
   const expandable = pluginExpandableReviewSources(manifest);
-  // Reading the checkout's revision can be slow; a view's files share one, until it refreshes.
-  const checkoutRevisions = yield* Cache.makeWith((cwd: string) => input.checkoutRevision(cwd), {
-    capacity: 4,
-    timeToLive: (exit) => (Exit.isSuccess(exit) ? "1 minute" : 0),
-  });
-
   const readSource = Effect.fnUntraced(function* (
     cwd: string,
     sourceKind: ReviewDiffPreviewSourceKind,

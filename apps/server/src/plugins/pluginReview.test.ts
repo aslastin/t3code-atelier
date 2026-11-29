@@ -50,7 +50,7 @@ const memoPlugin = Effect.fn("memoPlugin")(function* (marked: boolean) {
     reportError: () => Effect.void,
     readPatch: (_cwd, target) =>
       Effect.suspend(() =>
-        target.kind === "branch-range" && state.holdPatch
+        state.holdPatch
           ? Effect.sync(() => (state.holdPatch = false)).pipe(
               Effect.andThen(Deferred.succeed(patchAsked, undefined)),
               Effect.andThen(Deferred.await(heldPatch)),
@@ -185,33 +185,39 @@ it.effect("the files of a Changes view share one merge base until it refreshes",
   }),
 );
 
-it.effect("an expansion during branchDiff does not keep the merge base from before it", () =>
-  Effect.gen(function* () {
-    const { review, state, heldPatch, patchAsked } = yield* memoPlugin(true);
-    const expand = review.getDiffFileContents({
-      cwd: "/repo",
-      sourceKind: "branch-range",
-      changeType: "change",
-      baseRef: "main",
-      headRef: null,
-      oldPath: "f",
-      newPath: "f",
-    });
-    state.holdPatch = true;
-    const reading = yield* Effect.forkChild(
-      review.getDiffPreview({
+it.effect("an expansion while a patch is read does not keep the revision from before it", () =>
+  // Changes starts from the merge base; Uncommitted from the checkout's revision.
+  Effect.forEach(["branch-range", "working-tree"] as const, (sourceKind) =>
+    Effect.gen(function* () {
+      const { review, state, heldPatch, patchAsked } = yield* memoPlugin(true);
+      const baseRef = sourceKind === "branch-range" ? "main" : null;
+      const expand = review.getDiffFileContents({
         cwd: "/repo",
-        baseRef: "main",
-        sourceKind: "branch-range",
-        file: { sourceKind: "branch-range", path: "f", previousPath: null },
-      }),
-    );
-    yield* Deferred.await(patchAsked);
-    assert.strictEqual((yield* expand).oldContents, "at base\n");
-    // The branch moves on while branchDiff runs; its patch is from after the move.
-    state.base = "moved";
-    yield* Deferred.succeed(heldPatch, undefined);
-    yield* Fiber.join(reading);
-    assert.strictEqual((yield* expand).oldContents, "at moved\n");
-  }),
+        sourceKind,
+        changeType: "change",
+        baseRef,
+        headRef: null,
+        oldPath: "f",
+        newPath: "f",
+      });
+      const [before, after] = sourceKind === "branch-range" ? ["base", "moved"] : ["r1", "r2"];
+      state.holdPatch = true;
+      const reading = yield* Effect.forkChild(
+        review.getDiffPreview({
+          cwd: "/repo",
+          ...(baseRef === null ? {} : { baseRef }),
+          sourceKind,
+          file: { sourceKind, path: "f", previousPath: null },
+        }),
+      );
+      yield* Deferred.await(patchAsked);
+      assert.strictEqual((yield* expand).oldContents, `at ${before}\n`, sourceKind);
+      // The checkout moves on while the patch is read; the patch is from after the move.
+      if (sourceKind === "branch-range") state.base = after;
+      else state.revision = after;
+      yield* Deferred.succeed(heldPatch, undefined);
+      yield* Fiber.join(reading);
+      assert.strictEqual((yield* expand).oldContents, `at ${after}\n`, sourceKind);
+    }),
+  ),
 );
