@@ -4,6 +4,8 @@ import * as NodeOS from "node:os";
 
 import {
   GitCommandError,
+  VcsPluginChangedFilesOutput,
+  VcsPluginCommitListOutput,
   VcsPluginCommitOutput,
   VcsPluginPullOutput,
   VcsPluginPushOutput,
@@ -24,11 +26,21 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Semaphore from "effect/Semaphore";
 
+import { makeIsServerInternalPath } from "../auth/serverInternalPaths.ts";
 import * as VcsDriver from "../vcs/VcsDriver.ts";
 import { worktreeProjectFolder } from "../workspace/worktreeProjectPath.ts";
-import { filterPatch, makePluginCheckpoints } from "./pluginCheckpoints.ts";
+import {
+  CHANGED_FILES_MAX_BYTES,
+  filterPatch,
+  makePluginCheckpoints,
+} from "./pluginCheckpoints.ts";
 import { pluginMarksBeforeGit, withoutFirmlink } from "./VcsPluginDrivers.ts";
 import { makePluginCommandRunner, type PluginCommandRunner } from "./pluginCommandRunner.ts";
+import {
+  makePluginReview,
+  pluginExpandableReviewSources,
+  pluginReviewSources,
+} from "./pluginReview.ts";
 import { checkpointStrategies, supportsWorktrees, usesPlaceholder } from "./pluginManifest.ts";
 
 export interface ManifestVcsDriverInput {
@@ -43,6 +55,10 @@ export interface ManifestVcsDriverInput {
    * stay serialized. */
   readonly locks?: { readonly native: Semaphore.Semaphore; readonly creating: Semaphore.Semaphore };
 }
+
+const PATCH_TIMEOUT_MS = 120_000;
+// As Git's: a file shown whole around a change.
+const EXPAND_FILE_MAX_BYTES = 1024 * 1024;
 
 /** Marker probes only: detection never starts a process. */
 const detectMarkerRoot = Effect.fn("ManifestVcsDriver.detectMarkerRoot")(function* (
@@ -185,6 +201,7 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     cwd: string,
     values: Readonly<Record<string, string | undefined>> = {},
     timeoutMs?: number | null,
+    maxOutputBytes?: number,
   ) =>
     repositoryRoot(cwd).pipe(
       Effect.flatMap((root) =>
@@ -192,6 +209,7 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
           cwd,
           values: { repositoryRoot: root, ...values },
           ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+          ...(maxOutputBytes !== undefined ? { maxOutputBytes } : {}),
         }),
       ),
       Effect.map((output) => output.stdout),
@@ -472,7 +490,8 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
         if (request.filePaths?.length === 0) return "";
         const patch = yield* withTextFile(
           (yield* pathsFileText(request.filePaths, request.cwd)) ?? "",
-          (pathsFile) => text("diff", request.cwd, { pathsFile }),
+          // A commit message is written from every change, whitespace too.
+          (pathsFile) => text("diff", request.cwd, { pathsFile, ignoreWhitespace: "false" }),
         );
         // A diff that takes no file list prints every change; only the selected ones may go on.
         return request.filePaths && !usesPlaceholder(commands.diff, "pathsFile")
@@ -659,6 +678,107 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     }),
   };
 
+  const isServerInternalPath = yield* makeIsServerInternalPath;
+  const isInside = (parent: string, child: string) => {
+    const relative = path.relative(parent, child);
+    return (
+      relative === "" ||
+      (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+    );
+  };
+  // As Git reads a checkout file for the diff panel: inside the repository, however linked.
+  const readCheckoutFile = Effect.fn("ManifestVcsDriver.readCheckoutFile")(function* (
+    cwd: string,
+    relativePath: string,
+  ) {
+    const refuse = (detail: string) =>
+      new GitCommandError({
+        vcs: kind,
+        operation: `${kind}.readCheckoutFile`,
+        command: "readCheckoutFile",
+        cwd,
+        detail,
+      });
+    const root = yield* repositoryRoot(cwd).pipe(
+      Effect.mapError(toCommandError("readCheckoutFile", cwd)),
+    );
+    const requested = path.resolve(root, relativePath);
+    const outside = refuse(`Diff file '${relativePath}' resolves outside the repository.`);
+    if (!isInside(root, requested)) return yield* outside;
+    const unresolved = () => refuse(`Could not resolve diff file '${relativePath}'.`);
+    const [realRoot, realParent] = yield* Effect.all([
+      fs.realPath(root),
+      fs.realPath(path.dirname(requested)),
+    ]).pipe(Effect.mapError(unresolved));
+    if (!isInside(realRoot, realParent)) return yield* outside;
+    // A link is shown as its target's path, as `readFile` prints it at a revision.
+    const link = yield* fs.readLink(requested).pipe(Effect.option);
+    if (link._tag === "Some") return link.value;
+    const realTarget = yield* fs.realPath(requested).pipe(Effect.mapError(unresolved));
+    if (!isInside(realRoot, realTarget)) return yield* outside;
+    if (yield* isServerInternalPath(realTarget))
+      return yield* refuse(`Diff file '${relativePath}' is not available.`);
+    const info = yield* fs
+      .stat(realTarget)
+      .pipe(Effect.mapError(() => refuse(`Could not inspect diff file '${relativePath}'.`)));
+    if (info.type !== "File") return yield* refuse(`Diff path '${relativePath}' is not a file.`);
+    if (info.size > BigInt(EXPAND_FILE_MAX_BYTES))
+      return yield* refuse(`Diff file '${relativePath}' exceeds the 1 MB expansion limit.`);
+    const bytes = yield* fs
+      .readFile(realTarget)
+      .pipe(Effect.mapError(() => refuse(`Could not read diff file '${relativePath}'.`)));
+    // A byte order mark stays, as it does in the revision's copy.
+    return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
+  });
+
+  // The diff panel's patches may be as large and slow as a checkpoint's.
+  const review = yield* makePluginReview({
+    manifest,
+    reportError: input.reportError,
+    readPatch: (cwd, target, ignoreWhitespace) => {
+      const read = (
+        command: "diff" | "branchDiff" | "commitDiff",
+        values: Record<string, string>,
+      ) =>
+        text(
+          command,
+          cwd,
+          { ...values, ignoreWhitespace: ignoreWhitespace ? "true" : "false" },
+          PATCH_TIMEOUT_MS,
+          VcsDriver.CHECKPOINT_DIFF_MAX_OUTPUT_BYTES,
+        );
+      switch (target.kind) {
+        // An empty {pathsFile} asks for every change.
+        case "working-tree":
+          return withTextFile("", (pathsFile) => read("diff", pathsFile ? { pathsFile } : {}));
+        case "branch-range":
+          return read("branchDiff", { baseRef: target.baseRef });
+        case "commit":
+          return read("commitDiff", { revision: target.revision });
+      }
+    },
+    listCommits: (cwd, baseRef) => json("commitList", VcsPluginCommitListOutput, cwd, { baseRef }),
+    readFileAt: (cwd, revision, filePath) =>
+      text("readFile", cwd, { revision, path: filePath }, undefined, EXPAND_FILE_MAX_BYTES),
+    readCheckoutFile,
+    // As checkpoints read it: a long list of changes may print more than most commands.
+    checkoutRevision: (cwd) =>
+      repositoryRoot(cwd).pipe(
+        Effect.flatMap((root) =>
+          runner.runJson("changedFiles", VcsPluginChangedFilesOutput, {
+            cwd,
+            values: { repositoryRoot: root },
+            timeoutMs: PATCH_TIMEOUT_MS,
+            maxOutputBytes: CHANGED_FILES_MAX_BYTES,
+          }),
+        ),
+        Effect.map((out) => out.revision),
+        Effect.mapError(toCommandError("changedFiles", cwd)),
+      ),
+    mergeBase: (cwd, baseRef) => text("mergeBase", cwd, { baseRef }),
+    listRefs: listRefNames,
+  });
+
   const checkpoints = yield* makePluginCheckpoints({
     runner,
     strategies: checkpointStrategies(manifest),
@@ -689,12 +809,14 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
 
   return VcsDriver.VcsDriver.of({
     workflow,
+    ...(review && { review }),
     capabilities: {
       kind,
       supportsWorktrees: supportsWorktrees(manifest),
       supportsCommit: commands.commit !== undefined,
       supportsPush: commands.push !== undefined,
-      supportsReviewDiff: false,
+      // Older clients read this one flag as all three views; `reviewSources` lists each.
+      supportsReviewDiff: pluginReviewSources(manifest).length === 3,
       supportsSparseCheckout: false,
       supportsBookmarks: false,
       supportsAtomicSnapshot: false,
@@ -704,6 +826,8 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
       supportsPartialCommit: usesPlaceholder(commands.commit, "pathsFile"),
       supportsPull: commands.pull !== undefined,
       supportsFetchBase: commands.fetchBase !== undefined,
+      reviewSources: pluginReviewSources(manifest),
+      expandableReviewSources: pluginExpandableReviewSources(manifest),
     },
     execute: Effect.fn("ManifestVcsDriver.execute")(function* () {
       return yield* unsupported("execute", "Plugins run only their own commands.");

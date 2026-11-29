@@ -13,6 +13,7 @@ import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
+  GIT_VCS_KIND,
   SourceControlProviderKind,
   type ProjectId,
   type ScopedThreadRef,
@@ -1078,11 +1079,18 @@ function CheckoutGitActionsControl({
   const { canReadFiles } = useFilesystemReadAccess(activeEnvironmentId, messages);
   // Same input as the Diff panel's branch query, so both read one cached result. Status
   // totals join the revision because edits, pulls and resets outside a turn leave the mutation
-  // id as is.
+  // id as is. A VCS plugin's status may have no line counts, so its changed paths join too, in
+  // an order of their own, as a plugin may list them in any.
+  const pluginChangedPaths =
+    gitStatusForActions?.capabilities !== undefined &&
+    gitStatusForActions.capabilities.kind !== GIT_VCS_KIND
+      ? gitStatusForActions.workingTree.files.map((file) => file.path).toSorted()
+      : null;
   const changesRevision = gitStatusForActions
     ? JSON.stringify([
         workspaceMutationId,
         gitStatusForActions.refName,
+        pluginChangedPaths,
         gitStatusForActions.workingTree.insertions,
         gitStatusForActions.workingTree.deletions,
         gitStatusForActions.branchChanges?.baseRef,
@@ -1090,7 +1098,7 @@ function CheckoutGitActionsControl({
         gitStatusForActions.branchChanges?.deletions,
       ])
     : null;
-  // A VCS plugin's driver has no branch review diff; its turn diffs come from checkpoints.
+  // Changes opens the diff panel; a VCS plugin may offer some of its views, or none.
   const offersReviewDiff = vcsAllows(gitStatusForActions, "reviewDiff");
   // A VCS plugin's commit starts no branch of its own.
   const offersFeatureBranch = vcsAllows(gitStatusForActions, "featureBranch");
@@ -1100,10 +1108,16 @@ function CheckoutGitActionsControl({
     (pendingDefaultBranchAction?.action !== "push" || vcsAllows(gitStatusForActions, "switchRef"));
   // A plugin whose commit takes no file list commits every change: no file is left out.
   const offersPartialCommit = vcsAllows(gitStatusForActions, "partialCommit");
+  // A plugin with Uncommitted only: its status may carry no line counts, so the view gives them.
+  const changesSourceKind = vcsAllows(gitStatusForActions, "branchDiff")
+    ? "branch-range"
+    : vcsAllows(gitStatusForActions, "workingTreeDiff")
+      ? "working-tree"
+      : null;
   const changesPreview = useEnvironmentQuery(
     showChanges &&
       isRepo &&
-      offersReviewDiff &&
+      changesSourceKind !== null &&
       canReadFiles &&
       changesRevision !== null &&
       activeEnvironmentId !== null &&
@@ -1113,10 +1127,12 @@ function CheckoutGitActionsControl({
             environmentId: activeEnvironmentId,
             input: {
               cwd: gitCwd,
-              ...(changesBaseRef ? { baseRef: changesBaseRef } : {}),
+              ...(changesBaseRef && changesSourceKind === "branch-range"
+                ? { baseRef: changesBaseRef }
+                : {}),
               ignoreWhitespace,
               metadataOnly: true,
-              sourceKind: "branch-range",
+              sourceKind: changesSourceKind,
             },
           }),
           changesRevision,
@@ -1125,7 +1141,7 @@ function CheckoutGitActionsControl({
   );
   const resolvedChangesTotals = resolveChangesTotals(
     gitStatusForActions,
-    changesPreview.data?.sources.find((source) => source.kind === "branch-range"),
+    changesPreview.data?.sources.find((source) => source.kind === changesSourceKind),
   );
   const changesTotals = resolvedChangesTotals ?? { insertions: 0, deletions: 0 };
   const changesBreakdown = resolvedChangesTotals?.breakdown ?? null;

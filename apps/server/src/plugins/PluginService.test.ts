@@ -540,6 +540,212 @@ describe("ManifestVcsDriver", () => {
     }).pipe(Effect.provide(layer), Effect.scoped),
   );
 
+  it.live("serves the diff panel's uncommitted, branch and commit views", () =>
+    Effect.gen(function* () {
+      const { driver, repository } = yield* setup();
+      const review = driver!.review!;
+      assert.deepStrictEqual(driver!.capabilities?.reviewSources, [
+        "working-tree",
+        "branch-range",
+        "commit",
+      ]);
+      assert.isTrue(driver!.capabilities?.supportsReviewDiff);
+      NodeFS.writeFileSync(`${repository}/a.txt`, "changed\n");
+      yield* driver!.workflow!.commit!({ cwd: repository, commitMessage: "Change a" });
+      NodeFS.writeFileSync(`${repository}/new.txt`, "new\n");
+
+      // Without a base, the default branch; file lists come with the patches deferred.
+      const preview = yield* review.getDiffPreview({ cwd: repository, metadataOnly: true });
+      assert.deepStrictEqual(
+        preview.sources.map((source) => [
+          source.kind,
+          source.baseRef,
+          source.diff,
+          source.patchesDeferred,
+          source.files?.map((file) => [file.path, file.changeType, file.additions]),
+        ]),
+        [
+          ["working-tree", null, "", true, [["new.txt", "new", 1]]],
+          [
+            "branch-range",
+            "main",
+            "",
+            true,
+            [
+              ["a.txt", "change", 1],
+              ["new.txt", "new", 1],
+            ],
+          ],
+        ],
+      );
+      // A file's patch comes from the one its view just read, not from another run.
+      const runs = fakeCalls(repository).length;
+      const file = yield* review.getDiffPreview({
+        cwd: repository,
+        baseRef: "main",
+        file: { path: "a.txt", previousPath: null, sourceKind: "branch-range" },
+      });
+      assert.include(file.sources[0]!.diff, "+changed");
+      assert.notInclude(file.sources[0]!.diff, "new.txt");
+      assert.strictEqual(fakeCalls(repository).length, runs);
+      assert.include(fakeCalls(repository), "branch-diff main false");
+
+      const commits = yield* review.getBranchCommits({ cwd: repository });
+      assert.deepStrictEqual(
+        commits.commits.map((commit) => [commit.sha, commit.subject, commit.committedAt]),
+        [["kite-1", "Change a", "2026-01-01T00:00:00.000Z"]],
+      );
+      assert.include(fakeCalls(repository), "commit-list main");
+      const commit = yield* review.getDiffPreview({ cwd: repository, commitSha: "kite-1" });
+      assert.strictEqual(commit.sources[0]?.headRef, "kite-1");
+      assert.include(commit.sources[0]!.diff, "+changed");
+      assert.notInclude(commit.sources[0]!.diff, "new.txt");
+
+      // Ignore whitespace reaches the plugin, which leaves out a file only reindented.
+      NodeFS.writeFileSync(`${repository}/sub/b.txt`, "  two\n");
+      const spaced = (ignoreWhitespace: boolean) =>
+        review
+          .getDiffPreview({ cwd: repository, sourceKind: "working-tree", ignoreWhitespace })
+          .pipe(Effect.map((result) => result.sources[0]?.files?.map((entry) => entry.path)));
+      assert.deepStrictEqual(yield* spaced(false), ["new.txt", "sub/b.txt"]);
+      assert.deepStrictEqual(yield* spaced(true), ["new.txt"]);
+
+      // The whole file around a change: from each view's own base, then the checkout or commit.
+      assert.deepStrictEqual(driver!.capabilities?.expandableReviewSources, [
+        "working-tree",
+        "branch-range",
+        "commit",
+      ]);
+      assert.strictEqual(commit.sources[0]?.baseRef, "kite-0");
+      const contents = (
+        sourceKind: "working-tree" | "branch-range" | "commit",
+        newPath: string,
+        refs: { baseRef: string | null; headRef: string | null } = {
+          baseRef: null,
+          headRef: null,
+        },
+        changeType: "change" | "new" = "change",
+      ) =>
+        review.getDiffFileContents({
+          cwd: repository,
+          sourceKind,
+          changeType,
+          ...refs,
+          oldPath: newPath,
+          newPath,
+        });
+      assert.deepStrictEqual(
+        yield* contents("commit", "a.txt", { baseRef: "kite-0", headRef: "kite-1" }),
+        { oldContents: "one\n", newContents: "changed\n" },
+      );
+      assert.deepStrictEqual(yield* contents("branch-range", "a.txt"), {
+        oldContents: "one\n",
+        newContents: "changed\n",
+      });
+      assert.deepStrictEqual(yield* contents("working-tree", "sub/b.txt"), {
+        oldContents: "two\n",
+        newContents: "  two\n",
+      });
+      assert.deepStrictEqual(yield* contents("working-tree", "new.txt", undefined, "new"), {
+        oldContents: "",
+        newContents: "new\n",
+      });
+      const escaped = yield* contents("working-tree", "../outside.txt", undefined, "new").pipe(
+        Effect.flip,
+      );
+      assert.include(escaped.message, "outside the repository");
+      // A link reads as its target's path and a byte order mark stays, as at a revision.
+      NodeFS.symlinkSync("a.txt", `${repository}/link`);
+      NodeFS.writeFileSync(`${repository}/bom.txt`, "\uFEFFfirst\n");
+      assert.strictEqual(
+        (yield* contents("working-tree", "link", undefined, "new")).newContents,
+        "a.txt",
+      );
+      assert.strictEqual(
+        (yield* contents("working-tree", "bom.txt", undefined, "new")).newContents,
+        "\uFEFFfirst\n",
+      );
+      // A path a plugin CLI could take for an option never reaches readFile.
+      const optionPath = yield* contents("commit", "-x", {
+        baseRef: "kite-0",
+        headRef: "kite-1",
+      }).pipe(Effect.flip);
+      assert.include(optionPath.message, "Cannot read '-x'");
+
+      // A plugin CLI could take a value that starts with a dash for one of its options.
+      const optionLike = yield* review
+        .getDiffPreview({ cwd: repository, baseRef: "--output=x", sourceKind: "branch-range" })
+        .pipe(Effect.flip);
+      assert.include(optionLike.message, 'cannot start with "-"');
+    }).pipe(Effect.provide(layer), Effect.scoped),
+  );
+
+  it.live("offers only the diff panel views a plugin has commands for", () =>
+    Effect.gen(function* () {
+      const { driver, repository } = yield* setup({
+        extraManifest: {
+          commands: { status: ["./bin/kite.mjs", "status"], diff: ["./bin/kite.mjs", "diff"] },
+        },
+      });
+      assert.deepStrictEqual(driver!.capabilities?.reviewSources, ["working-tree"]);
+      // Older clients read this flag as every view.
+      assert.isFalse(driver!.capabilities?.supportsReviewDiff);
+      NodeFS.writeFileSync(`${repository}/a.txt`, "changed\n");
+      const preview = yield* driver!.review!.getDiffPreview({ cwd: repository });
+      assert.deepStrictEqual(
+        preview.sources.map((source) => source.kind),
+        ["working-tree"],
+      );
+      assert.include(preview.sources[0]!.diff, "+changed");
+      const branch = yield* driver!
+        .review!.getDiffPreview({ cwd: repository, sourceKind: "branch-range" })
+        .pipe(Effect.flip);
+      assert.include(branch.message, "no command for the branch view");
+      // Without readFile, the unchanged lines around a change cannot be read.
+      assert.deepStrictEqual(driver!.capabilities?.expandableReviewSources, []);
+      const expand = yield* driver!
+        .review!.getDiffFileContents({
+          cwd: repository,
+          sourceKind: "working-tree",
+          changeType: "change",
+          baseRef: null,
+          headRef: null,
+          oldPath: "a.txt",
+          newPath: "a.txt",
+        })
+        .pipe(Effect.flip);
+      assert.include(expand.message, "cannot show the unchanged lines");
+
+      const bare = yield* setup({
+        extraManifest: { commands: { status: ["./bin/kite.mjs", "status"] } },
+      });
+      assert.isUndefined(bare.driver!.review);
+      assert.isFalse(bare.driver!.capabilities?.supportsReviewDiff);
+      // A base comes from refList, so the branch view needs it too.
+      const unlisted = yield* setup({
+        extraManifest: {
+          commands: {
+            status: ["./bin/kite.mjs", "status"],
+            branchDiff: ["./bin/kite.mjs", "branch-diff", "{baseRef}"],
+          },
+        },
+      });
+      assert.deepStrictEqual(unlisted.driver!.capabilities?.reviewSources, []);
+      // Commits are listed from the base picked in Changes, so they need its command too.
+      const commitsOnly = yield* setup({
+        extraManifest: {
+          commands: {
+            status: ["./bin/kite.mjs", "status"],
+            refList: ["./bin/kite.mjs", "refs"],
+            commitList: ["./bin/kite.mjs", "commit-list", "{baseRef}"],
+            commitDiff: ["./bin/kite.mjs", "commit-diff", "{revision}"],
+          },
+        },
+      });
+      assert.deepStrictEqual(commitsOnly.driver!.capabilities?.reviewSources, []);
+    }).pipe(Effect.provide(layer), Effect.scoped),
+  );
+
   it.live(
     "runs a diff that names {pathsFile} with an empty file for every change, none for no files",
     () =>
