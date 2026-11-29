@@ -175,6 +175,9 @@ The diff panel shows each turn's diff, and these views when their commands exist
   list goes on, and `commitList` may print up to 1 MB. Without a default branch, only a base picked in
   Changes lists any.
 
+Uncommitted and Changes show a new file your VCS does not track yet only if the patch adds it,
+as a `new file mode` section: many tools leave untracked files out of their diff.
+
 A patch prints nothing but file sections, each with Git's `a/` and `b/` path prefixes, up to
 10 MB; anything else fails the view and shows on the plugin's row. Print an `index` line in each section
 with hunks, as `git diff` does: the panel reloads the unchanged lines it shows around a change only
