@@ -80,6 +80,9 @@ const changes = () => {
   }
   for (const file of baseFiles)
     if (!work.has(file)) files.push({ path: file, status: "deleted", ...executable(file) });
+  // A test lists deletions first, as a VCS may.
+  if (fs.existsSync(path.join(kite, "deletions-first")))
+    files.sort((a, b) => Number(a.status !== "deleted") - Number(b.status !== "deleted"));
   return files;
 };
 const copyTree = (from, to) => {

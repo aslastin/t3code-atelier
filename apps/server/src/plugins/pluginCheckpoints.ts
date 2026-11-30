@@ -1110,9 +1110,17 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
   const removePath = (location: Location, file: string) =>
     refuseLinkedParent(location, file).pipe(
       Effect.andThen(
-        fs
-          .remove(path.join(location.root, file), { recursive: true, force: true })
-          .pipe(Effect.mapError(storageError("pluginCheckpoints.restore", location.root))),
+        Effect.gen(function* () {
+          const absolute = path.join(location.root, file);
+          // Below a file now, the path is already gone; removing it would fail.
+          const present =
+            Option.isSome(yield* fs.readLink(absolute).pipe(Effect.option)) ||
+            Option.isSome(yield* fs.stat(absolute).pipe(Effect.option));
+          if (!present) return;
+          yield* fs
+            .remove(absolute, { recursive: true, force: true })
+            .pipe(Effect.mapError(storageError("pluginCheckpoints.restore", location.root)));
+        }),
       ),
     );
 
@@ -1324,6 +1332,23 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       if (repository !== undefined)
         return `${repository} is now a repository of its own, so ${file} cannot be restored inside it.`;
     }
+    // A file where a written path needs a folder goes only when the restore removes it.
+    const removed = new Set(change.remove);
+    const folders = new Map<string, boolean>();
+    for (const file of change.write) {
+      for (const folder of ancestors(file)) {
+        if (removed.has(folder) || ancestors(folder).some((outer) => removed.has(outer))) continue;
+        let blocked = folders.get(folder);
+        if (blocked === undefined) {
+          blocked = yield* fs.stat(path.join(location.root, folder)).pipe(
+            Effect.map((info) => info.type !== "Directory"),
+            Effect.orElseSucceed(() => false),
+          );
+          folders.set(folder, blocked);
+        }
+        if (blocked) return `${folder} is now a file, so ${file} cannot be restored inside it.`;
+      }
+    }
     for (const file of change.write) {
       if (excludes.some((exclude) => exclude.startsWith(`${file}/`)))
         return `${file} is now a folder holding a nested folder with its own checkpoints, so its file cannot be restored.`;
@@ -1434,7 +1459,10 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     const targetFiles = (target.files ?? []).filter((file) => kept(file.path));
     const targetPaths = new Set(targetFiles.map((file) => file.path));
     const moved = new Map(between.map((file) => [file.path, file]));
-    const changed = new Map(current.files.map((file) => [file.path, file]));
+    // A file replaced by a new folder can be listed twice, deleted and added: it existed.
+    const changed = new Map<string, ChangedFile>();
+    for (const file of current.files)
+      if (file.status !== "added" || !changed.has(file.path)) changed.set(file.path, file);
     // Paths the checkpoint left at their base state that changed since go back to it. One inside
     // a path the checkpoint saved is the checkpoint's: kept only where its copy has it.
     const remove: string[] = [];
@@ -1453,6 +1481,16 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
         remove.push(file);
         continue;
       }
+      // Without a mode at the base, a file is written as one; a link would come back as a file.
+      if (
+        change !== undefined &&
+        change.fromMode === undefined &&
+        (change.toMode === "120000" ||
+          Option.isSome(yield* fs.readLink(path.join(location.root, file)).pipe(Effect.option)))
+      )
+        return {
+          problem: `${runner.label} does not say whether ${file} was a symbolic link at this checkpoint's revision, so it cannot be restored.`,
+        } as const;
       const mode =
         change !== undefined
           ? change.fromMode
@@ -1466,9 +1504,14 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       baseFiles.push({ path: file, mode });
     }
     // A deleted file whose path is now a folder: only files the VCS reports may go with it,
-    // the ones the revision move brought included.
+    // the ones the revision move brought included. A file the checkpoint deleted existed at its
+    // base, and one the move left alone is still committed.
+    const deletedByTarget = new Set(
+      targetFiles.filter((file) => file.status === "deleted").map((file) => file.path),
+    );
     const reported = (file: string) =>
       (moved.get(file)?.status ?? "deleted") !== "deleted" ||
+      (deletedByTarget.has(file) && !moved.has(file)) ||
       current.files.some(
         (local) =>
           local.status !== "deleted" && (file === local.path || file.startsWith(`${local.path}/`)),
@@ -1512,32 +1555,38 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     } as const;
   });
 
-  /** Every base file of a plan, read before anything changes; a missing one refuses. */
+  /**
+   * Every base file of a plan, read before anything changes; a missing one refuses. Bytes are
+   * kept only for the restore: a check holds none.
+   */
   const readBaseFiles = Effect.fn("pluginCheckpoints.readBaseFiles")(function* (
     location: Location,
     cwd: string,
     revision: string,
     files: ReadonlyArray<{ readonly path: string }>,
+    keep: boolean,
   ) {
-    const read = yield* Effect.forEach(
+    const read = new Map<string, Uint8Array>();
+    yield* Effect.forEach(
       files,
       (file) =>
         readBaseFile(location, cwd, revision, file.path).pipe(
-          Effect.flatMap((bytes) =>
+          Effect.flatMap((bytes) => {
             // A path that existed at the base must read back.
-            bytes === null
-              ? Effect.fail(
-                  unsupported(
-                    "restoreCheckpoint",
-                    `${runner.label} could not read ${file.path} at its base revision.`,
-                  ),
-                )
-              : Effect.succeed([file.path, bytes] as const),
-          ),
+            if (bytes === null)
+              return Effect.fail(
+                unsupported(
+                  "restoreCheckpoint",
+                  `${runner.label} could not read ${file.path} at its base revision.`,
+                ),
+              );
+            if (keep) read.set(file.path, bytes);
+            return Effect.void;
+          }),
         ),
-      { concurrency: BASE_READ_CONCURRENCY },
+      { concurrency: BASE_READ_CONCURRENCY, discard: true },
     );
-    return new Map(read);
+    return read;
   });
 
   const restoreCheckpoint: VcsCheckpointOps["restoreCheckpoint"] = Effect.fn(
@@ -1581,6 +1630,7 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       input.cwd,
       target.baseRevision!,
       plan.baseFiles,
+      true,
     );
     for (const file of plan.targetFiles) {
       if (file.status === "deleted") yield* removeKeeping(location, file.path, excludes);
@@ -1616,7 +1666,7 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       yield* fs.makeDirectory(path.dirname(destination), { recursive: true }).pipe(
         Effect.andThen(
           file.mode === "120000"
-            ? fs.symlink(new TextDecoder().decode(bytes), destination)
+            ? fs.symlink(new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes), destination)
             : fs.writeFile(destination, bytes).pipe(
                 Effect.andThen(fs.stat(destination)),
                 Effect.flatMap((info) => {
@@ -1720,20 +1770,26 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       if (problem !== undefined) return yield* unsupported("restoreCheckpoint", problem);
       return true;
     }
-    // The paths going back to their base must still read back from the plugin.
-    const plan = yield* changedFilesPlan(location, input.cwd, record, excludes).pipe(Effect.option);
-    if (Option.isNone(plan)) return false;
-    if (plan.value.problem !== undefined)
-      return yield* unsupported("restoreCheckpoint", plan.value.problem);
+    // The paths going back to their base must still read back from the plugin. A refusal keeps
+    // its reason; any other failure only says the checkpoint cannot be restored.
+    const refusal = <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) =>
+      effect.pipe(
+        Effect.catchIf(
+          (error) => error._tag !== "VcsUnsupportedOperationError",
+          () => Effect.succeed(false as const),
+        ),
+      );
+    const plan = yield* changedFilesPlan(location, input.cwd, record, excludes).pipe(refusal);
+    if (plan === false) return false;
+    if (plan.problem !== undefined) return yield* unsupported("restoreCheckpoint", plan.problem);
     const read = yield* readBaseFiles(
       location,
       input.cwd,
       record.baseRevision!,
-      plan.value.baseFiles,
-    ).pipe(Effect.result);
-    if (read._tag === "Failure")
-      return read.failure._tag === "VcsUnsupportedOperationError" ? yield* read.failure : false;
-    return true;
+      plan.baseFiles,
+      false,
+    ).pipe(refusal);
+    return read !== false;
   });
 
   const deleteCheckpointRefs: VcsCheckpointOps["deleteCheckpointRefs"] = Effect.fn(

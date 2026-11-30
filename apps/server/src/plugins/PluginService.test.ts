@@ -1564,6 +1564,120 @@ describe("ManifestVcsDriver", () => {
     }).pipe(Effect.provide(layer), Effect.scoped),
   );
 
+  it.live(
+    "changed-files rewinds check what lies in the way before the conversation goes back",
+    () =>
+      Effect.gen(function* () {
+        const scenario = Effect.fn("test.scenario")(function* () {
+          const { driver, repository, home } = yield* setup({ checkpoints: ["changed-files"] });
+          const checkpoints = driver!.checkpoints;
+          const restore = (name: string) => ({ cwd: repository, checkpointRef: ref(name) });
+          const refusal = (name: string) =>
+            checkpoints.verifyRestorable!(restore(name)).pipe(
+              Effect.flip,
+              Effect.map((error) =>
+                error._tag === "VcsUnsupportedOperationError" ? error.detail : error._tag,
+              ),
+            );
+          return { checkpoints, repository, home, kite: `${repository}/.kite`, restore, refusal };
+        });
+        const bothRoots = (kite: string, repository: string, change: (root: string) => void) => {
+          for (const root of [`${kite}/base`, repository]) change(root);
+        };
+
+        // A file replaced by a new folder, listed deleted before added, comes back.
+        {
+          const { checkpoints, repository, kite, restore } = yield* scenario();
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          NodeFS.rmSync(`${repository}/a.txt`);
+          NodeFS.mkdirSync(`${repository}/a.txt`);
+          NodeFS.writeFileSync(`${repository}/a.txt/child`, "child\n");
+          NodeFS.writeFileSync(`${kite}/deletions-first`, "");
+          assert.isTrue(yield* checkpoints.verifyRestorable!(restore("0")));
+          assert.isTrue(yield* checkpoints.restoreCheckpoint(restore("0")));
+          assert.strictEqual(NodeFS.readFileSync(`${repository}/a.txt`, "utf8"), "one\n");
+        }
+
+        // A file the revision move put where the checkpoint deleted a folder's file goes.
+        {
+          const { checkpoints, repository, kite, restore } = yield* scenario();
+          NodeFS.rmSync(`${repository}/sub/b.txt`);
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          moveKiteRevision(repository, "base-2", { "sub/b.txt": null });
+          bothRoots(kite, repository, (root) => {
+            NodeFS.rmSync(`${root}/sub`, { recursive: true, force: true });
+            NodeFS.writeFileSync(`${root}/sub`, "file\n");
+          });
+          assert.isTrue(yield* checkpoints.verifyRestorable!(restore("0")));
+          assert.isTrue(yield* checkpoints.restoreCheckpoint(restore("0")));
+          assert.isFalse(NodeFS.existsSync(`${repository}/sub`));
+        }
+
+        // An ignored file where a restored file needs its folder is never removed for it.
+        {
+          const { checkpoints, repository, kite, restore, refusal } = yield* scenario();
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          moveKiteRevision(repository, "base-2", { "sub/b.txt": null });
+          bothRoots(kite, repository, (root) =>
+            NodeFS.rmSync(`${root}/sub`, { recursive: true, force: true }),
+          );
+          NodeFS.writeFileSync(`${repository}/sub`, "ignored\n");
+          NodeFS.writeFileSync(`${kite}/ignored`, "sub\n");
+          assert.include(yield* refusal("0"), "sub is now a file, so sub/b.txt cannot be restored");
+          assert.strictEqual(NodeFS.readFileSync(`${repository}/sub`, "utf8"), "ignored\n");
+        }
+
+        // A link a pull changed, without its mode at the base, is not guessed into a file.
+        {
+          const { checkpoints, repository, kite, restore, refusal } = yield* scenario();
+          bothRoots(kite, repository, (root) => NodeFS.symlinkSync("a.txt", `${root}/alias`));
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          moveKiteRevision(repository, "base-2", {});
+          bothRoots(kite, repository, (root) => {
+            NodeFS.rmSync(`${root}/alias`);
+            NodeFS.symlinkSync("sub/b.txt", `${root}/alias`);
+          });
+          NodeFS.writeFileSync(`${kite}/external`, "alias\n");
+          assert.include(yield* refusal("0"), "whether alias was a symbolic link");
+          // With its mode, a link comes back with its target byte for byte.
+          NodeFS.rmSync(`${kite}/external`);
+          bothRoots(kite, repository, (root) => NodeFS.rmSync(`${root}/alias`));
+          NodeFS.mkdirSync(`${kite}/revisions/base-1`, { recursive: true });
+          NodeFS.rmSync(`${kite}/revisions/base-1/alias`, { force: true });
+          NodeFS.symlinkSync("﻿target", `${kite}/revisions/base-1/alias`);
+          assert.isTrue(yield* checkpoints.restoreCheckpoint(restore("0")));
+          assert.strictEqual(NodeFS.readlinkSync(`${repository}/alias`), "﻿target");
+        }
+
+        // A committed file the checkpoint deleted, where it saved a file, is the VCS's to bring back.
+        {
+          const { checkpoints, repository, kite, restore } = yield* scenario();
+          NodeFS.rmSync(`${repository}/sub`, { recursive: true });
+          NodeFS.writeFileSync(`${repository}/sub`, "file\n");
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          NodeFS.rmSync(`${repository}/sub`);
+          NodeFS.mkdirSync(`${repository}/sub`);
+          NodeFS.writeFileSync(`${repository}/sub/b.txt`, "two\n");
+          moveKiteRevision(repository, "base-2", { "other.txt": "other\n" });
+          assert.isTrue(yield* checkpoints.verifyRestorable!(restore("0")));
+          assert.isTrue(yield* checkpoints.restoreCheckpoint(restore("0")));
+          assert.strictEqual(NodeFS.readFileSync(`${repository}/sub`, "utf8"), "file\n");
+          void kite;
+        }
+
+        // A plugin that cannot run says why, before the conversation goes back.
+        {
+          const { checkpoints, repository, home, restore, refusal } = yield* scenario();
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          moveKiteRevision(repository, "base-2", { "other.txt": "other\n" });
+          NodeFS.rmSync(`${home}/plugins/kite/bin/kite.mjs`);
+          assert.notStrictEqual(yield* refusal("0"), "");
+          const refused = yield* checkpoints.verifyRestorable!(restore("0")).pipe(Effect.flip);
+          assert.strictEqual(refused._tag, "VcsUnsupportedOperationError");
+        }
+      }).pipe(Effect.provide(layer), Effect.scoped),
+  );
+
   it.live("changed-files restores without writing through links or guessing a deletion", () =>
     Effect.gen(function* () {
       const { driver, repository, sql } = yield* setup({ checkpoints: ["changed-files"] });

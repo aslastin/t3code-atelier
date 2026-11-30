@@ -274,7 +274,7 @@ a new thread starts from the top of the list again.
   restores the snapshot's files, what the commits and pulls since changed included, and leaves
   the revision where it is, as Git does: the commits stay, and their undoing shows as
   uncommitted changes. Without `revisionFiles`, or past 500 files changed in the project's
-  folder, the rewind is refused and says why.
+  folder, the rewind is refused and says why; it also needs `fromMode` to bring back a link.
 - `full` copies the whole thread folder into that Git repository. It reads every file, so on a
   network or FUSE mount it downloads the whole folder. Only list it if that is acceptable. A Git
   repository inside the folder is kept as its commit alone.
