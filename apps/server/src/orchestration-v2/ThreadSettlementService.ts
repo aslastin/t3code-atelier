@@ -87,6 +87,20 @@ function pullRequestMatchesProject(
   );
 }
 
+// Atelier fork: a host plugin reports a pull request by its branch and without times, so no
+// lookup can settle its thread. A thread link's snapshot does, with the times T3 Code saw.
+function remembersHostPluginPullRequest(thread: {
+  readonly linkedPullRequest?: { readonly url: string } | null | undefined;
+  readonly branchPullRequest?: { readonly url: string } | null | undefined;
+}): boolean {
+  const reference = thread.linkedPullRequest ?? thread.branchPullRequest;
+  return (
+    reference != null &&
+    sourceControlDefinitions.findByChangeRequestUrl(reference.url)?.changeRequestsOpenInBrowser ===
+      true
+  );
+}
+
 type SettlementPullRequestLink = NonNullable<
   ProjectionStore.ProjectionSettlementCandidate["pullRequests"]
 >[number];
@@ -442,6 +456,7 @@ export const make = Effect.gen(function* () {
     ))
       .filter((thread) => thread !== null)
       .filter((thread) => visibleThreadPullRequests(thread.pullRequests ?? []).length === 0)
+      .filter((thread) => !remembersHostPluginPullRequest(thread))
       .filter(
         (thread) =>
           thread.branch !== null ||

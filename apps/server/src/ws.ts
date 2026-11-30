@@ -237,6 +237,7 @@ import * as ProjectCloneTracker from "./project/ProjectCloneTracker.ts";
 import * as TopicService from "./topics/TopicService.ts";
 import * as PluginService from "./plugins/PluginService.ts";
 import { VcsPluginDrivers } from "./plugins/VcsPluginDrivers.ts";
+import { HostPluginDrivers } from "./plugins/HostPluginDrivers.ts";
 import * as RepositoryIdentityResolver from "./project/RepositoryIdentityResolver.ts";
 import * as WorktreeSetupTracker from "./project/WorktreeSetupTracker.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
@@ -414,6 +415,9 @@ export const withLateConfigDiscovery = <E, R>(
             return [{ ...current, providers: event.payload.providers }, [event]];
           case "settingsUpdated":
             return [{ ...current, ...event.payload }, [event]];
+          // Atelier fork: a later snapshot must carry the host plugins this event brought.
+          case "hostPluginsUpdated":
+            return [{ ...current, hostPlugins: event.payload.hostPlugins }, [event]];
           // Themes and usage-limit sources survive snapshots because snapshots never include them.
           default:
             return [current, [event]];
@@ -1540,12 +1544,16 @@ export const layerWsRpc = (
       const projectCloneTracker = yield* ProjectCloneTracker.ProjectCloneTracker;
       const topics = yield* TopicService.TopicService;
       const plugins = yield* PluginService.PluginService;
+      // Atelier fork: absent only where a test builds the routes without the plugin services.
+      const hostPlugins = Option.getOrUndefined(yield* Effect.serviceOption(HostPluginDrivers));
+      const hostPluginData = () => hostPlugins?.entries().map((entry) => entry.data) ?? [];
       const withProjectLookup = <A, E>(effect: Effect.Effect<A, E>) =>
         Option.match(vcsRegistry, {
           onNone: () => effect,
           onSome: (registry) =>
             effect.pipe(Effect.provideService(VcsDriverRegistry.VcsDriverRegistry, registry)),
         }).pipe(Effect.provideService(ProjectStore.ProjectStoreV2, projectStore));
+      const fileSystem = yield* FileSystem.FileSystem;
       const repositoryIdentityResolver =
         yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
       const projectEnrichment = yield* ProjectEnrichmentService.ProjectEnrichmentService;
@@ -1922,6 +1930,7 @@ export const layerWsRpc = (
           newProjectsRoot: managedFolders.namedProjectsRoot,
           ...(lastEventLoopStall === undefined ? {} : { lastEventLoopStall }),
           serverTime: DateTime.formatIso(yield* DateTime.now),
+          hostPlugins: hostPluginData(),
         };
       });
 
@@ -2993,7 +3002,8 @@ export const layerWsRpc = (
         [WS_METHODS.subscribeThreadTopics]: () => topics.stream,
         // The list names the projects a plugin leaves without checkpoints.
         [WS_METHODS.pluginsList]: () => withProjectLookup(plugins.list),
-        [WS_METHODS.pluginsImport]: (input) => withProjectLookup(plugins.importFolder(input.path)),
+        [WS_METHODS.pluginsImport]: (input) =>
+          withProjectLookup(plugins.importFolder(input.path, input.kind)),
         [WS_METHODS.pluginsRemove]: (input) => withProjectLookup(plugins.remove(input.id)),
         [WS_METHODS.pluginsSetEnabled]: (input) =>
           withProjectLookup(plugins.setEnabled(input.id, input.enabled)),
@@ -3261,6 +3271,7 @@ export const layerWsRpc = (
                             RepositoryIdentityResolver.RepositoryIdentityResolver,
                             repositoryIdentityResolver,
                           ),
+                          Effect.provideService(FileSystem.FileSystem, fileSystem),
                         )
                     ).pipe(
                       Effect.andThen(
@@ -3455,6 +3466,10 @@ export const layerWsRpc = (
               const keybindingsChanges = yield* keybindings.subscribeChanges;
               const settingsChanges = yield* serverSettings.subscribeChanges;
               const telemetryLimitChanges = yield* telemetry.subscribeLimitChanges;
+              const hostPluginChanges =
+                input.hostPlugins === true && hostPlugins !== undefined
+                  ? yield* hostPlugins.subscribeChanges
+                  : Stream.empty;
               const remoteTargets = yield* Effect.forkScoped(remoteOpenTargets.resolveTargets(), {
                 startImmediately: true,
               });
@@ -3557,13 +3572,30 @@ export const layerWsRpc = (
                 })),
               );
 
+              // Atelier fork: gated like the events above, which older clients reject.
+              const hostPluginUpdates = hostPluginChanges.pipe(
+                Stream.map(hostPluginData),
+                (updates) => Stream.concat(rpcInitialItems([config.hostPlugins]), updates),
+                Stream.changesWith(
+                  (previous, next) => JSON.stringify(previous) === JSON.stringify(next),
+                ),
+                Stream.drop(1),
+                Stream.map((plugins) => ({
+                  version: 1 as const,
+                  type: "hostPluginsUpdated" as const,
+                  payload: { hostPlugins: plugins },
+                })),
+              );
               const liveUpdates = Stream.merge(
                 keybindingsUpdates,
                 Stream.merge(
                   providerStatuses,
                   Stream.merge(
                     settingsUpdates,
-                    Stream.merge(environmentThemeUpdates, usageLimitSourceUpdates),
+                    Stream.merge(
+                      environmentThemeUpdates,
+                      Stream.merge(usageLimitSourceUpdates, hostPluginUpdates),
+                    ),
                   ),
                 ),
               );

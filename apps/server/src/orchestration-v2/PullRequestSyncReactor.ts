@@ -22,6 +22,7 @@ import {
   sourceControlDefinitions,
 } from "../sourceControl/sourceControlDefinitions.ts";
 import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -35,6 +36,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as GitManager from "../git/GitManager.ts";
+import { pluginPullRequestSnapshotFields } from "../plugins/pluginPullRequestSnapshot.ts";
 import { PullRequestProviderError } from "@t3tools/source-control-core/server/PullRequestProvider";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import { forkParked } from "../serverActivation.ts";
@@ -508,8 +510,75 @@ export const make = Effect.gen(function* () {
       }
     }, Effect.withSpan("PullRequestSyncReactor.syncEntry"));
 
+    // Atelier fork: a host plugin reads a change request only by its branch, so the first
+    // thread whose branch still has it answers for every thread that links it.
+    const syncPluginGroup = Effect.fnUntraced(function* (
+      key: string,
+      entries: ReadonlyArray<LinkEntry>,
+      provider: PullRequestSummary["provider"],
+    ) {
+      let found: GitManager.GitBranchPullRequest | null = null;
+      let answered = false;
+      let failure: Cause.Cause<
+        Effect.Error<ReturnType<typeof git.threadBranchPullRequest>>
+      > | null = null;
+      for (const { thread, link } of entries) {
+        // One thread's folder may be gone or its plugin off; the next one may still answer.
+        const exit = yield* Effect.exit(git.threadBranchPullRequest(thread.id, { refresh: true }));
+        if (Exit.isFailure(exit)) {
+          if (Cause.hasInterruptsOnly(exit.cause)) return yield* Effect.failCause(exit.cause);
+          failure ??= exit.cause;
+          continue;
+        }
+        answered = true;
+        const pullRequest = exit.value;
+        // The same change request on the same host, not merely the same number elsewhere.
+        if (
+          pullRequest === null ||
+          sourceControlDefinitions.findByChangeRequestUrl(pullRequest.url)?.kind !== provider ||
+          !sourceControlDefinitions.isSameChangeRequest(link.url, pullRequest.url)
+        )
+          continue;
+        found = pullRequest;
+        break;
+      }
+      if (!answered && failure !== null) return yield* Effect.failCause(failure);
+      lastSyncedAt.set(key, nowMs);
+      failedReads.delete(key);
+      requested.delete(key);
+      // A branch that moved on to another change request leaves this one as it was last seen.
+      if (found === null) {
+        missing.add(key);
+        return;
+      }
+      missing.delete(key);
+      const pullRequest = found;
+      // A status read compares with the state last noted: one closed here and reopened later
+      // must read as a change then, though no status read saw it closed.
+      yield* git.notePullRequestState(pullRequest);
+      yield* Effect.forEach(
+        entries,
+        (entry) =>
+          syncEntry(
+            entry,
+            pluginPullRequestSnapshotFields(entry.link.snapshot, pullRequest, nowIso),
+            { stack: null },
+            provider,
+          ).pipe(
+            persistence.withPermits(1),
+            Effect.catchCause(
+              logSkipped("pull request sync skipped", { threadId: entry.thread.id, key }),
+            ),
+          ),
+        { discard: true },
+      );
+    }, Effect.withSpan("PullRequestSyncReactor.syncPluginGroup"));
+
     const syncGroup = Effect.fnUntraced(function* (key: string, entries: ReadonlyArray<LinkEntry>) {
       const first = entries[0]!;
+      const pluginHost = sourceControlDefinitions.findByChangeRequestUrl(first.link.url);
+      if (pluginHost?.changeRequestsOpenInBrowser === true)
+        return yield* syncPluginGroup(key, entries, pluginHost.kind);
       const ref = referenceOf(first);
       const refreshRequested = requested.has(key);
       // A held merged summary is served without asking the host, so a snapshot still missing its

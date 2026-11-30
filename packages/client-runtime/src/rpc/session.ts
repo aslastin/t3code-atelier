@@ -187,9 +187,11 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
     ...(options.providerStatusDeltas === true ? { providerStatusDeltas: true } : {}),
   };
   // Config state merges the snapshots it fetches back in, so no subscriber needs them broadcast.
+  // Atelier fork: every client of this fork reads `hostPluginsUpdated`, so each asks for it.
   const onDemandSnapshots = (input: ServerConfigSubscriptionInput) => ({
     ...input,
     workspaceSnapshotsOnDemand: true,
+    hostPlugins: true,
   });
 
   const connect = Effect.fnUntraced(function* (connection: PreparedConnection) {

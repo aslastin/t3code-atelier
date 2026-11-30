@@ -1,15 +1,29 @@
 import {
+  HostPluginCommands,
+  HostPluginManifest,
   PLUGIN_MANIFEST_FILE_NAME,
+  VcsPluginCommands,
   VcsPluginManifest,
+  type HostPluginCommandName,
+  type PluginKind,
+  type PluginManifest,
   type VcsPluginCheckpointStrategy,
   type VcsPluginCommandName,
 } from "@t3tools/contracts";
+import {
+  CHANGE_REQUEST_URL_PLACEHOLDERS,
+  changeRequestUrlReadsBack,
+  compileRemoteMatch,
+  hostPluginWebUrl,
+  templatePlaceholders,
+} from "@t3tools/source-control-core/shared/hostPlugin";
+import { builtInSourceControlDefinitions } from "@t3tools/source-control-definitions/registry";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
-export type ManifestCommandName = VcsPluginCommandName | "check";
+export type ManifestCommandName = VcsPluginCommandName | HostPluginCommandName | "check";
 
 /** Placeholders each command may use; any other `{name}` is a manifest error. */
 export const COMMAND_PLACEHOLDERS: Readonly<Record<ManifestCommandName, ReadonlyArray<string>>> = {
@@ -38,6 +52,10 @@ export const COMMAND_PLACEHOLDERS: Readonly<Record<ManifestCommandName, Readonly
   checkpointDelete: ["repositoryRoot", "revision"],
   changedFiles: ["repositoryRoot"],
   readFile: ["repositoryRoot", "revision", "path"],
+  remoteList: ["repositoryRoot"],
+  // A host's commands also take the named groups of its `remotes.match`.
+  createChangeRequest: ["remoteBranch", "base", "title", "bodyFile", "draft"],
+  findByBranch: ["remoteBranch"],
 };
 
 const STRATEGY_COMMANDS: Readonly<
@@ -50,10 +68,15 @@ const STRATEGY_COMMANDS: Readonly<
 
 /** Ids the server already gives a meaning to. */
 const RESERVED_IDS = new Set(["git", "jj", "unknown", "auto"]);
+/** The hosts T3 Code ships, whose kinds a host plugin cannot take. */
+const BUILT_IN_HOST_IDS = new Set<string>(
+  builtInSourceControlDefinitions.definitions.map((definition) => definition.kind),
+);
 
 // `{{` and `}}` are a literal brace, so an argument such as `@{{upstream}}` stays as written.
 const PLACEHOLDER = /\{\{|\}\}|\{([A-Za-z]+)\}/g;
 const MAX_ICON_BYTES = 64 * 1024;
+const MAX_AUTHORING_HINT_BYTES = 16 * 1024;
 
 const KNOWN_STRATEGIES: ReadonlyArray<string> = ["native", "changed-files", "full"];
 const isStrategy = (name: string): name is VcsPluginCheckpointStrategy =>
@@ -102,20 +125,31 @@ const isSafeRelativePath = (value: string) =>
   !/^[A-Za-z]:|^[/\\]/.test(value) &&
   value.split(/[/\\]/).every((part) => part !== ".." && part !== "." && part !== "");
 
-export const manifestCommands = (manifest: VcsPluginManifest) =>
-  [["check", manifest.check], ...Object.entries(manifest.commands)] as ReadonlyArray<
+export const manifestCommands = (manifest: PluginManifest) =>
+  [["check", manifest.check], ...Object.entries(manifest.commands ?? {})] as ReadonlyArray<
     readonly [ManifestCommandName, ReadonlyArray<string>]
   >;
 
+/** The named groups of a host's `remotes.match`, which its commands take as placeholders. */
+export const remoteMatchGroupNames = (pattern: string): ReadonlyArray<string> =>
+  [...pattern.matchAll(/\(\?<([^=!>][^>]*)>/g)].map((match) => match[1]!);
+
+const pluginFile = (file: string) => file.replace(/^\.\//, "");
+
 /** Rules a schema cannot express. Each message names the field it is about. */
-export function validateManifest(manifest: VcsPluginManifest): ReadonlyArray<string> {
+export function validateManifest(manifest: PluginManifest): ReadonlyArray<string> {
   const errors: string[] = [];
-  if (RESERVED_IDS.has(manifest.id)) errors.push(`id: "${manifest.id}" is reserved.`);
+  if (
+    RESERVED_IDS.has(manifest.id) ||
+    (manifest.kind === "host" && BUILT_IN_HOST_IDS.has(manifest.id))
+  )
+    errors.push(`id: "${manifest.id}" is reserved.`);
+  const groups = manifest.kind === "host" ? remoteMatchGroupNames(manifest.remotes.match) : [];
   for (const [name, argv] of manifestCommands(manifest)) {
     const field = name === "check" ? "check" : `commands.${name}`;
     const executable = classifyExecutable(argv[0]!);
     if (executable.kind === "invalid") errors.push(`${field}: the command ${executable.reason}.`);
-    const allowed = COMMAND_PLACEHOLDERS[name];
+    const allowed = name === "check" ? [] : [...COMMAND_PLACEHOLDERS[name], ...groups];
     for (const argument of argv.slice(1)) {
       for (const [, placeholder] of argument.matchAll(PLACEHOLDER)) {
         if (placeholder !== undefined && !allowed.includes(placeholder))
@@ -123,6 +157,19 @@ export function validateManifest(manifest: VcsPluginManifest): ReadonlyArray<str
       }
     }
   }
+  const iconErrors = (
+    [
+      ["icon", manifest.icon],
+      ["changeRequestIcon", manifest.kind === "host" ? manifest.changeRequestIcon : undefined],
+    ] as const
+  ).flatMap(([field, file]) =>
+    file !== undefined &&
+    (!isSafeRelativePath(pluginFile(file)) || !file.toLowerCase().endsWith(".svg"))
+      ? [`${field}: must be an .svg file inside the plugin folder.`]
+      : [],
+  );
+  if (manifest.kind === "host")
+    return [...errors, ...iconErrors, ...validateHostManifest(manifest)];
   for (const marker of manifest.detect.markers) {
     // Only `/` separates folders, so every platform and every check reads the same path.
     if (!isSafeRelativePath(marker) || marker.includes("\\"))
@@ -130,11 +177,7 @@ export function validateManifest(manifest: VcsPluginManifest): ReadonlyArray<str
         `detect.markers: "${marker}" must be a path inside the repository folder, with no spaces around it and \`/\` between folders.`,
       );
   }
-  if (manifest.icon !== undefined) {
-    const icon = manifest.icon.replace(/^\.\//, "");
-    if (!isSafeRelativePath(icon) || !icon.toLowerCase().endsWith(".svg"))
-      errors.push("icon: must be an .svg file inside the plugin folder.");
-  }
+  errors.push(...iconErrors);
   const strategies = checkpointStrategies(manifest);
   if (new Set(strategies).size !== strategies.length)
     errors.push("checkpoints: each strategy can be listed once.");
@@ -144,6 +187,63 @@ export function validateManifest(manifest: VcsPluginManifest): ReadonlyArray<str
         errors.push(`checkpoints: "${strategy}" needs commands.${command}.`);
     }
   }
+  return errors;
+}
+
+function validateHostManifest(manifest: HostPluginManifest): ReadonlyArray<string> {
+  const errors: string[] = [];
+  if (new Set(manifest.vcs).size !== manifest.vcs.length)
+    errors.push("vcs: each VCS can be listed once.");
+  if (compileRemoteMatch(manifest.remotes.match) === null)
+    errors.push("remotes.match: is not a valid regular expression.");
+  // A placeholder is letters only, so a group named otherwise could never be one.
+  for (const group of remoteMatchGroupNames(manifest.remotes.match))
+    if (!/^[A-Za-z]+$/.test(group))
+      errors.push(`remotes.match: name the group "${group}" with letters only.`);
+  const web = hostPluginWebUrl(manifest.webUrl);
+  if (web === null)
+    errors.push("webUrl: must be an http or https address, without a query or a sign-in.");
+  // A built-in host answers for its subdomains too, and a plugin is asked about a link first.
+  else if (builtInSourceControlDefinitions.findByPublicDomain(web.url.hostname) !== undefined)
+    errors.push(`webUrl: ${web.url.hostname} is a host T3 Code already ships.`);
+  const placeholders = templatePlaceholders(manifest.changeRequestUrl);
+  for (const placeholder of placeholders)
+    if (!CHANGE_REQUEST_URL_PLACEHOLDERS.includes(placeholder))
+      errors.push(`changeRequestUrl: {${placeholder}} is not available here.`);
+  // The link's repository comes from the remote, which is also what the project is listed under.
+  if (
+    placeholders.includes("repository") &&
+    compileRemoteMatch(manifest.remotes.match) !== null &&
+    !remoteMatchGroupNames(manifest.remotes.match).includes("repository")
+  )
+    errors.push(
+      'changeRequestUrl: {repository} needs a group named "repository" in remotes.match.',
+    );
+  if (!manifest.changeRequestUrl.startsWith("{webUrl}") || !placeholders.includes("number"))
+    errors.push("changeRequestUrl: must start with {webUrl} and contain {number}.");
+  else if (
+    web !== null &&
+    placeholders.every((placeholder) => CHANGE_REQUEST_URL_PLACEHOLDERS.includes(placeholder)) &&
+    !changeRequestUrlReadsBack({
+      id: manifest.id,
+      label: manifest.label,
+      vcs: manifest.vcs,
+      remoteMatch: manifest.remotes.match,
+      webUrl: manifest.webUrl,
+      changeRequestUrl: manifest.changeRequestUrl,
+      iconSvg: null,
+      changeRequestIconSvg: null,
+    })
+  )
+    errors.push(
+      "changeRequestUrl: T3 Code cannot read back the links this builds. Keep {number} and {repository} in the path or the query, apart from each other.",
+    );
+  const hint = manifest.body?.authoringHint;
+  if (
+    hint !== undefined &&
+    (!isSafeRelativePath(pluginFile(hint)) || !hint.toLowerCase().endsWith(".md"))
+  )
+    errors.push("body.authoringHint: must be an .md file inside the plugin folder.");
   return errors;
 }
 
@@ -175,34 +275,33 @@ export const usesPlaceholder = (argv: ReadonlyArray<string> | undefined, name: s
     .some((argument) => [...argument.matchAll(PLACEHOLDER)].some(([, found]) => found === name)) ===
   true;
 
-const decodeManifest = Schema.decodeUnknownEffect(Schema.fromJsonString(VcsPluginManifest));
+const decodeVcsManifest = Schema.decodeUnknownEffect(Schema.fromJsonString(VcsPluginManifest));
+const decodeHostManifest = Schema.decodeUnknownEffect(Schema.fromJsonString(HostPluginManifest));
 const decodeFields = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
 );
-const MANIFEST_FIELDS = new Set([
-  "protocol",
-  "kind",
-  "id",
-  "label",
-  "icon",
-  "check",
-  "detect",
-  "checkpoints",
-  "commands",
-]);
+const MANIFEST_FIELDS = {
+  vcs: new Set(Object.keys(VcsPluginManifest.fields)),
+  host: new Set(Object.keys(HostPluginManifest.fields)),
+};
+const MANIFEST_COMMANDS = {
+  vcs: new Set(Object.keys(VcsPluginCommands.fields)),
+  host: new Set(Object.keys(HostPluginCommands.fields)),
+};
 
 /** Fields, commands and strategies this server skips: a typo would otherwise go unnoticed. */
-const ignoredParts = Effect.fnUntraced(function* (text: string, manifest: VcsPluginManifest) {
+const ignoredParts = Effect.fnUntraced(function* (text: string, manifest: PluginManifest) {
   const fields = yield* decodeFields(text).pipe(Effect.orElseSucceed(() => ({})));
   const notes: string[] = [];
   for (const field of Object.keys(fields))
-    if (!MANIFEST_FIELDS.has(field))
+    if (!MANIFEST_FIELDS[manifest.kind].has(field))
       notes.push(`${field}: not a field this server knows; ignored.`);
   const commands = (fields as Record<string, unknown>).commands;
   if (typeof commands === "object" && commands !== null)
     for (const command of Object.keys(commands))
-      if (command === "check" || !(command in COMMAND_PLACEHOLDERS))
+      if (!MANIFEST_COMMANDS[manifest.kind].has(command))
         notes.push(`commands.${command}: not a command this server knows; ignored.`);
+  if (manifest.kind === "host") return notes;
   for (const strategy of manifest.checkpoints ?? [])
     if (!isStrategy(strategy))
       notes.push(`checkpoints: "${strategy}" is not a strategy this server knows; skipped.`);
@@ -210,7 +309,9 @@ const ignoredParts = Effect.fnUntraced(function* (text: string, manifest: VcsPlu
 });
 
 export interface ReadManifestResult {
-  readonly manifest: VcsPluginManifest | null;
+  readonly manifest: PluginManifest | null;
+  /** The kind the file names, `vcs` when it names none or cannot be read. */
+  readonly kind: PluginKind;
   /**
    * Atelier fork: the safe markers the file names, even when it is invalid, so the plugin's
    * checkouts stay guarded from walks and from Git while it cannot run.
@@ -233,15 +334,20 @@ export const readManifest = Effect.fn("pluginManifest.readManifest")(function* (
   if (text._tag === "None")
     return {
       manifest: null,
+      kind: "vcs",
       markers: [],
       errors: [`${PLUGIN_MANIFEST_FILE_NAME} is missing or unreadable.`],
       notes: [],
     } satisfies ReadManifestResult;
-  const markers = namedMarkers(text.value);
-  const decoded = yield* decodeManifest(text.value).pipe(Effect.result);
+  const kind: PluginKind = namedKind(text.value) === "host" ? "host" : "vcs";
+  const markers = kind === "host" ? [] : namedMarkers(text.value);
+  const decode: Effect.Effect<PluginManifest, Schema.SchemaError> =
+    kind === "host" ? decodeHostManifest(text.value) : decodeVcsManifest(text.value);
+  const decoded = yield* Effect.result(decode);
   if (decoded._tag === "Failure")
     return {
       manifest: null,
+      kind,
       markers,
       errors: [`${PLUGIN_MANIFEST_FILE_NAME}: ${decoded.failure.message}`],
       notes: [],
@@ -249,11 +355,21 @@ export const readManifest = Effect.fn("pluginManifest.readManifest")(function* (
   const errors = validateManifest(decoded.success);
   return {
     manifest: errors.length === 0 ? decoded.success : null,
+    kind,
     markers,
     errors,
     notes: yield* ignoredParts(text.value, decoded.success),
   } satisfies ReadManifestResult;
 });
+
+/** The kind the file names, so its own schema reports what is wrong with it. */
+function namedKind(text: string): unknown {
+  try {
+    return (JSON.parse(text) as { kind?: unknown } | null)?.kind;
+  } catch {
+    return undefined;
+  }
+}
 
 function namedMarkers(text: string): ReadonlyArray<string> {
   let parsed: unknown;
@@ -296,7 +412,7 @@ export const checkPluginFiles = Effect.fn("pluginManifest.checkPluginFiles")(fun
   fs: FileSystem.FileSystem,
   path: Path.Path,
   directory: string,
-  manifest: VcsPluginManifest,
+  manifest: PluginManifest,
 ) {
   const errors: string[] = [];
   for (const [name, argv] of manifestCommands(manifest)) {
@@ -307,9 +423,21 @@ export const checkPluginFiles = Effect.fn("pluginManifest.checkPluginFiles")(fun
         `${name === "check" ? "check" : `commands.${name}`}: ${argv[0]} is not a file inside the plugin folder.`,
       );
   }
-  if (manifest.icon !== undefined && (yield* readIcon(fs, path, directory, manifest)) === null)
+  for (const [field, file] of [
+    ["icon", manifest.icon],
+    ["changeRequestIcon", manifest.kind === "host" ? manifest.changeRequestIcon : undefined],
+  ] as const) {
+    if (file !== undefined && (yield* readSvgFile(fs, path, directory, file)) === null)
+      errors.push(`${field}: ${file} must be an SVG file inside the plugin folder, at most 64 KB.`);
+  }
+  const hint = manifest.kind === "host" ? manifest.body?.authoringHint : undefined;
+  if (
+    manifest.kind === "host" &&
+    hint !== undefined &&
+    (yield* readAuthoringHint(fs, path, directory, manifest)) === null
+  )
     errors.push(
-      `icon: ${manifest.icon} must be an SVG file inside the plugin folder, at most 64 KB.`,
+      `body.authoringHint: ${hint} must be a text file inside the plugin folder, at most 16 KB.`,
     );
   return errors;
 });
@@ -347,21 +475,49 @@ const isWholeSvg = (text: string) => {
   return closedRoot;
 };
 
-/** The icon's SVG text, or null when it is missing, too large, or outside the folder. */
-export const readIcon = Effect.fn("pluginManifest.readIcon")(
+/** An icon file's SVG text, or null when it is missing, too large, or outside the folder. */
+export const readSvgFile = Effect.fn("pluginManifest.readSvgFile")(
   function* (
     fs: FileSystem.FileSystem,
     path: Path.Path,
     directory: string,
-    manifest: VcsPluginManifest,
+    icon: string | undefined,
   ) {
-    if (manifest.icon === undefined) return null;
-    const file = yield* resolvePluginFile(fs, path, directory, manifest.icon.replace(/^\.\//, ""));
+    if (icon === undefined) return null;
+    const file = yield* resolvePluginFile(fs, path, directory, pluginFile(icon));
     if (file === null) return null;
     const info = yield* fs.stat(file);
     if (info.size > BigInt(MAX_ICON_BYTES)) return null;
     const svg = yield* fs.readFileString(file);
     return isWholeSvg(svg) ? svg : null;
+  },
+  Effect.orElseSucceed(() => null),
+);
+
+/** The plugin's own icon. */
+export const readIcon = (
+  fs: FileSystem.FileSystem,
+  path: Path.Path,
+  directory: string,
+  manifest: PluginManifest,
+) => readSvgFile(fs, path, directory, manifest.icon);
+
+/** A host plugin's writing guidance, or null when it names none or the file cannot be used. */
+export const readAuthoringHint = Effect.fn("pluginManifest.readAuthoringHint")(
+  function* (
+    fs: FileSystem.FileSystem,
+    path: Path.Path,
+    directory: string,
+    manifest: HostPluginManifest,
+  ) {
+    const hint = manifest.body?.authoringHint;
+    if (hint === undefined) return null;
+    const file = yield* resolvePluginFile(fs, path, directory, pluginFile(hint));
+    if (file === null) return null;
+    const info = yield* fs.stat(file);
+    if (info.size > BigInt(MAX_AUTHORING_HINT_BYTES)) return null;
+    const text = (yield* fs.readFileString(file)).trim();
+    return text === "" ? null : text;
   },
   Effect.orElseSucceed(() => null),
 );

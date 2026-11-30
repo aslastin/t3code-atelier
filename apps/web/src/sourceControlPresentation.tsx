@@ -6,6 +6,7 @@ import type {
   SourceControlDefinition,
 } from "@t3tools/client-runtime/source-control-clients";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
+import { HostPluginIcon } from "./components/HostPluginIcon";
 import { SourceControlIconArtwork } from "./components/SourceControlIconArtwork";
 
 export type { ChangeRequestTerminology } from "@t3tools/client-runtime/source-control-clients";
@@ -17,12 +18,15 @@ const SOURCE_CONTROL_ICONS = new WeakMap<SourceControlDefinition, SourceControlI
 /** One component per definition, so a host's icon keeps its identity across renders. */
 export function sourceControlIcon(definition: SourceControlDefinition): SourceControlIcon {
   const artwork = definition.icon;
-  if (artwork === null) return PullRequestGlyph.pullRequest;
+  // Atelier fork: a host plugin's mark is an SVG file, drawn as an image.
+  const pluginSvg = definition.iconSvg;
+  if (artwork === null && pluginSvg === undefined) return PullRequestGlyph.pullRequest;
   let Icon = SOURCE_CONTROL_ICONS.get(definition);
   if (Icon === undefined) {
-    Icon = (props: { className?: string }) => (
-      <SourceControlIconArtwork {...props} icon={artwork} />
-    );
+    Icon =
+      artwork === null
+        ? (props: { className?: string }) => <HostPluginIcon {...props} svg={pluginSvg!} />
+        : (props: { className?: string }) => <SourceControlIconArtwork {...props} icon={artwork} />;
     SOURCE_CONTROL_ICONS.set(definition, Icon);
   }
   return Icon;

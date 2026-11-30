@@ -1,20 +1,26 @@
-# VCS plugins
+# VCS and host plugins
 
-A VCS plugin teaches T3 Code a version control system it does not ship. It is a folder with a
-`plugin.json` manifest, an SVG icon, and optional wrapper scripts. The manifest maps T3 Code's
-operations to commands your VCS's CLI already has. T3 Code runs them on the machine that hosts the
-environment.
+A VCS plugin teaches T3 Code a version control system it does not ship. A
+[host plugin](#host-plugins) adds a pull request host. Each is a folder with a `plugin.json`
+manifest, an SVG icon, and optional wrapper scripts. The manifest maps T3 Code's operations to
+commands your CLI already has. T3 Code runs them on the machine that hosts the environment.
 
 ## Install, update, and remove a plugin
 
 1. Put the plugin folder on the environment's machine.
-2. Open **Settings → Source control**. Under **VCS plugins**, enter the folder's path or pick it
-   with **Choose folder…**, then choose **Import**. You can also run **Import VCS plugin** from the
-   command palette. For a remote environment, both browse that machine's folders, not yours.
+2. Open **Settings → Source control**. At the end of **Version Control** for a VCS plugin, or of
+   **Source control providers** for a host plugin, enter the folder's path or pick it with
+   **Choose folder…**, then choose **Import**. You can also run **Import VCS plugin** or
+   **Import host plugin** from the command palette, which opens this page once the plugin is in.
+   For a remote environment, all of these browse that machine's folders, not yours.
 
 T3 Code checks the manifest and the files it names, runs the plugin's `check` command, and copies
 the folder to `<T3 home>/plugins/<id>/`. Importing a folder with the same `id` again replaces the
 installed copy. Edits to the original folder have no effect until you import it again.
+
+A VCS plugin is listed under **Version Control**, and a host plugin with the other hosts under
+**Source control providers**. Each list, and each command in the palette, imports its own kind
+and refuses a folder that holds the other.
 
 Each plugin shows whether it works. A plugin whose `check` fails, or reports a problem, is marked
 **Unavailable**, with the failure or the problems under its name, and its repositories are not
@@ -39,7 +45,7 @@ expanding every folder at once, and a Git
 repository inside keeps its own search. Searching through the plugin is planned in
 [#26](https://github.com/aslastin/t3code-atelier/issues/26).
 
-## Write a plugin
+## Write a VCS plugin
 
 ```jsonc
 {
@@ -71,6 +77,7 @@ repository inside keeps its own search. Searching through the plugin is planned 
     "worktreeList": ["./bin/worktree-list.mjs"],
     "changedFiles": ["./bin/changed-files.mjs"],
     "readFile": ["myvcs", "show", "{revision}:{path}"],
+    "remoteList": ["./bin/remotes.mjs"],
   },
 }
 ```
@@ -113,8 +120,8 @@ Commands print JSON only where the result is structured. Optional fields are mar
 
 | Command             | Placeholders                              | Prints                                                                                                                                                                                                                                                                                               |
 | ------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check` (required)  |                                           | `{ "version", "problems": [string] }`. Runs in the plugin folder. Settings shows each problem as the reason the plugin is unavailable, so say what to do, such as `Run myvcs login.`                                                                                                                 |
-| `status` (required) |                                           | `{ "ref": string \| null, "default"?, "hasPrimaryRemote"?, "files"?: [{ "path", "insertions"?, "deletions"?, "untracked"? }], "hasUpstream"?, "aheadCount"?, "behindCount"? }`                                                                                                                       |
+| `check` (required)  |                                           | `{ "version", "problems": [string], "account"? }`. Runs in the plugin folder. `account` is who the plugin's tools are signed in as, shown in Settings. Settings shows each problem as the reason the plugin is unavailable, so say what to do, such as `Run myvcs login.`                            |
+| `status` (required) |                                           | `{ "ref": string \| null, "default"?, "hasPrimaryRemote"?, "files"?: [{ "path", "insertions"?, "deletions"?, "untracked"? }], "hasUpstream"?, "aheadCount"?, "behindCount"?, "aheadOfDefaultCount"? }`                                                                                               |
 | `refList`           |                                           | `{ "refs": [{ "name", "current"?, "default"?, "remote"?, "remoteName"? }] }`. Without it, only the current ref is offered.                                                                                                                                                                           |
 | `commit`            | `{messageFile}`, `{pathsFile}`            | Anything, or `{ "commitSha"?, "subject"? }`. `{pathsFile}` lists the files to commit, one per line: the selected ones, or every changed file. Without it, only "commit all" works.                                                                                                                   |
 | `push`              |                                           | Anything, or `{ "branch"?, "upstreamBranch"? }`.                                                                                                                                                                                                                                                     |
@@ -138,6 +145,7 @@ Commands print JSON only where the result is structured. Optional fields are mar
 | `checkpointDelete`  | `{revision}`                              | Anything.                                                                                                                                                                                                                                                                                            |
 | `changedFiles`      |                                           | `{ "revision", "files": [{ "path", "status": "modified" \| "added" \| "deleted", "executable"?, "symlink"? }] }`; both flags are as at `revision`.                                                                                                                                                   |
 | `readFile`          | `{revision}`, `{path}`                    | The file's bytes, or a link's target. Exit with a non-zero code when it does not exist at that revision.                                                                                                                                                                                             |
+| `remoteList`        |                                           | `{ "remotes": [{ "name"?, "url" }] }`. A [host plugin](#host-plugins) claims the repository by one of them. For a VCS without remote URLs, print `<id>://<repository>`.                                                                                                                              |
 
 "Anything" means T3 Code reads nothing from the output unless it is a JSON object. Paths are
 relative to the repository root and use `/`.
@@ -155,8 +163,8 @@ pull are offered only when their commands exist. Without a typed message, T3 Cod
 it does for Git, from the files `status` lists and, when the plugin has it, the patch `diff`
 prints. With `log`, the message follows your repository's recent subjects. **Commit on a new
 branch** needs `branchCreate`; T3 Code names the branch as it does for Git. Pull requests come
-from a host, and host plugins are planned in
-[#17](https://github.com/aslastin/t3code-atelier/issues/17). Sparse checkouts stay Git-only.
+from a host: with `remoteList`, a [host plugin](#host-plugins) that lists your VCS can serve the
+repository. Sparse checkouts stay Git-only.
 
 The diff panel shows each turn's diff, and these views when their commands exist:
 
@@ -167,6 +175,9 @@ The diff panel shows each turn's diff, and these views when their commands exist
   branch's commits since the same base, each with its patch. Print at most 101: one more than T3 Code shows says the
   list goes on, and `commitList` may print up to 1 MB. Without a default branch, only a base picked in
   Changes lists any.
+
+Uncommitted and Changes show a new file your VCS does not track yet only if the patch adds it,
+as Git's patch adds a new file: many tools leave untracked files out of their diff.
 
 A patch prints nothing but file sections, each with Git's `a/` and `b/` path prefixes, up to
 10 MB; anything else fails the view and shows on the plugin's row. Print an `index` line in each section
@@ -189,8 +200,9 @@ When a project is a subfolder of the repository, a new worktree's thread works i
 subfolder of the new checkout.
 
 Storage cleanup removes a plugin's worktrees as it does Git's, when their thread is deleted,
-inactive or settled. The merged and unchanged rules need Git history, so they do not apply. A
-worktree stays when:
+inactive or settled. **Delete merged worktrees** applies when a host plugin serves the repository
+and says the branch's pull request merged. The unchanged rule needs Git history, so it does not
+apply. A worktree stays when:
 
 - `status` lists a file, except one marked `"untracked": true` when cleanup keeps worktrees only
   for tracked changes.
@@ -204,7 +216,9 @@ worktree stays when:
   decides there.
 - Its thread is still live and the plugin cannot bring it back. A thread's next turn checks its
   branch out again with `worktreeAttach`, so the repository's `refList` must still list that
-  branch. Without both commands, cleanup removes only a deleted thread's worktree.
+  branch. Without both commands, cleanup removes only a deleted thread's worktree. If your VCS
+  keeps a worktree's branch inside the worktree, have `refList` list every checkout's branches
+  and have `worktreeRemove` keep the branch where `worktreeAttach` finds it.
 
 ### Checkpoints
 
@@ -261,3 +275,113 @@ process.stdout.write(JSON.stringify({ ref: branch || null, files }));
 ```
 
 Make scripts executable (`chmod +x bin/*.mjs`) before you import the folder.
+
+## Host plugins
+
+A host plugin adds a pull request host T3 Code does not ship. T3 Code creates a pull request on
+it, finds the pull request of a thread's branch and knows when it merged, and shows links to it
+with the host's icons. Its pull requests open in the browser on every client: there is no view
+of them inside T3 Code yet.
+
+```jsonc
+{
+  "protocol": "t3-plugin/1",
+  "kind": "host",
+  "id": "myhost",
+  "label": "MyHost",
+  "icon": "icon.svg",
+  "changeRequestIcon": "change-request.svg",
+  "check": ["./bin/check.mjs"],
+  "vcs": ["myvcs"],
+  "remotes": { "match": "^myvcs://(?<repository>[^/]+)$" },
+  "webUrl": "https://review.example.com",
+  "changeRequestUrl": "{webUrl}/review/{number}",
+  "changeRequest": { "singular": "pull request", "plural": "pull requests", "shortLabel": "PR" },
+  "body": { "authoringHint": "hint.md" },
+  "commands": {
+    "createChangeRequest": ["./bin/create.mjs", "{base}", "{title}", "{bodyFile}"],
+    "findByBranch": ["./bin/find.mjs", "{remoteBranch}"],
+  },
+}
+```
+
+The rules for `id`, commands, placeholders, timeouts and output are the ones for a VCS plugin,
+except that a host's commands have no `{repositoryRoot}` and `createChangeRequest` runs as long
+as it needs. An `id` cannot be a host T3 Code ships,
+such as `github`, or another installed plugin's.
+
+- `vcs` lists the VCS kinds whose repositories the host serves: `git`, or a VCS plugin's `id`.
+  With `git`, it adds a Git host.
+- `remotes.match` is a regular expression tested against each of the repository's remotes. A
+  remote it matches makes the host the repository's. For Git that is the remote's URL. For a
+  VCS plugin it is what `remoteList` prints. Its named groups, such as `repository`, become
+  placeholders in the host's commands. Name groups with letters only. Keep the pattern plain:
+  it is tested against every remote, and one that backtracks, such as a repeated group inside
+  a repeated group, stalls T3 Code on a long remote. Keep two host plugins
+  that serve the same VCS from matching the same remote: which of them gets the repository is
+  then not defined. A host T3 Code ships keeps the remotes it recognizes, whatever a plugin's
+  pattern matches. A forge on a host name of your own, such as a self-hosted GitLab, is
+  recognized only by asking its CLI, and a pattern that matches its remotes takes them first:
+  keep the pattern to the host's own remotes. On Git, the remote named `origin` decides the host, as it does for those
+  hosts, and a remote is matched only when it names a host: a URL or `user@host:path`.
+- `webUrl` is the host's address in the browser. Links come from it and from `changeRequestUrl`,
+  never from the remote's address or from what a command prints, and the repository is listed
+  under its host name. One host name has one host: a second plugin for it is refused, and a
+  plugin must not take the host name of a forge T3 Code serves itself, such as a self-hosted
+  GitLab.
+- `changeRequestUrl` starts with `{webUrl}`, contains `{number}`, and may contain
+  `{repository}`. T3 Code builds a pull request's link from it and recognizes a pasted link by
+  it. Leave `{repository}` out when the host numbers pull requests across repositories. With
+  it, `remotes.match` needs a group named `repository`: the repository's path on the host,
+  which every remote the pattern matches must name. Repository paths are compared without
+  regard to case. A path the link cannot carry as it is, such as one with `..` in it or `&` in
+  a query, gets no link, and no pull request is created for it.
+- `icon` is the host's mark, shown in Settings and on links to the host. `changeRequestIcon` is
+  optional and marks links to its pull requests. Both follow
+  the rules for a VCS plugin's icon.
+- `changeRequest` names what the host calls a pull request. Without it, T3 Code says "pull
+  request" and "PR". T3 Code's own sentences know "pull request", "merge request" and "change
+  request"; any other name reads as "pull request" there.
+- `body.authoringHint` names a Markdown file in the plugin folder, at most 16 KB, that says how
+  to write in the host's format. T3 Code gives it to the model that writes a pull request's
+  title and body, next to the repository's own template. T3 Code knows no place to read a
+  pull request template from for a plugin host, so describe the expected shape in the hint.
+
+| Command               | Placeholders                                                   | Prints                                                                                                                 |
+| --------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `check` (required)    |                                                                | As for a VCS plugin.                                                                                                   |
+| `createChangeRequest` | `{base}`, `{title}`, `{bodyFile}`, `{remoteBranch}`, `{draft}` | `{ "number", "url" }`. `{bodyFile}` holds the body. `{draft}` is `true` or `false`; without it, drafts are refused.    |
+| `findByBranch`        | `{remoteBranch}`                                               | `{ "number", "url", "state": "open" \| "merged" \| "closed", "title"?, "base"?, "files"? }` for the branch, or `null`. |
+
+Both commands run in the thread's worktree, or in the project folder when the thread has none,
+and are optional: without `createChangeRequest` the
+host only finds pull requests, and without `findByBranch` T3 Code does not know a branch's pull
+request or whether it merged. A `title` longer than 512 characters is cut. `{remoteBranch}` is the branch's name on the remote for Git, and the
+branch name T3 Code knows for a VCS plugin: map it in your script if the remote names it
+differently. `findByBranch` is asked again as the thread works, so keep it quick. Its optional
+`files` is every file the pull request changes, as `{ "path", "additions", "deletions" }`: with
+it, a thread's pull request shows how many files and lines it changes, split into code, tests,
+docs and the rest. Leave it out when counting is slow; a list of more than 5,000 files is not
+counted. Both
+commands get a branch name and nothing that says where it was pushed, so on Git a branch pushed to another repository
+than `origin`'s, such as a fork or a mirror, gets no pull request found or created.
+`remotes.match` tells the two apart, so let it match every spelling of the repository's remote,
+HTTPS and SSH alike. Without a `repository` group, a remote's host and path name the
+repository, whatever its login or port. A branch whose pushes are set to go to another remote
+(`pushRemote`) counts as pushed there. When the checkout has a remote named `upstream`, T3 Code
+takes that repository as the project's, and a pull request found in `origin`'s is not linked to
+the thread, unless the host numbers pull requests across repositories. T3 Code links a thread to its branch's pull request when it first
+finds it open, and follows the thread's own branch: a pull request in a repository the project
+only tracks is not linked, whether T3 Code found it or created it there. A host reports no
+time for a merge or a close, so T3 Code takes the moment it first saw one on a linked pull
+request. A pull request it first finds already merged or closed is not linked, and does not
+settle its thread. A host also reports no commit for a pull request, so on a Git repository
+**Delete merged worktrees** removes a worktree only when its branch is in the default branch:
+a squash or rebase merge is not recognized there.
+
+For a VCS plugin's repository, **Create PR** pushes the branch when it has unpushed work, then
+opens the pull request against the branch `refList` marks as default. T3 Code does not read
+the branch's diff for it, so the title and body are written from the thread, the `log`
+subjects, and the changes the same action commits.
+Report `aheadOfDefaultCount` in `status` to offer **Create PR** only when the branch has commits
+of its own; without it, the action is offered on every branch but the default one.

@@ -20,6 +20,7 @@ import {
 import { Transform } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { ReactRenderer } from "@tiptap/react";
+import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { isPrivateNetworkHost, normalizeHostname } from "@t3tools/shared/hostClassification";
 
 import { MarkdownLinkFavicon } from "~/components/chat/MarkdownExternalLink";
@@ -82,16 +83,22 @@ function linkHost(href: string): string | null {
   }
 }
 
+interface LinkStart {
+  readonly pos: number;
+  readonly host: string;
+  readonly href: string;
+}
+
 /** Where each link starts, for the favicon drawn before its label. */
-function linkStarts(doc: ProseMirrorNode): { pos: number; host: string }[] {
-  const starts: { pos: number; host: string }[] = [];
+function linkStarts(doc: ProseMirrorNode): LinkStart[] {
+  const starts: LinkStart[] = [];
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return true;
     let previous: unknown = null;
     node.forEach((child, offset) => {
       const href = child.marks.find((mark) => mark.type.name === "link")?.attrs.href ?? null;
       const host = typeof href === "string" && href !== previous ? linkHost(href) : null;
-      if (host) starts.push({ pos: pos + 1 + offset, host });
+      if (host) starts.push({ pos: pos + 1 + offset, host, href });
       previous = href;
     });
     return false;
@@ -103,15 +110,15 @@ const faviconKey = new PluginKey<DecorationSet>("composer-link-favicons");
 
 function faviconPlugin(editor: Editor): Plugin<DecorationSet> {
   const renderers = new WeakMap<Node, ReactRenderer>();
-  const widgets = (starts: { pos: number; host: string }[]) =>
-    starts.map(({ pos, host }) =>
+  const widgets = (starts: LinkStart[]) =>
+    starts.map(({ pos, host, href }) =>
       Decoration.widget(
         pos,
         () => {
           // The same icon a sent message shows, rendered through the editor's portals.
           const renderer = new ReactRenderer(MarkdownLinkFavicon, {
             editor,
-            props: { host },
+            props: { host, href },
             as: "span",
             className: "composer-link-favicon",
           });
@@ -122,8 +129,13 @@ function faviconPlugin(editor: Editor): Plugin<DecorationSet> {
         {
           // After the caret at the link's start, which sits outside the link.
           side: 1,
-          // Same host, same icon: an unchanged widget keeps its element.
-          key: `composer-link-favicon:${host}`,
+          // Same host, same icon: an unchanged widget keeps its element. A host plugin marks
+          // its change requests with an icon of their own.
+          key: `composer-link-favicon:${host}:${
+            sourceControlClients.findByChangeRequestUrl(href)?.changeRequestIconSvg === undefined
+              ? ""
+              : "change-request"
+          }`,
           ignoreSelection: true,
           destroy: (node) => renderers.get(node)?.destroy(),
         },
@@ -141,7 +153,7 @@ function faviconPlugin(editor: Editor): Plugin<DecorationSet> {
         const links = faviconKey.getState(state);
         const hidden = hiddenSourceLinkStarts(state).flatMap(({ pos, href }) => {
           const host = linkHost(href);
-          return host ? [{ pos, host }] : [];
+          return host ? [{ pos, host, href }] : [];
         });
         return hidden.length > 0 ? links?.add(state.doc, widgets(hidden)) : links;
       },
