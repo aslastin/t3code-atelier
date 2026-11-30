@@ -100,8 +100,8 @@ export function createProjectEnvironmentAtoms<R, E>(
       Atom.withLabel(`environment-data:projects:optimistic-file:${key}`),
     ),
   );
-  // Atelier fork: bumped after a Files panel action, so no cached read of a path that was
-  // created, moved or deleted, or that sits in such a folder, is shown as current.
+  // Atelier fork: bumped after a Files panel action, so no cached read or search result of a path
+  // that was created, moved or deleted, or that sits in such a folder, is shown as current.
   const fileEntriesRevisionFamily = Atom.family((key: string) =>
     Atom.make(0).pipe(
       Atom.keepAlive,
@@ -164,6 +164,7 @@ export function createProjectEnvironmentAtoms<R, E>(
       label: "environment-data:projects:search-entries",
       tag: WS_METHODS.projectsSearchEntries,
       staleTimeMs: 15_000,
+      refreshTrigger: ({ environmentId, input }) => fileEntriesRevision(environmentId, input.cwd),
       execute: (input) =>
         fileMetadata.seedAfterRead(
           request(WS_METHODS.projectsSearchEntries, input),

@@ -169,7 +169,7 @@ async function settleFailure(
   }
 }
 
-/** A cached read of a created, moved or deleted path, or of one below it, describes another file. */
+/** Cached reads and searches of created, moved or deleted paths, or of ones below, are stale. */
 function forgetFileReads(workspace: FileEntryWorkspace): void {
   appAtomRegistry.update(
     projectEnvironment.fileEntriesRevision(workspace.environmentId, workspace.cwd),

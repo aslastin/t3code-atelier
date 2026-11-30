@@ -414,7 +414,6 @@ export default function FileBrowserPanel({
         }
         // The folder as it is on disk now, whatever the action managed to do.
         void load(parentFolder(destinationPath), true);
-        if (query.trim()) pathSearch.refresh();
       })();
     },
   );
@@ -468,10 +467,7 @@ export default function FileBrowserPanel({
       const name = relativePath.slice(relativePath.lastIndexOf("/") + 1);
       showEntryError(gt("Couldn't delete {name}", { name }), outcome.message);
     }
-    if (outcome._tag !== "cancelled") {
-      void load(parentFolder(relativePath), true);
-      if (query.trim()) pathSearch.refresh();
-    }
+    if (outcome._tag !== "cancelled") void load(parentFolder(relativePath), true);
   };
 
   const entryMenuItems = (isDirectory: boolean): ContextMenuItem<EntryAction>[] =>
