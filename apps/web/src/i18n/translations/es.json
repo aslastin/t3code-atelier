@@ -2080,6 +2080,7 @@
     },
     "\"…"
   ],
+  "3387ecea093b2823": "Selecciona para reintentar",
   "56e6fbe10a08dead": [
     "Obtener ramas que empiezan por \"",
     {
@@ -12294,6 +12295,8 @@
   "c0e287e4508ed785": "Alternar barra lateral",
   "2a3ca8b87905bb05": "La API del portapapeles no está disponible al copiar el mensaje de error.",
   "a9b66b244a71f217": "No se pudo copiar el mensaje de error al portapapeles.",
+  "0a29eabd90ceb994": "Error completo copiado",
+  "ee9ede298c25a831": "Copiar error completo",
   "35062fc45c2b1216": "Error copiado",
   "63790659557f315e": "Mostrar detalles",
   "7423eb22b2f1768f": "Notificaciones",

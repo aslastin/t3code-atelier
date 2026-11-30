@@ -2080,6 +2080,7 @@
     },
     "\"…"
   ],
+  "3387ecea093b2823": "Selecione para tentar de novo",
   "56e6fbe10a08dead": [
     "Buscar branches que começam com \"",
     {
@@ -12300,6 +12301,8 @@
   "c0e287e4508ed785": "Alternar barra lateral",
   "2a3ca8b87905bb05": "A API da área de transferência não está disponível ao copiar a mensagem de erro.",
   "a9b66b244a71f217": "Falha ao copiar a mensagem de erro para a área de transferência.",
+  "0a29eabd90ceb994": "Erro completo copiado",
+  "ee9ede298c25a831": "Copiar erro completo",
   "35062fc45c2b1216": "Erro copiado",
   "63790659557f315e": "Mostrar detalhes",
   "7423eb22b2f1768f": "Notificações",

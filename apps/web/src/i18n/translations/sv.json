@@ -2080,6 +2080,7 @@
     },
     "”…"
   ],
+  "3387ecea093b2823": "Välj för att försöka igen",
   "56e6fbe10a08dead": [
     "Hämta grenar som börjar med ”",
     {
@@ -12308,6 +12309,8 @@
   "c0e287e4508ed785": "Växla sidofält",
   "2a3ca8b87905bb05": "Urklipps-API:t är inte tillgängligt vid kopiering av felmeddelandet.",
   "a9b66b244a71f217": "Kunde inte kopiera felmeddelandet till urklipp.",
+  "0a29eabd90ceb994": "Hela felet kopierat",
+  "ee9ede298c25a831": "Kopiera hela felet",
   "35062fc45c2b1216": "Felet kopierades",
   "63790659557f315e": "Visa detaljer",
   "7423eb22b2f1768f": "Aviseringar",

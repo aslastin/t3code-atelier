@@ -2079,6 +2079,7 @@
     },
     "“ beginnen, werden abgerufen…"
   ],
+  "3387ecea093b2823": "Zum erneuten Versuch auswählen",
   "56e6fbe10a08dead": [
     "Zweige abrufen, die mit „",
     {
@@ -12301,6 +12302,8 @@
   "c0e287e4508ed785": "Seitenleiste umschalten",
   "2a3ca8b87905bb05": "Die Zwischenablage-API ist beim Kopieren der Fehlermeldung nicht verfügbar.",
   "a9b66b244a71f217": "Die Fehlermeldung konnte nicht in die Zwischenablage kopiert werden.",
+  "0a29eabd90ceb994": "Vollständigen Fehler kopiert",
+  "ee9ede298c25a831": "Vollständigen Fehler kopieren",
   "35062fc45c2b1216": "Fehler kopiert",
   "63790659557f315e": "Details anzeigen",
   "7423eb22b2f1768f": "Benachrichtigungen",

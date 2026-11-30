@@ -9,7 +9,7 @@ import {
   type VcsStatusLocalResult,
 } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
-import { CloudDownloadIcon } from "lucide-react";
+import { CircleAlertIcon, CloudDownloadIcon } from "lucide-react";
 import { useState, type SyntheticEvent } from "react";
 
 import { useEnvironmentScope } from "~/state/session";
@@ -38,25 +38,39 @@ export function useFetchRefsByPrefix(input: {
   const fetchRefs = useAtomCommand(vcsEnvironment.fetchRefs, { reportFailure: false });
   // One fetch per checkout: a picker that moves to another one can fetch there meanwhile.
   const [pending, setPending] = useState<ReadonlyMap<string, string>>(() => new Map());
+  // The last failure per checkout, shown in the row while the search still names its prefix:
+  // the picker stays open over the toast.
+  const [failures, setFailures] = useState<
+    ReadonlyMap<string, { readonly prefix: string; readonly message: string }>
+  >(() => new Map());
   const checkout = environmentId === null || cwd === null ? null : `${environmentId}\0${cwd}`;
   const prefix =
     checkout !== null && canFetch ? vcsFetchRefsPrefix(input.status, input.query) : null;
   const pendingPrefix = checkout === null ? null : (pending.get(checkout) ?? null);
+  const failure = checkout === null ? undefined : failures.get(checkout);
   const fetch = () => {
     if (environmentId === null || cwd === null || checkout === null) return;
     if (prefix === null || pendingPrefix !== null) return;
+    const without = <V,>(current: ReadonlyMap<string, V>) => {
+      const next = new Map(current);
+      next.delete(checkout);
+      return next;
+    };
+    setFailures(without);
     setPending((current) => new Map(current).set(checkout, prefix));
     void fetchRefs({ environmentId, input: { cwd, refPrefix: prefix } }).then((result) => {
-      setPending((current) => {
-        const next = new Map(current);
-        next.delete(checkout);
-        return next;
-      });
+      setPending(without);
       if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+      const error = squashAtomCommandFailure(result);
+      const message = toBranchActionErrorMessage(error);
+      setFailures((current) => new Map(current).set(checkout, { prefix, message }));
       toastManager.add({
         type: "error",
         title: gt('Could not fetch branches starting with "{prefix}"', { prefix }),
-        description: toBranchActionErrorMessage(squashAtomCommandFailure(result)),
+        description: message,
+        data: {
+          copyErrorText: error instanceof Error && error.message !== "" ? error.message : message,
+        },
       });
     });
   };
@@ -66,6 +80,8 @@ export function useFetchRefsByPrefix(input: {
     prefix,
     /** The fetch running in this checkout, whatever the search says now. */
     pendingPrefix,
+    /** Why the last fetch of this prefix failed; selecting the row again retries it. */
+    failureMessage: failure !== undefined && failure.prefix === prefix ? failure.message : null,
     fetch,
   };
 }
@@ -79,6 +95,7 @@ export function FetchRefsPickerItem({
   index,
   prefix,
   pendingPrefix,
+  failureMessage,
   onFetch,
   className,
 }: {
@@ -86,6 +103,7 @@ export function FetchRefsPickerItem({
   index?: number;
   prefix: string;
   pendingPrefix: string | null;
+  failureMessage: string | null;
   onFetch: () => void;
   className?: string;
 }) {
@@ -105,20 +123,31 @@ export function FetchRefsPickerItem({
     >
       {pendingPrefix !== null ? (
         <Spinner size="sm" tone="muted" aria-hidden />
+      ) : failureMessage !== null ? (
+        <CircleAlertIcon aria-hidden className="size-3.5 shrink-0 text-destructive" />
       ) : (
         <CloudDownloadIcon aria-hidden className="size-3.5 text-muted-foreground" />
       )}
-      <span className="min-w-0 truncate">
-        {pendingPrefix !== null ? (
+      {pendingPrefix !== null ? (
+        <span className="min-w-0 truncate">
           <T>
             Fetching branches starting with &quot;<Var>{pendingPrefix}</Var>&quot;…
           </T>
-        ) : (
+        </span>
+      ) : failureMessage !== null ? (
+        <span className="min-w-0 whitespace-normal break-words">
+          <span className="block text-destructive-foreground">{failureMessage}</span>
+          <span className="block text-muted-foreground text-xs">
+            <T>Select to try again</T>
+          </span>
+        </span>
+      ) : (
+        <span className="min-w-0 truncate">
           <T>
             Fetch branches starting with &quot;<Var>{prefix}</Var>&quot;
           </T>
-        )}
-      </span>
+        </span>
+      )}
     </ComboboxItem>
   );
 }

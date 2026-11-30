@@ -2080,6 +2080,7 @@
     },
     "\"…"
   ],
+  "3387ecea093b2823": "Select to try again",
   "56e6fbe10a08dead": [
     "Fetch branches starting with \"",
     {
@@ -12310,6 +12311,8 @@
   "c0e287e4508ed785": "Toggle Sidebar",
   "2a3ca8b87905bb05": "Clipboard API is unavailable while copying error-message.",
   "a9b66b244a71f217": "Failed to copy error-message to the clipboard.",
+  "0a29eabd90ceb994": "Copied full error",
+  "ee9ede298c25a831": "Copy full error",
   "35062fc45c2b1216": "Copied error",
   "63790659557f315e": "Show details",
   "7423eb22b2f1768f": "Notifications",

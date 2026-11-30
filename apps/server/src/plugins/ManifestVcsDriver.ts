@@ -101,7 +101,12 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
         operation: `${kind}.${operation}`,
         command: operation,
         cwd,
-        detail: error._tag === "VcsUnsupportedOperationError" ? error.detail : error.message,
+        // A failed command's reason is its last stderr line, as the plugin guide promises; the
+        // script path and exit code stay in the cause.
+        detail:
+          error._tag === "VcsUnsupportedOperationError" || error._tag === "VcsProcessExitError"
+            ? error.detail
+            : error.message,
         cause: error,
       });
 

@@ -823,6 +823,7 @@ export function BranchToolbarBranchSelector({
           value={itemValue}
           prefix={fetchRefsByPrefix.prefix}
           pendingPrefix={fetchRefsByPrefix.pendingPrefix}
+          failureMessage={fetchRefsByPrefix.failureMessage}
           onFetch={() => selectPickerItem(itemValue)}
         />
       );

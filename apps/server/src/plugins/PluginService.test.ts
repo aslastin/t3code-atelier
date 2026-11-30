@@ -824,9 +824,17 @@ describe("ManifestVcsDriver", () => {
           );
           assert.include(refused.message, "cannot start branch names");
         }
+        // A failure reads as the plugin's last stderr line, without its script path and folder.
+        NodeFS.writeFileSync(`${repository}/.kite/offline`, "");
+        const offline = yield* workflow.fetchRefs!({
+          cwd: repository,
+          refPrefix: "users/bob/",
+        }).pipe(Effect.flip);
+        assert.strictEqual(offline.detail, "Kite cannot reach the server");
+        NodeFS.rmSync(`${repository}/.kite/offline`);
         assert.deepStrictEqual(
           fakeCalls(repository).filter((call) => call.startsWith("fetch-re")),
-          ["fetch-refs users/alice/f", "fetch-remote"],
+          ["fetch-refs users/alice/f", "fetch-remote", "fetch-refs users/bob/"],
         );
       }).pipe(Effect.provide(layer), Effect.scoped),
   );

@@ -2080,6 +2080,7 @@
     },
     " »…"
   ],
+  "3387ecea093b2823": "Sélectionnez pour réessayer",
   "56e6fbe10a08dead": [
     "Récupérer les branches commençant par « ",
     {
@@ -12299,6 +12300,8 @@
   "c0e287e4508ed785": "Afficher ou masquer la barre latérale",
   "2a3ca8b87905bb05": "L’API Presse-papiers n’est pas disponible pour copier le message d’erreur.",
   "a9b66b244a71f217": "Impossible de copier le message d’erreur dans le presse-papiers.",
+  "0a29eabd90ceb994": "Erreur complète copiée",
+  "ee9ede298c25a831": "Copier l’erreur complète",
   "35062fc45c2b1216": "Erreur copiée",
   "63790659557f315e": "Afficher les détails",
   "7423eb22b2f1768f": "Notifications",

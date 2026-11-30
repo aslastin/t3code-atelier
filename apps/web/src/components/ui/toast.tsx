@@ -44,6 +44,8 @@ export type ThreadToastData = {
   onClose?: (() => void) | undefined;
   dismissAfterVisibleMs?: number;
   hideCopyButton?: boolean;
+  /** What the copy button copies, when the description is a shortened error. */
+  copyErrorText?: string;
   additionalActions?: ReadonlyArray<{
     id: string;
     props: ComponentPropsWithoutRef<"button">;
@@ -143,7 +145,7 @@ function handleToastDismissClick(
   manager.close(toastId);
 }
 
-function CopyErrorButton({ text }: { text: string }) {
+function CopyErrorButton({ text, full }: { text: string; full: boolean }) {
   const { copyToClipboard, isCopied } = useCopyToClipboard({
     target: {
       target: "error-message",
@@ -152,7 +154,13 @@ function CopyErrorButton({ text }: { text: string }) {
     },
   });
   const gt = useGT();
-  const label = isCopied ? gt("Copied error") : gt("Copy error");
+  const label = full
+    ? isCopied
+      ? gt("Copied full error")
+      : gt("Copy full error")
+    : isCopied
+      ? gt("Copied error")
+      : gt("Copy error");
 
   return (
     <Tooltip>
@@ -330,7 +338,7 @@ function deriveToastBodyDescriptor(toast: {
     toast.data?.secondaryActionVariant ?? "outline";
   const copyErrorText =
     toast.type === "error" && typeof toast.description === "string" && !toast.data?.hideCopyButton
-      ? toast.description
+      ? (toast.data?.copyErrorText ?? toast.description)
       : null;
   const hasAdditionalActions = (toast.data?.additionalActions?.length ?? 0) > 0;
   const hasSecondaryAction = toast.data?.secondaryActionProps !== undefined;
@@ -420,7 +428,9 @@ function ToastBodyContent({
             stackedActionLayout ? "w-full justify-end" : "shrink-0",
           )}
         >
-          {copyErrorText !== null ? <CopyErrorButton text={copyErrorText} /> : null}
+          {copyErrorText !== null ? (
+            <CopyErrorButton text={copyErrorText} full={toastData?.copyErrorText !== undefined} />
+          ) : null}
           {additionalActions.map(({ id, props: { className, ...props } }) => (
             <Button
               {...props}

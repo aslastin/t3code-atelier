@@ -117,6 +117,7 @@ import { createGitDiffFileContentsLoader } from "../lib/diffFileContents";
 
 import { observeIntersection } from "~/lib/observeIntersection";
 import { useReviewFilePatches } from "./diffs/useReviewFilePatches";
+import { BranchNameTooltip } from "./BranchNameTooltip";
 import { FetchRefsPickerItem, useFetchRefsByPrefix } from "./FetchRefsPickerItem";
 import { DiffFileLoadingBoundary } from "./diffs/DiffFileLoadingBoundary";
 import { DiffFileStatus } from "./diffs/DiffFileStatus";
@@ -1431,7 +1432,9 @@ export default function DiffPanel({
                         value={item}
                       >
                         <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_2rem] items-center overflow-hidden">
-                          <span className="block min-w-0 truncate pe-2">{choice.label}</span>
+                          <BranchNameTooltip name={choice.label}>
+                            <span className="block min-w-0 truncate pe-2">{choice.label}</span>
+                          </BranchNameTooltip>
                           {hasBoth ? (
                             <div
                               className="flex justify-end"
@@ -1479,6 +1482,7 @@ export default function DiffPanel({
                       value={fetchRefsItemValue}
                       prefix={fetchRefsByPrefix.prefix}
                       pendingPrefix={fetchRefsByPrefix.pendingPrefix}
+                      failureMessage={fetchRefsByPrefix.failureMessage}
                       onFetch={fetchRefsByPrefix.fetch}
                       className="w-full min-w-0"
                     />

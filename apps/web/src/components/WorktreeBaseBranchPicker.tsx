@@ -142,6 +142,7 @@ export function WorktreeBaseBranchPicker({
               index={index}
               prefix={fetchRefsByPrefix.prefix}
               pendingPrefix={fetchRefsByPrefix.pendingPrefix}
+              failureMessage={fetchRefsByPrefix.failureMessage}
               onFetch={fetchRefsByPrefix.fetch}
             />
           );
