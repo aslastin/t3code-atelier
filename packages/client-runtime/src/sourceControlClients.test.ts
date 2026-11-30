@@ -450,34 +450,38 @@ describe("sourceControlClients.findByPublicDomain", () => {
 describe("sourceControlClientsAtom", () => {
   it("gives a new value when a host plugin comes or goes, so a kept result is read again", () => {
     const registry = AtomRegistry.make();
-    const unmount = registry.mount(sourceControlClientsAtom);
+    registry.mount(sourceControlClientsAtom);
     const url = "https://perch.example/nest/review/7";
     const find = (clients: typeof sourceControlClients) =>
       clients.findByChangeRequestUrl(url)?.label;
-    const before = registry.get(sourceControlClientsAtom);
-    expect(find(before)).toBeUndefined();
-    sourceControlClients.setHostPlugins("finder-test", [
-      {
-        id: SourceControlProviderKind.make("perch"),
-        label: "Perch",
-        vcs: ["kite"],
-        remoteMatch: "^kite://(?<repository>.+)$",
-        webUrl: "https://perch.example",
-        changeRequestUrl: "{webUrl}/{repository}/review/{number}",
-        iconSvg: null,
-        changeRequestIconSvg: null,
-      },
-    ]);
-    const added = registry.get(sourceControlClientsAtom);
-    expect(added).not.toBe(before);
-    expect(find(added)).toBe("Perch");
-    // A value a component still holds keeps what it read: only the new one sees the change.
-    expect(find(before)).toBeUndefined();
-    sourceControlClients.setHostPlugins("finder-test", []);
-    const removed = registry.get(sourceControlClientsAtom);
-    expect(removed).not.toBe(added);
-    expect(find(removed)).toBeUndefined();
-    unmount();
+    try {
+      const before = registry.get(sourceControlClientsAtom);
+      expect(find(before)).toBeUndefined();
+      sourceControlClients.setHostPlugins("finder-test", [
+        {
+          id: SourceControlProviderKind.make("perch"),
+          label: "Perch",
+          vcs: ["kite"],
+          remoteMatch: "^kite://(?<repository>.+)$",
+          webUrl: "https://perch.example",
+          changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+          iconSvg: null,
+          changeRequestIconSvg: null,
+        },
+      ]);
+      const added = registry.get(sourceControlClientsAtom);
+      expect(added).not.toBe(before);
+      expect(find(added)).toBe("Perch");
+      // A value a component still holds keeps what it read: only the new one sees the change.
+      expect(find(before)).toBeUndefined();
+      sourceControlClients.setHostPlugins("finder-test", []);
+      const removed = registry.get(sourceControlClientsAtom);
+      expect(removed).not.toBe(added);
+      expect(find(removed)).toBeUndefined();
+    } finally {
+      sourceControlClients.setHostPlugins("finder-test", []);
+      registry.dispose();
+    }
   });
 });
 

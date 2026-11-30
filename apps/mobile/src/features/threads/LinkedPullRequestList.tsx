@@ -14,8 +14,8 @@ import {
 import { useGT, useMessages } from "gt-react-native";
 import { memo, useMemo } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
-import { SvgXml } from "react-native-svg";
 
+import { HostPluginChangeRequestMark } from "../../components/HostPluginChangeRequestMark";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
@@ -167,11 +167,7 @@ export const LinkedPullRequestRow = memo(function LinkedPullRequestRow(props: {
       >
         <View className="flex-row items-center gap-1.5">
           {snapshot?.author ? <PullRequestAvatar actor={snapshot.author} size={16} /> : null}
-          {markSvg ? (
-            <View className="size-3">
-              <SvgXml xml={markSvg} width="100%" height="100%" />
-            </View>
-          ) : null}
+          <HostPluginChangeRequestMark url={link.url} size={12} />
           <Text className="min-w-0 shrink text-xs text-foreground-muted" numberOfLines={1}>
             {link.repository}
           </Text>

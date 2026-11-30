@@ -137,9 +137,8 @@ export function ThreadDetailsPrRow({
   // Atelier fork: a host plugin's pull request cannot be read by the server, only found by its
   // branch, so the row shows what status found and asks for no detail.
   const url = linkUrl ?? pr?.url;
-  const pluginHost =
-    (url === undefined ? undefined : clients.findByChangeRequestUrl(url)) ??
-    clients.find(project?.repositoryIdentity?.provider ?? "");
+  const urlHost = url === undefined ? undefined : clients.findByChangeRequestUrl(url);
+  const pluginHost = urlHost ?? clients.find(project?.repositoryIdentity?.provider ?? "");
   const markHost = useChangeRequestMarkHost(url);
   const markId = useId();
   const opensInBrowser = pluginHost?.changeRequestsOpenInBrowser === true;
@@ -172,8 +171,10 @@ export function ThreadDetailsPrRow({
   const checksQuery = useEnvironmentQueryRefresh(checksAtom);
   const checksAreNewer = useEnvironmentQueryIsNewer(checksAtom, detailAtom);
   const detail = resolvePullRequestDetailChecks(detailData, checksData, checksAreNewer);
-  const terminology = clients.get(
-    detail?.provider ?? project?.repositoryIdentity?.provider,
+  // The row's own host names its kind when the server has read nothing: the project may be on another.
+  const terminology = (
+    (detail === null ? urlHost : undefined) ??
+    clients.get(detail?.provider ?? project?.repositoryIdentity?.provider)
   ).changeRequest;
   const term = changeRequestTermKind(terminology);
   const open = reference !== null && (detail?.state ?? pr?.state) === "open";

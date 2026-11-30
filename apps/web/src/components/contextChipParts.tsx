@@ -3,6 +3,7 @@ import { useGT } from "gt-react";
 import { CircleDashedIcon, FilmIcon, ImageIcon } from "lucide-react";
 import {
   useEffect,
+  useId,
   useState,
   type ComponentProps,
   type CSSProperties,
@@ -117,6 +118,7 @@ export function PullRequestChip(props: {
     props.metadata.state === "open" && props.metadata.isDraft ? "draft" : props.metadata.state;
   const StateIcon = PULL_REQUEST_STATE_PRESENTATION[displayState].Icon;
   const markHost = useChangeRequestMarkHost(props.metadata.url);
+  const markId = useId();
   const button = (
     <ContextChip
       kind={props.kind}
@@ -126,13 +128,16 @@ export function PullRequestChip(props: {
         label: props.label,
         title: props.metadata.title,
       })}
+      aria-describedby={markHost ? markId : undefined}
       data-markdown-copy={props.copyMarkdown}
       onClick={(event) => props.onOpen(event, props.metadata.url)}
       onAuxClick={(event) => props.onOpen(event, props.metadata.url)}
     >
       <StateIcon />
       <ContextChipLabel>{props.label}</ContextChipLabel>
-      {markHost ? <HostPluginChangeRequestMark host={markHost} className="size-[1em]" /> : null}
+      {markHost ? (
+        <HostPluginChangeRequestMark host={markHost} id={markId} className="size-[1em]" />
+      ) : null}
     </ContextChip>
   );
   if (previewTarget !== null) {
