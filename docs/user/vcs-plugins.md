@@ -176,7 +176,7 @@ The diff panel shows each turn's diff, and these views when their commands exist
   Changes lists any.
 
 Uncommitted and Changes show a new file your VCS does not track yet only if the patch adds it,
-as a `new file mode` section: many tools leave untracked files out of their diff.
+as Git's patch adds a new file: many tools leave untracked files out of their diff.
 
 A patch prints nothing but file sections, each with Git's `a/` and `b/` path prefixes, up to
 10 MB; anything else fails the view and shows on the plugin's row. Print an `index` line in each section
@@ -368,11 +368,14 @@ repository, whatever its login or port. A branch whose pushes are set to go to a
 takes that repository as the project's, and a pull request found in `origin`'s is not linked to
 the thread, unless the host numbers pull requests across repositories. T3 Code links a thread to its branch's pull request when it first
 finds it open, and follows the thread's own branch: a pull request in a repository the project
-only tracks is not linked, whether T3 Code found it or created it there.
+only tracks is not linked, whether T3 Code found it or created it there. A host reports no
+time for a merge or a close, so T3 Code takes the moment it first saw one on a linked pull
+request. A pull request it first finds already merged or closed is not linked, and does not
+settle its thread.
 
 For a VCS plugin's repository, **Create PR** pushes the branch when it has unpushed work, then
-opens the pull request against the branch `refList` marks as default. T3 Code cannot read a
-branch's diff there, so the title and body are written from the thread, the `log` subjects, and
-the changes the same action commits.
+opens the pull request against the branch `refList` marks as default. T3 Code does not read
+the branch's diff for it, so the title and body are written from the thread, the `log`
+subjects, and the changes the same action commits.
 Report `aheadOfDefaultCount` in `status` to offer **Create PR** only when the branch has commits
 of its own; without it, the action is offered on every branch but the default one.

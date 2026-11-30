@@ -39,7 +39,6 @@ import { TestClock } from "effect/testing";
 
 import * as GitManager from "../git/GitManager.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ServerActivation from "../serverActivation.ts";
@@ -585,8 +584,6 @@ interface HarnessOptions {
   readonly branchPullRequest?: GitManager.GitManager["Service"]["branchPullRequest"];
   readonly pullRequestSummary?: PullRequestService.PullRequestService["Service"]["summary"];
   readonly existingWorktreePaths?: ReadonlyArray<string>;
-  /** Folders a VCS plugin answers for. */
-  readonly pluginWorktreePaths?: ReadonlyArray<string>;
   readonly unreadablePaths?: ReadonlyArray<string>;
   readonly onDispatch?: (command: AutoSettleCommand) => Effect.Effect<void>;
   readonly onScriptRun?: (
@@ -739,10 +736,6 @@ const makeHarness = Effect.fn("makeThreadSettlementHarness")(function* (options:
     Layer.mock(GitManager.GitManager)({
       branchPullRequest,
       invalidateStatus: (cwd) => Ref.update(invalidatedCwds, (cwds) => [...cwds, cwd]),
-    }),
-    Layer.mock(PluginChangeRequests)({
-      hostCreates: () => undefined,
-      handles: (cwd) => Effect.succeed(options.pluginWorktreePaths?.includes(cwd) ?? false),
     }),
     Layer.mock(PullRequestService.PullRequestService)({
       summary: pullRequestSummary,
@@ -2055,8 +2048,8 @@ describe("ThreadSettlementServiceV2 worker", () => {
     }),
   );
 
-  // Atelier fork: a host plugin answers for a branch, in the checkout that holds it.
-  it.effect("settles on a host plugin's pull request by the branch in its own worktree", () =>
+  // Atelier fork: a host plugin reads a pull request only by a branch, and reports no times.
+  it.effect("reads nothing for a thread that remembers a host plugin's pull request", () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(Date.parse(NOW));
       sourceControlDefinitions.setHostPlugins("test", [
@@ -2078,7 +2071,6 @@ describe("ThreadSettlementServiceV2 worker", () => {
         snapshot: makeSnapshot([
           makeThread("plugin-branch", {
             branch: "feature",
-            worktreePath: "/worktrees/plugin",
             branchPullRequest: {
               projectId: PROJECT_ID,
               repository: "nest",
@@ -2088,9 +2080,9 @@ describe("ThreadSettlementServiceV2 worker", () => {
           }),
         ]),
         settings: { ...DEFAULT_SERVER_SETTINGS, sidebarAutoSettleAfterDays: null },
-        existingWorktreePaths: ["/worktrees/plugin"],
-        pluginWorktreePaths: ["/worktrees/plugin"],
-        branchPullRequest: () => Effect.succeed(makeBranchPullRequest("merged")),
+        // As the host answers: a state, and no time it was reached.
+        branchPullRequest: () =>
+          Effect.succeed({ ...makeBranchPullRequest("merged"), mergedAt: null }),
         pullRequestSummary: () =>
           Effect.fail(new PullRequestUnavailableError({ reason: "provider-unsupported" })),
       });
@@ -2098,13 +2090,9 @@ describe("ThreadSettlementServiceV2 worker", () => {
       yield* Effect.gen(function* () {
         const reactor = yield* ThreadSettlementService.ThreadSettlementServiceV2;
         yield* startHarness(reactor, fixture.activation, fixture.snapshotReads);
-        expect((yield* Ref.get(fixture.commands)).map((command) => command.threadId)).toEqual([
-          ThreadId.make("plugin-branch"),
-        ]);
         expect(yield* Ref.get(fixture.summaryCalls)).toEqual([]);
-        expect(new Set((yield* Ref.get(fixture.branchCalls)).map((call) => call.cwd))).toEqual(
-          new Set(["/worktrees/plugin"]),
-        );
+        expect(yield* Ref.get(fixture.branchCalls)).toEqual([]);
+        expect(yield* Ref.get(fixture.commands)).toEqual([]);
       }).pipe(Effect.provide(fixture.layer));
     }),
   );

@@ -11,7 +11,6 @@ import {
   type ThreadId,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ThreadShell,
-  type ThreadLinkedPullRequest,
 } from "@t3tools/contracts";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Cause from "effect/Cause";
@@ -21,7 +20,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
 import * as FileSystem from "effect/FileSystem";
-import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
@@ -29,7 +27,6 @@ import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
 import * as GitManager from "../git/GitManager.ts";
-import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -90,18 +87,18 @@ function pullRequestMatchesProject(
   );
 }
 
-// Atelier fork: a host plugin reads a change request by its branch, never by number, so its
-// thread's branch is looked up as for a thread with no pull request remembered.
-function numberedPullRequest(thread: {
-  readonly linkedPullRequest?: ThreadLinkedPullRequest | null | undefined;
-  readonly branchPullRequest?: ThreadLinkedPullRequest | null | undefined;
-}): ThreadLinkedPullRequest | null {
-  const reference = thread.linkedPullRequest ?? thread.branchPullRequest ?? null;
-  return reference !== null &&
+// Atelier fork: a host plugin reports a pull request by its branch and without times, so no
+// lookup can settle its thread. A thread link's snapshot does, with the times T3 Code saw.
+function remembersHostPluginPullRequest(thread: {
+  readonly linkedPullRequest?: { readonly url: string } | null | undefined;
+  readonly branchPullRequest?: { readonly url: string } | null | undefined;
+}): boolean {
+  const reference = thread.linkedPullRequest ?? thread.branchPullRequest;
+  return (
+    reference != null &&
     sourceControlDefinitions.findByChangeRequestUrl(reference.url)?.changeRequestsOpenInBrowser ===
       true
-    ? null
-    : reference;
+  );
 }
 
 type SettlementPullRequestLink = NonNullable<
@@ -335,9 +332,6 @@ export const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const pluginChangeRequests = Option.getOrUndefined(
-    yield* Effect.serviceOption(PluginChangeRequests),
-  );
   // A shell merge or close sends no event, and the branch lookup caches an open pull request for
   // a minute, so these threads' next lookup reads the host fresh.
   const shellClosedThreads = new Set<ThreadId>();
@@ -462,6 +456,7 @@ export const make = Effect.gen(function* () {
     ))
       .filter((thread) => thread !== null)
       .filter((thread) => visibleThreadPullRequests(thread.pullRequests ?? []).length === 0)
+      .filter((thread) => !remembersHostPluginPullRequest(thread))
       .filter(
         (thread) =>
           thread.branch !== null ||
@@ -477,15 +472,12 @@ export const make = Effect.gen(function* () {
           if (project === undefined || thread.branch === null) return;
           // A worktree folder can outlive its .git, and git there fails with not_a_repository.
           // An unreadable .git keeps the worktree, so git fails there and the thread is skipped.
-          // Atelier fork: a VCS plugin's worktree has no .git, and is asked about itself too.
           lookupCwdByThreadId.set(
             thread.id,
             thread.worktreePath !== null &&
-              ((yield* fileSystem
+              (yield* fileSystem
                 .exists(path.join(thread.worktreePath, ".git"))
-                .pipe(Effect.orElseSucceed(() => true))) ||
-                (pluginChangeRequests !== undefined &&
-                  (yield* pluginChangeRequests.handles(thread.worktreePath))))
+                .pipe(Effect.orElseSucceed(() => true)))
               ? thread.worktreePath
               : project.workspaceRoot,
           );
@@ -501,8 +493,8 @@ export const make = Effect.gen(function* () {
       });
     }
     const lookupKey = (thread: (typeof lookupCandidates)[number]) => {
-      const reference = numberedPullRequest(thread);
-      if (reference !== null) {
+      const reference = thread.linkedPullRequest ?? thread.branchPullRequest;
+      if (reference != null) {
         return JSON.stringify([
           "linked",
           reference.projectId,
@@ -546,8 +538,8 @@ export const make = Effect.gen(function* () {
       group: ReadonlyArray<(typeof lookupCandidates)[number]>,
     ) {
       const thread = group[0]!;
-      const reference = numberedPullRequest(thread);
-      if (reference !== null) {
+      const reference = thread.linkedPullRequest ?? thread.branchPullRequest;
+      if (reference != null) {
         // Only matching PR links settle from this merge event; unrelated links require fresh lookup.
         const matchesMerge =
           mergedPullRequest !== null &&
