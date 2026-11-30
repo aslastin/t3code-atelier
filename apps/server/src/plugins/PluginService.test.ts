@@ -24,7 +24,7 @@ import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as VcsProjectConfig from "../vcs/VcsProjectConfig.ts";
 import * as PluginService from "./PluginService.ts";
-import { pluginCheckpointsWithPrefixes } from "./pluginCheckpoints.ts";
+import { pluginCheckpointsWithPrefixes, REVISION_FILES_MAX } from "./pluginCheckpoints.ts";
 import { ProjectStoreV2 } from "../orchestration-v2/ProjectStore.ts";
 import { fakeCalls, makeFakeRepository, writeFakeVcsPlugin } from "./testing/fakeVcsPlugin.ts";
 import type { FakeVcsPluginOptions } from "./testing/fakeVcsPlugin.ts";
@@ -1202,7 +1202,9 @@ describe("ManifestVcsDriver", () => {
       assert.include(patch, "-two");
       // Only the files the older side left unchanged came from readFile.
       assert.deepStrictEqual(
-        fakeCalls(repository).filter((call) => call.startsWith("show")),
+        fakeCalls(repository)
+          .filter((call) => call.startsWith("show"))
+          .toSorted(),
         ["show base-1 a.txt", "show base-1 sub/b.txt"],
       );
 
@@ -1212,6 +1214,98 @@ describe("ManifestVcsDriver", () => {
       assert.strictEqual(NodeFS.readFileSync(`${repository}/a.txt`, "utf8"), "one\n");
       assert.strictEqual(NodeFS.readFileSync(`${repository}/sub/b.txt`, "utf8"), "two\n");
       assert.isFalse(NodeFS.existsSync(`${repository}/fresh`));
+    }).pipe(Effect.provide(layer), Effect.scoped),
+  );
+
+  it.live("changed-files compares snapshots taken on different revisions", () =>
+    Effect.gen(function* () {
+      const { driver, repository } = yield* setup({ checkpoints: ["changed-files"] });
+      const checkpoints = driver!.checkpoints;
+      const kite = `${repository}/.kite`;
+      // A commit or a pull: the base moves, and the old one stays readable.
+      const moveRevision = (revision: string, files: Readonly<Record<string, string>>) => {
+        const current = NodeFS.existsSync(`${kite}/revision`)
+          ? NodeFS.readFileSync(`${kite}/revision`, "utf8")
+          : "base-1";
+        NodeFS.cpSync(`${kite}/base`, `${kite}/revisions/${current}`, { recursive: true });
+        for (const [file, contents] of Object.entries(files)) {
+          for (const root of [`${kite}/base`, repository]) {
+            NodeFS.mkdirSync(NodePath.dirname(`${root}/${file}`), { recursive: true });
+            NodeFS.writeFileSync(`${root}/${file}`, contents);
+          }
+        }
+        NodeFS.writeFileSync(`${kite}/revision`, revision);
+      };
+      const diff = (from: string, to: string, format?: "numstat") =>
+        checkpoints.diffCheckpoints({
+          cwd: repository,
+          fromCheckpointRef: ref(from),
+          toCheckpointRef: ref(to),
+          ignoreWhitespace: false,
+          ...(format ? { format } : {}),
+        });
+      const note = (from: string, to: string) =>
+        diff(from, to).pipe(
+          Effect.flip,
+          Effect.map((error) =>
+            error._tag === "VcsUnsupportedOperationError" ? error.detail : "",
+          ),
+        );
+
+      NodeFS.writeFileSync(`${repository}/a.txt`, "edited\n");
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("0") });
+      // The turn commits a.txt and a file no snapshot saw, then pulls changes from elsewhere.
+      moveRevision("base-2", {
+        "a.txt": "edited\n",
+        "own.txt": "own\n",
+        "pulled.txt": "theirs\n",
+        "sub/b.txt": "upstream\n",
+      });
+      NodeFS.writeFileSync(`${kite}/external`, "pulled.txt\nsub/b.txt\n");
+      NodeFS.writeFileSync(`${repository}/sub/b.txt`, "mine\n");
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("1") });
+
+      const patch = yield* diff("0", "1");
+      // Committed bytes are the snapshot's bytes; what came from elsewhere is not the turn's,
+      // unless the turn changed it too.
+      assert.notInclude(patch, "a.txt");
+      assert.include(patch, "+own");
+      assert.notInclude(patch, "pulled.txt");
+      assert.include(patch, "-two");
+      assert.include(patch, "+mine");
+      // The trees are reused: neither the plugin nor its files are read again.
+      NodeFS.rmSync(`${kite}/calls.log`);
+      assert.deepStrictEqual((yield* diff("0", "1", "numstat")).split("\0").filter(Boolean), [
+        "1\t0\town.txt",
+        "1\t1\tsub/b.txt",
+      ]);
+      assert.deepStrictEqual(fakeCalls(repository), []);
+
+      // A failing plugin keeps the note.
+      NodeFS.writeFileSync(`${repository}/a.txt`, "again\n");
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("2") });
+      NodeFS.writeFileSync(`${kite}/broken-revision-files`, "");
+      assert.include(yield* note("0", "2"), "revision changed between these checkpoints");
+      assert.include(yield* diff("1", "2"), "+again");
+      NodeFS.rmSync(`${kite}/broken-revision-files`);
+
+      // Files only others changed cost nothing; more of the turn's own than the limit do not
+      // compare.
+      const many = (count: number, prefix: string) =>
+        Object.fromEntries(
+          Array.from({ length: count }, (_, index) => [`${prefix}/${index}.txt`, `${index}\n`]),
+        );
+      const theirs = many(REVISION_FILES_MAX + 100, "theirs");
+      moveRevision("base-3", theirs);
+      NodeFS.writeFileSync(`${kite}/external`, Object.keys(theirs).join("\n"));
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("3") });
+      assert.strictEqual(yield* diff("2", "3"), "");
+      moveRevision("base-4", many(REVISION_FILES_MAX + 1, "ours"));
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("4") });
+      assert.include(
+        yield* note("3", "4"),
+        `in ${REVISION_FILES_MAX + 1} files, more than the ${REVISION_FILES_MAX}`,
+      );
     }).pipe(Effect.provide(layer), Effect.scoped),
   );
 

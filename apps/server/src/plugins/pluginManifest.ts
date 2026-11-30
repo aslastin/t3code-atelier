@@ -38,6 +38,7 @@ export const COMMAND_PLACEHOLDERS: Readonly<Record<ManifestCommandName, Readonly
   checkpointDelete: ["repositoryRoot", "revision"],
   changedFiles: ["repositoryRoot"],
   readFile: ["repositoryRoot", "revision", "path"],
+  revisionFiles: ["repositoryRoot", "fromRevision", "toRevision"],
 };
 
 const STRATEGY_COMMANDS: Readonly<

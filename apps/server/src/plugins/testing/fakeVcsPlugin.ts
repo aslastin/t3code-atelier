@@ -122,6 +122,14 @@ const baseRevision = () => {
   const file = path.join(kite, "revision");
   return fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim() : "base-1";
 };
+// Files at a revision: the base's, a commit's, or one a test kept in .kite/revisions/.
+const revisionDir = (revision) => {
+  if (revision === baseRevision()) return path.join(kite, "base");
+  const dir = /^kite-\d+$/.test(revision)
+    ? path.join(kite, "commits", revision)
+    : path.join(kite, "revisions", revision);
+  return fs.existsSync(dir) ? dir : null;
+};
 const readRefs = () => {
   const file = path.join(kite, "refs.json");
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
@@ -358,13 +366,32 @@ switch (command) {
   case "show": {
     if (fs.existsSync(path.join(kite, "broken-show"))) fail("the store is unavailable");
     const [revision, file] = args;
-    // The base's revision, or a commit's tree.
-    const isCommit = /^kite-\d+$/.test(revision);
-    const target = path.join(kite, isCommit ? path.join("commits", revision) : "base", file);
-    if ((!isCommit && revision !== baseRevision()) || !fs.existsSync(target)) fail("no such file");
+    const dir = revisionDir(revision);
+    const target = dir && path.join(dir, file);
+    if (!target || !fs.existsSync(target)) fail("no such file");
     process.stdout.write(
       fs.lstatSync(target).isSymbolicLink() ? fs.readlinkSync(target) : fs.readFileSync(target),
     );
+    break;
+  }
+  // A test lists, in .kite/external, the paths only commits from elsewhere changed.
+  case "revision-files": {
+    if (fs.existsSync(path.join(kite, "broken-revision-files"))) fail("the store is unavailable");
+    const [from, to] = args.map(revisionDir);
+    if (!from || !to) fail("unknown revision");
+    const externalFile = path.join(kite, "external");
+    const external = fs.existsSync(externalFile)
+      ? fs.readFileSync(externalFile, "utf8").split("\n").filter(Boolean)
+      : [];
+    const files = [];
+    for (const file of [...new Set([...walk(from), ...walk(to)])].sort()) {
+      const before = fs.existsSync(path.join(from, file));
+      const after = fs.existsSync(path.join(to, file));
+      if (before && after && sameContents(path.join(from, file), path.join(to, file))) continue;
+      const status = !before ? "added" : !after ? "deleted" : "modified";
+      files.push({ path: file, status, ...(external.includes(file) ? { external: true } : {}) });
+    }
+    out({ files });
     break;
   }
   default:
@@ -430,6 +457,7 @@ export function writeFakeVcsPlugin(directory: string, options: FakeVcsPluginOpti
           checkpointDelete: [kite, "snapshot-drop", "{revision}"],
           changedFiles: [kite, "changed"],
           readFile: [kite, "show", "{revision}", "{path}"],
+          revisionFiles: [kite, "revision-files", "{fromRevision}", "{toRevision}"],
         },
         ...options.extraManifest,
       },

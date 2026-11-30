@@ -56,6 +56,8 @@ export const VcsPluginCommands = Schema.Struct({
   checkpointDelete: Schema.optionalKey(PluginArgv),
   changedFiles: Schema.optionalKey(PluginArgv),
   readFile: Schema.optionalKey(PluginArgv),
+  /** Files that differ between two revisions, so `changed-files` snapshots on each compare. */
+  revisionFiles: Schema.optionalKey(PluginArgv),
 });
 export type VcsPluginCommands = typeof VcsPluginCommands.Type;
 export type VcsPluginCommandName = keyof VcsPluginCommands;
@@ -206,6 +208,21 @@ export const VcsPluginChangedFilesOutput = Schema.Struct({
   ),
 });
 export type VcsPluginChangedFilesOutput = typeof VcsPluginChangedFilesOutput.Type;
+
+export const VcsPluginRevisionFilesOutput = Schema.Struct({
+  files: Schema.Array(
+    Schema.Struct({
+      path: PluginPath,
+      status: VcsPluginChangedFileStatus,
+      /**
+       * Only commits that came from elsewhere changed the file, such as a pull, none made in this
+       * checkout: a turn's changes leave it out, as Git's leave out what a fetch brought in.
+       */
+      external: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
+});
+export type VcsPluginRevisionFilesOutput = typeof VcsPluginRevisionFilesOutput.Type;
 
 // What clients see.
 
