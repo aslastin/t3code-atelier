@@ -1,7 +1,12 @@
 import { SourceControlProviderKind } from "@t3tools/contracts";
+import { AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
-import { appSignInTargetForRemote, sourceControlClients } from "./sourceControlClients.ts";
+import {
+  appSignInTargetForRemote,
+  sourceControlClients,
+  sourceControlClientsAtom,
+} from "./sourceControlClients.ts";
 
 const parse = (url: string) => {
   const parsed = sourceControlClients.parseChangeRequestUrl(url);
@@ -219,6 +224,44 @@ describe("sourceControlClients project hosts", () => {
       );
     },
   );
+});
+
+describe("sourceControlClientsAtom", () => {
+  it("gives a new value when a host plugin comes or goes, so a kept result is read again", () => {
+    const registry = AtomRegistry.make();
+    registry.mount(sourceControlClientsAtom);
+    const url = "https://perch.example/nest/review/7";
+    const find = (clients: typeof sourceControlClients) =>
+      clients.findByChangeRequestUrl(url)?.label;
+    try {
+      const before = registry.get(sourceControlClientsAtom);
+      expect(find(before)).toBeUndefined();
+      sourceControlClients.setHostPlugins("finder-test", [
+        {
+          id: SourceControlProviderKind.make("perch"),
+          label: "Perch",
+          vcs: ["kite"],
+          remoteMatch: "^kite://(?<repository>.+)$",
+          webUrl: "https://perch.example",
+          changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+          iconSvg: null,
+          changeRequestIconSvg: null,
+        },
+      ]);
+      const added = registry.get(sourceControlClientsAtom);
+      expect(added).not.toBe(before);
+      expect(find(added)).toBe("Perch");
+      // A value a component still holds keeps what it read: only the new one sees the change.
+      expect(find(before)).toBeUndefined();
+      sourceControlClients.setHostPlugins("finder-test", []);
+      const removed = registry.get(sourceControlClientsAtom);
+      expect(removed).not.toBe(added);
+      expect(find(removed)).toBeUndefined();
+    } finally {
+      sourceControlClients.setHostPlugins("finder-test", []);
+      registry.dispose();
+    }
+  });
 });
 
 describe("appSignInTargetForRemote", () => {

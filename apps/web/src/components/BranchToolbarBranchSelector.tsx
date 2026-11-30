@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { sourceControlClientsAtom } from "@t3tools/client-runtime/source-control-clients";
 import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { ComposerContextLabel } from "./ComposerContextLabel";
@@ -367,6 +369,7 @@ export function BranchToolbarBranchSelector({
     : refs.find((refName) => refName.current)?.name;
   const sourceControlPresentation = getSourceControlPresentation(
     branchStatusQuery.data?.sourceControlProvider,
+    useAtomValue(sourceControlClientsAtom),
   );
   const SourceControlIcon = sourceControlPresentation.Icon;
   const canonicalActiveBranch = resolveBranchToolbarValue({

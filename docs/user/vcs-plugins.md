@@ -343,8 +343,9 @@ such as `github`, or another installed plugin's.
   regard to case. A path the link cannot carry as it is, such as one with `..` in it or `&` in
   a query, gets no link, and no pull request is created for it.
 - `icon` is the host's mark, shown in Settings and on links to the host. `changeRequestIcon` is
-  optional and marks links to its pull requests. Both follow
-  the rules for a VCS plugin's icon.
+  optional and marks its pull requests, `icon` when absent: links to them, and their rows in
+  lists of pull requests, where it tells them from another host's. Both follow the rules for a
+  VCS plugin's icon.
 - `changeRequest` names what the host calls a pull request. Without it, T3 Code says "pull
   request" and "PR". T3 Code's own sentences know "pull request", "merge request" and "change
   request"; any other name reads as "pull request" there.

@@ -54,6 +54,7 @@ import {
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { vcsEnvironment } from "../state/vcs";
 import { useUiStateStore } from "../uiStateStore";
+import { HostPluginChangeRequestMark, useChangeRequestMarkHost } from "./HostPluginIcon";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { changeRequestOpensInBrowser } from "@t3tools/client-runtime/change-request-links";
 import {
@@ -818,6 +819,7 @@ function ThreadPullRequestMiniListItem({
   children?: ReactNode;
 }) {
   const Icon = presentation?.Icon ?? PullRequestGlyph.pullRequest;
+  const markHost = useChangeRequestMarkHost(url);
   const content = (
     <>
       <Icon
@@ -825,6 +827,7 @@ function ThreadPullRequestMiniListItem({
         className={cn("size-3 shrink-0", presentation?.toneClassName ?? "stroke-muted-foreground")}
       />
       <span className="shrink-0 font-mono tabular-nums">#{number}</span>
+      {markHost ? <HostPluginChangeRequestMark host={markHost} /> : null}
       <span className="min-w-0 truncate text-foreground/75">{title}</span>
       {children}
     </>

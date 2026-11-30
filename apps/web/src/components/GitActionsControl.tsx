@@ -142,7 +142,7 @@ import {
 } from "@t3tools/client-runtime/operations/projects";
 import {
   sourceControlClients,
-  sourceControlClientsVersionAtom,
+  sourceControlClientsAtom,
 } from "@t3tools/client-runtime/source-control-clients";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
@@ -1078,8 +1078,11 @@ function CheckoutGitActionsControl({
   });
   const { data: gitStatus, error: gitStatusError } = gitStatusQuery;
   // Atelier fork: a host plugin's name and icon arrive with its environment's config.
-  useAtomValue(sourceControlClientsVersionAtom);
-  const sourceControlPresentation = getSourceControlPresentation(gitStatus?.sourceControlProvider);
+  const sourceControlHosts = useAtomValue(sourceControlClientsAtom);
+  const sourceControlPresentation = getSourceControlPresentation(
+    gitStatus?.sourceControlProvider,
+    sourceControlHosts,
+  );
   const changeRequestTerminology = sourceControlPresentation.terminology;
   const SourceControlIcon = sourceControlPresentation.Icon;
   const MenuSourceControlIcon = menuSourceControlIcon(sourceControlPresentation);

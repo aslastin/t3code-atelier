@@ -53,8 +53,9 @@ function presentDefinition(
 
 export function getSourceControlPresentation(
   provider: SourceControlProviderInfo | null | undefined,
+  clients: Pick<typeof sourceControlClients, "get"> = sourceControlClients,
 ): SourceControlPresentation {
-  const definition = sourceControlClients.get(provider?.kind);
+  const definition = clients.get(provider?.kind);
   return presentDefinition(definition, provider?.name || definition.label);
 }
 

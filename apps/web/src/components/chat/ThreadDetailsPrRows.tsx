@@ -70,6 +70,7 @@ function ThreadDetailsPrLinkRow({
       environmentId={environmentId}
       pr={pr}
       number={link.number}
+      url={link.url}
       reference={link}
       snapshot={link.snapshot}
       status={prStatusIndicator(pr, linked?.sourceControlProvider, m)}
@@ -199,6 +200,7 @@ export function ThreadDetailsThreadPrRows({
       environmentId={threadRef.environmentId}
       pr={pr}
       number={number}
+      url={url}
       reference={currentLink}
       snapshot={currentLink?.snapshot ?? null}
       status={displayed.status}

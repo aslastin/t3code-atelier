@@ -22,6 +22,7 @@ import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ENVIRONMENT_MACHINE_SYMBOLS } from "../../components/EnvironmentMachineSymbol";
 import { GlassSurface } from "../../components/ui/GlassSurface";
+import { HostPluginChangeRequestMark } from "../../components/HostPluginChangeRequestMark";
 import { PierreEntryIcon } from "../../components/PierreEntryIcon";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import type { MessageResolver } from "../../i18n/messages";
@@ -256,6 +257,9 @@ const CommandRow = memo(function CommandRow(props: {
           props.item.label
         )}
       </Text>
+      {props.item.type === "pull-request" ? (
+        <HostPluginChangeRequestMark url={props.item.pullRequest.url} size={12} />
+      ) : null}
       {props.item.description ? (
         <Text className="min-w-0 flex-1 text-xs text-foreground-muted" numberOfLines={1}>
           {props.item.description}

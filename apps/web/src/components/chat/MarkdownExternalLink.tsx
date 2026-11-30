@@ -6,7 +6,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   hostPluginLinkIconSvg,
   sourceControlClientForLink,
-  sourceControlClientsVersionAtom,
+  sourceControlClientsAtom,
 } from "@t3tools/client-runtime/source-control-clients";
 
 import { cn } from "../../lib/utils";
@@ -18,8 +18,12 @@ const MARKDOWN_LINK_FAVICON_CLASS_NAME = "inline-block size-[14px] [vertical-ali
 
 const failedFaviconHosts = new Set<string>();
 
-function sourceControlHostIcon(host: string, href: string | undefined): ReactNode {
-  const definition = sourceControlClientForLink(host, href);
+function sourceControlHostIcon(
+  host: string,
+  href: string | undefined,
+  clients: Parameters<typeof sourceControlClientForLink>[2],
+): ReactNode {
+  const definition = sourceControlClientForLink(host, href, clients);
   if (definition === undefined) return null;
   // Atelier fork: a host plugin's change request links get its second icon.
   const pluginSvg = hostPluginLinkIconSvg(definition, href ?? null);
@@ -39,8 +43,8 @@ export const MarkdownLinkFavicon = memo(function MarkdownLinkFavicon({
 }) {
   const [failedHost, setFailedHost] = useState<string | null>(null);
   // A host plugin's icon appears when its environment connects or the plugin is imported.
-  useAtomValue(sourceControlClientsVersionAtom);
-  const brandIcon = sourceControlHostIcon(host, href);
+  const clients = useAtomValue(sourceControlClientsAtom);
+  const brandIcon = sourceControlHostIcon(host, href, clients);
   const faviconUrl = brandIcon ? null : faviconUrlForOrigin(`https://${host}`);
   return (
     <span className="ms-[0.25em] me-[0.2em]" aria-hidden>

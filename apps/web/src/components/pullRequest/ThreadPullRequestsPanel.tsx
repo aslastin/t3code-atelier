@@ -8,8 +8,7 @@ import type {
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import {
-  sourceControlClients,
-  sourceControlClientsVersionAtom,
+  sourceControlClientsAtom,
   UNKNOWN_SOURCE_CONTROL_CLIENT,
 } from "@t3tools/client-runtime/source-control-clients";
 import {
@@ -72,6 +71,7 @@ import {
   pullRequestChecksStatePresentation,
 } from "./pullRequestPresentation";
 import { PullRequestGlyph } from "./pullRequestIcons";
+import { HostPluginChangeRequestMark, useChangeRequestMarkHost } from "../HostPluginIcon";
 import { linkedPullRequestRowDetails, pullRequestQuickActions } from "./pullRequestList.logic";
 import { PullRequestSpeedActions, PullRequestSpeedModeContext } from "./PullRequestSpeedActions";
 
@@ -146,9 +146,9 @@ function LinkRowImpl({
     linkedPullRequestRowDetails(summary, snapshot);
   const watching = link.watch !== undefined;
   // Atelier fork: a host plugin's name and icon arrive with its environment's config.
-  useAtomValue(sourceControlClientsVersionAtom);
-  const linkHost =
-    sourceControlClients.findByChangeRequestUrl(link.url) ?? UNKNOWN_SOURCE_CONTROL_CLIENT;
+  const clients = useAtomValue(sourceControlClientsAtom);
+  const linkHost = clients.findByChangeRequestUrl(link.url) ?? UNKNOWN_SOURCE_CONTROL_CLIENT;
+  const markHost = useChangeRequestMarkHost(link.url);
   const linkHostActions = linkHost.changeRequestActions;
   const actionEntry =
     reference !== null && status !== null && status.state !== "merged"
@@ -284,7 +284,7 @@ function LinkRowImpl({
                   }
                   label={
                     stack.kind === "native"
-                      ? gt`${{ host: sourceControlClients.hostLabelForChangeRequestUrl(link.url) }} stack of ${{ size: stack.size }}: merging a layer lands the ones below it.`
+                      ? gt`${{ host: clients.hostLabelForChangeRequestUrl(link.url) }} stack of ${{ size: stack.size }}: merging a layer lands the ones below it.`
                       : gt`${{ size: stack.size }} ${select(
                           { terms: changeRequestTermKind(linkHost.changeRequest) },
                           {
@@ -306,6 +306,7 @@ function LinkRowImpl({
                   labelClassName="max-w-28"
                 />
               ) : null}
+              {markHost ? <HostPluginChangeRequestMark host={markHost} /> : null}
               {status !== null ? (
                 <>
                   <SharedTooltipTrigger
