@@ -58,6 +58,9 @@ export interface ManifestVcsDriverInput {
 }
 
 const PATCH_TIMEOUT_MS = 120_000;
+// A rename holds its workspace's other entry actions; a working one, even of a large folder, ends
+// well before this, so it stops only a hung one.
+const RENAME_TIMEOUT_MS = 600_000;
 // As Git's: a file shown whole around a change.
 const EXPAND_FILE_MAX_BYTES = 1024 * 1024;
 
@@ -520,7 +523,7 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
             cwd: root,
             values: { repositoryRoot: root, oldPath, newPath },
             // Stopped halfway, a rename would leave entries moved on disk but not recorded.
-            timeoutMs: null,
+            timeoutMs: RENAME_TIMEOUT_MS,
           })
           .pipe(Effect.mapError(failed));
       }),

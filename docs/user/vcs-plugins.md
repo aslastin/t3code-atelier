@@ -103,9 +103,8 @@ repository inside keeps its own search. Searching through the plugin is planned 
   temporary folder, and `SSH_AUTH_SOCK` are passed on, plus `T3_PLUGIN_DIR` and
   `T3_PLUGIN_PROTOCOL`.
 - Most commands time out after 30 seconds. Checkpoint commands, and the patches the diff panel
-  reads, get two minutes. `commit`,
-  `push`, `pull`, `fetchBase`, `worktreeCreate`, `worktreeAttach`, `worktreeRemove` and
-  `renamePath` run as long as they need.
+  reads, get two minutes, and `renamePath` ten. `commit`, `push`, `pull`, `fetchBase`,
+  `worktreeCreate`, `worktreeAttach` and `worktreeRemove` run as long as they need.
 - A command succeeds when it exits with 0; its stderr is then ignored, so warnings there are
   harmless. When it fails, T3 Code shows the last line it wrote to stderr, up to 200 characters,
   as the reason. Make that line say what went wrong, and keep secrets out of it.

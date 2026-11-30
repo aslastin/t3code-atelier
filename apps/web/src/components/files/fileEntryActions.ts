@@ -306,15 +306,20 @@ async function runRename(
   const { environmentId, cwd } = workspace;
   const parent = parentFolder(relativePath);
   const destination = parent === "" ? newName : `${parent}/${newName}`;
-  // Edits of a vanished file still held there would be lost under the file renamed onto them.
+  const affected = savesAtOrBelow(workspace, relativePath);
+  // Pending edits are written first, so they move with their files.
+  const release = await holdFileSaves(affected, { flush: true });
+  // Edits of a vanished file still held there would be lost under the file renamed onto them. Any
+  // spelling counts, as a filesystem that ignores case takes it for the same name.
   const heldDraft = [...retiredHolds.values()].find(
     (retired) =>
       retired.workspace.environmentId === environmentId &&
       retired.workspace.cwd === cwd &&
-      isAtOrBelow(retired.path, destination) &&
+      isAtOrBelow(retired.path.toLowerCase(), destination.toLowerCase()) &&
       getUnsavedProjectFileQueryData(environmentId, cwd, retired.path),
   );
-  if (heldDraft)
+  if (heldDraft) {
+    release();
     return {
       _tag: "failed",
       message: resolve(
@@ -324,9 +329,7 @@ async function runRename(
         ),
       ),
     };
-  const affected = savesAtOrBelow(workspace, relativePath);
-  // Pending edits are written first, so they move with their files.
-  const release = await holdFileSaves(affected, { flush: true });
+  }
   const result = await runAtomCommand(
     appAtomRegistry,
     projectEnvironment.renameEntry,
@@ -351,17 +354,26 @@ async function runRename(
     moved.push({ path: movedPath, contents: unsaved.contents });
   }
   discardFileSaves(affected);
-  // Files held since they vanished have nothing of their own to write, so the files renamed onto
-  // their paths save; one edited since the check above stays held.
-  for (const retired of retiredHolds.values())
+  // A file held since it vanished has nothing of its own to write, so the file renamed onto its
+  // path saves; one edited since the check above stays held. Below a renamed folder, only a file
+  // that came with it is released.
+  const releasable = (path: string) =>
+    moved.some((file) => file.path === path) ||
+    !getUnsavedProjectFileQueryData(environmentId, cwd, path);
+  for (const retired of retiredHolds.values()) {
     if (
-      retired.workspace.environmentId === environmentId &&
-      retired.workspace.cwd === cwd &&
-      isAtOrBelow(retired.path, to) &&
-      (moved.some((file) => file.path === retired.path) ||
-        !getUnsavedProjectFileQueryData(environmentId, cwd, retired.path))
+      retired.workspace.environmentId !== environmentId ||
+      retired.workspace.cwd !== cwd ||
+      !isAtOrBelow(retired.path, to) ||
+      !releasable(retired.path)
     )
-      releaseRetired(workspace, retired.path);
+      continue;
+    if (retired.path === to) releaseRetired(workspace, to);
+    else
+      void fileStillExists(workspace, retired.path).then((exists) => {
+        if (exists === true && releasable(retired.path)) releaseRetired(workspace, retired.path);
+      });
+  }
   recordFileEntryMove(workspace.threadRef, environmentId, cwd, relativePath, to);
   release();
   // Written here rather than by an editor at the new path: a rendered preview, such as an

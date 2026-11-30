@@ -238,6 +238,7 @@ export default function FileBrowserPanel({
     moveLocally,
     refreshWithin,
     addLocally,
+    removeLocally,
     isListed,
     isInListing,
     ready,
@@ -451,8 +452,11 @@ export default function FileBrowserPanel({
             { parentPath: pending.parentPath, name, kind: pending.kind },
             messages,
           );
-          if (outcome._tag === "failed")
+          if (outcome._tag === "failed") {
+            // Shown at once, the row must not stay to stand for an entry by that name on disk.
+            removeLocally(destinationPath);
             showEntryError(gt("Couldn't create {name}", { name }), outcome.message);
+          }
           // In the panel that asked, even if another thread is shown by now.
           else if (outcome._tag === "done" && pending.kind === "file")
             useRightPanelStore.getState().openFile(workspace.threadRef, outcome.value);

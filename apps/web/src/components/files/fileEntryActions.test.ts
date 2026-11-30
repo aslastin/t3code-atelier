@@ -7,7 +7,10 @@ import { expect, it, vi } from "vite-plus/test";
 
 import { m as resolve } from "~/i18n/messages";
 
+import { useRightPanelStore } from "~/rightPanelStore";
+
 import { renameFileEntry } from "./fileEntryActions";
+import { holdFileSaves } from "./fileSaveSessions";
 import { getUnsavedProjectFileQueryData, setProjectFileQueryData } from "./projectFilesQueryState";
 
 vi.mock(import("@t3tools/client-runtime/state/runtime"), async (importOriginal) => ({
@@ -31,7 +34,7 @@ vi.mock("~/connection/catalog", () => ({
   environmentCatalog: { sessionGenerationAtom: () => Atom.make(0) },
 }));
 vi.mock("./fileSaveSessions", () => ({
-  holdFileSaves: async () => () => {},
+  holdFileSaves: vi.fn(async () => () => {}),
   discardFileSaves: () => {},
   openFileSaveTargets: () => [],
 }));
@@ -65,5 +68,34 @@ it("does not rename onto unsaved edits of a file that vanished in a failed actio
   expect(calls).toEqual(["renameEntry b.txt"]);
   expect(getUnsavedProjectFileQueryData(environmentId, workspace.cwd, "b.txt")?.contents).toBe(
     "edits",
+  );
+});
+
+it("does not rename onto a vanished file edited while the source's pending save flushed", async () => {
+  const calls: string[] = [];
+  vi.mocked(runAtomCommand).mockImplementation(async (_registry, command, args) => {
+    const { relativePath } = (args as { input: { relativePath: string } }).input;
+    calls.push(`${String(command)} ${relativePath}`);
+    return AsyncResult.failure(
+      Cause.fail(new ProjectEntryError({ failure: "vcs_failed", relativePath, message: "failed" })),
+    );
+  });
+  vi.mocked(executeAtomQuery).mockResolvedValue(
+    AsyncResult.success({ entries: [], truncated: false }),
+  );
+  // A clean tab of `held.txt`, which the failed rename turns out to have moved away.
+  useRightPanelStore.getState().openFile(workspace.threadRef, "held.txt");
+  expect((await renameFileEntry(workspace, "held.txt", "c.txt", resolve))._tag).toBe("failed");
+
+  vi.mocked(holdFileSaves).mockImplementation(async (_matches, options) => {
+    if (options?.flush) setProjectFileQueryData(environmentId, workspace.cwd, "held.txt", "typed");
+    return () => {};
+  });
+  const onto = await renameFileEntry(workspace, "a.txt", "held.txt", resolve);
+
+  expect(onto._tag).toBe("failed");
+  expect(calls).toEqual(["renameEntry held.txt"]);
+  expect(getUnsavedProjectFileQueryData(environmentId, workspace.cwd, "held.txt")?.contents).toBe(
+    "typed",
   );
 });

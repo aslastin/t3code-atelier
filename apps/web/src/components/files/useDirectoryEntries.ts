@@ -229,6 +229,17 @@ export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
     for (const path of requested.current)
       if (path === folder || path.startsWith(`${folder}/`)) void load(path, true);
   };
+  const removeLocally = (path: string) => {
+    const parent = path.slice(0, Math.max(0, path.lastIndexOf("/")));
+    const children = listings.current.get(parent);
+    if (!children?.some((child) => child.path === path)) return;
+    replaceListings(
+      new Map(listings.current).set(
+        parent,
+        children.filter((child) => child.path !== path),
+      ),
+    );
+  };
   const addLocally = (entry: ProjectEntry) => {
     const parent = entry.path.slice(0, Math.max(0, entry.path.lastIndexOf("/")));
     const children = listings.current.get(parent);
@@ -243,6 +254,7 @@ export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
     moveLocally,
     refreshWithin,
     addLocally,
+    removeLocally,
     isListed: (directoryPath: string) => listings.current.has(directoryPath),
     isInListing: (path: string) =>
       (listings.current.get(path.slice(0, Math.max(0, path.lastIndexOf("/")))) ?? []).some(
