@@ -1,5 +1,7 @@
 import { resolvePullRequestDetailChecks } from "@t3tools/client-runtime/pull-request-checks";
+import { useAtomValue } from "@effect/atom-react";
 import {
+  changeRequestHostFinderAtom,
   sourceControlClients,
   UNKNOWN_BASE_BRANCH,
 } from "@t3tools/client-runtime/source-control-clients";
@@ -9,7 +11,7 @@ import { ChangeBreakdownGrid } from "../pullRequest/ChangeBreakdownGrid";
 import { PullRequestChangeBreakdownRows } from "../pullRequest/PullRequestChangeBreakdownStat";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
-import { HostPluginChangeRequestMark } from "../HostPluginIcon";
+import { HostPluginChangeRequestMark, useChangeRequestMarkHost } from "../HostPluginIcon";
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type {
@@ -27,7 +29,7 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import { AsyncResult } from "effect/reactivity";
-import { useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useId, useState, type MouseEvent as ReactMouseEvent } from "react";
 
 import type { ComposerThreadTarget } from "~/composerDraftStore";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
@@ -99,6 +101,7 @@ export function ThreadDetailsPrRow({
   environmentId,
   pr,
   number,
+  url: linkUrl,
   reference: linkedReference,
   snapshot = null,
   status,
@@ -112,6 +115,8 @@ export function ThreadDetailsPrRow({
   environmentId: EnvironmentId;
   pr: ThreadPr;
   number: number;
+  /** A linked pull request's address: all that names its host before the link has a snapshot. */
+  url?: string | undefined;
   reference?: Pick<PullRequestRef, "host" | "repository" | "number"> | null;
   /** The thread link's last synced state: all a host plugin's pull request can be shown from. */
   snapshot?: ThreadPullRequestSnapshot | null;
@@ -131,9 +136,13 @@ export function ThreadDetailsPrRow({
   const repository = sourceControlClients.repositorySelector(project?.repositoryIdentity);
   // Atelier fork: a host plugin's pull request cannot be read by the server, only found by its
   // branch, so the row shows what status found and asks for no detail.
+  const findHost = useAtomValue(changeRequestHostFinderAtom);
+  const url = linkUrl ?? pr?.url;
   const pluginHost =
-    (pr ? sourceControlClients.findByChangeRequestUrl(pr.url) : undefined) ??
+    (url === undefined ? undefined : findHost(url)) ??
     sourceControlClients.find(project?.repositoryIdentity?.provider ?? "");
+  const markHost = useChangeRequestMarkHost(url);
+  const markId = useId();
   const opensInBrowser = pluginHost?.changeRequestsOpenInBrowser === true;
   const reference: PullRequestRef | null =
     supportsPullRequests && project !== null && !opensInBrowser
@@ -594,6 +603,7 @@ export function ThreadDetailsPrRow({
             size="sm"
             part={wrap ? "title" : part}
             aria-label={openAriaLabel}
+            aria-describedby={markHost ? markId : undefined}
             onClick={onOpen}
             onAuxClick={onOpen}
           />
@@ -609,6 +619,14 @@ export function ThreadDetailsPrRow({
           )}
         >
           {text}
+          {/* A row of one line has no line below for the mark. */}
+          {markHost && !wrap ? (
+            <HostPluginChangeRequestMark
+              host={markHost}
+              id={markId}
+              className="ms-1.5 align-middle"
+            />
+          ) : null}
         </span>
       </TooltipTrigger>
       {rowTooltip}
@@ -666,7 +684,9 @@ export function ThreadDetailsPrRow({
             <span aria-hidden className="me-1 shrink-0 tabular-nums">
               #{number}
             </span>
-            {pluginHost ? <HostPluginChangeRequestMark host={pluginHost} className="me-1" /> : null}
+            {markHost ? (
+              <HostPluginChangeRequestMark host={markHost} id={markId} className="me-1" />
+            ) : null}
             {watchControl("icon")}
           </div>
         </div>

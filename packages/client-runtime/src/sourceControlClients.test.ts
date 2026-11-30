@@ -1,8 +1,13 @@
 import { ProjectId, SourceControlProviderKind } from "@t3tools/contracts";
 import { makeBuiltInSourceControlDefinitions } from "@t3tools/source-control-definitions/registry";
+import { AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
-import { appSignInTargetForRemote, sourceControlClients } from "./sourceControlClients.ts";
+import {
+  appSignInTargetForRemote,
+  changeRequestHostFinderAtom,
+  sourceControlClients,
+} from "./sourceControlClients.ts";
 import { normalizeThreadPullRequestKey } from "./threadPullRequests.ts";
 
 const parse = (url: string) => {
@@ -439,6 +444,36 @@ describe("sourceControlClients.findByPublicDomain", () => {
 
   it("leaves findByPublicHost to the public host alone", () => {
     expect(sourceControlClients.findByPublicHost("gist.github.com")).toBeUndefined();
+  });
+});
+
+describe("changeRequestHostFinderAtom", () => {
+  it("gives a new finder when a host plugin comes or goes, so a kept result is found again", () => {
+    const registry = AtomRegistry.make();
+    const unmount = registry.mount(changeRequestHostFinderAtom);
+    const url = "https://perch.example/nest/review/7";
+    const before = registry.get(changeRequestHostFinderAtom);
+    expect(before(url)).toBeUndefined();
+    sourceControlClients.setHostPlugins("finder-test", [
+      {
+        id: SourceControlProviderKind.make("perch"),
+        label: "Perch",
+        vcs: ["kite"],
+        remoteMatch: "^kite://(?<repository>.+)$",
+        webUrl: "https://perch.example",
+        changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+        iconSvg: null,
+        changeRequestIconSvg: null,
+      },
+    ]);
+    const added = registry.get(changeRequestHostFinderAtom);
+    expect(added).not.toBe(before);
+    expect(added(url)?.label).toBe("Perch");
+    sourceControlClients.setHostPlugins("finder-test", []);
+    const removed = registry.get(changeRequestHostFinderAtom);
+    expect(removed).not.toBe(added);
+    expect(removed(url)).toBeUndefined();
+    unmount();
   });
 });
 

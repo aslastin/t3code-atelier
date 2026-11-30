@@ -62,7 +62,7 @@ import {
   pullRequestChecksStatePresentation,
 } from "./pullRequestPresentation";
 import { PullRequestGlyph } from "./pullRequestIcons";
-import { HostPluginChangeRequestMark } from "../HostPluginIcon";
+import { HostPluginChangeRequestMark, useChangeRequestMarkHost } from "../HostPluginIcon";
 import { pullRequestQuickActions } from "./pullRequestList.logic";
 import { PullRequestSpeedActions, PullRequestSpeedModeContext } from "./PullRequestSpeedActions";
 
@@ -132,6 +132,7 @@ function LinkRowImpl({
   useAtomValue(sourceControlClientsVersionAtom);
   const linkHost =
     sourceControlClients.findByChangeRequestUrl(link.url) ?? UNKNOWN_SOURCE_CONTROL_CLIENT;
+  const markHost = useChangeRequestMarkHost(link.url);
   const linkHostActions = linkHost.changeRequestActions;
   const actionEntry =
     projectId !== null && snapshot !== null && snapshot.state !== "merged"
@@ -296,7 +297,7 @@ function LinkRowImpl({
                   labelClassName="max-w-28"
                 />
               ) : null}
-              <HostPluginChangeRequestMark host={linkHost} />
+              {markHost ? <HostPluginChangeRequestMark host={markHost} /> : null}
               {snapshot !== null ? (
                 <>
                   <Tooltip>

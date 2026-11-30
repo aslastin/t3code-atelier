@@ -101,3 +101,13 @@ export const sourceControlClientsVersionAtom = Atom.make((get) => {
   get.addFinalizer(sourceControlClients.subscribe(() => get.refreshSelf()));
   return sourceControlClients.version();
 }).pipe(Atom.keepAlive, Atom.withLabel("source-control-clients:version"));
+
+/**
+ * Atelier fork: finds the host a change request's address belongs to. A new function whenever a
+ * plugin comes or goes: React's compiler keeps what a component read from `sourceControlClients`
+ * for as long as the address stays the same, and a call through this one is made again.
+ */
+export const changeRequestHostFinderAtom = Atom.make((get) => {
+  get(sourceControlClientsVersionAtom);
+  return (url: string) => sourceControlClients.findByChangeRequestUrl(url);
+}).pipe(Atom.withLabel("source-control-clients:change-request-host-finder"));
