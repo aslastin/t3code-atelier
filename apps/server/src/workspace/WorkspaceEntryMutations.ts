@@ -86,21 +86,23 @@ export const make = Effect.gen(function* () {
   const vcsRegistry = yield* VcsDriverRegistry.VcsDriverRegistry;
   const isServerInternalPath = yield* makeIsServerInternalPath;
   const config = yield* ServerConfig.ServerConfig;
-  // One action at a time: a conflict check only holds until the next action's rename.
-  // One action at a time per workspace, so a slow VCS rename in one never holds up the others.
+  // One action at a time per workspace, as disk resolves it: a conflict check only holds until
+  // the next action's rename, and a slow VCS rename in one workspace never holds up the others.
   const locks = new Map<string, Semaphore.Semaphore>();
   const oneAtATime = <A, E, R>(
     effect: Effect.Effect<A, E, R>,
     input: { readonly cwd: string },
-  ): Effect.Effect<A, E, R> => {
-    const key = path.resolve(input.cwd);
-    let lock = locks.get(key);
-    if (lock === undefined) {
-      lock = Semaphore.makeUnsafe(1);
-      locks.set(key, lock);
-    }
-    return lock.withPermits(1)(effect);
-  };
+  ): Effect.Effect<A, E, R> =>
+    Effect.promise(() => NodeFSP.realpath(input.cwd).catch(() => path.resolve(input.cwd))).pipe(
+      Effect.flatMap((key) => {
+        let lock = locks.get(key);
+        if (lock === undefined) {
+          lock = Semaphore.makeUnsafe(1);
+          locks.set(key, lock);
+        }
+        return lock.withPermits(1)(effect);
+      }),
+    );
 
   const fail = (
     failure: ProjectEntryFailure,
@@ -319,6 +321,18 @@ export const make = Effect.gen(function* () {
         if (!caseOnly && staged.stdout.length > 0) return yield* fail("entry_exists", relativePath);
         const tracked = yield* trackedPaths(source.name);
         if (tracked.stdout.length > 0) {
+          // `-k` skips a conflicted file while its folder still moves, leaving the conflict behind.
+          const unmerged = yield* git("unmergedPaths", [
+            "ls-files",
+            "-z",
+            "--unmerged",
+            "--",
+            source.name,
+          ]);
+          if (unmerged.stdout.length > 0)
+            return yield* fail("vcs_failed", source.relativePath, {
+              detail: `Resolve the merge conflicts in ${source.name} first.`,
+            });
           // `-k` moves a folder whose tracked file was deleted on disk, which plain `git mv`
           // refuses; that file stays a deletion at its old path. It skips any other error too, so
           // the move is checked afterwards.
@@ -341,7 +355,15 @@ export const make = Effect.gen(function* () {
             if ((yield* lstatOrNull(relativePath, path.join(source.folder, temporary))) !== null)
               return yield* fail("entry_exists", siblingPath(source.parentRelativePath, temporary));
             yield* move(source.name, temporary);
-            yield* move(temporary, input.newName);
+            // Its tracked files may all be deletions left at the old name, which Git won't move.
+            if ((yield* trackedPaths(temporary)).stdout.length > 0)
+              yield* move(temporary, input.newName);
+            else
+              yield* renameOnDisk(
+                source.relativePath,
+                path.join(source.folder, temporary),
+                destination,
+              );
           } else {
             yield* move(source.name, input.newName);
           }

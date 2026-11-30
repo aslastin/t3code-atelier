@@ -4,7 +4,7 @@ import { expect, it } from "vite-plus/test";
 
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 
-import { followFileEntryMoves, recordFileEntryMove } from "./fileEntryMoves";
+import { recordFileEntryMove, watchFileEntryMoves } from "./fileEntryMoves";
 
 const env = EnvironmentId.make("env-1");
 const acting = scopeThreadRef(env, ThreadId.make("acting"));
@@ -15,25 +15,30 @@ const tabs = (ref: typeof acting) =>
     (surface) => surface.id,
   );
 
-it("moves another thread's tabs on the same workspace once it is shown", () => {
+it("moves another thread's tabs on the same workspace while it is shown", () => {
   const store = useRightPanelStore.getState();
   for (const ref of [acting, other, worktree]) {
     store.openFile(ref, "docs/guide.md");
     store.openFile(ref, "notes.md");
+    store.openFile(ref, "todo.md");
   }
 
   recordFileEntryMove(acting, env, "/repo", "docs", "manual");
   recordFileEntryMove(acting, env, "/repo", "notes.md", null);
-  expect(tabs(acting)).toEqual(["file:manual/guide.md"]);
-  expect(tabs(other)).toEqual(["file:docs/guide.md", "file:notes.md"]);
+  expect(tabs(acting)).toEqual(["file:manual/guide.md", "file:todo.md"]);
+  expect(tabs(other)).toEqual(["file:docs/guide.md", "file:notes.md", "file:todo.md"]);
 
-  followFileEntryMoves(other, env, "/repo");
-  expect(tabs(other)).toEqual(["file:manual/guide.md"]);
+  const stop = watchFileEntryMoves(other, env, "/repo");
+  expect(tabs(other)).toEqual(["file:manual/guide.md", "file:todo.md"]);
+  // A move that lands while it is shown follows at once.
+  recordFileEntryMove(acting, env, "/repo", "todo.md", "done.md");
+  expect(tabs(other)).toEqual(["file:manual/guide.md", "file:done.md"]);
+  stop();
   // Followed once: a tab opened at an old path afterwards stays.
   store.openFile(other, "notes.md");
-  followFileEntryMoves(other, env, "/repo");
-  expect(tabs(other)).toEqual(["file:manual/guide.md", "file:notes.md"]);
+  watchFileEntryMoves(other, env, "/repo")();
+  expect(tabs(other)).toEqual(["file:manual/guide.md", "file:done.md", "file:notes.md"]);
 
-  followFileEntryMoves(worktree, env, "/repo-worktree");
-  expect(tabs(worktree)).toEqual(["file:docs/guide.md", "file:notes.md"]);
+  watchFileEntryMoves(worktree, env, "/repo-worktree")();
+  expect(tabs(worktree)).toEqual(["file:docs/guide.md", "file:notes.md", "file:todo.md"]);
 });

@@ -200,16 +200,52 @@ describe("WorkspaceEntryMutations", () => {
       const cwd = gitRepository(yield* tempDir("t3-entry-mutations-git-"), {
         "Docs/a.md": "a\n",
         "Readme.md": "r\n",
+        "Notes/gone.md": "g\n",
       });
+      // Its only tracked file is deleted, not yet staged; Git moves nothing out of the folder.
+      NodeFS.rmSync(NodePath.join(cwd, "Notes/gone.md"));
+      write(cwd, "Notes/untracked.md", "u\n");
       const service = yield* makeService();
 
       yield* service.rename({ cwd, relativePath: "Docs", newName: "docs" });
       yield* service.rename({ cwd, relativePath: "Readme.md", newName: "README.md" });
+      yield* service.rename({ cwd, relativePath: "Notes", newName: "notes" });
       assert.deepStrictEqual(git(cwd, "ls-files").trimEnd().split("\n"), [
+        "Notes/gone.md",
         "README.md",
         "docs/a.md",
       ]);
-      assert.deepStrictEqual(NodeFS.readdirSync(cwd).sort(), [".git", "README.md", "docs"]);
+      assert.deepStrictEqual(NodeFS.readdirSync(cwd).sort(), [
+        ".git",
+        "README.md",
+        "docs",
+        "notes",
+      ]);
+      assert.deepStrictEqual(NodeFS.readdirSync(NodePath.join(cwd, "notes")), ["untracked.md"]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("refuses to move a folder with merge conflicts", () =>
+    Effect.gen(function* () {
+      const cwd = gitRepository(yield* tempDir("t3-entry-mutations-git-"), {
+        "docs/a.md": "base\n",
+      });
+      git(cwd, "checkout", "-qb", "other");
+      write(cwd, "docs/a.md", "other\n");
+      git(cwd, "commit", "-qam", "other");
+      git(cwd, "checkout", "-q", "-");
+      write(cwd, "docs/a.md", "main\n");
+      git(cwd, "commit", "-qam", "main");
+      assert.throws(() => git(cwd, "merge", "-q", "other"));
+      const service = yield* makeService();
+
+      const error = yield* service
+        .rename({ cwd, relativePath: "docs", newName: "guide" })
+        .pipe(Effect.flip);
+      assert.strictEqual(error.failure, "vcs_failed");
+      assert.include(error.detail, "merge conflicts");
+      assert.deepStrictEqual(status(cwd), ["UU docs/a.md"]);
+      assert.isFalse(NodeFS.existsSync(NodePath.join(cwd, "guide")));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
@@ -387,16 +423,24 @@ describe("WorkspaceEntryMutations", () => {
       const other = yield* tempDir("t3-entry-mutations-other-");
       write(other, "free.txt", "f\n");
 
+      // The same workspace through a link waits for the rename.
+      const linked = NodePath.join(other, "linked");
+      NodeFS.symlinkSync(repository, linked);
+
       const held = yield* service
         .rename({ cwd: repository, relativePath: "a.txt", newName: "b.txt" })
         .pipe(Effect.forkChild);
       yield* Effect.promise(() => NodeFSP.readFile(started));
+      const create = yield* failure(
+        service.create({ cwd: linked, parentPath: "", name: "b.txt", kind: "file" }),
+      ).pipe(Effect.forkChild);
       yield* service.rename({ cwd: other, relativePath: "free.txt", newName: "moved.txt" });
       assert.isTrue(NodeFS.existsSync(NodePath.join(other, "moved.txt")));
 
       yield* Effect.promise(() => NodeFSP.writeFile(hold, "go\n"));
       yield* Fiber.join(held);
-      assert.isTrue(NodeFS.existsSync(NodePath.join(repository, "b.txt")));
+      assert.strictEqual(yield* Fiber.join(create), "entry_exists");
+      assert.strictEqual(NodeFS.readFileSync(NodePath.join(repository, "b.txt"), "utf8"), "one\n");
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 

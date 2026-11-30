@@ -15,6 +15,7 @@ import { msg } from "gt-react";
 
 import type { MessageResolver } from "~/i18n/messages";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
+import { environmentCatalog } from "~/connection/catalog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { projectEnvironment } from "~/state/projects";
 
@@ -132,8 +133,11 @@ function fileEntryErrorMessage(cause: unknown, resolve: MessageResolver): string
   return thrownErrorMessage(cause, resolve) ?? resolve(msg("An error occurred."));
 }
 
-/** Whether the listing of the file's folder still holds it. */
-async function fileStillExists(workspace: FileEntryWorkspace, path: string): Promise<boolean> {
+/** Whether the listing of the file's folder still holds it; null while the root can't be read. */
+async function fileStillExists(
+  workspace: FileEntryWorkspace,
+  path: string,
+): Promise<boolean | null> {
   const folder = parentFolder(path);
   const listing = await executeAtomQuery(
     appAtomRegistry,
@@ -146,7 +150,20 @@ async function fileStillExists(workspace: FileEntryWorkspace, path: string): Pro
   if (AsyncResult.isSuccess(listing))
     return listing.value.entries.some((entry) => entry.path === path);
   // A folder that cannot be read is no sign the file is gone, unless the folder itself is.
-  return folder === "" || (await fileStillExists(workspace, folder));
+  return folder === "" ? null : await fileStillExists(workspace, folder);
+}
+
+/** Releases a held file found still in place once its environment connects again. */
+function recheckOnReconnect(workspace: FileEntryWorkspace, path: string): void {
+  const generation = environmentCatalog.sessionGenerationAtom(workspace.environmentId);
+  const stop = appAtomRegistry.subscribe(generation, () => {
+    stop();
+    void fileStillExists(workspace, path).then((exists) => {
+      if (exists === true) releaseRetired(workspace, path);
+      else if (exists === null && retiredHolds.has(retiredKey(workspace, path)))
+        recheckOnReconnect(workspace, path);
+    });
+  });
 }
 
 /**
@@ -180,7 +197,14 @@ async function settleFailure(
     ]),
   ];
   const gone: string[] = [];
-  for (const draft of drafts) if (!(await fileStillExists(workspace, draft))) gone.push(draft);
+  // Unknown, as while disconnected, counts as gone until a read after reconnecting finds it.
+  const unknown = new Set<string>();
+  for (const draft of drafts) {
+    const exists = await fileStillExists(workspace, draft);
+    if (exists === true) continue;
+    gone.push(draft);
+    if (exists === null) unknown.add(draft);
+  }
   // Each gone file's own hold starts before the action's hold ends, so no save slips between.
   const retired = gone.map((draft) => {
     const holding = holdFileSaves(
@@ -196,6 +220,7 @@ async function settleFailure(
     const key = retiredKey(workspace, draft);
     retiredHolds.get(key)?.release();
     retiredHolds.set(key, { workspace, path: draft, release: await holding });
+    if (unknown.has(draft)) recheckOnReconnect(workspace, draft);
   }
 }
 
@@ -220,6 +245,8 @@ export async function createFileEntry(
   },
   resolve: MessageResolver,
 ): Promise<FileEntryOutcome<string>> {
+  // The tree already shows an earlier rename, so a new entry at its old name waits for it.
+  await earlierRenames(workspace);
   const result = await runAtomCommand(
     appAtomRegistry,
     projectEnvironment.createEntry,

@@ -4,7 +4,7 @@ import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useRightPanelStore } from "~/rightPanelStore";
 
 // Atelier fork: a file renamed or deleted from the Files panel moves or closes its tabs in every
-// thread on that workspace. The thread that acted follows at once; another one when it is shown.
+// thread on that workspace. The thread that acted follows at once; another one while it is shown.
 
 interface FileEntryMove {
   readonly workspace: string;
@@ -15,12 +15,13 @@ interface FileEntryMove {
 const moves: FileEntryMove[] = [];
 // How many of `moves` each thread has followed.
 const followed = new Map<string, number>();
+const listeners = new Set<() => void>();
 
 const workspaceKey = (environmentId: EnvironmentId, cwd: string) =>
   JSON.stringify([environmentId, cwd]);
 
 /** Moves or closes, with `to` null, the tabs of `ref`'s thread for moves it has not seen. */
-export function followFileEntryMoves(
+function followFileEntryMoves(
   ref: ScopedThreadRef,
   environmentId: EnvironmentId,
   cwd: string,
@@ -33,6 +34,18 @@ export function followFileEntryMoves(
   followed.set(threadKey, moves.length);
 }
 
+/** Follows moves for `ref`'s thread now and as they are recorded, until the returned stop. */
+export function watchFileEntryMoves(
+  ref: ScopedThreadRef,
+  environmentId: EnvironmentId,
+  cwd: string,
+): () => void {
+  const follow = () => followFileEntryMoves(ref, environmentId, cwd);
+  follow();
+  listeners.add(follow);
+  return () => listeners.delete(follow);
+}
+
 /** Records a rename (or a deletion, with `to` null) and has the acting thread follow it. */
 export function recordFileEntryMove(
   ref: ScopedThreadRef,
@@ -43,4 +56,5 @@ export function recordFileEntryMove(
 ): void {
   moves.push({ workspace: workspaceKey(environmentId, cwd), from, to });
   followFileEntryMoves(ref, environmentId, cwd);
+  for (const listener of listeners) listener();
 }
