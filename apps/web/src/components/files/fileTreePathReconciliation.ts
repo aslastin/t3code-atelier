@@ -74,3 +74,13 @@ export function buildFileTreePathUpdates(
 
   return updates;
 }
+
+/** Atelier fork: tree paths after the entry at `from` (no trailing slash) moved to `to`. */
+export function movedTreePaths(paths: readonly string[], from: string, to: string): string[] {
+  return paths.map((path) => {
+    const entryPath = path.endsWith("/") ? path.slice(0, -1) : path;
+    return entryPath === from || entryPath.startsWith(`${from}/`)
+      ? `${to}${path.slice(from.length)}`
+      : path;
+  });
+}

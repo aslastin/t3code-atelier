@@ -4,16 +4,32 @@ import { RefreshIcon } from "~/components/ui/refresh-icon";
 import type {
   ContextMenuItem as TreeContextMenuItem,
   ContextMenuOpenContext as TreeContextMenuOpenContext,
+  FileTreeRenameEvent,
 } from "@pierre/trees";
-import type { EnvironmentId, ProjectEntry } from "@t3tools/contracts";
+import {
+  type ContextMenuItem,
+  type EnvironmentId,
+  type ProjectEntry,
+  type ScopedThreadRef,
+  projectEntryNameProblem,
+} from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
 import { FileTree, useFileTree, useFileTreeSearch, useFileTreeSelector } from "@pierre/trees/react";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
 import { T, useGT, useMessages } from "gt-react";
-import { ChevronsDownUpIcon, ChevronsUpDownIcon } from "lucide-react";
-import { type Ref, useEffect, useEffectEvent, useRef, useState } from "react";
+import { ChevronsDownUpIcon, ChevronsUpDownIcon, FilePlusIcon, FolderPlusIcon } from "lucide-react";
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useEffectEvent,
+  useInsertionEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { Button } from "~/components/ui/button";
 import { InputGroup, InputGroupInput } from "~/components/ui/input-group";
@@ -29,6 +45,13 @@ import { readLocalApi } from "~/localApi";
 import { T3_PIERRE_ICONS } from "~/pierre-icons";
 import { PIERRE_TREE_UNSAFE_CSS, pierreTreeStyle } from "~/pierre-tree-theme";
 
+import {
+  createFileEntry,
+  deleteFileEntry,
+  type FileEntryWorkspace,
+  parentFolder,
+  renameFileEntry,
+} from "./fileEntryActions";
 import { joinHostPath } from "./filePath";
 import { createFileTreeDragMentionController } from "./fileTreeDragMention";
 import {
@@ -38,10 +61,15 @@ import {
   setAllDirectoriesExpanded,
   writeExpandedDirectories,
 } from "./fileTreeExpansion";
-import { buildFileTreePathUpdates, shouldRebuildFileTree } from "./fileTreePathReconciliation";
+import {
+  buildFileTreePathUpdates,
+  movedTreePaths,
+  shouldRebuildFileTree,
+} from "./fileTreePathReconciliation";
 import { loadFileAncestors } from "./loadFileAncestors";
 import { useDirectoryEntries } from "./useDirectoryEntries";
 import { useProjectPathSearch } from "~/state/queries";
+import { projectEnvironment } from "~/state/projects";
 import { isMacPlatform } from "~/lib/utils";
 import { type PreviewAction, subscribePreviewAction } from "../preview/previewActionBus";
 
@@ -58,7 +86,15 @@ interface FileBrowserPanelProps {
   onRefreshSelectedFile?: () => void;
   workspaceMutationId: string | null;
   answersPanelFind?: boolean;
+  /** Atelier fork: the panel whose file tabs follow renames; without it entries are read-only. */
+  threadRef?: ScopedThreadRef | undefined;
 }
+
+// Atelier fork: the name a new entry's row starts with. Whitespace, so committing it unchanged
+// counts as an empty name and drops the row, as Esc does.
+const NEW_ENTRY_PLACEHOLDER = "\u2002";
+
+type EntryAction = "new-file" | "new-folder" | "rename" | "delete";
 
 function treePath(entry: ProjectEntry): string {
   return entry.kind === "directory" ? `${entry.path}/` : entry.path;
@@ -82,6 +118,27 @@ function RefreshFilesButton(props: { isPending: boolean; onRefresh: () => void }
         <RefreshIcon refreshing={props.isPending} />
       </TooltipTrigger>
       <TooltipPopup>{props.isPending ? gt("Refreshing…") : gt("Refresh files")}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
+function NewEntryButton(props: { label: string; icon: ReactNode; onClick: () => void }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={props.label}
+            onClick={props.onClick}
+          />
+        }
+      >
+        {props.icon}
+      </TooltipTrigger>
+      <TooltipPopup>{props.label}</TooltipPopup>
     </Tooltip>
   );
 }
@@ -162,6 +219,7 @@ export default function FileBrowserPanel({
   workspaceMutationId,
   hostFolder = false,
   answersPanelFind = false,
+  threadRef,
 }: FileBrowserPanelProps) {
   const panelPath = (relativePath: string) =>
     hostFolder ? joinHostPath(cwd, relativePath) : relativePath;
@@ -174,6 +232,9 @@ export default function FileBrowserPanel({
     entries: directoryEntries,
     load,
     refresh,
+    moveLocally,
+    addLocally,
+    isListed,
     ready,
     error,
     isPending,
@@ -202,6 +263,196 @@ export default function FileBrowserPanel({
   // Shadow-DOM row rects are unreliable; capture the composed contextmenu event's viewport position.
   const contextMenuPointerRef = useRef<{ x: number; y: number; at: number } | null>(null);
 
+  // Atelier fork: create, rename and delete entries, on the machine that hosts the workspace.
+  const canWriteEntries = useAtomValue(
+    projectEnvironment.renameEntry.permissionAtom(environmentId),
+  );
+  const entryWorkspace: FileEntryWorkspace | null =
+    threadRef && !hostFolder && canWriteEntries ? { environmentId, cwd, threadRef } : null;
+  // Set once the tree exists; the tree's own options call these handlers.
+  const treeModelRef = useRef<ReturnType<typeof useFileTree>["model"] | null>(null);
+  const pendingCreateRef = useRef<{
+    readonly placeholder: string;
+    readonly parentPath: string;
+    readonly kind: "file" | "directory";
+  } | null>(null);
+  const treeEntryPath = (path: string, isFolder: boolean) => (isFolder ? `${path}/` : path);
+
+  // Resolved after each tree sync, once a listing that arrived has reached the tree.
+  const treeSyncWaitersRef = useRef<Array<() => void>>([]);
+  const startCreate = useStableCallback(async (parentPath: string, kind: "file" | "directory") => {
+    let model = treeModelRef.current;
+    if (!entryWorkspace || !model) return;
+    if (parentPath) {
+      const parent = model.getItem(`${parentPath}/`);
+      if (parent && "expand" in parent) parent.expand();
+      // A listing that lands while the name is typed redraws the row and ends the edit.
+      if (!isListed(parentPath)) {
+        await load(parentPath);
+        await new Promise<void>((resolve) => treeSyncWaitersRef.current.push(resolve));
+        model = treeModelRef.current;
+        if (!model) return;
+      }
+    }
+    const placeholder = parentPath
+      ? `${parentPath}/${NEW_ENTRY_PLACEHOLDER}`
+      : NEW_ENTRY_PLACEHOLDER;
+    const treePlaceholder = treeEntryPath(placeholder, kind === "directory");
+    model.add(treePlaceholder);
+    pendingCreateRef.current = { placeholder, parentPath, kind };
+    if (!model.startRenaming(treePlaceholder, { removeIfCanceled: true })) {
+      pendingCreateRef.current = null;
+      model.remove(treePlaceholder, kind === "directory" ? { recursive: true } : undefined);
+    }
+  });
+
+  const showEntryError = (title: string, description: string) =>
+    toastManager.add({ type: "error", title, description });
+
+  const handleTreeRename = useStableCallback(
+    ({ sourcePath, destinationPath, isFolder }: FileTreeRenameEvent) => {
+      const pending = pendingCreateRef.current;
+      const creating = pending !== null && sourcePath === pending.placeholder;
+      if (creating) pendingCreateRef.current = null;
+      const name = destinationPath.slice(destinationPath.lastIndexOf("/") + 1);
+      // The tree moves its row right after this returns; a refused name puts it back.
+      const undo = () =>
+        queueMicrotask(() => {
+          const model = treeModelRef.current;
+          if (!model) return;
+          if (creating)
+            model.remove(
+              treeEntryPath(destinationPath, isFolder),
+              isFolder ? { recursive: true } : undefined,
+            );
+          else
+            model.move(
+              treeEntryPath(destinationPath, isFolder),
+              treeEntryPath(sourcePath, isFolder),
+            );
+        });
+      const workspace = entryWorkspace;
+      if (!workspace) {
+        undo();
+        return;
+      }
+      if (projectEntryNameProblem(name) !== null) {
+        undo();
+        showEntryError(
+          creating
+            ? gt("Couldn't create {name}", { name })
+            : gt("Couldn't rename {name}", { name }),
+          gt("A name can't be . or .. or contain / or \\."),
+        );
+        return;
+      }
+      // The listing and the tree's baseline take the same step, so the next sync changes nothing.
+      const previous = previousTreePathsRef.current ?? [];
+      if (creating) {
+        addLocally({ path: destinationPath, kind: isFolder ? "directory" : "file" });
+        previousTreePathsRef.current = [...previous, treeEntryPath(destinationPath, isFolder)];
+      } else {
+        moveLocally(sourcePath, destinationPath);
+        previousTreePathsRef.current = movedTreePaths(previous, sourcePath, destinationPath);
+      }
+      void (async () => {
+        if (creating) {
+          const outcome = await createFileEntry(
+            workspace,
+            { parentPath: pending.parentPath, name, kind: pending.kind },
+            messages,
+          );
+          if (outcome._tag === "failed")
+            showEntryError(gt("Couldn't create {name}", { name }), outcome.message);
+          else if (outcome._tag === "done" && pending.kind === "file") onOpenFile(outcome.value);
+        } else {
+          const sourceName = sourcePath.slice(sourcePath.lastIndexOf("/") + 1);
+          const outcome = await renameFileEntry(workspace, sourcePath, name, messages);
+          if (outcome._tag === "failed")
+            showEntryError(gt("Couldn't rename {name}", { name: sourceName }), outcome.message);
+          else if (outcome._tag === "done" && outcome.value.vcsRenameUnrecorded)
+            toastManager.add({
+              type: "warning",
+              title: gt("Renamed on disk"),
+              description: gt(
+                "Your VCS plugin has no rename command, so you may need to record the rename yourself.",
+              ),
+            });
+        }
+        // The folder as it is on disk now, whatever the action managed to do.
+        void load(parentFolder(destinationPath), true);
+      })();
+    },
+  );
+
+  const canRenameEntries = useStableCallback(() => entryWorkspace !== null);
+
+  const handleTreeRenameError = useStableCallback((error: string) => {
+    const exists = /^"(.*)" already exists\.$/.exec(error);
+    showEntryError(
+      gt("Couldn't rename"),
+      exists
+        ? gt("''{name}'' already exists.", { name: exists[1]!.split("/").at(-1) ?? exists[1]! })
+        : error.includes("/")
+          ? gt("A name can't be . or .. or contain / or \\.")
+          : gt("Enter a name."),
+    );
+  });
+
+  const deleteEntry = async (relativePath: string, kind: "file" | "directory") => {
+    const api = readLocalApi();
+    if (!entryWorkspace || !api) return;
+    const outcome = await deleteFileEntry(
+      entryWorkspace,
+      relativePath,
+      { kind, confirm: (message) => api.dialogs.confirm(message, { variant: "destructive" }) },
+      messages,
+    );
+    if (outcome._tag === "failed") {
+      const name = relativePath.slice(relativePath.lastIndexOf("/") + 1);
+      showEntryError(gt("Couldn't delete {name}", { name }), outcome.message);
+    }
+    if (outcome._tag !== "cancelled") void load(parentFolder(relativePath), true);
+  };
+
+  const entryMenuItems = (isDirectory: boolean): ContextMenuItem<EntryAction>[] =>
+    entryWorkspace
+      ? [
+          ...(isDirectory
+            ? [
+                { id: "new-file" as const, label: gt("New file"), icon: "file-plus" },
+                { id: "new-folder" as const, label: gt("New folder"), icon: "folder-plus" },
+              ]
+            : []),
+          { id: "rename", label: gt("Rename"), icon: "pencil", separatorBefore: isDirectory },
+          { id: "delete", label: gt("Delete…"), icon: "trash", destructive: true },
+        ]
+      : [];
+
+  const runEntryAction = (action: EntryAction, path: string, isDirectory: boolean) => {
+    if (action === "new-file" || action === "new-folder")
+      void startCreate(path, action === "new-file" ? "file" : "directory");
+    else if (action === "rename")
+      treeModelRef.current?.startRenaming(treeEntryPath(path, isDirectory));
+    else void deleteEntry(path, isDirectory ? "directory" : "file");
+  };
+
+  const showRootContextMenu = useStableCallback((position: { x: number; y: number }) => {
+    const api = readLocalApi();
+    if (!api || !entryWorkspace) return;
+    void api.contextMenu
+      .show(
+        [
+          { id: "new-file" as const, label: gt("New file"), icon: "file-plus" },
+          { id: "new-folder" as const, label: gt("New folder"), icon: "folder-plus" },
+        ],
+        position,
+      )
+      .then((clicked) => {
+        if (clicked) runEntryAction(clicked, "", true);
+      });
+  });
+
   const showEntryContextMenu = useStableCallback(
     (item: TreeContextMenuItem, context: TreeContextMenuOpenContext) => {
       const api = readLocalApi();
@@ -219,18 +470,34 @@ export default function FileBrowserPanel({
         : { x: anchorRect.left, y: anchorRect.bottom };
       const fileTarget = { environmentId, filePath: relativePath, workspaceRoot: cwd };
       const fileMenuItems = fileContextMenu.buildItems(fileTarget);
+      const isDirectory = item.path.endsWith("/");
+      const entryItems = entryMenuItems(isDirectory);
       // The app menu owns focus; the tree's outside-click handler would dismiss it before click.
       context.close({ restoreFocus: !pointerIsFresh });
       void settlePromise(async () => {
         const clicked = await api.contextMenu.show(
           [
-            ...fileMenuItems,
-            { id: "copy-mention", label: gt("Copy mention") },
+            ...entryItems,
+            ...fileMenuItems.map((entry, index) =>
+              index === 0 && entryItems.length > 0 ? { ...entry, separatorBefore: true } : entry,
+            ),
+            {
+              id: "copy-mention",
+              label: gt("Copy mention"),
+              ...(fileMenuItems.length === 0 && entryItems.length > 0
+                ? { separatorBefore: true }
+                : {}),
+            },
             { id: "add-to-chat", label: gt("Add to chat") },
           ],
           position,
         );
         if (clicked === null) return;
+        const entryAction = entryItems.find((entry) => entry.id === clicked);
+        if (entryAction) {
+          runEntryAction(entryAction.id, relativePath, isDirectory);
+          return;
+        }
         // Open-with submenu ids are absent from the top-level item list.
         const isFileMenuAction =
           fileMenuItems.some((entry) => entry.id === clicked) || clicked.startsWith("editor:");
@@ -308,6 +575,11 @@ export default function FileBrowserPanel({
       }
     },
     paths: [],
+    renaming: {
+      canRename: () => canRenameEntries(),
+      onRename: (event) => handleTreeRename(event),
+      onError: (error) => handleTreeRenameError(error),
+    },
     renderRowDecoration: ({ item, row }) =>
       row.kind === "directory" &&
       row.isExpanded &&
@@ -324,6 +596,10 @@ export default function FileBrowserPanel({
     loadingDirectoriesRef.current = loadingDirectories;
     model.setComposition(model.getComposition());
   }, [loadingDirectories, model]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the Pierre tree model to the entry handlers its own options call, which exist before it
+  useInsertionEffect(() => {
+    treeModelRef.current = model;
+  }, [model]);
   const search = useFileTreeSearch(model);
   // Pierre restores the unfiltered tree when a search has no matches.
   const hasNoSearchMatches = search.value.trim().length > 0 && search.matchingPaths.length === 0;
@@ -444,6 +720,7 @@ export default function FileBrowserPanel({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- applies tree path changes to the imperative Pierre tree model as a reset or batch update
   useEffect(() => {
+    for (const resolve of treeSyncWaitersRef.current.splice(0)) resolve();
     if (!ready) return;
     if (previousTreePathsRef.current === treePaths) return;
     entryKindsRef.current = entryKinds;
@@ -571,6 +848,20 @@ export default function FileBrowserPanel({
         data-surface-subheader
       >
         <RefreshFilesButton isPending={isPending} onRefresh={handleRefresh} />
+        {entryWorkspace ? (
+          <>
+            <NewEntryButton
+              label={gt("New file")}
+              icon={<FilePlusIcon className="size-3.5" />}
+              onClick={() => void startCreate("", "file")}
+            />
+            <NewEntryButton
+              label={gt("New folder")}
+              icon={<FolderPlusIcon className="size-3.5" />}
+              onClick={() => void startCreate("", "directory")}
+            />
+          </>
+        ) : null}
         <FileSearchField
           ref={searchInputRef}
           name="project-files-search"
@@ -652,6 +943,16 @@ export default function FileBrowserPanel({
           aria-label={gt("{projectName} files", { projectName })}
           className="min-h-0 flex-1 overflow-hidden"
           style={pierreTreeStyle(resolvedTheme)}
+          // Atelier fork: the space below the rows stands for the workspace root.
+          onContextMenu={(event) => {
+            if (!entryWorkspace) return;
+            const onRow = event.nativeEvent
+              .composedPath()
+              .some((target) => target instanceof HTMLElement && target.dataset.type === "item");
+            if (onRow) return;
+            event.preventDefault();
+            showRootContextMenu({ x: event.clientX, y: event.clientY });
+          }}
         />
       )}
     </div>

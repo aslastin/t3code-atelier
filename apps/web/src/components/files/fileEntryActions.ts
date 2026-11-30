@@ -1,0 +1,286 @@
+// Atelier fork: create, rename and delete workspace entries from the Files panel, keeping open
+// editors, their unsaved edits and pending saves on the right path.
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { executeAtomQuery, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import {
+  type EnvironmentId,
+  ProjectEntryError,
+  type ProjectRenameEntryResult,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
+import * as Schema from "effect/Schema";
+import { AsyncResult } from "effect/reactivity";
+import { msg } from "gt-react";
+
+import type { MessageResolver } from "~/i18n/messages";
+import { useRightPanelStore } from "~/rightPanelStore";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { projectEnvironment } from "~/state/projects";
+
+import { discardFileSaves, type FileSaveTarget, holdFileSaves } from "./fileSaveSessions";
+import {
+  clearProjectFileQueryData,
+  getUnsavedProjectFileQueryData,
+  listUnsavedProjectFiles,
+  setProjectFileQueryData,
+} from "./projectFilesQueryState";
+
+export interface FileEntryWorkspace {
+  readonly environmentId: EnvironmentId;
+  readonly cwd: string;
+  /** The panel whose file tabs follow a rename or close on delete. */
+  readonly threadRef: ScopedThreadRef;
+}
+
+export type FileEntryOutcome<A> =
+  | { readonly _tag: "done"; readonly value: A }
+  | { readonly _tag: "cancelled" }
+  | { readonly _tag: "failed"; readonly message: string };
+
+const isAtOrBelow = (path: string, folder: string) =>
+  path === folder || path.startsWith(`${folder}/`);
+
+export const parentFolder = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+
+const savesAtOrBelow =
+  ({ environmentId, cwd }: FileEntryWorkspace, folder: string) =>
+  (target: FileSaveTarget) =>
+    target.environmentId === environmentId &&
+    target.cwd === cwd &&
+    isAtOrBelow(target.relativePath, folder);
+
+// A path that vanished in a failed action keeps its drafts on screen, but nothing may write them
+// back until the path is created again.
+const retiredHolds = new Map<
+  string,
+  { readonly workspace: FileEntryWorkspace; readonly path: string; readonly release: () => void }
+>();
+const retiredKey = ({ environmentId, cwd }: FileEntryWorkspace, path: string) =>
+  JSON.stringify([environmentId, cwd, path]);
+
+function releaseRetired(workspace: FileEntryWorkspace, path: string): void {
+  for (const [key, retired] of retiredHolds) {
+    if (
+      retired.workspace.environmentId !== workspace.environmentId ||
+      retired.workspace.cwd !== workspace.cwd ||
+      !isAtOrBelow(retired.path, path)
+    )
+      continue;
+    retiredHolds.delete(key);
+    retired.release();
+  }
+}
+
+const isProjectEntryError = Schema.is(ProjectEntryError);
+
+function fileEntryErrorMessage(cause: unknown, resolve: MessageResolver): string {
+  if (isProjectEntryError(cause)) {
+    const name = cause.relativePath.split("/").at(-1) ?? cause.relativePath;
+    switch (cause.failure) {
+      case "invalid_name":
+        return resolve(msg("''{name}'' is not a valid name.", { name }));
+      case "entry_exists":
+        return resolve(msg("''{name}'' already exists.", { name }));
+      case "entry_missing":
+        return resolve(msg("''{name}'' no longer exists.", { name }));
+      case "not_empty":
+        return resolve(msg("The folder ''{name}'' is not empty.", { name }));
+      case "outside_root":
+        return resolve(msg("''{name}'' cannot be changed from the Files panel.", { name }));
+      case "vcs_failed":
+        return (
+          cause.detail ?? resolve(msg("Version control could not rename ''{name}''.", { name }))
+        );
+      case "operation_failed":
+        return cause.detail ?? resolve(msg("''{name}'' could not be changed.", { name }));
+    }
+  }
+  return thrownErrorMessage(cause, resolve) ?? resolve(msg("An error occurred."));
+}
+
+/** True when the listing of the path's folder still holds it; unknown counts as present. */
+async function entryStillExists(workspace: FileEntryWorkspace, path: string): Promise<boolean> {
+  const listing = await executeAtomQuery(
+    appAtomRegistry,
+    projectEnvironment.listEntries({
+      environmentId: workspace.environmentId,
+      input: { cwd: workspace.cwd, directoryPath: parentFolder(path) },
+    }),
+    { refresh: true, reportFailure: false, reportDefect: false },
+  );
+  if (!AsyncResult.isSuccess(listing)) return true;
+  return listing.value.entries.some((entry) => entry.path === path);
+}
+
+/** After a failed action: saves resume if the path is still there, and stay off if it is gone. */
+async function settleFailure(
+  workspace: FileEntryWorkspace,
+  path: string,
+  release: () => void,
+): Promise<void> {
+  if (await entryStillExists(workspace, path)) {
+    release();
+    return;
+  }
+  retiredHolds.get(retiredKey(workspace, path))?.release();
+  retiredHolds.set(retiredKey(workspace, path), { workspace, path, release });
+}
+
+function failed<A>(cause: Cause.Cause<unknown>, resolve: MessageResolver): FileEntryOutcome<A> {
+  return { _tag: "failed", message: fileEntryErrorMessage(Cause.squash(cause), resolve) };
+}
+
+export async function createFileEntry(
+  workspace: FileEntryWorkspace,
+  input: {
+    readonly parentPath: string;
+    readonly name: string;
+    readonly kind: "file" | "directory";
+  },
+  resolve: MessageResolver,
+): Promise<FileEntryOutcome<string>> {
+  const result = await runAtomCommand(
+    appAtomRegistry,
+    projectEnvironment.createEntry,
+    { environmentId: workspace.environmentId, input: { cwd: workspace.cwd, ...input } },
+    { reportFailure: false },
+  );
+  if (!AsyncResult.isSuccess(result)) return failed(result.cause, resolve);
+  releaseRetired(workspace, result.value.relativePath);
+  return { _tag: "done", value: result.value.relativePath };
+}
+
+export async function renameFileEntry(
+  workspace: FileEntryWorkspace,
+  relativePath: string,
+  newName: string,
+  resolve: MessageResolver,
+): Promise<FileEntryOutcome<ProjectRenameEntryResult>> {
+  const { environmentId, cwd } = workspace;
+  const affected = savesAtOrBelow(workspace, relativePath);
+  const release = await holdFileSaves(affected);
+  const result = await runAtomCommand(
+    appAtomRegistry,
+    projectEnvironment.renameEntry,
+    { environmentId, input: { cwd, relativePath, newName } },
+    { reportFailure: false },
+  );
+  if (!AsyncResult.isSuccess(result)) {
+    await settleFailure(workspace, relativePath, release);
+    return failed(result.cause, resolve);
+  }
+  const to = result.value.relativePath;
+  // Unsaved edits move with their files, and the editors there save them to the new path.
+  for (const path of listUnsavedProjectFiles(environmentId, cwd, (path) =>
+    isAtOrBelow(path, relativePath),
+  )) {
+    const unsaved = getUnsavedProjectFileQueryData(environmentId, cwd, path);
+    clearProjectFileQueryData(environmentId, cwd, path);
+    if (unsaved)
+      setProjectFileQueryData(
+        environmentId,
+        cwd,
+        `${to}${path.slice(relativePath.length)}`,
+        unsaved.contents,
+      );
+  }
+  discardFileSaves(affected);
+  useRightPanelStore.getState().moveFileSurfaces(workspace.threadRef, relativePath, to);
+  release();
+  releaseRetired(workspace, to);
+  return { _tag: "done", value: result.value };
+}
+
+export interface DeleteFileEntryOptions {
+  readonly kind: "file" | "directory";
+  /** Asks the user; false cancels. */
+  readonly confirm: (message: string) => Promise<boolean>;
+}
+
+function deleteQuestion(
+  relativePath: string,
+  folder: { readonly nonEmpty: boolean } | null,
+  unsavedCount: number,
+  resolve: MessageResolver,
+): string {
+  const lines =
+    folder === null
+      ? [
+          resolve(msg("Delete ''{path}''?", { path: relativePath })),
+          resolve(msg("This can't be undone.")),
+        ]
+      : [
+          resolve(msg("Delete the folder ''{path}''?", { path: relativePath })),
+          folder.nonEmpty
+            ? resolve(msg("Its contents will be permanently deleted."))
+            : resolve(msg("This can't be undone.")),
+        ];
+  if (unsavedCount > 0)
+    lines.push(
+      resolve(
+        msg(
+          "{count, plural, one {Unsaved edits in # open file will be discarded.} other {Unsaved edits in # open files will be discarded.}}",
+          { count: unsavedCount },
+        ),
+      ),
+    );
+  return lines.join("\n");
+}
+
+async function folderHasEntries(workspace: FileEntryWorkspace, path: string): Promise<boolean> {
+  const listing = await executeAtomQuery(
+    appAtomRegistry,
+    projectEnvironment.listEntries({
+      environmentId: workspace.environmentId,
+      input: { cwd: workspace.cwd, directoryPath: path },
+    }),
+    { refresh: true, reportFailure: false, reportDefect: false },
+  );
+  return !AsyncResult.isSuccess(listing) || listing.value.entries.length > 0;
+}
+
+export async function deleteFileEntry(
+  workspace: FileEntryWorkspace,
+  relativePath: string,
+  options: DeleteFileEntryOptions,
+  resolve: MessageResolver,
+): Promise<FileEntryOutcome<string>> {
+  const { environmentId, cwd } = workspace;
+  const unsaved = () =>
+    listUnsavedProjectFiles(environmentId, cwd, (path) => isAtOrBelow(path, relativePath));
+  let nonEmpty = options.kind === "directory" && (await folderHasEntries(workspace, relativePath));
+  for (;;) {
+    const question = deleteQuestion(
+      relativePath,
+      options.kind === "directory" ? { nonEmpty } : null,
+      unsaved().length,
+      resolve,
+    );
+    if (!(await options.confirm(question))) return { _tag: "cancelled" };
+    const affected = savesAtOrBelow(workspace, relativePath);
+    const release = await holdFileSaves(affected);
+    const result = await runAtomCommand(
+      appAtomRegistry,
+      projectEnvironment.deleteEntry,
+      { environmentId, input: { cwd, relativePath, recursive: nonEmpty } },
+      { reportFailure: false },
+    );
+    if (AsyncResult.isSuccess(result)) {
+      for (const path of unsaved()) clearProjectFileQueryData(environmentId, cwd, path);
+      discardFileSaves(affected);
+      useRightPanelStore.getState().moveFileSurfaces(workspace.threadRef, relativePath, null);
+      release();
+      return { _tag: "done", value: result.value.relativePath };
+    }
+    const cause = Cause.squash(result.cause);
+    // Files the listing leaves out, such as a nested `.git`, still make the folder non-empty.
+    if (!nonEmpty && isProjectEntryError(cause) && cause.failure === "not_empty") {
+      release();
+      nonEmpty = true;
+      continue;
+    }
+    await settleFailure(workspace, relativePath, release);
+    return { _tag: "failed", message: fileEntryErrorMessage(cause, resolve) };
+  }
+}

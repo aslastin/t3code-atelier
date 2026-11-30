@@ -34,6 +34,7 @@ export interface FileSaveSessionDeps {
 }
 
 interface FileSaveSession {
+  readonly target: FileSaveTarget;
   readonly coordinator: FileSaveCoordinator;
   /** Lease count per listener; surfaces may share one listener. */
   readonly listeners: Map<FilePendingListener, number>;
@@ -51,9 +52,14 @@ interface FileSaveSession {
  */
 export function createFileSaveSessions(deps: FileSaveSessionDeps) {
   const sessions = new Map<string, FileSaveSession>();
+  // Atelier fork: paths a Files panel action is moving or deleting, which nothing may write.
+  const holds = new Set<(target: FileSaveTarget) => boolean>();
+  const held = (target: FileSaveTarget) => [...holds].some((matches) => matches(target));
+  const matching = (matches: (target: FileSaveTarget) => boolean) =>
+    [...sessions].filter(([, session]) => matches(session.target));
 
   const recover = (target: FileSaveTarget, coordinator: FileSaveCoordinator) => {
-    if (!deps.canPersist(target)) return;
+    if (!deps.canPersist(target) || held(target)) return;
     const unsaved = deps.readUnsaved(target);
     if (unsaved !== null) coordinator.change(unsaved);
   };
@@ -62,7 +68,7 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
     const listeners = new Map<FilePendingListener, number>();
     const coordinator: FileSaveCoordinator = new FileSaveCoordinator({
       debounceMs: deps.debounceMs,
-      canPersist: () => deps.canPersist(target),
+      canPersist: () => deps.canPersist(target) && !held(target),
       // The last surface's listeners outlive it: a flush that settles after
       // the session is released still has to clear the pending marker.
       onPendingChange: (pending) => {
@@ -84,6 +90,7 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
     });
     const unsubscribeWritable = deps.subscribeWritable(target, () => recover(target, coordinator));
     const session: FileSaveSession = {
+      target,
       coordinator,
       listeners,
       unsubscribeWritable,
@@ -124,6 +131,29 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
   return {
     /** Holds the file's session open until the returned release runs. */
     acquire,
+    /**
+     * Stops writes to matching files until the returned release runs, then waits for any write
+     * already on its way. Releasing resumes their unsaved drafts.
+     */
+    async hold(matches: (target: FileSaveTarget) => boolean): Promise<() => void> {
+      holds.add(matches);
+      await Promise.all(matching(matches).map(([, session]) => session.coordinator.idle()));
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        holds.delete(matches);
+        for (const [, session] of matching(matches)) recover(session.target, session.coordinator);
+      };
+    },
+    /** Drops matching sessions and their drafts; editors still showing them can no longer write. */
+    discard(matches: (target: FileSaveTarget) => boolean): void {
+      for (const [key, session] of matching(matches)) {
+        sessions.delete(key);
+        session.coordinator.discard();
+        session.unsubscribeWritable();
+      }
+    },
     /** Edits for a file nobody holds open are dropped, so retired editors stay inert. */
     change(target: FileSaveTarget, contents: string): void {
       const session = sessions.get(fileSaveKey(target));
@@ -176,3 +206,6 @@ export function useFileSaveSession(
 export function changeFileSaveSession(target: FileSaveTarget, contents: string): void {
   fileSaveSessions.change(target, contents);
 }
+
+export const holdFileSaves = fileSaveSessions.hold;
+export const discardFileSaves = fileSaveSessions.discard;

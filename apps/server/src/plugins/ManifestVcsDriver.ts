@@ -488,6 +488,40 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
         return { baseRef };
       }),
     }),
+    ...(commands.renamePath && {
+      renamePath: Effect.fn("ManifestVcsDriver.renamePath")(function* (request) {
+        const failed = toCommandError("renamePath", request.cwd);
+        const root = yield* repositoryRoot(request.cwd).pipe(Effect.mapError(failed));
+        const realRoot = yield* real(root);
+        // Only the folder resolves: the entry itself may be a symbolic link, renamed as a link.
+        const repositoryPath = Effect.fnUntraced(function* (target: string) {
+          const folder = yield* real(path.dirname(target));
+          const relative = path.relative(realRoot, path.join(folder, path.basename(target)));
+          return relative === "" ||
+            relative === ".." ||
+            relative.startsWith(`..${path.sep}`) ||
+            path.isAbsolute(relative)
+            ? null
+            : relative.split(path.sep).join("/");
+        });
+        const oldPath = yield* repositoryPath(request.oldPath);
+        const newPath = yield* repositoryPath(request.newPath);
+        if (oldPath === null || newPath === null)
+          return yield* new GitCommandError({
+            vcs: kind,
+            operation: `${kind}.renamePath`,
+            command: "renamePath",
+            cwd: request.cwd,
+            detail: `${request.oldPath} is not inside the ${manifest.label} repository at ${root}.`,
+          });
+        yield* runner
+          .run("renamePath", {
+            cwd: request.cwd,
+            values: { repositoryRoot: root, oldPath, newPath },
+          })
+          .pipe(Effect.mapError(failed));
+      }),
+    }),
     ...(commands.diff && {
       workingDiff: Effect.fn("ManifestVcsDriver.workingDiff")(function* (request) {
         // An empty {pathsFile} asks for every change, so an empty selection never reaches it.

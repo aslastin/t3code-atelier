@@ -1,0 +1,318 @@
+// @effect-diagnostics nodeBuiltinImport:off
+// Atelier fork: create, rename and delete workspace entries from the Files panel.
+import * as NodeCrypto from "node:crypto";
+import * as NodeFS from "node:fs";
+import * as NodeFSP from "node:fs/promises";
+
+import {
+  GIT_VCS_KIND,
+  type ProjectCreateEntryInput,
+  type ProjectDeleteEntryInput,
+  ProjectEntryFailure,
+  type ProjectEntryResult,
+  type ProjectRenameEntryInput,
+  type ProjectRenameEntryResult,
+  type VcsError,
+} from "@t3tools/contracts";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+
+import { makeIsServerInternalPath } from "../auth/serverInternalPaths.ts";
+import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
+import * as KnownWorkspaces from "./KnownWorkspaces.ts";
+import * as WorkspaceEntries from "./WorkspaceEntries.ts";
+import { isInGitFolder } from "./WorkspaceFileSystem.ts";
+import * as WorkspacePaths from "./WorkspacePaths.ts";
+
+export class WorkspaceEntryMutationError extends Schema.TaggedError<WorkspaceEntryMutationError>()(
+  "WorkspaceEntryMutationError",
+  {
+    failure: ProjectEntryFailure,
+    relativePath: Schema.String,
+    detail: Schema.optional(Schema.String),
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    const reason = {
+      invalid_name: "is not a valid name",
+      entry_exists: "already exists",
+      entry_missing: "does not exist",
+      not_empty: "is a folder that is not empty",
+      outside_root: "is outside the workspace",
+      vcs_failed: "could not be renamed by version control",
+      operation_failed: "could not be changed",
+    }[this.failure];
+    return `'${this.relativePath}' ${reason}${this.detail ? `: ${this.detail}` : "."}`;
+  }
+}
+
+export class WorkspaceEntryMutations extends Context.Service<
+  WorkspaceEntryMutations,
+  {
+    readonly create: (
+      input: ProjectCreateEntryInput,
+    ) => Effect.Effect<ProjectEntryResult, WorkspaceEntryMutationError>;
+    readonly rename: (
+      input: ProjectRenameEntryInput,
+    ) => Effect.Effect<ProjectRenameEntryResult, WorkspaceEntryMutationError>;
+    readonly delete: (
+      input: ProjectDeleteEntryInput,
+    ) => Effect.Effect<ProjectEntryResult, WorkspaceEntryMutationError>;
+  }
+>()("t3/workspace/WorkspaceEntryMutations") {}
+
+const errnoCode = (cause: unknown) => (cause as NodeJS.ErrnoException | undefined)?.code;
+
+/** Two spellings of one name on a filesystem that ignores case and Unicode normalization. */
+const sameNameIgnoringCase = (left: string, right: string) =>
+  left.normalize("NFC").toLowerCase() === right.normalize("NFC").toLowerCase();
+
+const vcsDetail = (error: VcsError | { readonly message: string }) =>
+  "detail" in error && typeof error.detail === "string" ? error.detail : error.message;
+
+/** @public */
+export const make = Effect.gen(function* () {
+  const path = yield* Path.Path;
+  const workspacePaths = yield* WorkspacePaths.WorkspacePaths;
+  const knownWorkspaces = yield* KnownWorkspaces.KnownWorkspaces;
+  const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
+  const vcsRegistry = yield* VcsDriverRegistry.VcsDriverRegistry;
+  const isServerInternalPath = yield* makeIsServerInternalPath;
+
+  const fail = (
+    failure: ProjectEntryFailure,
+    relativePath: string,
+    extra: { readonly detail?: string; readonly cause?: unknown } = {},
+  ) =>
+    new WorkspaceEntryMutationError({
+      failure,
+      relativePath,
+      ...(extra.detail === undefined ? {} : { detail: extra.detail }),
+      ...(extra.cause === undefined ? {} : { cause: extra.cause }),
+    });
+
+  const tryFs = <A>(relativePath: string, run: () => Promise<A>) =>
+    Effect.tryPromise({
+      try: run,
+      catch: (cause) =>
+        fail(errnoCode(cause) === "ENOENT" ? "entry_missing" : "operation_failed", relativePath, {
+          detail: (cause as Error).message,
+          cause,
+        }),
+    });
+
+  const lstatOrNull = (relativePath: string, target: string) =>
+    tryFs(relativePath, () =>
+      NodeFSP.lstat(target).catch((cause: unknown) => {
+        if (errnoCode(cause) === "ENOENT") return null;
+        throw cause;
+      }),
+    );
+
+  /**
+   * The entry's folder must resolve inside the root; the entry itself is not followed, so a
+   * symbolic link is renamed or deleted as a link. Nothing inside Git's metadata or the server's
+   * own state is touched.
+   */
+  const resolveEntry = Effect.fn("WorkspaceEntryMutations.resolveEntry")(function* (
+    cwd: string,
+    relativePath: string,
+  ) {
+    yield* knownWorkspaces
+      .assertContains(cwd)
+      .pipe(Effect.mapError((cause) => fail("outside_root", relativePath, { cause })));
+    const target = yield* workspacePaths
+      .resolveRelativePathWithinRoot({ workspaceRoot: cwd, relativePath })
+      .pipe(Effect.mapError((cause) => fail("outside_root", relativePath, { cause })));
+    const segments = path.relative(cwd, target.absolutePath).split(path.sep);
+    const name = segments.at(-1)!;
+    const realRoot = yield* tryFs(relativePath, () => NodeFSP.realpath(path.resolve(cwd)));
+    const folder = yield* tryFs(relativePath, () =>
+      NodeFSP.realpath(path.join(realRoot, ...segments.slice(0, -1))),
+    );
+    if (!KnownWorkspaces.isWithinRoot(path, folder, realRoot))
+      return yield* fail("outside_root", relativePath);
+    const folderStat = yield* tryFs(relativePath, () => NodeFSP.stat(folder));
+    if (!folderStat.isDirectory()) return yield* fail("entry_missing", relativePath);
+    const absolutePath = path.join(folder, name);
+    yield* assertWritable(relativePath, [absolutePath, path.join(realRoot, ...segments)]);
+    const parentRelativePath = target.relativePath.split("/").slice(0, -1).join("/");
+    return { absolutePath, folder, name, relativePath: target.relativePath, parentRelativePath };
+  });
+
+  const assertWritable = Effect.fn("WorkspaceEntryMutations.assertWritable")(function* (
+    relativePath: string,
+    paths: ReadonlyArray<string>,
+  ) {
+    for (const checked of paths) {
+      if (
+        (yield* tryFs(relativePath, () => isInGitFolder(path, checked))) ||
+        (yield* isServerInternalPath(checked))
+      )
+        return yield* fail("outside_root", relativePath);
+    }
+  });
+
+  const siblingPath = (parentRelativePath: string, name: string) =>
+    parentRelativePath === "" ? name : `${parentRelativePath}/${name}`;
+
+  const create: WorkspaceEntryMutations["Service"]["create"] = Effect.fn(
+    "WorkspaceEntryMutations.create",
+  )(function* (input) {
+    const requested = siblingPath(input.parentPath, input.name);
+    const entry = yield* resolveEntry(input.cwd, requested);
+    // The name must stay one entry in the folder the client chose, `..` or not.
+    if (path.basename(entry.absolutePath) !== input.name)
+      return yield* fail("invalid_name", requested);
+    if ((yield* lstatOrNull(entry.relativePath, entry.absolutePath)) !== null)
+      return yield* fail("entry_exists", entry.relativePath);
+    yield* Effect.tryPromise({
+      try: async () => {
+        if (input.kind === "directory") {
+          await NodeFSP.mkdir(entry.absolutePath);
+          return;
+        }
+        const handle = await NodeFSP.open(
+          entry.absolutePath,
+          NodeFS.constants.O_WRONLY |
+            NodeFS.constants.O_CREAT |
+            NodeFS.constants.O_EXCL |
+            (NodeFS.constants.O_NOFOLLOW ?? 0),
+        );
+        await handle.close();
+      },
+      catch: (cause) =>
+        fail(errnoCode(cause) === "EEXIST" ? "entry_exists" : "operation_failed", requested, {
+          detail: (cause as Error).message,
+          cause,
+        }),
+    });
+    yield* workspaceEntries.refresh(input.cwd);
+    return { relativePath: entry.relativePath };
+  });
+
+  const renameOnDisk = (relativePath: string, from: string, to: string) =>
+    tryFs(relativePath, () => NodeFSP.rename(from, to));
+
+  const rename: WorkspaceEntryMutations["Service"]["rename"] = Effect.fn(
+    "WorkspaceEntryMutations.rename",
+  )(function* (input) {
+    const source = yield* resolveEntry(input.cwd, input.relativePath);
+    const sourceStat = yield* lstatOrNull(source.relativePath, source.absolutePath);
+    if (sourceStat === null) return yield* fail("entry_missing", source.relativePath);
+    const relativePath = siblingPath(source.parentRelativePath, input.newName);
+    if (input.newName === source.name) return { relativePath };
+    const destination = path.join(source.folder, input.newName);
+    if (path.dirname(destination) !== source.folder || path.basename(destination) !== input.newName)
+      return yield* fail("invalid_name", relativePath);
+    yield* assertWritable(relativePath, [destination]);
+
+    // A filesystem that ignores case finds the source under its new spelling.
+    const destinationStat = yield* lstatOrNull(relativePath, destination);
+    const caseOnly =
+      destinationStat !== null &&
+      destinationStat.dev === sourceStat.dev &&
+      destinationStat.ino === sourceStat.ino &&
+      sameNameIgnoringCase(source.name, input.newName);
+    if (destinationStat !== null && !caseOnly) return yield* fail("entry_exists", relativePath);
+
+    const handle = yield* vcsRegistry
+      .detect({ cwd: source.folder })
+      .pipe(
+        Effect.mapError((error) =>
+          fail("vcs_failed", source.relativePath, { detail: vcsDetail(error), cause: error }),
+        ),
+      );
+    const vcsFailed = (error: VcsError | { readonly message: string }) =>
+      fail("vcs_failed", source.relativePath, { detail: vcsDetail(error), cause: error });
+
+    const result = yield* Effect.gen(function* () {
+      if (handle?.kind === GIT_VCS_KIND) {
+        const git = (operation: string, args: ReadonlyArray<string>) =>
+          handle.driver
+            .execute({
+              operation: `WorkspaceEntryMutations.${operation}`,
+              cwd: source.folder,
+              args: ["--literal-pathspecs", ...args],
+            })
+            .pipe(Effect.mapError(vcsFailed));
+        const tracked = yield* git("trackedPaths", [
+          "ls-files",
+          "-z",
+          "--cached",
+          "--",
+          source.name,
+        ]);
+        if (tracked.stdout.length > 0) {
+          // `git mv Docs docs` fails on a filesystem that ignores case; a free name between works.
+          if (caseOnly) {
+            const temporary = `.${source.name}.t3-rename-${NodeCrypto.randomBytes(4).toString("hex")}`;
+            if ((yield* lstatOrNull(relativePath, path.join(source.folder, temporary))) !== null)
+              return yield* fail("entry_exists", siblingPath(source.parentRelativePath, temporary));
+            yield* git("moveTracked", ["mv", "--", source.name, temporary]);
+            yield* git("moveTracked", ["mv", "--", temporary, input.newName]);
+          } else {
+            yield* git("moveTracked", ["mv", "--", source.name, input.newName]);
+          }
+          return { relativePath };
+        }
+        yield* renameOnDisk(source.relativePath, source.absolutePath, destination);
+        return { relativePath };
+      }
+      if (handle !== null) {
+        const renamePath = handle.driver.workflow?.renamePath;
+        if (renamePath === undefined) {
+          yield* renameOnDisk(source.relativePath, source.absolutePath, destination);
+          return { relativePath, vcsRenameUnrecorded: true };
+        }
+        yield* renamePath({
+          cwd: source.folder,
+          oldPath: source.absolutePath,
+          newPath: destination,
+        }).pipe(Effect.mapError(vcsFailed));
+        return { relativePath };
+      }
+      yield* renameOnDisk(source.relativePath, source.absolutePath, destination);
+      return { relativePath };
+      // A failed VCS command may already have moved entries, so the index rescans either way.
+    }).pipe(Effect.ensuring(workspaceEntries.refresh(input.cwd)));
+    return result;
+  });
+
+  const remove: WorkspaceEntryMutations["Service"]["delete"] = Effect.fn(
+    "WorkspaceEntryMutations.delete",
+  )(function* (input) {
+    const entry = yield* resolveEntry(input.cwd, input.relativePath);
+    const stat = yield* lstatOrNull(entry.relativePath, entry.absolutePath);
+    if (stat === null) return yield* fail("entry_missing", entry.relativePath);
+    yield* Effect.tryPromise({
+      try: () =>
+        !stat.isDirectory()
+          ? NodeFSP.unlink(entry.absolutePath)
+          : input.recursive
+            ? NodeFSP.rm(entry.absolutePath, { recursive: true })
+            : NodeFSP.rmdir(entry.absolutePath),
+      catch: (cause) => {
+        const code = errnoCode(cause);
+        return fail(
+          code === "ENOTEMPTY" || code === "EEXIST"
+            ? "not_empty"
+            : code === "ENOENT"
+              ? "entry_missing"
+              : "operation_failed",
+          entry.relativePath,
+          { detail: (cause as Error).message, cause },
+        );
+      },
+    }).pipe(Effect.ensuring(workspaceEntries.refresh(input.cwd)));
+    return { relativePath: entry.relativePath };
+  });
+
+  return WorkspaceEntryMutations.of({ create, rename, delete: remove });
+});
+
+export const layer = Layer.effect(WorkspaceEntryMutations, make);

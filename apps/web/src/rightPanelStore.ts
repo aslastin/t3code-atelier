@@ -253,6 +253,8 @@ interface RightPanelStoreState {
     hiddenTabIds?: ReadonlySet<string>,
   ) => void;
   reconcileFileSurfaces: (ref: ScopedThreadRef, workspaceAvailable: boolean) => void;
+  /** Atelier fork: workspace file tabs at or below `from` follow it to `to`, or close when null. */
+  moveFileSurfaces: (ref: ScopedThreadRef, from: string, to: string | null) => void;
   show: (ref: ScopedThreadRef) => void;
   close: (ref: ScopedThreadRef) => void;
   setMaximized: (ref: ScopedThreadRef, maximized: boolean) => void;
@@ -335,6 +337,74 @@ const terminalSurface = (terminalId: string): RightPanelSurface => ({
   terminalIds: [terminalId],
   activeTerminalId: terminalId,
 });
+
+const isAtOrBelow = (path: string, folder: string) =>
+  path === folder || path.startsWith(`${folder}/`);
+
+/**
+ * Atelier fork: workspace file tabs at or below `from` follow a rename to `to`, or close when
+ * `to` is null. Folder trails below `from` follow too, or are dropped. Attachments stay.
+ */
+function moveWorkspaceFileSurfaces(
+  current: ThreadRightPanelState,
+  from: string,
+  to: string | null,
+): ThreadRightPanelState {
+  const move = (path: string) => (to === null ? null : `${to}${path.slice(from.length)}`);
+  let activeSurfaceId = current.activeSurfaceId;
+  let changed = false;
+  const surfaces: RightPanelSurface[] = [];
+  for (const surface of current.surfaces) {
+    const workspaceFile = surface.kind === "file" && surface.attachment === undefined;
+    if (!workspaceFile && surface.kind !== "files") {
+      surfaces.push(surface);
+      continue;
+    }
+    let next: RightPanelSurface = surface;
+    if (surface.folderTrail !== undefined && isAtOrBelow(surface.folderTrail, from)) {
+      const { folderTrail: _trail, ...rest } = surface;
+      const trail = move(surface.folderTrail);
+      next = (trail === null ? rest : { ...rest, folderTrail: trail }) as RightPanelSurface;
+    }
+    if (next.kind === "file" && workspaceFile && isAtOrBelow(next.relativePath, from)) {
+      const relativePath = move(next.relativePath);
+      if (relativePath === null) {
+        changed = true;
+        if (activeSurfaceId === surface.id) activeSurfaceId = null;
+        continue;
+      }
+      next = { ...next, id: `file:${relativePath}`, relativePath };
+    }
+    if (next === surface) {
+      surfaces.push(surface);
+      continue;
+    }
+    changed = true;
+    if (activeSurfaceId === surface.id) activeSurfaceId = next.id;
+    surfaces.push(next);
+  }
+  if (!changed) return current;
+  // Opening a file replaced the Files tab, so deleting the last file brings the browser back.
+  if (
+    current.surfaces.some((surface) => surface.kind === "file" || surface.kind === "files") &&
+    !surfaces.some((surface) => surface.kind === "file" || surface.kind === "files")
+  ) {
+    surfaces.push(singletonSurface("files"));
+    if (activeSurfaceId === null) activeSurfaceId = "files";
+  }
+  // A tab already open at the new path stays the one tab there.
+  const unique = surfaces.filter(
+    (surface, index) => surfaces.findIndex((other) => other.id === surface.id) === index,
+  );
+  return {
+    ...current,
+    isOpen: unique.length > 0 ? current.isOpen : false,
+    surfaces: unique,
+    activeSurfaceId: unique.some((surface) => surface.id === activeSurfaceId)
+      ? activeSurfaceId
+      : (unique.at(-1)?.id ?? null),
+  };
+}
 
 export type PullRequestSurface = Extract<RightPanelSurface, { kind: "pull-request" }>;
 
@@ -1286,6 +1356,12 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
                 : (surfaces.at(-1)?.id ?? null),
             };
           }),
+        ),
+      moveFileSurfaces: (ref, from, to) =>
+        set((state) =>
+          automaticUpdate(state, scopedThreadKey(ref), (current) =>
+            moveWorkspaceFileSurfaces(current, from, to),
+          ),
         ),
       show: (ref) =>
         set((state) =>

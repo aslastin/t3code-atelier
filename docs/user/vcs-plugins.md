@@ -79,6 +79,7 @@ repository inside keeps its own search. Searching through the plugin is planned 
     "readFile": ["myvcs", "show", "{revision}:{path}"],
     "revisionFiles": ["./bin/revision-files.mjs", "{fromRevision}", "{toRevision}"],
     "remoteList": ["./bin/remotes.mjs"],
+    "renamePath": ["myvcs", "mv", "{oldPath}", "{newPath}"],
   },
 }
 ```
@@ -148,6 +149,7 @@ Commands print JSON only where the result is structured. Optional fields are mar
 | `readFile`          | `{revision}`, `{path}`                    | The file's bytes, or a link's target. Exit with a non-zero code when it does not exist at that revision.                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `revisionFiles`     | `{fromRevision}`, `{toRevision}`          | `{ "files": [{ "path", "status": "modified" \| "added" \| "deleted", "external"?, "fromMode"?, "toMode"? }] }`: the files that differ between the two revisions. `fromMode` and `toMode` are the file's mode at each revision where it exists, `100644`, `100755` or `120000` for a link. `external` is `true` when only commits that came from elsewhere changed the file, such as a pull or a rebase onto another branch, and none made in this checkout. Files outside the folder the command runs in may be left out. |
 | `remoteList`        |                                           | `{ "remotes": [{ "name"?, "url" }] }`. A [host plugin](#host-plugins) claims the repository by one of them. For a VCS without remote URLs, print `<id>://<repository>`.                                                                                                                                                                                                                                                                                                                                                   |
+| `renamePath`        | `{oldPath}`, `{newPath}`                  | Anything. Rename the file or folder at `{oldPath}` to `{newPath}` in the same folder, tracked, untracked and ignored contents alike, as your VCS records a move.                                                                                                                                                                                                                                                                                                                                                          |
 
 "Anything" means T3 Code reads nothing from the output unless it is a JSON object. Paths are
 relative to the repository root and use `/`.
@@ -167,6 +169,11 @@ prints. With `log`, the message follows your repository's recent subjects. **Com
 branch** needs `branchCreate`; T3 Code names the branch as it does for Git. Pull requests come
 from a host: with `remoteList`, a [host plugin](#host-plugins) that lists your VCS can serve the
 repository. Sparse checkouts stay Git-only.
+
+Renaming a file or folder in the Files panel runs `renamePath` once for it. When the command
+fails, T3 Code shows its error and reads the folder again without retrying, since the command may
+have moved entries already. Without `renamePath`, T3 Code renames on disk and reminds you to record
+the rename in your VCS. Creating and deleting work on disk for every VCS.
 
 The diff panel shows each turn's diff, and these views when their commands exist:
 

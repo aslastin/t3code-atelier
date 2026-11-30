@@ -186,10 +186,37 @@ export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
     }
   };
 
+  // Atelier fork: a Files panel action shows at once; the next listing of the folder confirms it.
+  const replaceListings = (next: Map<string, readonly ProjectEntry[]>) => {
+    listings.current = next;
+    setDirectories(next);
+  };
+  const moveLocally = (from: string, to: string) => {
+    const move = (path: string) =>
+      path === from || path.startsWith(`${from}/`) ? `${to}${path.slice(from.length)}` : path;
+    replaceListings(
+      new Map(
+        [...listings.current].map(([directory, children]) => [
+          move(directory),
+          children.map((entry) => ({ ...entry, path: move(entry.path) })),
+        ]),
+      ),
+    );
+  };
+  const addLocally = (entry: ProjectEntry) => {
+    const parent = entry.path.slice(0, Math.max(0, entry.path.lastIndexOf("/")));
+    const children = listings.current.get(parent);
+    if (!children || children.some((child) => child.path === entry.path)) return;
+    replaceListings(new Map(listings.current).set(parent, [...children, entry]));
+  };
+
   return {
     entries,
     load,
     refresh,
+    moveLocally,
+    addLocally,
+    isListed: (directoryPath: string) => listings.current.has(directoryPath),
     isPending: pending > 0,
     loadingDirectories,
     treeWalkUnavailable,
