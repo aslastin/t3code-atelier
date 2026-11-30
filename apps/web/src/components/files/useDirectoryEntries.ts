@@ -192,8 +192,12 @@ export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
     setDirectories(next);
   };
   const moveLocally = (from: string, to: string) => {
-    const move = (path: string) =>
-      path === from || path.startsWith(`${from}/`) ? `${to}${path.slice(from.length)}` : path;
+    const within = (path: string, folder: string) =>
+      path === folder || path.startsWith(`${folder}/`);
+    const move = (path: string) => (within(path, from) ? `${to}${path.slice(from.length)}` : path);
+    // Neither spelling counts as read any more, so whichever one disk keeps is listed again.
+    for (const set of [loaded.current, requested.current])
+      for (const path of set) if (within(path, from) || within(path, to)) set.delete(path);
     replaceListings(
       new Map(
         [...listings.current].map(([directory, children]) => [

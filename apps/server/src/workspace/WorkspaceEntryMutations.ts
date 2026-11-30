@@ -6,6 +6,7 @@ import * as NodeFSP from "node:fs/promises";
 
 import {
   GIT_VCS_KIND,
+  PROJECT_ENTRY_PATH_MAX_LENGTH,
   type ProjectCreateEntryInput,
   type ProjectDeleteEntryInput,
   ProjectEntryFailure,
@@ -19,8 +20,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 
 import { makeIsServerInternalPath } from "../auth/serverInternalPaths.ts";
+import * as ServerConfig from "../config.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as KnownWorkspaces from "./KnownWorkspaces.ts";
 import * as WorkspaceEntries from "./WorkspaceEntries.ts";
@@ -82,6 +85,9 @@ export const make = Effect.gen(function* () {
   const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
   const vcsRegistry = yield* VcsDriverRegistry.VcsDriverRegistry;
   const isServerInternalPath = yield* makeIsServerInternalPath;
+  const config = yield* ServerConfig.ServerConfig;
+  // One action at a time: a conflict check only holds until the next action's rename.
+  const lock = yield* Semaphore.make(1);
 
   const fail = (
     failure: ProjectEntryFailure,
@@ -157,6 +163,19 @@ export const make = Effect.gen(function* () {
     }
   });
 
+  /** A folder that holds the server's own state or secrets must not move or go away. */
+  const assertHoldsNoServerState = Effect.fn("WorkspaceEntryMutations.assertHoldsNoServerState")(
+    function* (relativePath: string, absolutePath: string) {
+      for (const directory of [config.stateDir, config.secretsDir]) {
+        const real = yield* Effect.promise(() =>
+          NodeFSP.realpath(directory).catch(() => path.resolve(directory)),
+        );
+        if (KnownWorkspaces.isWithinRoot(path, real, absolutePath))
+          return yield* fail("outside_root", relativePath);
+      }
+    },
+  );
+
   const siblingPath = (parentRelativePath: string, name: string) =>
     parentRelativePath === "" ? name : `${parentRelativePath}/${name}`;
 
@@ -164,6 +183,9 @@ export const make = Effect.gen(function* () {
     "WorkspaceEntryMutations.create",
   )(function* (input) {
     const requested = siblingPath(input.parentPath, input.name);
+    // Read, rename and delete take paths up to this long, so nothing longer is created.
+    if (requested.length > PROJECT_ENTRY_PATH_MAX_LENGTH)
+      return yield* fail("invalid_name", requested);
     const entry = yield* resolveEntry(input.cwd, requested);
     // The name must stay one entry in the folder the client chose, `..` or not.
     if (path.basename(entry.absolutePath) !== input.name)
@@ -193,7 +215,7 @@ export const make = Effect.gen(function* () {
     });
     yield* workspaceEntries.refresh(input.cwd);
     return { relativePath: entry.relativePath };
-  });
+  }, lock.withPermits(1));
 
   const renameOnDisk = (relativePath: string, from: string, to: string) =>
     tryFs(relativePath, () => NodeFSP.rename(from, to));
@@ -204,6 +226,8 @@ export const make = Effect.gen(function* () {
     const source = yield* resolveEntry(input.cwd, input.relativePath);
     const sourceStat = yield* lstatOrNull(source.relativePath, source.absolutePath);
     if (sourceStat === null) return yield* fail("entry_missing", source.relativePath);
+    if (sourceStat.isDirectory())
+      yield* assertHoldsNoServerState(source.relativePath, source.absolutePath);
     const relativePath = siblingPath(source.parentRelativePath, input.newName);
     if (input.newName === source.name) return { relativePath };
     const destination = path.join(source.folder, input.newName);
@@ -250,7 +274,8 @@ export const make = Effect.gen(function* () {
         if (tracked.stdout.length > 0) {
           // `git mv Docs docs` fails on a filesystem that ignores case; a free name between works.
           if (caseOnly) {
-            const temporary = `.${source.name}.t3-rename-${NodeCrypto.randomBytes(4).toString("hex")}`;
+            // Short, so a name near the length limit still has a free spelling between.
+            const temporary = `.t3-rename-${NodeCrypto.randomBytes(6).toString("hex")}`;
             if ((yield* lstatOrNull(relativePath, path.join(source.folder, temporary))) !== null)
               return yield* fail("entry_exists", siblingPath(source.parentRelativePath, temporary));
             yield* git("moveTracked", ["mv", "--", source.name, temporary]);
@@ -281,7 +306,7 @@ export const make = Effect.gen(function* () {
       // A failed VCS command may already have moved entries, so the index rescans either way.
     }).pipe(Effect.ensuring(workspaceEntries.refresh(input.cwd)));
     return result;
-  });
+  }, lock.withPermits(1));
 
   const remove: WorkspaceEntryMutations["Service"]["delete"] = Effect.fn(
     "WorkspaceEntryMutations.delete",
@@ -289,6 +314,7 @@ export const make = Effect.gen(function* () {
     const entry = yield* resolveEntry(input.cwd, input.relativePath);
     const stat = yield* lstatOrNull(entry.relativePath, entry.absolutePath);
     if (stat === null) return yield* fail("entry_missing", entry.relativePath);
+    if (stat.isDirectory()) yield* assertHoldsNoServerState(entry.relativePath, entry.absolutePath);
     yield* Effect.tryPromise({
       try: () =>
         !stat.isDirectory()
@@ -310,7 +336,7 @@ export const make = Effect.gen(function* () {
       },
     }).pipe(Effect.ensuring(workspaceEntries.refresh(input.cwd)));
     return { relativePath: entry.relativePath };
-  });
+  }, lock.withPermits(1));
 
   return WorkspaceEntryMutations.of({ create, rename, delete: remove });
 });

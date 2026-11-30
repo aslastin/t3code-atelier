@@ -1,10 +1,10 @@
 import * as Schema from "effect/Schema";
 
-import { TrimmedNonEmptyString, TrimmedString } from "./baseSchemas.ts";
+import { TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 // Atelier fork: create, rename and delete workspace entries from the Files panel.
 
-const ENTRY_PATH_MAX_LENGTH = 512;
+export const PROJECT_ENTRY_PATH_MAX_LENGTH = 512;
 const ENTRY_NAME_MAX_LENGTH = 255;
 
 /** Why a name cannot be one entry in its parent folder, or null when it can. */
@@ -25,12 +25,14 @@ const ProjectEntryName = Schema.String.check(
   }),
 );
 
-const ProjectEntryPath = Schema.NonEmptyString.check(Schema.isMaxLength(ENTRY_PATH_MAX_LENGTH));
+const ProjectEntryPath = Schema.NonEmptyString.check(
+  Schema.isMaxLength(PROJECT_ENTRY_PATH_MAX_LENGTH),
+);
 
 export const ProjectCreateEntryInput = Schema.Struct({
   cwd: TrimmedNonEmptyString,
-  /** The folder to create in, relative to `cwd`; empty for the workspace root. */
-  parentPath: TrimmedString.check(Schema.isMaxLength(ENTRY_PATH_MAX_LENGTH)),
+  /** The folder to create in, relative to `cwd`; empty for the root. Untrimmed: `docs ` is not `docs`. */
+  parentPath: Schema.String.check(Schema.isMaxLength(PROJECT_ENTRY_PATH_MAX_LENGTH)),
   name: ProjectEntryName,
   kind: Schema.Literals(["file", "directory"]),
 });

@@ -5639,6 +5639,7 @@
   "2051034e51b18722": "Ein Name darf nicht . oder .. sein und weder / noch \\ enthalten.",
   "1d8805ab4965664f": "Auf der Festplatte umbenannt",
   "e3db67134a5e160f": "Dein VCS-Plugin hat keinen Befehl zum Umbenennen, daher musst du die Umbenennung eventuell selbst erfassen.",
+  "5e0c19537f40a4f8": "Erstellen fehlgeschlagen",
   "f0b7c6041d4cf181": "Umbenennen fehlgeschlagen",
   "b097fca30b3ed968": "„{name}“ existiert bereits.",
   "6855de06fd5c0e7f": "Gib einen Namen ein.",

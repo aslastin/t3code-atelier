@@ -133,9 +133,14 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
     acquire,
     /**
      * Stops writes to matching files until the returned release runs, then waits for any write
-     * already on its way. Releasing resumes their unsaved drafts.
+     * already on its way. With `flush`, pending drafts start writing first. Releasing resumes
+     * their unsaved drafts.
      */
-    async hold(matches: (target: FileSaveTarget) => boolean): Promise<() => void> {
+    async hold(
+      matches: (target: FileSaveTarget) => boolean,
+      options: { readonly flush?: boolean } = {},
+    ): Promise<() => void> {
+      if (options.flush) for (const [, session] of matching(matches)) session.coordinator.flush();
       holds.add(matches);
       await Promise.all(matching(matches).map(([, session]) => session.coordinator.idle()));
       let released = false;

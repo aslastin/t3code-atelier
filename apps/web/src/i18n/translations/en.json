@@ -5640,6 +5640,7 @@
   "2051034e51b18722": "A name can't be . or .. or contain / or \\.",
   "1d8805ab4965664f": "Renamed on disk",
   "e3db67134a5e160f": "Your VCS plugin has no rename command, so you may need to record the rename yourself.",
+  "5e0c19537f40a4f8": "Couldn't create",
   "f0b7c6041d4cf181": "Couldn't rename",
   "b097fca30b3ed968": "''{name}'' already exists.",
   "6855de06fd5c0e7f": "Enter a name.",

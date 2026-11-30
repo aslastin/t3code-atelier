@@ -5638,6 +5638,7 @@
   "2051034e51b18722": "Un nombre no puede ser . ni .. ni contener / ni \\.",
   "1d8805ab4965664f": "Nombre cambiado en el disco",
   "e3db67134a5e160f": "Tu plugin de VCS no tiene un comando para cambiar nombres, así que quizá tengas que registrar el cambio tú mismo.",
+  "5e0c19537f40a4f8": "No se pudo crear",
   "f0b7c6041d4cf181": "No se pudo cambiar el nombre",
   "b097fca30b3ed968": "«{name}» ya existe.",
   "6855de06fd5c0e7f": "Introduce un nombre.",

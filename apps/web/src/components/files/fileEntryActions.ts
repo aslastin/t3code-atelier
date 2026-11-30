@@ -21,6 +21,7 @@ import { projectEnvironment } from "~/state/projects";
 import { discardFileSaves, type FileSaveTarget, holdFileSaves } from "./fileSaveSessions";
 import {
   clearProjectFileQueryData,
+  getProjectFileQueryAtom,
   getUnsavedProjectFileQueryData,
   listUnsavedProjectFiles,
   setProjectFileQueryData,
@@ -64,7 +65,7 @@ function releaseRetired(workspace: FileEntryWorkspace, path: string): void {
     if (
       retired.workspace.environmentId !== workspace.environmentId ||
       retired.workspace.cwd !== workspace.cwd ||
-      !isAtOrBelow(retired.path, path)
+      retired.path !== path
     )
       continue;
     retiredHolds.delete(key);
@@ -99,8 +100,11 @@ function fileEntryErrorMessage(cause: unknown, resolve: MessageResolver): string
   return thrownErrorMessage(cause, resolve) ?? resolve(msg("An error occurred."));
 }
 
-/** True when the listing of the path's folder still holds it; unknown counts as present. */
-async function entryStillExists(workspace: FileEntryWorkspace, path: string): Promise<boolean> {
+/** Whether the listing of the file's folder still holds it; null when it cannot be read. */
+async function fileStillExists(
+  workspace: FileEntryWorkspace,
+  path: string,
+): Promise<boolean | null> {
   const listing = await executeAtomQuery(
     appAtomRegistry,
     projectEnvironment.listEntries({
@@ -109,22 +113,47 @@ async function entryStillExists(workspace: FileEntryWorkspace, path: string): Pr
     }),
     { refresh: true, reportFailure: false, reportDefect: false },
   );
-  if (!AsyncResult.isSuccess(listing)) return true;
+  if (!AsyncResult.isSuccess(listing)) return null;
   return listing.value.entries.some((entry) => entry.path === path);
 }
 
-/** After a failed action: saves resume if the path is still there, and stay off if it is gone. */
+/**
+ * After a failed action, which may have moved some entries: each unsaved file at or below the path
+ * saves again only if it is still where it was, or stays held, edits kept, until it is created
+ * there again. A listing that cannot be read counts as gone.
+ */
 async function settleFailure(
   workspace: FileEntryWorkspace,
   path: string,
   release: () => void,
 ): Promise<void> {
-  if (await entryStillExists(workspace, path)) {
-    release();
-    return;
+  const { environmentId, cwd } = workspace;
+  const drafts = listUnsavedProjectFiles(environmentId, cwd, (draft) => isAtOrBelow(draft, path));
+  const gone: string[] = [];
+  for (const draft of drafts)
+    if ((await fileStillExists(workspace, draft)) !== true) gone.push(draft);
+  // Each gone file's own hold starts before the action's hold ends, so no save slips between.
+  const retired = gone.map((draft) => {
+    const holding = holdFileSaves(
+      (target) =>
+        target.environmentId === environmentId &&
+        target.cwd === cwd &&
+        target.relativePath === draft,
+    );
+    return { draft, holding };
+  });
+  release();
+  for (const { draft, holding } of retired) {
+    const key = retiredKey(workspace, draft);
+    retiredHolds.get(key)?.release();
+    retiredHolds.set(key, { workspace, path: draft, release: await holding });
   }
-  retiredHolds.get(retiredKey(workspace, path))?.release();
-  retiredHolds.set(retiredKey(workspace, path), { workspace, path, release });
+}
+
+/** A cached read of a path that was just created, moved or deleted describes another file. */
+function forgetFileReads(workspace: FileEntryWorkspace, paths: ReadonlyArray<string>): void {
+  for (const path of paths)
+    appAtomRegistry.refresh(getProjectFileQueryAtom(workspace.environmentId, workspace.cwd, path));
 }
 
 function failed<A>(cause: Cause.Cause<unknown>, resolve: MessageResolver): FileEntryOutcome<A> {
@@ -148,6 +177,7 @@ export async function createFileEntry(
   );
   if (!AsyncResult.isSuccess(result)) return failed(result.cause, resolve);
   releaseRetired(workspace, result.value.relativePath);
+  forgetFileReads(workspace, [result.value.relativePath]);
   return { _tag: "done", value: result.value.relativePath };
 }
 
@@ -159,7 +189,8 @@ export async function renameFileEntry(
 ): Promise<FileEntryOutcome<ProjectRenameEntryResult>> {
   const { environmentId, cwd } = workspace;
   const affected = savesAtOrBelow(workspace, relativePath);
-  const release = await holdFileSaves(affected);
+  // Pending edits are written first, so they move with their files.
+  const release = await holdFileSaves(affected, { flush: true });
   const result = await runAtomCommand(
     appAtomRegistry,
     projectEnvironment.renameEntry,
@@ -189,6 +220,7 @@ export async function renameFileEntry(
   useRightPanelStore.getState().moveFileSurfaces(workspace.threadRef, relativePath, to);
   release();
   releaseRetired(workspace, to);
+  forgetFileReads(workspace, [relativePath, to]);
   return { _tag: "done", value: result.value };
 }
 
@@ -271,6 +303,7 @@ export async function deleteFileEntry(
       discardFileSaves(affected);
       useRightPanelStore.getState().moveFileSurfaces(workspace.threadRef, relativePath, null);
       release();
+      forgetFileReads(workspace, [relativePath]);
       return { _tag: "done", value: result.value.relativePath };
     }
     const cause = Cause.squash(result.cause);

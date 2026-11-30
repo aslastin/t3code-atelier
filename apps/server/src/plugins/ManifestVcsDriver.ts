@@ -516,7 +516,8 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
           });
         yield* runner
           .run("renamePath", {
-            cwd: request.cwd,
+            // The paths are relative to the root, so the command runs there.
+            cwd: root,
             values: { repositoryRoot: root, oldPath, newPath },
           })
           .pipe(Effect.mapError(failed));

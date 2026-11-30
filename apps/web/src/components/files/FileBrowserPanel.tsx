@@ -298,6 +298,9 @@ export default function FileBrowserPanel({
       ? `${parentPath}/${NEW_ENTRY_PLACEHOLDER}`
       : NEW_ENTRY_PLACEHOLDER;
     const treePlaceholder = treeEntryPath(placeholder, kind === "directory");
+    // A row left from an earlier attempt would make the tree refuse the new one.
+    if (model.getItem(treePlaceholder))
+      model.remove(treePlaceholder, kind === "directory" ? { recursive: true } : undefined);
     model.add(treePlaceholder);
     pendingCreateRef.current = { placeholder, parentPath, kind };
     if (!model.startRenaming(treePlaceholder, { removeIfCanceled: true })) {
@@ -381,6 +384,7 @@ export default function FileBrowserPanel({
         }
         // The folder as it is on disk now, whatever the action managed to do.
         void load(parentFolder(destinationPath), true);
+        if (query.trim()) pathSearch.refresh();
       })();
     },
   );
@@ -388,11 +392,25 @@ export default function FileBrowserPanel({
   const canRenameEntries = useStableCallback(() => entryWorkspace !== null);
 
   const handleTreeRenameError = useStableCallback((error: string) => {
+    // The tree keeps a new entry's row after a name it refuses; nothing will be created there.
+    const pending = pendingCreateRef.current;
+    if (pending) {
+      pendingCreateRef.current = null;
+      const placeholder = treeEntryPath(pending.placeholder, pending.kind === "directory");
+      queueMicrotask(() => {
+        if (treeModelRef.current?.getItem(placeholder))
+          treeModelRef.current.remove(
+            placeholder,
+            pending.kind === "directory" ? { recursive: true } : undefined,
+          );
+      });
+    }
     const exists = /^"(.*)" already exists\.$/.exec(error);
+    const existingName = exists ? (exists[1]!.split("/").at(-1) ?? exists[1]!) : null;
     showEntryError(
-      gt("Couldn't rename"),
-      exists
-        ? gt("''{name}'' already exists.", { name: exists[1]!.split("/").at(-1) ?? exists[1]! })
+      pending ? gt("Couldn't create") : gt("Couldn't rename"),
+      existingName !== null
+        ? gt("''{name}'' already exists.", { name: existingName })
         : error.includes("/")
           ? gt("A name can't be . or .. or contain / or \\.")
           : gt("Enter a name."),
@@ -412,7 +430,10 @@ export default function FileBrowserPanel({
       const name = relativePath.slice(relativePath.lastIndexOf("/") + 1);
       showEntryError(gt("Couldn't delete {name}", { name }), outcome.message);
     }
-    if (outcome._tag !== "cancelled") void load(parentFolder(relativePath), true);
+    if (outcome._tag !== "cancelled") {
+      void load(parentFolder(relativePath), true);
+      if (query.trim()) pathSearch.refresh();
+    }
   };
 
   const entryMenuItems = (isDirectory: boolean): ContextMenuItem<EntryAction>[] =>

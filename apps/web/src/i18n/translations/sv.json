@@ -5639,6 +5639,7 @@
   "2051034e51b18722": "Ett namn kan inte vara . eller .. eller innehålla / eller \\.",
   "1d8805ab4965664f": "Namnet ändrades på disken",
   "e3db67134a5e160f": "Ditt VCS-plugin saknar ett kommando för att byta namn, så du kan behöva registrera namnbytet själv.",
+  "5e0c19537f40a4f8": "Det gick inte att skapa",
   "f0b7c6041d4cf181": "Det gick inte att byta namn",
   "b097fca30b3ed968": "”{name}” finns redan.",
   "6855de06fd5c0e7f": "Ange ett namn.",

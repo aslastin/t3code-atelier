@@ -294,6 +294,17 @@ describe("file save sessions", () => {
     ]);
   });
 
+  it("writes a pending draft before a rename holds its file", async () => {
+    using h = setup();
+    h.sessions.acquire(target, h.onPendingChange);
+    h.sessions.change(target, "typed just before the rename");
+    const release = await h.sessions.hold((saved) => saved.relativePath === "file.txt", {
+      flush: true,
+    });
+    expect(h.writes()).toEqual([[target, "typed just before the rename"]]);
+    release();
+  });
+
   it("discards a moved or deleted file's draft so no editor can write it back", async () => {
     using h = setup();
     const release = h.sessions.acquire(target, h.onPendingChange);

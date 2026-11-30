@@ -58,23 +58,27 @@ const tempDir = (prefix: string) =>
     return yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix }));
   });
 
-const layerBase = Layer.mergeAll(
-  WorkspacePaths.layer,
-  WorkspaceEntries.layer.pipe(Layer.provide(WorkspacePaths.layer)),
-  Layer.mock(KnownWorkspaces.KnownWorkspaces)({ assertContains: () => Effect.void }),
-).pipe(
-  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-entry-mutations-" })),
-  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, PlatformNodeCrypto.layer)),
-);
+const layerBaseFor = (baseDir: string | { readonly prefix: string }) =>
+  Layer.mergeAll(
+    WorkspacePaths.layer,
+    WorkspaceEntries.layer.pipe(Layer.provide(WorkspacePaths.layer)),
+    Layer.mock(KnownWorkspaces.KnownWorkspaces)({ assertContains: () => Effect.void }),
+  ).pipe(
+    Layer.provideMerge(ServerConfig.layerTest(process.cwd(), baseDir)),
+    Layer.provideMerge(Layer.mergeAll(NodeServices.layer, PlatformNodeCrypto.layer)),
+  );
 
 /** The service with Git, plus a VCS plugin's drivers when given. */
-const makeService = (plugins?: Context.Context<VcsPluginDrivers>) =>
+const makeService = (
+  plugins?: Context.Context<VcsPluginDrivers>,
+  baseDir: string | { readonly prefix: string } = { prefix: "t3-entry-mutations-" },
+) =>
   WorkspaceEntryMutations.make.pipe(
     Effect.provide(
       VcsDriverRegistry.layer.pipe(
         Layer.provide(VcsProcess.layer),
         Layer.provide(plugins === undefined ? Layer.empty : Layer.succeedContext(plugins)),
-        Layer.provideMerge(layerBase),
+        Layer.provideMerge(layerBaseFor(baseDir)),
       ),
     ),
   );
@@ -203,6 +207,23 @@ describe("WorkspaceEntryMutations", () => {
       );
       assert.deepStrictEqual(status(cwd), [""]);
       assert.deepStrictEqual(NodeFS.readdirSync(NodePath.join(cwd, "target")), ["b.md"]);
+
+      // Two renames to one free name at once: the second finds the first's result.
+      write(cwd, "one.txt", "1");
+      write(cwd, "two.txt", "2");
+      const exits = yield* Effect.forEach(
+        ["one.txt", "two.txt"],
+        (relativePath) => Effect.exit(service.rename({ cwd, relativePath, newName: "result.txt" })),
+        { concurrency: "unbounded" },
+      );
+      assert.lengthOf(
+        exits.filter((exit) => exit._tag === "Success"),
+        1,
+      );
+      assert.strictEqual(
+        ["one.txt", "two.txt"].filter((file) => NodeFS.existsSync(NodePath.join(cwd, file))).length,
+        1,
+      );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
@@ -230,6 +251,28 @@ describe("WorkspaceEntryMutations", () => {
       assert.isTrue(NodeFS.existsSync(NodePath.join(cwd, "docs/a.md")));
       yield* service.delete({ cwd, relativePath: "docs", recursive: true });
       assert.isFalse(NodeFS.existsSync(NodePath.join(cwd, "docs")));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("never deletes or moves a folder holding the server's own state", () =>
+    Effect.gen(function* () {
+      const cwd = yield* tempDir("t3-entry-mutations-home-");
+      const service = yield* makeService(undefined, cwd);
+      const { stateDir } = yield* ServerConfig.ServerConfig.pipe(
+        Effect.provide(ServerConfig.layerTest(process.cwd(), cwd)),
+      );
+      NodeFS.mkdirSync(stateDir, { recursive: true });
+      const top = NodePath.relative(cwd, stateDir).split(NodePath.sep)[0]!;
+
+      assert.strictEqual(
+        yield* failure(service.delete({ cwd, relativePath: top, recursive: true })),
+        "outside_root",
+      );
+      assert.strictEqual(
+        yield* failure(service.rename({ cwd, relativePath: top, newName: "moved" })),
+        "outside_root",
+      );
+      assert.isTrue(NodeFS.existsSync(stateDir));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
