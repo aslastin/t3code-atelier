@@ -264,9 +264,11 @@ const make = Effect.gen(function* () {
   )(function* (input) {
     const read = hostDriver(input.kind)?.findByNumber;
     if (read == null) return null;
-    const handle = yield* providers.resolveHandle({ cwd: input.cwd });
+    const handle = yield* providers.resolveHandle({ cwd: input.cwd, refresh: true });
     if (handle.provider.kind !== input.kind || handle.context === null) return null;
     const found = yield* read({ cwd: input.cwd, context: handle.context, number: input.number });
+    // The link names the repository asked; a remote changed meanwhile may have answered.
+    if (!(yield* stillServes(handle, input.cwd))) return null;
     if (found === null) return { found: null };
     const { headRef: _unknown, ...rest } = branchPullRequestOf(found);
     return { found: rest };

@@ -296,10 +296,10 @@ export const HostPluginFindByBranchOutput = Schema.NullOr(
         }),
       ),
     ),
-    /** ISO 8601. Without them, T3 Code takes the moment it first saw the change request so. */
-    updatedAt: Schema.optionalKey(PluginTime),
-    mergedAt: Schema.optionalKey(PluginTime),
-    closedAt: Schema.optionalKey(PluginTime),
+    /** ISO 8601, null as absent. Without them, T3 Code takes the moment it first saw a state. */
+    updatedAt: Schema.optionalKey(Schema.NullOr(PluginTime)),
+    mergedAt: Schema.optionalKey(Schema.NullOr(PluginTime)),
+    closedAt: Schema.optionalKey(Schema.NullOr(PluginTime)),
   }),
 );
 export type HostPluginFindByBranchOutput = typeof HostPluginFindByBranchOutput.Type;

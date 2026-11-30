@@ -508,6 +508,12 @@ describe("host plugins", () => {
           yield* changeRequests.findByNumber({ cwd: repository, kind: PERCH, number: 99 }),
           { found: null },
         );
+        // A remote changed while the host answered may have named another repository's.
+        NodeFS.writeFileSync(`${installed}/remote-on-find`, "kite://other\n");
+        assert.isNull(
+          yield* changeRequests.findByNumber({ cwd: repository, kind: PERCH, number: 41 }),
+        );
+        NodeFS.writeFileSync(`${repository}/.kite/remote`, "kite://nest\n");
         // Another host's folder is not read by this one.
         assert.isNull(
           yield* changeRequests.findByNumber({

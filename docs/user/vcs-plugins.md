@@ -398,8 +398,8 @@ differently. `findByBranch` is asked again as the thread works, so keep it quick
 `files` is every file the pull request changes, as `{ "path", "additions", "deletions" }`: with
 it, a thread's pull request shows how many files and lines it changes, split into code, tests,
 docs and the rest. Leave it out when counting is slow; a list of more than 5,000 files is not
-counted. The optional `updatedAt`, `mergedAt` and `closedAt` are ISO 8601 times: when the pull
-request last changed, merged and closed. With `findByNumber`, T3 Code reads a linked pull
+counted. The optional `updatedAt`, `mergedAt` and `closedAt` are ISO 8601 times, or `null` for
+none: when the pull request last changed, merged and closed. With `findByNumber`, T3 Code reads a linked pull
 request by its number and follows it after its branch is gone. Without it, a linked pull request
 is read through the branch of a thread that links it, and one whose branch is gone, or has lost
 its branch on the remote, keeps the state T3 Code last saw. Both

@@ -530,8 +530,11 @@ export const make = Effect.gen(function* () {
       const thread = group[0]!;
       const reference = thread.linkedPullRequest ?? thread.branchPullRequest;
       if (reference != null) {
+        const pluginHost = isHostPluginPullRequest(reference);
         // Only matching PR links settle from this merge event; unrelated links require fresh lookup.
+        // A built-in host's merge never names a plugin host's pull request.
         const matchesMerge =
+          !pluginHost &&
           mergedPullRequest !== null &&
           reference.projectId === mergedPullRequest.projectId &&
           reference.repository.toLowerCase() === mergedPullRequest.repository.toLowerCase() &&
@@ -546,7 +549,6 @@ export const make = Effect.gen(function* () {
         else if (!matchesMerge && quietOpenReadAt.has(readKey)) {
           return { state: "open", closedAt: null, mergedAt: null } satisfies SettlementPullRequest;
         }
-        const pluginHost = !matchesMerge && isHostPluginPullRequest(reference);
         // A plugin without `findByNumber`, or a project folder naming another repository,
         // cannot read it: the thread's link snapshot settles it instead.
         const pluginRead = pluginHost
@@ -556,16 +558,20 @@ export const make = Effect.gen(function* () {
             })
           : null;
         const pluginFound = pluginRead?.found ?? null;
+        // A plugin's command is a process, and a host may print no updatedAt to tell a quiet
+        // pull request by: an open one, or one it does not know, is read on the quiet cadence.
+        if (
+          pluginRead !== null &&
+          (pluginFound === null || pluginFound.state === "open") &&
+          nowMs - quietPausedAtMs >= QUIET_SYNC_INTERVAL_MS
+        )
+          quietOpenReadAt.set(readKey, nowMs);
         if (
           pluginHost &&
           (pluginFound === null ||
             !sourceControlDefinitions.isSameChangeRequest(reference.url, pluginFound.url))
         )
           return undefined;
-        // A plugin's command is a process, and a host may print no updatedAt to tell a quiet
-        // pull request by: each is read on the quiet cadence.
-        if (pluginFound !== null && nowMs - quietPausedAtMs >= QUIET_SYNC_INTERVAL_MS)
-          quietOpenReadAt.set(readKey, nowMs);
         const summary = matchesMerge
           ? ({
               state: "merged",
@@ -602,10 +608,10 @@ export const make = Effect.gen(function* () {
         const cwd = lookupCwdByThreadId.get(thread.id);
         if (summary.state !== "open" && thread.branch !== null && cwd !== undefined) {
           if (!(yield* wouldSettle(group, terminal))) return undefined;
-          const current = yield* git.branchPullRequest(
-            { cwd, branch: thread.branch },
-            { refresh: true },
-          );
+          // A VCS plugin's worktree has no .git, so `cwd` may be the project folder.
+          const current = pluginHost
+            ? yield* git.threadBranchPullRequest(thread.id, { refresh: true })
+            : yield* git.branchPullRequest({ cwd, branch: thread.branch }, { refresh: true });
           const project = projects.get(thread.projectId);
           if (
             current?.state === "open" &&

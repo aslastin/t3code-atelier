@@ -287,6 +287,9 @@ function snapshotFieldsEqual(left: SnapshotFields, right: SnapshotFields): boole
     left.additions === right.additions &&
     left.deletions === right.deletions &&
     left.changedFiles === right.changedFiles &&
+    // Atelier fork: a host plugin's split can change while its totals and times stay.
+    JSON.stringify(left.changeBreakdown ?? null) ===
+      JSON.stringify(right.changeBreakdown ?? null) &&
     (left.reviewDecision ?? null) === (right.reviewDecision ?? null) &&
     (left.checksState ?? null) === (right.checksState ?? null) &&
     left.mergeability === right.mergeability &&

@@ -649,6 +649,9 @@ switch (command) {
     break;
   }
   case "find-number": {
+    // A file named remote-on-find changes the repository's remote while the lookup runs.
+    const next = path.join(dir, "remote-on-find");
+    if (fs.existsSync(next)) fs.renameSync(next, path.join(process.cwd(), ".kite", "remote"));
     const found = Object.values(read()).find((change) => change.number === Number(args[0]));
     out(found ? printed(found) : null);
     break;

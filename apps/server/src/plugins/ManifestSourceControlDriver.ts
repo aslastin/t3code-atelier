@@ -34,8 +34,8 @@ import { usesPlaceholder } from "./pluginManifest.ts";
 type FoundChangeRequest = NonNullable<HostPluginFindByBranchOutput>;
 
 /** A host's time as T3 Code stores times: a plugin may print any ISO 8601 offset or precision. */
-const timeOf = (printed: string | undefined) =>
-  printed === undefined ? undefined : DateTime.formatIso(DateTime.makeUnsafe(printed));
+const timeOf = (printed: string | null | undefined) =>
+  printed == null ? undefined : DateTime.formatIso(DateTime.makeUnsafe(printed));
 
 // A longer list is not counted: a lookup runs every minute, and its split is only a glance.
 const MAX_COUNTED_FILES = 5_000;
@@ -144,12 +144,10 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
       headRefName: head,
       state: found.state,
       updatedAt:
-        found.updatedAt === undefined
-          ? Option.none()
-          : Option.some(DateTime.makeUnsafe(found.updatedAt)),
+        found.updatedAt == null ? Option.none() : Option.some(DateTime.makeUnsafe(found.updatedAt)),
       changes: changesOf(found.files),
-      ...(found.mergedAt === undefined ? {} : { mergedAt: timeOf(found.mergedAt) }),
-      ...(found.closedAt === undefined ? {} : { closedAt: timeOf(found.closedAt) }),
+      ...(found.mergedAt == null ? {} : { mergedAt: timeOf(found.mergedAt) }),
+      ...(found.closedAt == null ? {} : { closedAt: timeOf(found.closedAt) }),
     });
 
     const failed =

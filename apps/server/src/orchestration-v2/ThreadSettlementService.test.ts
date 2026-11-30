@@ -583,6 +583,7 @@ interface HarnessOptions {
   readonly settings?: ContractServerSettings;
   readonly branchPullRequest?: GitManager.GitManager["Service"]["branchPullRequest"];
   readonly projectPluginPullRequest?: GitManager.GitManager["Service"]["projectPluginPullRequest"];
+  readonly threadBranchPullRequest?: GitManager.GitManager["Service"]["threadBranchPullRequest"];
   readonly pullRequestSummary?: PullRequestService.PullRequestService["Service"]["summary"];
   readonly existingWorktreePaths?: ReadonlyArray<string>;
   readonly unreadablePaths?: ReadonlyArray<string>;
@@ -737,6 +738,7 @@ const makeHarness = Effect.fn("makeThreadSettlementHarness")(function* (options:
     Layer.mock(GitManager.GitManager)({
       branchPullRequest,
       projectPluginPullRequest: options.projectPluginPullRequest ?? (() => Effect.succeed(null)),
+      threadBranchPullRequest: options.threadBranchPullRequest ?? (() => Effect.succeed(null)),
       invalidateStatus: (cwd) => Ref.update(invalidatedCwds, (cwds) => [...cwds, cwd]),
     }),
     Layer.mock(PullRequestService.PullRequestService)({
@@ -2056,6 +2058,15 @@ describe("ThreadSettlementServiceV2 worker", () => {
     { name: "without findByNumber", byNumber: null, settles: false },
     { name: "with no time printed", byNumber: { mergedAt: null }, settles: false },
     { name: "with the time printed", byNumber: { mergedAt: NOW }, settles: true },
+    // The worktree of a VCS plugin's thread has no .git, and its branch is known only there.
+    {
+      name: "while the thread's worktree has another one open",
+      byNumber: { mergedAt: NOW },
+      replacement: true,
+      settles: false,
+    },
+    // A built-in host's merge of the same repository and number is another pull request.
+    { name: "after a built-in host's merge", byNumber: null, merge: true, settles: false },
   ])("reads a thread's unlinked host plugin pull request by number $name", (testCase) =>
     Effect.gen(function* () {
       yield* TestClock.setTime(Date.parse(NOW));
@@ -2074,17 +2085,46 @@ describe("ThreadSettlementServiceV2 worker", () => {
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => sourceControlDefinitions.setHostPlugins("test", [])),
       );
-      const url = "https://perch.example/nest/review/42";
+      // The repository and number the harness's merge event names.
+      const repository = testCase.merge === true ? "owner/repository" : "nest";
+      const url = `https://perch.example/${repository}/review/42`;
       const fixture = yield* makeHarness({
-        snapshot: makeSnapshot([
-          makeThread("plugin-branch", {
-            branch: "feature",
-            branchPullRequest: { projectId: PROJECT_ID, repository: "nest", number: 42, url },
-          }),
-        ]),
+        snapshot: makeSnapshot(
+          [
+            makeThread("plugin-branch", {
+              branch: "feature",
+              worktreePath: "/worktrees/kite",
+              branchPullRequest: { projectId: PROJECT_ID, repository, number: 42, url },
+            }),
+          ],
+          [
+            {
+              ...makeProject(),
+              repositoryIdentity: {
+                canonicalKey: "perch.example/nest",
+                locator: { source: "git-remote", remoteName: "origin", remoteUrl: "kite://nest" },
+                provider: SourceControlProviderKind.make("perch"),
+                name: "nest",
+              },
+            },
+          ],
+        ),
+        existingWorktreePaths: ["/worktrees/kite"],
         settings: { ...DEFAULT_SERVER_SETTINGS, sidebarAutoSettleAfterDays: null },
+        // From the project folder: the branch there is not the worktree's.
         branchPullRequest: () =>
           Effect.succeed({ ...makeBranchPullRequest("merged"), url, mergedAt: null }),
+        threadBranchPullRequest: () =>
+          Effect.succeed(
+            testCase.replacement === true
+              ? {
+                  ...makeBranchPullRequest("open"),
+                  number: 43,
+                  url: "https://perch.example/nest/review/43",
+                  repositoryKey: "perch.example/nest",
+                }
+              : { ...makeBranchPullRequest("merged"), url, mergedAt: null },
+          ),
         projectPluginPullRequest: () =>
           Effect.succeed(
             testCase.byNumber === null
@@ -2104,6 +2144,11 @@ describe("ThreadSettlementServiceV2 worker", () => {
       yield* Effect.gen(function* () {
         const reactor = yield* ThreadSettlementService.ThreadSettlementServiceV2;
         yield* startHarness(reactor, fixture.activation, fixture.snapshotReads);
+        if (testCase.merge === true) {
+          yield* fixture.publishMerge;
+          yield* Queue.take(fixture.snapshotReads);
+          yield* reactor.drain;
+        }
         expect(yield* Ref.get(fixture.summaryCalls)).toEqual([]);
         expect((yield* Ref.get(fixture.commands)).length).toBe(testCase.settles ? 1 : 0);
       }).pipe(Effect.provide(fixture.layer));
