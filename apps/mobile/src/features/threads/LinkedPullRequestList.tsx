@@ -1,5 +1,9 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { useAtomValue } from "@effect/atom-react";
+import {
+  changeRequestMarkSvg,
+  sourceControlClientsAtom,
+} from "@t3tools/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../../lib/changeRequestTerm";
 import {
   pullRequestListLines,
@@ -11,6 +15,7 @@ import { useGT, useMessages } from "gt-react-native";
 import { memo, useMemo } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 
+import { HostPluginChangeRequestMark } from "../../components/HostPluginChangeRequestMark";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
@@ -84,8 +89,9 @@ export const LinkedPullRequestRow = memo(function LinkedPullRequestRow(props: {
   const watching = open && link.watch !== undefined;
   const additions = snapshot?.additions ?? 0;
   const deletions = snapshot?.deletions ?? 0;
-  const linkHost =
-    sourceControlClients.findByChangeRequestUrl(link.url) ?? sourceControlClients.get(undefined);
+  const clients = useAtomValue(sourceControlClientsAtom);
+  const linkHost = clients.findByChangeRequestUrl(link.url) ?? clients.get(undefined);
+  const markSvg = changeRequestMarkSvg(linkHost);
   const term = changeRequestTermKind(linkHost.changeRequest);
   const metaLineHeight = useScaledTextRole("label").lineHeight * useWindowDimensions().fontScale;
   const row = (
@@ -107,6 +113,7 @@ export const LinkedPullRequestRow = memo(function LinkedPullRequestRow(props: {
             ? gt("conflicts with {branch}", { branch: snapshot.baseBranch })
             : gt("has conflicts"),
         link.repository,
+        markSvg ? linkHost.label : undefined,
         stack
           ? gt("{size, plural, one {stack of {size}} other {stack of {size}}}", {
               size: stack.size,
@@ -160,6 +167,7 @@ export const LinkedPullRequestRow = memo(function LinkedPullRequestRow(props: {
       >
         <View className="flex-row items-center gap-1.5">
           {snapshot?.author ? <PullRequestAvatar actor={snapshot.author} size={16} /> : null}
+          <HostPluginChangeRequestMark url={link.url} size={12} />
           <Text className="min-w-0 shrink text-xs text-foreground-muted" numberOfLines={1}>
             {link.repository}
           </Text>

@@ -281,7 +281,7 @@ export interface SourceControlDefinition {
   readonly icon: SourceControlIcon | null;
   /** Atelier fork: a host plugin's mark as SVG markup, drawn as an image. */
   readonly iconSvg?: string;
-  /** Atelier fork: marks links to a host plugin's change requests; `iconSvg` when absent. */
+  /** Atelier fork: marks a host plugin's change requests, links and rows; `iconSvg` when absent. */
   readonly changeRequestIconSvg?: string;
   /** Atelier fork: the VCS kinds a host plugin serves. Absent means any, as for built-in hosts. */
   readonly vcs?: ReadonlyArray<string>;

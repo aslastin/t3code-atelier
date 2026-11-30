@@ -3,6 +3,7 @@ import { useGT } from "gt-react";
 import { CircleDashedIcon, FilmIcon, ImageIcon } from "lucide-react";
 import {
   useEffect,
+  useId,
   useState,
   type ComponentProps,
   type CSSProperties,
@@ -18,6 +19,7 @@ import { PierreEntryIcon } from "./chat/PierreEntryIcon";
 import { middleTruncateAttachmentName } from "./composerInlineChip";
 import { PullRequestContextDetails } from "./PullRequestContextDetails";
 import { ContextChip, ContextChipLabel, type ContextChipKind } from "./ContextChip";
+import { HostPluginChangeRequestMark, useChangeRequestMarkHost } from "./HostPluginIcon";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "./ui/popover";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 import { PullRequestLinkPreview } from "./pullRequest/PullRequestLinkPreview";
@@ -115,6 +117,8 @@ export function PullRequestChip(props: {
   const displayState =
     props.metadata.state === "open" && props.metadata.isDraft ? "draft" : props.metadata.state;
   const StateIcon = PULL_REQUEST_STATE_PRESENTATION[displayState].Icon;
+  const markHost = useChangeRequestMarkHost(props.metadata.url);
+  const markId = useId();
   const button = (
     <ContextChip
       kind={props.kind}
@@ -124,12 +128,16 @@ export function PullRequestChip(props: {
         label: props.label,
         title: props.metadata.title,
       })}
+      aria-describedby={markHost ? markId : undefined}
       data-markdown-copy={props.copyMarkdown}
       onClick={(event) => props.onOpen(event, props.metadata.url)}
       onAuxClick={(event) => props.onOpen(event, props.metadata.url)}
     >
       <StateIcon />
       <ContextChipLabel>{props.label}</ContextChipLabel>
+      {markHost ? (
+        <HostPluginChangeRequestMark host={markHost} id={markId} className="size-[1em]" />
+      ) : null}
     </ContextChip>
   );
   if (previewTarget !== null) {
