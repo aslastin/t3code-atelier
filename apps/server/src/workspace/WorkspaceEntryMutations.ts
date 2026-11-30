@@ -106,8 +106,12 @@ export const make = Effect.gen(function* () {
           )
           .sort();
         for (const other of roots) locks.get(other)!.users++;
+        // Interrupted halfway, the disk work would go on with its lock already released.
         return roots
-          .reduceRight((inner, other) => locks.get(other)!.lock.withPermits(1)(inner), effect)
+          .reduceRight(
+            (inner, other) => locks.get(other)!.lock.withPermits(1)(inner),
+            Effect.uninterruptible(effect),
+          )
           .pipe(
             Effect.ensuring(
               Effect.sync(() => {

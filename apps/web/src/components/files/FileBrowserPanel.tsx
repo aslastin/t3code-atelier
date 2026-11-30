@@ -49,10 +49,9 @@ import { PIERRE_TREE_UNSAFE_CSS, pierreTreeStyle } from "~/pierre-tree-theme";
 import {
   createFileEntry,
   deleteFileEntry,
+  fileEntryActionRunning,
   type FileEntryWorkspace,
   parentFolder,
-  type RenameBasis,
-  renameBasis,
   renameFileEntry,
 } from "./fileEntryActions";
 import { joinHostPath } from "./filePath";
@@ -282,13 +281,7 @@ export default function FileBrowserPanel({
     readonly placeholder: string;
     readonly parentPath: string;
     readonly kind: "file" | "directory";
-    readonly basis: RenameBasis;
   } | null>(null);
-  // An action keeps the renames still running when its row was picked: a row only a failed
-  // rename showed named nothing on disk.
-  const pendingRenameRef = useRef<{ readonly path: string; readonly basis: RenameBasis } | null>(
-    null,
-  );
   const treeEntryPath = (path: string, isFolder: boolean) => (isFolder ? `${path}/` : path);
   // Renaming selects its row; that selection must not open the file and swap the tree away, and
   // must not stay behind either, or the next click on the row would not open it.
@@ -317,6 +310,15 @@ export default function FileBrowserPanel({
     });
     return started;
   };
+
+  // One action at a time: the tree shows a rename or a new entry before the server answers.
+  const actionRunning = () => entryWorkspace !== null && fileEntryActionRunning(entryWorkspace);
+  const showActionRunning = () =>
+    toastManager.add({
+      type: "info",
+      title: gt("Another change is still running"),
+      description: gt("Try again when it finishes."),
+    });
 
   const showEntryError = (title: string, description: string) =>
     toastManager.add({ type: "error", title, description });
@@ -351,50 +353,48 @@ export default function FileBrowserPanel({
     await new Promise<void>((resolve) => treeSyncWaitersRef.current.push(resolve));
     return null;
   };
-  const startCreate = useStableCallback(
-    async (parentPath: string, kind: "file" | "directory", picked?: RenameBasis) => {
-      let model = treeModelRef.current;
-      if (!entryWorkspace || !model) return;
-      const basis = picked ?? renameBasis(entryWorkspace);
-      if (parentPath) {
-        const parent = model.getItem(`${parentPath}/`);
-        if (parent && "expand" in parent) parent.expand();
-        // A listing that lands while the name is typed would redraw the row and end the edit.
-        const problem = await readRowIntoTree(parentPath, { listed: true });
-        if (problem !== null) {
-          showEntryError(
-            kind === "file" ? gt("Couldn't create a file") : gt("Couldn't create a folder"),
-            problem,
-          );
-          return;
-        }
-        model = treeModelRef.current;
-        if (!model) return;
+  const startCreate = useStableCallback(async (parentPath: string, kind: "file" | "directory") => {
+    let model = treeModelRef.current;
+    if (!entryWorkspace || !model) return;
+    if (actionRunning()) {
+      showActionRunning();
+      return;
+    }
+    if (parentPath) {
+      const parent = model.getItem(`${parentPath}/`);
+      if (parent && "expand" in parent) parent.expand();
+      // A listing that lands while the name is typed would redraw the row and end the edit.
+      const problem = await readRowIntoTree(parentPath, { listed: true });
+      if (problem !== null) {
+        showEntryError(
+          kind === "file" ? gt("Couldn't create a file") : gt("Couldn't create a folder"),
+          problem,
+        );
+        return;
       }
-      const placeholder = parentPath
-        ? `${parentPath}/${NEW_ENTRY_PLACEHOLDER}`
-        : NEW_ENTRY_PLACEHOLDER;
-      const treePlaceholder = treeEntryPath(placeholder, kind === "directory");
-      // A row left from an earlier attempt would make the tree refuse the new one.
-      if (model.getItem(treePlaceholder))
-        model.remove(treePlaceholder, kind === "directory" ? { recursive: true } : undefined);
-      model.add(treePlaceholder);
-      pendingCreateRef.current = { placeholder, parentPath, kind, basis };
-      if (!startRenamingRow(model, treePlaceholder, true)) {
-        pendingCreateRef.current = null;
-        model.remove(treePlaceholder, kind === "directory" ? { recursive: true } : undefined);
-      }
-    },
-  );
+      model = treeModelRef.current;
+      if (!model) return;
+    }
+    const placeholder = parentPath
+      ? `${parentPath}/${NEW_ENTRY_PLACEHOLDER}`
+      : NEW_ENTRY_PLACEHOLDER;
+    const treePlaceholder = treeEntryPath(placeholder, kind === "directory");
+    // A row left from an earlier attempt would make the tree refuse the new one.
+    if (model.getItem(treePlaceholder))
+      model.remove(treePlaceholder, kind === "directory" ? { recursive: true } : undefined);
+    model.add(treePlaceholder);
+    pendingCreateRef.current = { placeholder, parentPath, kind };
+    if (!startRenamingRow(model, treePlaceholder, true)) {
+      pendingCreateRef.current = null;
+      model.remove(treePlaceholder, kind === "directory" ? { recursive: true } : undefined);
+    }
+  });
 
   const handleTreeRename = useStableCallback(
     ({ sourcePath, destinationPath, isFolder }: FileTreeRenameEvent) => {
       const pending = pendingCreateRef.current;
       const creating = pending !== null && sourcePath === pending.placeholder;
       if (creating) pendingCreateRef.current = null;
-      const picked =
-        pendingRenameRef.current?.path === sourcePath ? pendingRenameRef.current.basis : undefined;
-      pendingRenameRef.current = null;
       const name = destinationPath.slice(destinationPath.lastIndexOf("/") + 1);
       // The tree moves its row right after this returns; a refused name puts it back.
       const undo = () =>
@@ -415,6 +415,11 @@ export default function FileBrowserPanel({
       const workspace = entryWorkspace;
       if (!workspace) {
         undo();
+        return;
+      }
+      if (actionRunning()) {
+        undo();
+        showActionRunning();
         return;
       }
       const problem = projectEntryNameProblem(name);
@@ -445,7 +450,6 @@ export default function FileBrowserPanel({
             workspace,
             { parentPath: pending.parentPath, name, kind: pending.kind },
             messages,
-            pending.basis,
           );
           if (outcome._tag === "failed")
             showEntryError(gt("Couldn't create {name}", { name }), outcome.message);
@@ -454,7 +458,7 @@ export default function FileBrowserPanel({
             useRightPanelStore.getState().openFile(workspace.threadRef, outcome.value);
         } else {
           const sourceName = sourcePath.slice(sourcePath.lastIndexOf("/") + 1);
-          const outcome = await renameFileEntry(workspace, sourcePath, name, messages, picked);
+          const outcome = await renameFileEntry(workspace, sourcePath, name, messages);
           if (outcome._tag === "failed") {
             // The new name may be another folder on disk; the next listings say what each holds.
             moveLocally(destinationPath, sourcePath, isFolder);
@@ -524,19 +528,18 @@ export default function FileBrowserPanel({
     );
   });
 
-  const deleteEntry = async (
-    relativePath: string,
-    kind: "file" | "directory",
-    picked: RenameBasis | undefined,
-  ) => {
+  const deleteEntry = async (relativePath: string, kind: "file" | "directory") => {
     const api = readLocalApi();
     if (!entryWorkspace || !api) return;
+    if (actionRunning()) {
+      showActionRunning();
+      return;
+    }
     const outcome = await deleteFileEntry(
       entryWorkspace,
       relativePath,
       { kind, confirm: (message) => api.dialogs.confirm(message, { variant: "destructive" }) },
       messages,
-      picked,
     );
     if (outcome._tag === "failed") {
       const name = relativePath.slice(relativePath.lastIndexOf("/") + 1);
@@ -545,60 +548,60 @@ export default function FileBrowserPanel({
     if (outcome._tag !== "cancelled") void load(parentFolder(relativePath), true);
   };
 
-  const entryMenuItems = (isDirectory: boolean): ContextMenuItem<EntryAction>[] =>
-    entryWorkspace
-      ? [
-          ...(isDirectory
-            ? [
-                { id: "new-file" as const, label: gt("New file"), icon: "file-plus" },
-                { id: "new-folder" as const, label: gt("New folder"), icon: "folder-plus" },
-              ]
-            : []),
-          { id: "rename", label: gt("Rename"), icon: "pencil", separatorBefore: isDirectory },
-          { id: "delete", label: gt("Delete…"), icon: "trash", destructive: true },
-        ]
-      : [];
+  const entryMenuItems = (isDirectory: boolean): ContextMenuItem<EntryAction>[] => {
+    if (!entryWorkspace) return [];
+    const disabled = actionRunning();
+    return [
+      ...(isDirectory
+        ? [
+            { id: "new-file" as const, label: gt("New file"), icon: "file-plus", disabled },
+            { id: "new-folder" as const, label: gt("New folder"), icon: "folder-plus", disabled },
+          ]
+        : []),
+      {
+        id: "rename",
+        label: gt("Rename"),
+        icon: "pencil",
+        separatorBefore: isDirectory,
+        disabled,
+      },
+      { id: "delete", label: gt("Delete…"), icon: "trash", destructive: true, disabled },
+    ];
+  };
 
-  const startRename = useStableCallback(
-    async (path: string, isDirectory: boolean, picked?: RenameBasis) => {
-      if (!entryWorkspace) return;
-      const basis = picked ?? renameBasis(entryWorkspace);
-      const problem = await readRowIntoTree(path);
-      if (problem !== null) {
-        showEntryError(
-          gt("Couldn't rename {name}", { name: path.slice(path.lastIndexOf("/") + 1) }),
-          problem,
-        );
-        return;
-      }
-      const model = treeModelRef.current;
-      if (!model) return;
-      pendingRenameRef.current = { path, basis };
-      if (!startRenamingRow(model, treeEntryPath(path, isDirectory)))
-        pendingRenameRef.current = null;
-    },
-  );
+  const startRename = useStableCallback(async (path: string, isDirectory: boolean) => {
+    if (actionRunning()) {
+      showActionRunning();
+      return;
+    }
+    const problem = await readRowIntoTree(path);
+    if (problem !== null) {
+      showEntryError(
+        gt("Couldn't rename {name}", { name: path.slice(path.lastIndexOf("/") + 1) }),
+        problem,
+      );
+      return;
+    }
+    const model = treeModelRef.current;
+    if (model) startRenamingRow(model, treeEntryPath(path, isDirectory));
+  });
 
-  const runEntryAction = (
-    action: EntryAction,
-    path: string,
-    isDirectory: boolean,
-    picked?: RenameBasis,
-  ) => {
+  const runEntryAction = (action: EntryAction, path: string, isDirectory: boolean) => {
     if (action === "new-file" || action === "new-folder")
-      void startCreate(path, action === "new-file" ? "file" : "directory", picked);
-    else if (action === "rename") void startRename(path, isDirectory, picked);
-    else void deleteEntry(path, isDirectory ? "directory" : "file", picked);
+      void startCreate(path, action === "new-file" ? "file" : "directory");
+    else if (action === "rename") void startRename(path, isDirectory);
+    else void deleteEntry(path, isDirectory ? "directory" : "file");
   };
 
   const showRootContextMenu = useStableCallback((position: { x: number; y: number }) => {
     const api = readLocalApi();
     if (!api || !entryWorkspace) return;
+    const disabled = actionRunning();
     void api.contextMenu
       .show(
         [
-          { id: "new-file" as const, label: gt("New file"), icon: "file-plus" },
-          { id: "new-folder" as const, label: gt("New folder"), icon: "folder-plus" },
+          { id: "new-file" as const, label: gt("New file"), icon: "file-plus", disabled },
+          { id: "new-folder" as const, label: gt("New folder"), icon: "folder-plus", disabled },
         ],
         position,
       )
@@ -637,7 +640,6 @@ export default function FileBrowserPanel({
       const fileMenuItems = fileContextMenu.buildItems(fileTarget);
       const isDirectory = item.path.endsWith("/");
       const entryItems = entryMenuItems(isDirectory);
-      const picked = entryWorkspace ? renameBasis(entryWorkspace) : undefined;
       // The app menu owns focus; the tree's outside-click handler would dismiss it before click.
       context.close({ restoreFocus: !pointerIsFresh });
       void settlePromise(async () => {
@@ -661,7 +663,7 @@ export default function FileBrowserPanel({
         if (clicked === null) return;
         const entryAction = entryItems.find((entry) => entry.id === clicked);
         if (entryAction) {
-          runEntryAction(entryAction.id, relativePath, isDirectory, picked);
+          runEntryAction(entryAction.id, relativePath, isDirectory);
           return;
         }
         // Open-with submenu ids are absent from the top-level item list.
