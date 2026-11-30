@@ -305,6 +305,29 @@ describe("file save sessions", () => {
     release();
   });
 
+  it("writes an edit queued behind a write already on its way before a rename holds", async () => {
+    using h = setup();
+    let finishWrite = () => {};
+    h.persist.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishWrite = () => resolve(AsyncResult.success(undefined));
+        }),
+    );
+    h.sessions.acquire(target, h.onPendingChange);
+    h.sessions.change(target, "A");
+    await vi.advanceTimersByTimeAsync(500);
+    h.sessions.change(target, "AB");
+    const holding = h.sessions.hold((saved) => saved.relativePath === "file.txt", { flush: true });
+    finishWrite();
+    const release = await holding;
+    expect(h.writes()).toEqual([
+      [target, "A"],
+      [target, "AB"],
+    ]);
+    release();
+  });
+
   it("discards a moved or deleted file's draft so no editor can write it back", async () => {
     using h = setup();
     const release = h.sessions.acquire(target, h.onPendingChange);

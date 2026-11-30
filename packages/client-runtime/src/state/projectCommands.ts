@@ -100,11 +100,22 @@ export function createProjectEnvironmentAtoms<R, E>(
       Atom.withLabel(`environment-data:projects:optimistic-file:${key}`),
     ),
   );
+  // Atelier fork: bumped after a Files panel action, so no cached read of a path that was
+  // created, moved or deleted, or that sits in such a folder, is shown as current.
+  const fileEntriesRevisionFamily = Atom.family((key: string) =>
+    Atom.make(0).pipe(
+      Atom.keepAlive,
+      Atom.withLabel(`environment-data:projects:file-entries-revision:${key}`),
+    ),
+  );
+  const fileEntriesRevision = (environmentId: EnvironmentId, cwd: string) =>
+    fileEntriesRevisionFamily(JSON.stringify([environmentId, cwd]));
   const readFile = createEnvironmentRpcQueryAtomFamily(runtime, {
     label: "environment-data:projects:read-file",
     tag: WS_METHODS.projectsReadFile,
     staleTimeMs: 30_000,
     idleTtlMs: 5 * 60_000,
+    refreshTrigger: ({ environmentId, input }) => fileEntriesRevision(environmentId, input.cwd),
     onAnswer: (target, _value, registry): Effect.Effect<void> =>
       Effect.sync(() => {
         const atom = optimisticFileFamily(
@@ -180,6 +191,7 @@ export function createProjectEnvironmentAtoms<R, E>(
       staleTimeMs: 15_000,
     }),
     readFile,
+    fileEntriesRevision,
     optimisticFile: (target: OptimisticProjectFileTarget) =>
       optimisticFileFamily(optimisticProjectFileKey(target)),
     create: createEnvironmentCommand(runtime, {

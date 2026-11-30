@@ -277,6 +277,18 @@ export default function FileBrowserPanel({
     readonly kind: "file" | "directory";
   } | null>(null);
   const treeEntryPath = (path: string, isFolder: boolean) => (isFolder ? `${path}/` : path);
+  // Renaming selects its row; that selection must not open the file and swap the tree away.
+  const startRenamingRow = (
+    model: ReturnType<typeof useFileTree>["model"],
+    path: string,
+    removeIfCanceled = false,
+  ) => {
+    syncingSelectionRef.current = true;
+    queueMicrotask(() => {
+      syncingSelectionRef.current = false;
+    });
+    return model.startRenaming(path, { removeIfCanceled });
+  };
 
   // Resolved after each tree sync, once a listing that arrived has reached the tree.
   const treeSyncWaitersRef = useRef<Array<() => void>>([]);
@@ -303,7 +315,7 @@ export default function FileBrowserPanel({
       model.remove(treePlaceholder, kind === "directory" ? { recursive: true } : undefined);
     model.add(treePlaceholder);
     pendingCreateRef.current = { placeholder, parentPath, kind };
-    if (!model.startRenaming(treePlaceholder, { removeIfCanceled: true })) {
+    if (!startRenamingRow(model, treePlaceholder, true)) {
       pendingCreateRef.current = null;
       model.remove(treePlaceholder, kind === "directory" ? { recursive: true } : undefined);
     }
@@ -393,9 +405,17 @@ export default function FileBrowserPanel({
 
   const handleTreeRenameError = useStableCallback((error: string) => {
     // The tree keeps a new entry's row after a name it refuses; nothing will be created there.
-    const pending = pendingCreateRef.current;
+    // A row Esc already removed means the error is about a rename.
+    const pendingCreate = pendingCreateRef.current;
+    pendingCreateRef.current = null;
+    const pending =
+      pendingCreate &&
+      treeModelRef.current?.getItem(
+        treeEntryPath(pendingCreate.placeholder, pendingCreate.kind === "directory"),
+      )
+        ? pendingCreate
+        : null;
     if (pending) {
-      pendingCreateRef.current = null;
       const placeholder = treeEntryPath(pending.placeholder, pending.kind === "directory");
       queueMicrotask(() => {
         if (treeModelRef.current?.getItem(placeholder))
@@ -453,8 +473,8 @@ export default function FileBrowserPanel({
   const runEntryAction = (action: EntryAction, path: string, isDirectory: boolean) => {
     if (action === "new-file" || action === "new-folder")
       void startCreate(path, action === "new-file" ? "file" : "directory");
-    else if (action === "rename")
-      treeModelRef.current?.startRenaming(treeEntryPath(path, isDirectory));
+    else if (action === "rename" && treeModelRef.current)
+      startRenamingRow(treeModelRef.current, treeEntryPath(path, isDirectory));
     else void deleteEntry(path, isDirectory ? "directory" : "file");
   };
 

@@ -134,6 +134,18 @@ describe("WorkspaceEntryMutations", () => {
       assert.strictEqual(yield* create("..", "escape.md"), "outside_root");
       git(cwd, "init", "-q");
       assert.strictEqual(yield* create(".git", "config2"), "outside_root");
+
+      // Nothing longer than read, rename and delete accept is created or renamed into.
+      const deep = `${"d".repeat(250)}/${"e".repeat(250)}`;
+      NodeFS.mkdirSync(NodePath.join(cwd, deep), { recursive: true });
+      assert.strictEqual(yield* create(deep, "long-page.txt"), "invalid_name");
+      yield* service.create({ cwd, parentPath: deep, name: "page", kind: "file" });
+      assert.strictEqual(
+        yield* failure(
+          service.rename({ cwd, relativePath: `${deep}/page`, newName: "long-page.txt" }),
+        ),
+        "invalid_name",
+      );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
@@ -208,6 +220,17 @@ describe("WorkspaceEntryMutations", () => {
       assert.deepStrictEqual(status(cwd), [""]);
       assert.deepStrictEqual(NodeFS.readdirSync(NodePath.join(cwd, "target")), ["b.md"]);
 
+      // A path deleted on disk but still staged holds content a rename must not replace.
+      write(cwd, "staged.md", "staged only\n");
+      git(cwd, "add", "staged.md");
+      NodeFS.rmSync(NodePath.join(cwd, "staged.md"));
+      assert.strictEqual(
+        yield* failure(service.rename({ cwd, relativePath: "a.md", newName: "staged.md" })),
+        "entry_exists",
+      );
+      assert.strictEqual(git(cwd, "show", ":staged.md"), "staged only\n");
+      git(cwd, "reset", "-q", "--", "staged.md");
+
       // Two renames to one free name at once: the second finds the first's result.
       write(cwd, "one.txt", "1");
       write(cwd, "two.txt", "2");
@@ -271,6 +294,11 @@ describe("WorkspaceEntryMutations", () => {
       assert.strictEqual(
         yield* failure(service.rename({ cwd, relativePath: top, newName: "moved" })),
         "outside_root",
+      );
+      // Another spelling is the same folder where case does not matter, and missing elsewhere.
+      assert.include(
+        ["outside_root", "entry_missing"],
+        yield* failure(service.delete({ cwd, relativePath: top.toUpperCase(), recursive: true })),
       );
       assert.isTrue(NodeFS.existsSync(stateDir));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

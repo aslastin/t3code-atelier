@@ -166,11 +166,15 @@ export const make = Effect.gen(function* () {
   /** A folder that holds the server's own state or secrets must not move or go away. */
   const assertHoldsNoServerState = Effect.fn("WorkspaceEntryMutations.assertHoldsNoServerState")(
     function* (relativePath: string, absolutePath: string) {
+      // The folder as disk spells it: a name differing only in case is the same folder here.
+      const folder = yield* Effect.promise(() =>
+        NodeFSP.realpath(absolutePath).catch(() => absolutePath),
+      );
       for (const directory of [config.stateDir, config.secretsDir]) {
         const real = yield* Effect.promise(() =>
           NodeFSP.realpath(directory).catch(() => path.resolve(directory)),
         );
-        if (KnownWorkspaces.isWithinRoot(path, real, absolutePath))
+        if (KnownWorkspaces.isWithinRoot(path, real, folder))
           return yield* fail("outside_root", relativePath);
       }
     },
@@ -230,6 +234,8 @@ export const make = Effect.gen(function* () {
       yield* assertHoldsNoServerState(source.relativePath, source.absolutePath);
     const relativePath = siblingPath(source.parentRelativePath, input.newName);
     if (input.newName === source.name) return { relativePath };
+    if (relativePath.length > PROJECT_ENTRY_PATH_MAX_LENGTH)
+      return yield* fail("invalid_name", relativePath);
     const destination = path.join(source.folder, input.newName);
     if (path.dirname(destination) !== source.folder || path.basename(destination) !== input.newName)
       return yield* fail("invalid_name", relativePath);
@@ -264,13 +270,12 @@ export const make = Effect.gen(function* () {
               args: ["--literal-pathspecs", ...args],
             })
             .pipe(Effect.mapError(vcsFailed));
-        const tracked = yield* git("trackedPaths", [
-          "ls-files",
-          "-z",
-          "--cached",
-          "--",
-          source.name,
-        ]);
+        const trackedPaths = (name: string) =>
+          git("trackedPaths", ["ls-files", "-z", "--cached", "--", name]);
+        // A path deleted on disk but staged still holds content `git mv` would replace.
+        if (!caseOnly && (yield* trackedPaths(input.newName)).stdout.length > 0)
+          return yield* fail("entry_exists", relativePath);
+        const tracked = yield* trackedPaths(source.name);
         if (tracked.stdout.length > 0) {
           // `git mv Docs docs` fails on a filesystem that ignores case; a free name between works.
           if (caseOnly) {

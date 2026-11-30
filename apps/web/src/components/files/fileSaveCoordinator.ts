@@ -46,6 +46,10 @@ export class FileSaveCoordinator<A = unknown, E = unknown> {
     void this.persistLatest();
   }
 
+  get isSaving(): boolean {
+    return this.saving;
+  }
+
   /** Resolves once no write is on its way, so the file's path can change under it. */
   idle(): Promise<void> {
     if (!this.saving) return Promise.resolve();

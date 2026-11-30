@@ -140,7 +140,16 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
       matches: (target: FileSaveTarget) => boolean,
       options: { readonly flush?: boolean } = {},
     ): Promise<() => void> {
-      if (options.flush) for (const [, session] of matching(matches)) session.coordinator.flush();
+      // An edit typed while a write was on its way waits behind it, so flush until none is left.
+      for (let pass = 0; options.flush && pass < 3; pass += 1) {
+        const pending = matching(matches).filter(
+          ([, session]) =>
+            session.coordinator.isSaving || session.coordinator.unconfirmedContents !== null,
+        );
+        if (pending.length === 0) break;
+        for (const [, session] of pending) session.coordinator.flush();
+        await Promise.all(pending.map(([, session]) => session.coordinator.idle()));
+      }
       holds.add(matches);
       await Promise.all(matching(matches).map(([, session]) => session.coordinator.idle()));
       let released = false;
@@ -150,6 +159,10 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
         holds.delete(matches);
         for (const [, session] of matching(matches)) recover(session.target, session.coordinator);
       };
+    },
+    /** Files an editor holds open, so a failed action can check each one is still there. */
+    openTargets(matches: (target: FileSaveTarget) => boolean): FileSaveTarget[] {
+      return matching(matches).map(([, session]) => session.target);
     },
     /** Drops matching sessions and their drafts; editors still showing them can no longer write. */
     discard(matches: (target: FileSaveTarget) => boolean): void {
@@ -214,3 +227,4 @@ export function changeFileSaveSession(target: FileSaveTarget, contents: string):
 
 export const holdFileSaves = fileSaveSessions.hold;
 export const discardFileSaves = fileSaveSessions.discard;
+export const openFileSaveTargets = fileSaveSessions.openTargets;

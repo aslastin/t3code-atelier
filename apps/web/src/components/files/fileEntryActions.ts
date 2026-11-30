@@ -18,10 +18,14 @@ import { useRightPanelStore } from "~/rightPanelStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { projectEnvironment } from "~/state/projects";
 
-import { discardFileSaves, type FileSaveTarget, holdFileSaves } from "./fileSaveSessions";
+import {
+  discardFileSaves,
+  type FileSaveTarget,
+  holdFileSaves,
+  openFileSaveTargets,
+} from "./fileSaveSessions";
 import {
   clearProjectFileQueryData,
-  getProjectFileQueryAtom,
   getUnsavedProjectFileQueryData,
   listUnsavedProjectFiles,
   setProjectFileQueryData,
@@ -128,7 +132,14 @@ async function settleFailure(
   release: () => void,
 ): Promise<void> {
   const { environmentId, cwd } = workspace;
-  const drafts = listUnsavedProjectFiles(environmentId, cwd, (draft) => isAtOrBelow(draft, path));
+  forgetFileReads(workspace);
+  // Files with unsaved edits, and files open in an editor that could write them again.
+  const drafts = [
+    ...new Set([
+      ...listUnsavedProjectFiles(environmentId, cwd, (draft) => isAtOrBelow(draft, path)),
+      ...openFileSaveTargets(savesAtOrBelow(workspace, path)).map((target) => target.relativePath),
+    ]),
+  ];
   const gone: string[] = [];
   for (const draft of drafts)
     if ((await fileStillExists(workspace, draft)) !== true) gone.push(draft);
@@ -150,10 +161,12 @@ async function settleFailure(
   }
 }
 
-/** A cached read of a path that was just created, moved or deleted describes another file. */
-function forgetFileReads(workspace: FileEntryWorkspace, paths: ReadonlyArray<string>): void {
-  for (const path of paths)
-    appAtomRegistry.refresh(getProjectFileQueryAtom(workspace.environmentId, workspace.cwd, path));
+/** A cached read of a created, moved or deleted path, or of one below it, describes another file. */
+function forgetFileReads(workspace: FileEntryWorkspace): void {
+  appAtomRegistry.update(
+    projectEnvironment.fileEntriesRevision(workspace.environmentId, workspace.cwd),
+    (revision) => revision + 1,
+  );
 }
 
 function failed<A>(cause: Cause.Cause<unknown>, resolve: MessageResolver): FileEntryOutcome<A> {
@@ -177,7 +190,7 @@ export async function createFileEntry(
   );
   if (!AsyncResult.isSuccess(result)) return failed(result.cause, resolve);
   releaseRetired(workspace, result.value.relativePath);
-  forgetFileReads(workspace, [result.value.relativePath]);
+  forgetFileReads(workspace);
   return { _tag: "done", value: result.value.relativePath };
 }
 
@@ -220,7 +233,7 @@ export async function renameFileEntry(
   useRightPanelStore.getState().moveFileSurfaces(workspace.threadRef, relativePath, to);
   release();
   releaseRetired(workspace, to);
-  forgetFileReads(workspace, [relativePath, to]);
+  forgetFileReads(workspace);
   return { _tag: "done", value: result.value };
 }
 
@@ -281,11 +294,12 @@ export async function deleteFileEntry(
   const { environmentId, cwd } = workspace;
   const unsaved = () =>
     listUnsavedProjectFiles(environmentId, cwd, (path) => isAtOrBelow(path, relativePath));
-  let nonEmpty = options.kind === "directory" && (await folderHasEntries(workspace, relativePath));
+  let kind = options.kind;
+  let nonEmpty = kind === "directory" && (await folderHasEntries(workspace, relativePath));
   for (;;) {
     const question = deleteQuestion(
       relativePath,
-      options.kind === "directory" ? { nonEmpty } : null,
+      kind === "directory" ? { nonEmpty } : null,
       unsaved().length,
       resolve,
     );
@@ -303,13 +317,15 @@ export async function deleteFileEntry(
       discardFileSaves(affected);
       useRightPanelStore.getState().moveFileSurfaces(workspace.threadRef, relativePath, null);
       release();
-      forgetFileReads(workspace, [relativePath]);
+      forgetFileReads(workspace);
       return { _tag: "done", value: result.value.relativePath };
     }
     const cause = Cause.squash(result.cause);
     // Files the listing leaves out, such as a nested `.git`, still make the folder non-empty.
     if (!nonEmpty && isProjectEntryError(cause) && cause.failure === "not_empty") {
       release();
+      // Only a folder can be not empty, whatever the row showed.
+      kind = "directory";
       nonEmpty = true;
       continue;
     }
