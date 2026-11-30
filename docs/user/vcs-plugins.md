@@ -333,6 +333,7 @@ of them inside T3 Code yet.
   "commands": {
     "createChangeRequest": ["./bin/create.mjs", "{base}", "{title}", "{bodyFile}"],
     "findByBranch": ["./bin/find.mjs", "{remoteBranch}"],
+    "findByNumber": ["./bin/find.mjs", "--number", "{number}"],
   },
 }
 ```
@@ -380,14 +381,16 @@ such as `github`, or another installed plugin's.
   title and body, next to the repository's own template. T3 Code knows no place to read a
   pull request template from for a plugin host, so describe the expected shape in the hint.
 
-| Command               | Placeholders                                                   | Prints                                                                                                                 |
-| --------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `check` (required)    |                                                                | As for a VCS plugin.                                                                                                   |
-| `createChangeRequest` | `{base}`, `{title}`, `{bodyFile}`, `{remoteBranch}`, `{draft}` | `{ "number", "url" }`. `{bodyFile}` holds the body. `{draft}` is `true` or `false`; without it, drafts are refused.    |
-| `findByBranch`        | `{remoteBranch}`                                               | `{ "number", "url", "state": "open" \| "merged" \| "closed", "title"?, "base"?, "files"? }` for the branch, or `null`. |
+| Command               | Placeholders                                                   | Prints                                                                                                                                                         |
+| --------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check` (required)    |                                                                | As for a VCS plugin.                                                                                                                                           |
+| `createChangeRequest` | `{base}`, `{title}`, `{bodyFile}`, `{remoteBranch}`, `{draft}` | `{ "number", "url" }`. `{bodyFile}` holds the body. `{draft}` is `true` or `false`; without it, drafts are refused.                                            |
+| `findByBranch`        | `{remoteBranch}`                                               | `{ "number", "url", "state": "open" \| "merged" \| "closed", "title"?, "base"?, "files"?, "updatedAt"?, "mergedAt"?, "closedAt"? }` for the branch, or `null`. |
+| `findByNumber`        | `{number}`                                                     | What `findByBranch` prints, for pull request `{number}` in any state, or `null` when the host has none by that number.                                         |
 
-Both commands run in the thread's worktree, or in the project folder when the thread has none,
-and are optional: without `createChangeRequest` the
+`createChangeRequest` and `findByBranch` run in the thread's worktree, or in the project folder
+when the thread has none, and `findByNumber` runs in the project folder. All three are optional:
+without `createChangeRequest` the
 host only finds pull requests, and without `findByBranch` T3 Code does not know a branch's pull
 request or whether it merged. A `title` longer than 512 characters is cut. `{remoteBranch}` is the branch's name on the remote for Git, and the
 branch name T3 Code knows for a VCS plugin: map it in your script if the remote names it
@@ -395,8 +398,12 @@ differently. `findByBranch` is asked again as the thread works, so keep it quick
 `files` is every file the pull request changes, as `{ "path", "additions", "deletions" }`: with
 it, a thread's pull request shows how many files and lines it changes, split into code, tests,
 docs and the rest. Leave it out when counting is slow; a list of more than 5,000 files is not
-counted. Both
-commands get a branch name and nothing that says where it was pushed, so on Git a branch pushed to another repository
+counted. The optional `updatedAt`, `mergedAt` and `closedAt` are ISO 8601 times: when the pull
+request last changed, merged and closed. With `findByNumber`, T3 Code reads a linked pull
+request by its number and follows it after its branch is gone. Without it, a linked pull request
+is read through the branch of a thread that links it, and one whose branch is gone, or has lost
+its branch on the remote, keeps the state T3 Code last saw. Both
+`createChangeRequest` and `findByBranch` get a branch name and nothing that says where it was pushed, so on Git a branch pushed to another repository
 than `origin`'s, such as a fork or a mirror, gets no pull request found or created.
 `remotes.match` tells the two apart, so let it match every spelling of the repository's remote,
 HTTPS and SSH alike. Without a `repository` group, a remote's host and path name the
@@ -405,10 +412,11 @@ repository, whatever its login or port. A branch whose pushes are set to go to a
 takes that repository as the project's, and a pull request found in `origin`'s is not linked to
 the thread, unless the host numbers pull requests across repositories. T3 Code links a thread to its branch's pull request when it first
 finds it open, and follows the thread's own branch: a pull request in a repository the project
-only tracks is not linked, whether T3 Code found it or created it there. A host reports no
-time for a merge or a close, so T3 Code takes the moment it first saw one on a linked pull
-request. A pull request it first finds already merged or closed is not linked, and does not
-settle its thread. A host also reports no commit for a pull request, so on a Git repository
+only tracks is not linked, whether T3 Code found it or created it there. A pull request it
+first finds already merged or closed is not linked. When the host prints no time for a merge or
+a close, T3 Code takes the moment it first saw one on a linked pull request, and a linked pull
+request it first reads already merged or closed does not settle its thread, as one merged
+before it was linked does not. A host also reports no commit for a pull request, so on a Git repository
 **Delete merged worktrees** removes a worktree only when its branch is in the default branch:
 a squash or rebase merge is not recognized there.
 

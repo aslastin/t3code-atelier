@@ -20,6 +20,7 @@ import {
 } from "@t3tools/source-control-core/shared/hostPlugin";
 import { summarizeChangedFiles } from "@t3tools/shared/changedFileKind";
 import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
@@ -27,15 +28,19 @@ import { makePluginCommandRunner } from "./pluginCommandRunner.ts";
 import { usesPlaceholder } from "./pluginManifest.ts";
 
 // Atelier fork: a host plugin as a source control driver. It creates change requests and finds
-// one by branch; reading one inside the app is not a plugin command yet, so `pullRequests` is
-// null and clients open its change requests in the browser.
+// one by branch or by number; reading one inside the app is not a plugin command yet, so
+// `pullRequests` is null and clients open its change requests in the browser.
+
+type FoundChangeRequest = NonNullable<HostPluginFindByBranchOutput>;
+
+/** A host's time as T3 Code stores times: a plugin may print any ISO 8601 offset or precision. */
+const timeOf = (printed: string | undefined) =>
+  printed === undefined ? undefined : DateTime.formatIso(DateTime.makeUnsafe(printed));
 
 // A longer list is not counted: a lookup runs every minute, and its split is only a glance.
 const MAX_COUNTED_FILES = 5_000;
 
-function changesOf(
-  files: NonNullable<HostPluginFindByBranchOutput>["files"],
-): ChangeRequestChanges | undefined {
+function changesOf(files: FoundChangeRequest["files"]): ChangeRequestChanges | undefined {
   if (files === undefined || files.length > MAX_COUNTED_FILES) return undefined;
   return {
     changedFiles: files.length,
@@ -54,6 +59,18 @@ const titleOf = (printed: string | undefined) => {
     ? title
     : `${title.slice(0, MAX_TITLE_LENGTH).replace(/[\uD800-\uDBFF]$/, "")}…`;
 };
+
+/** A host plugin's driver, with what only a plugin host can do. */
+export interface HostPluginDriverInstance extends SourceControlDriverInstance {
+  /** Null without `findByNumber`. The answer's `headRefName` is unknown: the host prints none. */
+  readonly findByNumber:
+    | ((input: {
+        readonly cwd: string;
+        readonly context: SourceControlProvider.SourceControlProviderContext;
+        readonly number: number;
+      }) => Effect.Effect<ChangeRequest | null, SourceControlProviderError>)
+    | null;
+}
 
 export interface ManifestSourceControlDriverInput {
   readonly directory: string;
@@ -108,6 +125,32 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
         cwd,
         detail: `The ${manifest.label} plugin's link needs a repository this folder's remote does not name.`,
       });
+
+    const changeRequestOf = (
+      found: FoundChangeRequest,
+      url: string,
+      head: string,
+      remembered: CreatedChangeRequest | undefined,
+    ): ChangeRequest => ({
+      provider: kind,
+      number: found.number,
+      title:
+        titleOf(found.title) ||
+        (remembered?.number === found.number ? remembered.title : "") ||
+        `${shortLabel} #${found.number}`,
+      url,
+      baseRefName:
+        found.base ?? (remembered?.number === found.number ? remembered.base : UNKNOWN_BASE_BRANCH),
+      headRefName: head,
+      state: found.state,
+      updatedAt:
+        found.updatedAt === undefined
+          ? Option.none()
+          : Option.some(DateTime.makeUnsafe(found.updatedAt)),
+      changes: changesOf(found.files),
+      ...(found.mergedAt === undefined ? {} : { mergedAt: timeOf(found.mergedAt) }),
+      ...(found.closedAt === undefined ? {} : { closedAt: timeOf(found.closedAt) }),
+    });
 
     const failed =
       (operation: string, cwd: string) =>
@@ -180,22 +223,7 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
         if (found !== null && url === null) return yield* noLink("findByBranch", request.cwd);
         const changeRequest: ChangeRequest | null =
           found !== null && url !== null
-            ? {
-                provider: kind,
-                number: found.number,
-                title:
-                  titleOf(found.title) ||
-                  (remembered?.number === found.number ? remembered.title : "") ||
-                  `${shortLabel} #${found.number}`,
-                url,
-                baseRefName:
-                  found.base ??
-                  (remembered?.number === found.number ? remembered.base : UNKNOWN_BASE_BRANCH),
-                headRefName: branch,
-                state: found.state,
-                updatedAt: Option.none(),
-                changes: changesOf(found.files),
-              }
+            ? changeRequestOf(found, url, branch, remembered)
             : // A host that has shown the created one and now names none says it is gone.
               fresh && (unanswered || remembered.seen !== true)
               ? {
@@ -298,8 +326,32 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
       checkoutChangeRequest: (request) => unsupported("checkoutChangeRequest", request.cwd),
     });
 
+    const findByNumber: HostPluginDriverInstance["findByNumber"] = runner.has("findByNumber")
+      ? Effect.fn("ManifestSourceControlDriver.findByNumber")(function* (request) {
+          const found = yield* runner
+            .runJson("findByNumber", HostPluginFindByBranchOutput, {
+              cwd: request.cwd,
+              values: { ...groupsOf(request.context), number: String(request.number) },
+            })
+            .pipe(Effect.mapError(failed("findByNumber", request.cwd)));
+          if (found === null) return null;
+          // Another number is another change request, whatever the host meant by it.
+          if (found.number !== request.number)
+            return yield* new SourceControlProviderError({
+              provider: kind,
+              operation: "findByNumber",
+              cwd: request.cwd,
+              detail: `The ${manifest.label} plugin answered for ${shortLabel} #${found.number} when asked for #${request.number}.`,
+            });
+          const url = linkOf(found.number, request.context);
+          if (url === null) return yield* noLink("findByNumber", request.cwd);
+          return changeRequestOf(found, url, UNKNOWN_BASE_BRANCH, undefined);
+        })
+      : null;
+
     return {
       sourceControl,
+      findByNumber,
       discovery: {
         type: "api",
         kind,
@@ -308,6 +360,6 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
         probeAuth: Effect.succeed(providerAuth({ status: "unknown" })),
       },
       pullRequests: null,
-    } satisfies SourceControlDriverInstance;
+    } satisfies HostPluginDriverInstance;
   },
 );

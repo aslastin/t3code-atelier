@@ -582,6 +582,7 @@ interface HarnessOptions {
   readonly snapshot: SettlementSnapshot;
   readonly settings?: ContractServerSettings;
   readonly branchPullRequest?: GitManager.GitManager["Service"]["branchPullRequest"];
+  readonly projectPluginPullRequest?: GitManager.GitManager["Service"]["projectPluginPullRequest"];
   readonly pullRequestSummary?: PullRequestService.PullRequestService["Service"]["summary"];
   readonly existingWorktreePaths?: ReadonlyArray<string>;
   readonly unreadablePaths?: ReadonlyArray<string>;
@@ -735,6 +736,7 @@ const makeHarness = Effect.fn("makeThreadSettlementHarness")(function* (options:
     }),
     Layer.mock(GitManager.GitManager)({
       branchPullRequest,
+      projectPluginPullRequest: options.projectPluginPullRequest ?? (() => Effect.succeed(null)),
       invalidateStatus: (cwd) => Ref.update(invalidatedCwds, (cwds) => [...cwds, cwd]),
     }),
     Layer.mock(PullRequestService.PullRequestService)({
@@ -2048,8 +2050,13 @@ describe("ThreadSettlementServiceV2 worker", () => {
     }),
   );
 
-  // Atelier fork: a host plugin reads a pull request only by a branch, and reports no times.
-  it.effect("reads nothing for a thread that remembers a host plugin's pull request", () =>
+  // Atelier fork: a host plugin reads a pull request by its number only with `findByNumber`, and
+  // its thread settles only by a time the host printed.
+  it.effect.each([
+    { name: "without findByNumber", byNumber: null, settles: false },
+    { name: "with no time printed", byNumber: { mergedAt: null }, settles: false },
+    { name: "with the time printed", byNumber: { mergedAt: NOW }, settles: true },
+  ])("reads a thread's unlinked host plugin pull request by number $name", (testCase) =>
     Effect.gen(function* () {
       yield* TestClock.setTime(Date.parse(NOW));
       sourceControlDefinitions.setHostPlugins("test", [
@@ -2067,22 +2074,29 @@ describe("ThreadSettlementServiceV2 worker", () => {
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => sourceControlDefinitions.setHostPlugins("test", [])),
       );
+      const url = "https://perch.example/nest/review/42";
       const fixture = yield* makeHarness({
         snapshot: makeSnapshot([
           makeThread("plugin-branch", {
             branch: "feature",
-            branchPullRequest: {
-              projectId: PROJECT_ID,
-              repository: "nest",
-              number: 42,
-              url: "https://perch.example/nest/review/42",
-            },
+            branchPullRequest: { projectId: PROJECT_ID, repository: "nest", number: 42, url },
           }),
         ]),
         settings: { ...DEFAULT_SERVER_SETTINGS, sidebarAutoSettleAfterDays: null },
-        // As the host answers: a state, and no time it was reached.
         branchPullRequest: () =>
-          Effect.succeed({ ...makeBranchPullRequest("merged"), mergedAt: null }),
+          Effect.succeed({ ...makeBranchPullRequest("merged"), url, mergedAt: null }),
+        projectPluginPullRequest: () =>
+          Effect.succeed(
+            testCase.byNumber === null
+              ? null
+              : {
+                  found: {
+                    ...makeBranchPullRequest("merged"),
+                    url,
+                    mergedAt: testCase.byNumber.mergedAt,
+                  },
+                },
+          ),
         pullRequestSummary: () =>
           Effect.fail(new PullRequestUnavailableError({ reason: "provider-unsupported" })),
       });
@@ -2091,8 +2105,7 @@ describe("ThreadSettlementServiceV2 worker", () => {
         const reactor = yield* ThreadSettlementService.ThreadSettlementServiceV2;
         yield* startHarness(reactor, fixture.activation, fixture.snapshotReads);
         expect(yield* Ref.get(fixture.summaryCalls)).toEqual([]);
-        expect(yield* Ref.get(fixture.branchCalls)).toEqual([]);
-        expect(yield* Ref.get(fixture.commands)).toEqual([]);
+        expect((yield* Ref.get(fixture.commands)).length).toBe(testCase.settles ? 1 : 0);
       }).pipe(Effect.provide(fixture.layer));
     }),
   );

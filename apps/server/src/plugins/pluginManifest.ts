@@ -61,6 +61,7 @@ export const COMMAND_PLACEHOLDERS: Readonly<Record<ManifestCommandName, Readonly
   // A host's commands also take the named groups of its `remotes.match`.
   createChangeRequest: ["remoteBranch", "base", "title", "bodyFile", "draft"],
   findByBranch: ["remoteBranch"],
+  findByNumber: ["number"],
 };
 
 const STRATEGY_COMMANDS: Readonly<
@@ -243,6 +244,11 @@ function validateHostManifest(manifest: HostPluginManifest): ReadonlyArray<strin
     errors.push(
       "changeRequestUrl: T3 Code cannot read back the links this builds. Keep {number} and {repository} in the path or the query, apart from each other.",
     );
+  if (
+    manifest.commands?.findByNumber !== undefined &&
+    !usesPlaceholder(manifest.commands.findByNumber, "number")
+  )
+    errors.push("commands.findByNumber: must take {number}.");
   const hint = manifest.body?.authoringHint;
   if (
     hint !== undefined &&

@@ -38,6 +38,7 @@ import {
   setFakeChangeRequestTitle,
   writeFakeHostPlugin,
   writeFakeVcsPlugin,
+  removeFakeChangeRequestBranch,
   type FakeHostPluginOptions,
 } from "./testing/fakeVcsPlugin.ts";
 import * as Path from "effect/Path";
@@ -232,6 +233,14 @@ describe("host plugins", () => {
         assert.deepStrictEqual(
           yield* errors({ extraManifest: { body: { authoringHint: "../hint.md" } } }),
           ["body.authoringHint: must be an .md file inside the plugin folder."],
+        );
+        assert.deepStrictEqual(
+          yield* errors({
+            extraManifest: {
+              commands: { findByNumber: ["./bin/perch.mjs", "find-number", "{repository}"] },
+            },
+          }),
+          ["commands.findByNumber: must take {number}."],
         );
         // A group that could never be a placeholder, a host T3 Code ships, and templates whose
         // own links would not read back.
@@ -455,7 +464,59 @@ describe("host plugins", () => {
           (yield* changeRequests.find({ cwd: repository, branch: "feature" }))?.state,
           "open",
         );
+        // Without `findByNumber`, nothing is read by number.
+        assert.isFalse(changeRequests.readsByNumber(PERCH));
+        assert.isNull(
+          yield* changeRequests.findByNumber({ cwd: repository, kind: PERCH, number: 41 }),
+        );
       }).pipe(Effect.provide(TestClock.layer())),
+    ),
+  );
+
+  it.live("finds a change request by its number after its branch is gone", () =>
+    run(
+      Effect.gen(function* () {
+        const { changeRequests, installed, repository } = yield* setup({ findByNumber: true });
+        NodeFS.writeFileSync(`${repository}/.kite/HEAD`, "feature\n");
+        yield* changeRequests.pushAndCreate({ cwd: repository, title: "Land", body: "" });
+        removeFakeChangeRequestBranch(installed, "feature");
+        // Times as the host prints them, in any offset, are kept as T3 Code writes times.
+        setFakeChangeRequestState(installed, "feature", "merged", undefined, {
+          updatedAt: "2026-08-28T13:00:00+01:00",
+          mergedAt: "2026-08-28T13:00:00.5+01:00",
+        });
+        assert.isNull(
+          yield* changeRequests.find({ cwd: repository, branch: "feature", refresh: true }),
+        );
+        assert.isTrue(changeRequests.readsByNumber(PERCH));
+        const read = yield* changeRequests.findByNumber({
+          cwd: repository,
+          kind: PERCH,
+          number: 41,
+        });
+        assert.deepInclude(read?.found, {
+          number: 41,
+          url: "https://perch.example/nest/review/41",
+          state: "merged",
+          baseRef: "main",
+          updatedAt: "2026-08-28T12:00:00.000Z",
+          mergedAt: "2026-08-28T12:00:00.500Z",
+          closedAt: null,
+          repositoryKey: "perch.example/nest",
+        });
+        assert.deepStrictEqual(
+          yield* changeRequests.findByNumber({ cwd: repository, kind: PERCH, number: 99 }),
+          { found: null },
+        );
+        // Another host's folder is not read by this one.
+        assert.isNull(
+          yield* changeRequests.findByNumber({
+            cwd: repository,
+            kind: SourceControlProviderKind.make("other"),
+            number: 41,
+          }),
+        );
+      }),
     ),
   );
 

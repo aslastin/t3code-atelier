@@ -669,6 +669,7 @@ function makeManager(input?: {
       : Layer.merge(
           // A Git repository: its change requests are not read through a VCS plugin.
           Layer.mock(PluginChangeRequests)({
+            readsByNumber: () => false,
             handles: () => Effect.succeed(false),
             hostCreates: () => true,
           }),

@@ -193,6 +193,10 @@ interface HarnessOptions {
   readonly onSync?: (command: SyncCommand) => Effect.Effect<unknown>;
   /** What a host plugin's `findByBranch` says of a thread's branch. */
   readonly threadBranchPullRequest?: (threadId: ThreadId) => GitManager.GitBranchPullRequest | null;
+  /** What a host plugin's `findByNumber` says in the project's folder; null without it. */
+  readonly projectPluginPullRequest?: (url: string) => Effect.Effect<{
+    readonly found: Omit<GitManager.GitBranchPullRequest, "headRef"> | null;
+  } | null>;
 }
 
 const makeHarness = Effect.fn("makePullRequestSyncHarness")(function* (options: HarnessOptions) {
@@ -259,6 +263,8 @@ const makeHarness = Effect.fn("makePullRequestSyncHarness")(function* (options: 
       notePullRequestState: () => Effect.void,
       threadBranchPullRequest: (threadId) =>
         Effect.sync(() => options.threadBranchPullRequest?.(threadId) ?? null),
+      projectPluginPullRequest: ({ url }) =>
+        options.projectPluginPullRequest?.(url) ?? Effect.succeed(null),
     }),
     Layer.mock(ProjectionStore.ProjectionStoreV2)({
       getThreadsWithPullRequests: (threadId) =>
@@ -803,7 +809,7 @@ describe("PullRequestSyncReactor", () => {
         );
 
         const resync = Effect.fnUntraced(function* (
-          snapshot: ThreadPullRequestSnapshot,
+          snapshot: ThreadPullRequestSnapshot | null,
           minutes = 1,
         ) {
           yield* Ref.set(
@@ -864,6 +870,104 @@ describe("PullRequestSyncReactor", () => {
           mergedAt: sweptAt(19),
           updatedAt: sweptAt(19),
         });
+        // One first read already merged has no time to settle its thread by, as on GitHub,
+        // where it merged before it was linked.
+        assert.deepInclude((yield* resync(null))[0], { state: "merged", mergedAt: null });
+      }).pipe(Effect.provide(fixture.layer));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("reads a host plugin's change request by its number once no branch has it", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(Date.parse(NOW));
+      sourceControlDefinitions.setHostPlugins("test", [
+        {
+          id: SourceControlProviderKind.make("perch"),
+          label: "Perch",
+          vcs: ["kite"],
+          remoteMatch: "^kite://(?<repository>.+)$",
+          webUrl: "https://perch.example",
+          changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+          iconSvg: null,
+          changeRequestIconSvg: null,
+        },
+      ]);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => sourceControlDefinitions.setHostPlugins("test", [])),
+      );
+      const url = "https://perch.example/nest/review/41";
+      const link = makeLink(41, {}, { host: "perch.example", repository: "nest", url });
+      const read = {
+        number: 41,
+        title: "Teach kites to land",
+        url,
+        baseRef: "trunk",
+        state: "merged" as const,
+        updatedAt: "2026-08-28T10:00:00.000Z",
+        mergedAt: "2026-08-28T10:00:00.000Z",
+        repositoryKey: "perch.example/nest",
+      };
+      let byNumber: { readonly found: typeof read | null } | null = { found: read };
+      let byBranch: GitManager.GitBranchPullRequest | null = null;
+      // One read per thread for a branch, and one per change request for a number.
+      const reads: Array<"number" | "branch"> = [];
+      const fixture = yield* makeHarness({
+        snapshot: makeSnapshot([
+          makeThread("first", { pullRequests: [link] }),
+          makeThread("second", { pullRequests: [link] }),
+        ]),
+        projectPluginPullRequest: () =>
+          Effect.sync(() => {
+            reads.push("number");
+            return byNumber;
+          }),
+        threadBranchPullRequest: () => {
+          reads.push("branch");
+          return byBranch;
+        },
+      });
+
+      yield* Effect.gen(function* () {
+        const reactor = yield* startAndSweep(fixture);
+        // No branch has it any more: it follows the host by number, with the host's own times.
+        assert.deepStrictEqual(reads, ["branch", "branch", "number"]);
+        assert.deepStrictEqual(
+          (yield* Ref.get(fixture.syncCommands)).map(({ threadId, snapshot }) => [
+            threadId,
+            snapshot.state,
+            snapshot.headBranch,
+            snapshot.mergedAt,
+            snapshot.updatedAt,
+          ]),
+          [
+            ["first", "merged", "feature", read.mergedAt, read.updatedAt],
+            ["second", "merged", "feature", read.mergedAt, read.updatedAt],
+          ],
+        );
+
+        const resync = Effect.fnUntraced(function* () {
+          yield* Ref.set(
+            fixture.snapshots,
+            makeSnapshot([makeThread("first", { pullRequests: [link] })]),
+          );
+          yield* Ref.set(fixture.syncCommands, []);
+          reads.length = 0;
+          yield* sweepFor(fixture, reactor, 15);
+          return (yield* Ref.get(fixture.syncCommands)).map((command) => command.snapshot);
+        });
+
+        // One the host does not know, or an answer from a project folder naming another
+        // repository, leaves it as it was last seen.
+        for (const found of [null, { ...read, url: "https://perch.example/other/review/41" }]) {
+          byNumber = { found };
+          assert.deepStrictEqual(yield* resync(), []);
+          assert.deepStrictEqual(reads, ["branch", "number"]);
+        }
+
+        // While a branch has it, the number is not asked.
+        byBranch = { ...read, state: "open", headRef: "feature" };
+        assert.deepInclude((yield* resync())[0], { state: "open", title: read.title });
+        assert.notInclude(reads, "number");
       }).pipe(Effect.provide(fixture.layer));
     }).pipe(Effect.scoped),
   );

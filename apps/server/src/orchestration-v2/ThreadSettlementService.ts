@@ -87,19 +87,10 @@ function pullRequestMatchesProject(
   );
 }
 
-// Atelier fork: a host plugin reports a pull request by its branch and without times, so no
-// lookup can settle its thread. A thread link's snapshot does, with the times T3 Code saw.
-function remembersHostPluginPullRequest(thread: {
-  readonly linkedPullRequest?: { readonly url: string } | null | undefined;
-  readonly branchPullRequest?: { readonly url: string } | null | undefined;
-}): boolean {
-  const reference = thread.linkedPullRequest ?? thread.branchPullRequest;
-  return (
-    reference != null &&
-    sourceControlDefinitions.findByChangeRequestUrl(reference.url)?.changeRequestsOpenInBrowser ===
-      true
-  );
-}
+// Atelier fork: a host plugin's pull request, which only its `findByNumber` reads by number.
+const isHostPluginPullRequest = (reference: { readonly url: string }) =>
+  sourceControlDefinitions.findByChangeRequestUrl(reference.url)?.changeRequestsOpenInBrowser ===
+  true;
 
 type SettlementPullRequestLink = NonNullable<
   ProjectionStore.ProjectionSettlementCandidate["pullRequests"]
@@ -456,7 +447,6 @@ export const make = Effect.gen(function* () {
     ))
       .filter((thread) => thread !== null)
       .filter((thread) => visibleThreadPullRequests(thread.pullRequests ?? []).length === 0)
-      .filter((thread) => !remembersHostPluginPullRequest(thread))
       .filter(
         (thread) =>
           thread.branch !== null ||
@@ -556,20 +546,46 @@ export const make = Effect.gen(function* () {
         else if (!matchesMerge && quietOpenReadAt.has(readKey)) {
           return { state: "open", closedAt: null, mergedAt: null } satisfies SettlementPullRequest;
         }
+        const pluginHost = !matchesMerge && isHostPluginPullRequest(reference);
+        // A plugin without `findByNumber`, or a project folder naming another repository,
+        // cannot read it: the thread's link snapshot settles it instead.
+        const pluginRead = pluginHost
+          ? yield* git.projectPluginPullRequest({
+              projectId: reference.projectId,
+              url: reference.url,
+            })
+          : null;
+        const pluginFound = pluginRead?.found ?? null;
+        if (
+          pluginHost &&
+          (pluginFound === null ||
+            !sourceControlDefinitions.isSameChangeRequest(reference.url, pluginFound.url))
+        )
+          return undefined;
+        // A plugin's command is a process, and a host may print no updatedAt to tell a quiet
+        // pull request by: each is read on the quiet cadence.
+        if (pluginFound !== null && nowMs - quietPausedAtMs >= QUIET_SYNC_INTERVAL_MS)
+          quietOpenReadAt.set(readKey, nowMs);
         const summary = matchesMerge
           ? ({
               state: "merged",
               closedAt: null,
               mergedAt: mergedPullRequest.mergedAt,
             } satisfies SettlementPullRequest)
-          : yield* pullRequests.summary(
-              {
-                projectId: reference.projectId,
-                repository: reference.repository,
-                number: reference.number,
-              },
-              { recoverTransientFailure: false, bypassCache: shellClosed },
-            );
+          : pluginFound !== null
+            ? ({
+                state: pluginFound.state,
+                closedAt: pluginFound.closedAt ?? null,
+                mergedAt: pluginFound.mergedAt ?? null,
+              } satisfies SettlementPullRequest)
+            : yield* pullRequests.summary(
+                {
+                  projectId: reference.projectId,
+                  repository: reference.repository,
+                  number: reference.number,
+                },
+                { recoverTransientFailure: false, bypassCache: shellClosed },
+              );
         if (
           "updatedAt" in summary &&
           summary.state === "open" &&

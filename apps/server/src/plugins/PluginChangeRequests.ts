@@ -7,10 +7,12 @@ import {
   GitCommandError,
   GitManagerError,
   SourceControlProviderError,
+  type ChangeRequest,
   type SourceControlProviderInfo,
 } from "@t3tools/contracts";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -73,6 +75,21 @@ export class PluginChangeRequests extends Context.Service<
       /** As `host` gave it: the answer is refused when another repository gave it. */
       readonly repository?: string | undefined;
     }) => Effect.Effect<GitBranchPullRequest | null, SourceControlProviderError>;
+    /** Whether the host plugin of that kind reads a change request by its number. */
+    readonly readsByNumber: (kind: string) => boolean;
+    /**
+     * Change request `number` of the repository at `cwd` in any state, as `found`: null when the
+     * host has none by that number. Null itself when the folder's host is not the plugin of
+     * `kind`, or that plugin has no `findByNumber`. The host prints no branch, so `found` has none.
+     */
+    readonly findByNumber: (input: {
+      readonly cwd: string;
+      readonly kind: string;
+      readonly number: number;
+    }) => Effect.Effect<
+      { readonly found: Omit<GitBranchPullRequest, "headRef"> | null } | null,
+      SourceControlProviderError
+    >;
     /**
      * Opens the branch's change request, or returns the one already open. With `repository`, as
      * `host` gave it before the branch was pushed, only in that repository: a remote changed
@@ -100,6 +117,28 @@ export class PluginChangeRequests extends Context.Service<
     }) => Effect.Effect<GitCreatePullRequestResult, PluginChangeRequestError>;
   }
 >()("t3/plugins/PluginChangeRequests") {}
+
+const branchPullRequestOf = (found: ChangeRequest): GitBranchPullRequest => {
+  const link = sourceControlDefinitions.parseChangeRequestUrl(found.url)?.link;
+  return {
+    number: found.number,
+    title: found.title,
+    url: found.url,
+    baseRef: found.baseRefName,
+    headRef: found.headRefName,
+    state: found.state,
+    updatedAt: Option.match(found.updatedAt, {
+      onNone: () => null,
+      onSome: DateTime.formatIso,
+    }),
+    closedAt: found.closedAt ?? null,
+    mergedAt: found.mergedAt ?? null,
+    headSha: found.headSha ?? null,
+    changes: found.changes,
+    // As a project's key for a plugin host: the repository under the host's web address.
+    repositoryKey: link === undefined ? null : `${link.host}/${link.repository}`,
+  };
+};
 
 const make = Effect.gen(function* () {
   const registry = yield* VcsDriverRegistry.VcsDriverRegistry;
@@ -155,23 +194,7 @@ const make = Effect.gen(function* () {
       state: "all",
       limit: 1,
     });
-    if (found === undefined) return null;
-    const link = sourceControlDefinitions.parseChangeRequestUrl(found.url)?.link;
-    return {
-      number: found.number,
-      title: found.title,
-      url: found.url,
-      baseRef: found.baseRefName,
-      headRef: found.headRefName,
-      state: found.state,
-      updatedAt: null,
-      closedAt: found.closedAt ?? null,
-      mergedAt: found.mergedAt ?? null,
-      headSha: found.headSha ?? null,
-      changes: found.changes,
-      // As a project's key for a plugin host: the repository under the host's web address.
-      repositoryKey: link === undefined ? null : `${link.host}/${link.repository}`,
-    } satisfies GitBranchPullRequest;
+    return found === undefined ? null : branchPullRequestOf(found);
   });
   // An answer counts only if the folder still names the repository that was asked: a remote
   // changed while the host answered would pair one repository's number with another's link.
@@ -231,6 +254,23 @@ const make = Effect.gen(function* () {
       return yield* Cache.get(lookups, key);
     },
   );
+
+  const hostDriver = (kind: string) =>
+    hostPlugins?.entries().find((host) => host.kind === kind)?.instance ?? null;
+  const readsByNumber = (kind: string) => hostDriver(kind)?.findByNumber != null;
+
+  const findByNumber: PluginChangeRequests["Service"]["findByNumber"] = Effect.fn(
+    "PluginChangeRequests.findByNumber",
+  )(function* (input) {
+    const read = hostDriver(input.kind)?.findByNumber;
+    if (read == null) return null;
+    const handle = yield* providers.resolveHandle({ cwd: input.cwd });
+    if (handle.provider.kind !== input.kind || handle.context === null) return null;
+    const found = yield* read({ cwd: input.cwd, context: handle.context, number: input.number });
+    if (found === null) return { found: null };
+    const { headRef: _unknown, ...rest } = branchPullRequestOf(found);
+    return { found: rest };
+  });
 
   const defaultBranch: PluginChangeRequests["Service"]["defaultBranch"] = Effect.fn(
     "PluginChangeRequests.defaultBranch",
@@ -352,6 +392,8 @@ const make = Effect.gen(function* () {
     hostCreates,
     defaultBranch,
     find,
+    readsByNumber,
+    findByNumber,
     create,
     pushAndCreate: Effect.fn("PluginChangeRequests.pushAndCreate")(function* (input) {
       const operation = "createPullRequest";

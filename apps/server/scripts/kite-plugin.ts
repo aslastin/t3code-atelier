@@ -30,7 +30,7 @@ for (const path of [plugin, hostPlugin, repo]) {
   }
 }
 writeFakeVcsPlugin(plugin);
-writeFakeHostPlugin(hostPlugin);
+writeFakeHostPlugin(hostPlugin, { findByNumber: true });
 makeFakeRepository(repo, {
   "README.md": "# Kite demo\n",
   "src/index.ts": 'export const greeting = "hello";\n',
