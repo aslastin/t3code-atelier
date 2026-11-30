@@ -58,6 +58,9 @@ export interface ManifestVcsDriverInput {
 }
 
 const PATCH_TIMEOUT_MS = 120_000;
+// A rename holds its workspace's other entry actions; a working one, even of a large folder, ends
+// well before this, so it stops only a hung one.
+const RENAME_TIMEOUT_MS = 600_000;
 // As Git's: a file shown whole around a change.
 const EXPAND_FILE_MAX_BYTES = 1024 * 1024;
 
@@ -486,6 +489,43 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
             detail: "fetchBase printed no ref to start the worktree from.",
           });
         return { baseRef };
+      }),
+    }),
+    ...(commands.renamePath && {
+      renamePath: Effect.fn("ManifestVcsDriver.renamePath")(function* (request) {
+        const failed = toCommandError("renamePath", request.cwd);
+        const root = yield* repositoryRoot(request.cwd).pipe(Effect.mapError(failed));
+        const realRoot = yield* real(root);
+        // Only the folder resolves: the entry itself may be a symbolic link, renamed as a link.
+        const repositoryPath = Effect.fnUntraced(function* (target: string) {
+          const folder = yield* real(path.dirname(target));
+          const relative = path.relative(realRoot, path.join(folder, path.basename(target)));
+          return relative === "" ||
+            relative === ".." ||
+            relative.startsWith(`..${path.sep}`) ||
+            path.isAbsolute(relative)
+            ? null
+            : relative.split(path.sep).join("/");
+        });
+        const oldPath = yield* repositoryPath(request.oldPath);
+        const newPath = yield* repositoryPath(request.newPath);
+        if (oldPath === null || newPath === null)
+          return yield* new GitCommandError({
+            vcs: kind,
+            operation: `${kind}.renamePath`,
+            command: "renamePath",
+            cwd: request.cwd,
+            detail: `${request.oldPath} is not inside the ${manifest.label} repository at ${root}.`,
+          });
+        yield* runner
+          .run("renamePath", {
+            // The paths are relative to the root, so the command runs there.
+            cwd: root,
+            values: { repositoryRoot: root, oldPath, newPath },
+            // Stopped halfway, a rename would leave entries moved on disk but not recorded.
+            timeoutMs: RENAME_TIMEOUT_MS,
+          })
+          .pipe(Effect.mapError(failed));
       }),
     }),
     ...(commands.diff && {

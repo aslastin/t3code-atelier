@@ -182,6 +182,14 @@ export interface VcsWorkflowOps {
     { readonly cwd: string; readonly refName: string },
     { readonly baseRef: string }
   >;
+  /**
+   * Atelier fork: renames a file or folder in the checkout. Paths are absolute, and the new one
+   * is in the same folder.
+   */
+  readonly renamePath?: WorkflowOperation<
+    { readonly cwd: string; readonly oldPath: string; readonly newPath: string },
+    void
+  >;
   /** Forgets worktrees whose folder is gone, before one is created at the same path again. */
   readonly pruneWorktrees?: WorkflowOperation<{ readonly cwd: string }, void>;
   readonly commit?: WorkflowOperation<

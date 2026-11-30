@@ -348,6 +348,17 @@ switch (command) {
     );
     break;
   }
+  // A test can make it fail with .kite/reject-rename, or hold it with two named pipes: it says
+  // it started through .kite/rename-started and waits for a line on .kite/hold-rename.
+  case "rename-path": {
+    if (fs.existsSync(path.join(kite, "reject-rename"))) fail("Kite cannot rename " + args[0]);
+    if (fs.existsSync(path.join(kite, "hold-rename"))) {
+      fs.writeFileSync(path.join(kite, "rename-started"), "started\n");
+      fs.readFileSync(path.join(kite, "hold-rename"));
+    }
+    fs.renameSync(path.join(root, args[0]), path.join(root, args[1]));
+    break;
+  }
   case "branch-create": {
     const [ref] = args;
     fs.writeFileSync(path.join(kite, "HEAD"), ref + "\n");
@@ -447,6 +458,8 @@ export interface FakeVcsPluginOptions {
   readonly problem?: string;
   /** Adds `remoteList`, which reads the repository's `.kite/remote`. */
   readonly remotes?: boolean;
+  /** Commands the manifest leaves out. */
+  readonly omitCommands?: ReadonlyArray<string>;
 }
 
 /** Writes a plugin folder for the Kite VCS and returns its path. */
@@ -473,34 +486,37 @@ export function writeFakeVcsPlugin(directory: string, options: FakeVcsPluginOpti
         check: [kite, "check"],
         detect: { markers: [".kite/HEAD"] },
         ...(options.checkpoints ? { checkpoints: options.checkpoints } : {}),
-        commands: {
-          status: [kite, options.statusCommand ?? "status"],
-          refList: [kite, "refs"],
-          push: [kite, "push"],
-          pull: [kite, "pull"],
-          commit: [kite, "commit", "{messageFile}", "{pathsFile}"],
-          diff: [kite, "diff", "{ignoreWhitespace}"],
-          log: [kite, "log"],
-          branchCreate: [kite, "branch-create", "{newRef}"],
-          branchRename: [kite, "branch-rename", "{oldRef}", "{newRef}"],
-          fetchBase: [kite, "fetch-base", "{ref}"],
-          branchDiff: [kite, "branch-diff", "{baseRef}", "{ignoreWhitespace}"],
-          commitList: [kite, "commit-list", "{baseRef}"],
-          commitDiff: [kite, "commit-diff", "{revision}", "{ignoreWhitespace}"],
-          mergeBase: [kite, "merge-base", "{baseRef}"],
-          worktreeCreate: [kite, "worktree-add", "{worktreePath}", "{newRef}", "{baseRef}"],
-          worktreeRemove: [kite, "worktree-remove", "{worktreePath}", "{force}"],
-          worktreeAttach: [kite, "worktree-attach", "{worktreePath}", "{ref}"],
-          worktreeList: [kite, "worktree-list"],
-          checkpointCapture: [kite, "snapshot"],
-          checkpointDiff: [kite, "snapshot-diff", "{fromRevision}", "{toRevision}"],
-          checkpointRestore: [kite, "snapshot-restore", "{revision}"],
-          checkpointDelete: [kite, "snapshot-drop", "{revision}"],
-          changedFiles: [kite, "changed"],
-          readFile: [kite, "show", "{revision}", "{path}"],
-          revisionFiles: [kite, "revision-files", "{fromRevision}", "{toRevision}"],
-          ...(options.remotes ? { remoteList: [kite, "remotes"] } : {}),
-        },
+        commands: Object.fromEntries(
+          Object.entries({
+            status: [kite, options.statusCommand ?? "status"],
+            refList: [kite, "refs"],
+            push: [kite, "push"],
+            pull: [kite, "pull"],
+            commit: [kite, "commit", "{messageFile}", "{pathsFile}"],
+            diff: [kite, "diff", "{ignoreWhitespace}"],
+            log: [kite, "log"],
+            branchCreate: [kite, "branch-create", "{newRef}"],
+            branchRename: [kite, "branch-rename", "{oldRef}", "{newRef}"],
+            fetchBase: [kite, "fetch-base", "{ref}"],
+            branchDiff: [kite, "branch-diff", "{baseRef}", "{ignoreWhitespace}"],
+            commitList: [kite, "commit-list", "{baseRef}"],
+            commitDiff: [kite, "commit-diff", "{revision}", "{ignoreWhitespace}"],
+            mergeBase: [kite, "merge-base", "{baseRef}"],
+            worktreeCreate: [kite, "worktree-add", "{worktreePath}", "{newRef}", "{baseRef}"],
+            worktreeRemove: [kite, "worktree-remove", "{worktreePath}", "{force}"],
+            worktreeAttach: [kite, "worktree-attach", "{worktreePath}", "{ref}"],
+            worktreeList: [kite, "worktree-list"],
+            checkpointCapture: [kite, "snapshot"],
+            checkpointDiff: [kite, "snapshot-diff", "{fromRevision}", "{toRevision}"],
+            checkpointRestore: [kite, "snapshot-restore", "{revision}"],
+            checkpointDelete: [kite, "snapshot-drop", "{revision}"],
+            changedFiles: [kite, "changed"],
+            readFile: [kite, "show", "{revision}", "{path}"],
+            revisionFiles: [kite, "revision-files", "{fromRevision}", "{toRevision}"],
+            ...(options.remotes ? { remoteList: [kite, "remotes"] } : {}),
+            renamePath: [kite, "rename-path", "{oldPath}", "{newPath}"],
+          }).filter(([name]) => !options.omitCommands?.includes(name)),
+        ),
         ...options.extraManifest,
       },
       null,
