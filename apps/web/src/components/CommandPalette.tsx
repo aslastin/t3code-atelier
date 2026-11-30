@@ -1149,8 +1149,15 @@ function OpenCommandPaletteDialog(props: {
     importingVcsPluginRef.current = false;
     if (!unmountedRef.current) setIsImportingVcsPlugin(false);
     if (result._tag === "Success") {
-      // Settings lists the plugin with what it adds to, and says whether it is available.
-      if (!unmountedRef.current) openSourceControlSettings();
+      // Settings lists the plugin with what it adds to, and says whether it is available:
+      // for the environment it went into, which need not be the one Settings would show.
+      if (!unmountedRef.current) {
+        setOpen(false);
+        void navigate({
+          to: "/settings/source-control",
+          search: { machine: vcsPluginImportEnvironmentId },
+        });
+      }
       toastManager.add(
         stackedThreadToast({
           type: "success",

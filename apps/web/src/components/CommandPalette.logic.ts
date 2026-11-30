@@ -266,7 +266,7 @@ export interface CommandPaletteView {
   readonly initialQuery?: string;
   /** Atelier fork: a folder browsed in this view is imported as a VCS plugin into it. */
   readonly importVcsPluginIn?: EnvironmentId;
-  /** The kind Settings asked for; the palette's own command takes either. */
+  /** The kind the import was started for; the server refuses a folder holding the other. */
   readonly importPluginKind?: PluginKind;
 }
 

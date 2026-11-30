@@ -617,7 +617,6 @@ export function fakeChangeRequest(pluginDirectory: string, branch: string) {
   return changes[branch];
 }
 
-/** Moves the fake host's change request for `branch` to another state, as a merge would. */
 export function setFakeChangeRequestTitle(pluginDirectory: string, branch: string, title: string) {
   const store = NodePath.join(pluginDirectory, "changes.json");
   const changes = JSON.parse(NodeFS.readFileSync(store, "utf8"));
@@ -625,6 +624,7 @@ export function setFakeChangeRequestTitle(pluginDirectory: string, branch: strin
   NodeFS.writeFileSync(store, JSON.stringify(changes));
 }
 
+/** Moves the fake host's change request for `branch` to another state, as a merge would. */
 export function setFakeChangeRequestState(
   pluginDirectory: string,
   branch: string,

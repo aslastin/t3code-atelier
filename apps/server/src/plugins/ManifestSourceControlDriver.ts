@@ -283,7 +283,7 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
           created.set(branchKey(request.cwd, request.context, branch), {
             number: out.number,
             url,
-            title: request.title.trim() || `${shortLabel} #${out.number}`,
+            title: titleOf(request.title) || `${shortLabel} #${out.number}`,
             base: request.baseRefName,
             atMs: yield* Clock.currentTimeMillis,
           });

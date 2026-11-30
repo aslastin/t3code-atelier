@@ -72,12 +72,6 @@ const RESERVED_IDS = new Set(["git", "jj", "unknown", "auto"]);
 const BUILT_IN_HOST_IDS = new Set<string>(
   builtInSourceControlDefinitions.definitions.map((definition) => definition.kind),
 );
-const BUILT_IN_PUBLIC_HOSTS = builtInSourceControlDefinitions.definitions.flatMap(
-  (definition) => definition.publicHost ?? [],
-);
-// A built-in host answers for its subdomains too, and a plugin is asked about a link first.
-const builtInPublicHost = (hostname: string) =>
-  BUILT_IN_PUBLIC_HOSTS.find((host) => hostname === host || hostname.endsWith(`.${host}`));
 
 // `{{` and `}}` are a literal brace, so an argument such as `@{{upstream}}` stays as written.
 const PLACEHOLDER = /\{\{|\}\}|\{([A-Za-z]+)\}/g;
@@ -209,7 +203,8 @@ function validateHostManifest(manifest: HostPluginManifest): ReadonlyArray<strin
   const web = hostPluginWebUrl(manifest.webUrl);
   if (web === null)
     errors.push("webUrl: must be an http or https address, without a query or a sign-in.");
-  else if (builtInPublicHost(web.url.hostname.toLowerCase()) !== undefined)
+  // A built-in host answers for its subdomains too, and a plugin is asked about a link first.
+  else if (builtInSourceControlDefinitions.findByPublicDomain(web.url.hostname) !== undefined)
     errors.push(`webUrl: ${web.url.hostname} is a host T3 Code already ships.`);
   const placeholders = templatePlaceholders(manifest.changeRequestUrl);
   for (const placeholder of placeholders)
