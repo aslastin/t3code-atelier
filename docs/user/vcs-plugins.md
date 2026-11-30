@@ -10,16 +10,17 @@ commands your CLI already has. T3 Code runs them on the machine that hosts the e
 1. Put the plugin folder on the environment's machine.
 2. Open **Settings → Source control**. At the end of **Version Control** for a VCS plugin, or of
    **Source control providers** for a host plugin, enter the folder's path or pick it with
-   **Choose folder…**, then choose **Import**. You can also run **Import VCS plugin** from the
-   command palette. For a remote environment, both browse that machine's folders, not yours.
+   **Choose folder…**, then choose **Import**. You can also run **Import VCS plugin** or
+   **Import host plugin** from the command palette, which opens this page once the plugin is in.
+   For a remote environment, all of these browse that machine's folders, not yours.
 
 T3 Code checks the manifest and the files it names, runs the plugin's `check` command, and copies
 the folder to `<T3 home>/plugins/<id>/`. Importing a folder with the same `id` again replaces the
 installed copy. Edits to the original folder have no effect until you import it again.
 
 A VCS plugin is listed under **Version Control**, and a host plugin with the other hosts under
-**Source control providers**. Each list imports its own kind and refuses a folder that holds the
-other; **Import VCS plugin** in the command palette takes both.
+**Source control providers**. Each list, and each command in the palette, imports its own kind
+and refuses a folder that holds the other.
 
 Each plugin shows whether it works. A plugin whose `check` fails, or reports a problem, is marked
 **Unavailable**, with the failure or the problems under its name, and its repositories are not

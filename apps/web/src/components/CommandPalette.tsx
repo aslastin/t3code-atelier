@@ -775,6 +775,12 @@ function OpenCommandPaletteDialog(props: {
     pluginEnvironment.importFolder.permissionAtom(vcsPluginEnvironmentId),
   );
   const isVcsPluginImport = vcsPluginImportEnvironmentId !== null;
+  const importsHostPlugin = currentView?.importPluginKind === "host";
+  // A server from before host plugins sends no list of them, and would import any kind.
+  const canImportHostPlugin =
+    canImportVcsPlugin &&
+    environments.find((environment) => environment.environmentId === vcsPluginEnvironmentId)
+      ?.serverConfig?.hostPlugins !== undefined;
   const canSubmitFromBrowse = isVcsPluginImport ? canImportVcsPlugin : canCreateProject;
   const scratchTargetEnvironmentId = scratchEnvironmentId(currentProjectEnvironmentId);
   const supportsTriage = (environmentId: EnvironmentId | null) =>
@@ -1089,8 +1095,11 @@ function OpenCommandPaletteDialog(props: {
     );
   };
 
-  const startVcsPluginBrowse = async (environmentId: EnvironmentId): Promise<void> => {
-    const view = vcsPluginBrowseView(environmentId);
+  const startVcsPluginBrowse = async (
+    environmentId: EnvironmentId,
+    pluginKind: PluginKind,
+  ): Promise<void> => {
+    const view = vcsPluginBrowseView(environmentId, pluginKind);
     await browseNavigation.run(
       () =>
         prefetchBrowsePath(
@@ -1121,6 +1130,9 @@ function OpenCommandPaletteDialog(props: {
       unmountedRef.current = true;
     };
   }, []);
+  const pluginImportFailedTitle = importsHostPlugin
+    ? gt("Could not import the host plugin")
+    : gt("Could not import the VCS plugin");
   const importVcsPlugin = async (rawPath: string): Promise<void> => {
     const folder = resolveProjectPathForDispatch(rawPath, currentProjectCwdForBrowse);
     if (vcsPluginImportEnvironmentId === null || folder.length === 0) return;
@@ -1137,15 +1149,21 @@ function OpenCommandPaletteDialog(props: {
     importingVcsPluginRef.current = false;
     if (!unmountedRef.current) setIsImportingVcsPlugin(false);
     if (result._tag === "Success") {
-      if (!unmountedRef.current) setOpen(false);
-      toastManager.add(stackedThreadToast({ type: "success", title: gt("VCS plugin imported") }));
+      // Settings lists the plugin with what it adds to, and says whether it is available.
+      if (!unmountedRef.current) openSourceControlSettings();
+      toastManager.add(
+        stackedThreadToast({
+          type: "success",
+          title: importsHostPlugin ? gt("Host plugin imported") : gt("VCS plugin imported"),
+        }),
+      );
       return;
     }
     const error = squashAtomCommandFailure(result);
     toastManager.add(
       stackedThreadToast({
         type: "error",
-        title: gt("Could not import the VCS plugin"),
+        title: pluginImportFailedTitle,
         description: error instanceof Error ? error.message : gt("The request failed."),
       }),
     );
@@ -1774,9 +1792,24 @@ function OpenCommandPaletteDialog(props: {
       icon: <PuzzleIcon className={ITEM_ICON_CLASS} />,
       keepOpen: true,
       run: async () => {
-        await startVcsPluginBrowse(pluginEnvironmentId);
+        await startVcsPluginBrowse(pluginEnvironmentId, "vcs");
       },
     });
+    if (canImportHostPlugin)
+      actionItems.push({
+        kind: "action",
+        value: "action:import-host-plugin",
+        searchTerms: ["import", "install", "host", "plugin", "pull request", "source control"],
+        title: gt("Import host plugin"),
+        ...(environments.length > 1
+          ? { description: environmentLabelById.get(pluginEnvironmentId) ?? undefined }
+          : {}),
+        icon: <PuzzleIcon className={ITEM_ICON_CLASS} />,
+        keepOpen: true,
+        run: async () => {
+          await startVcsPluginBrowse(pluginEnvironmentId, "host");
+        },
+      });
   }
 
   if (wslAddProjectEnvironmentOption) {
@@ -3079,7 +3112,7 @@ function OpenCommandPaletteDialog(props: {
           toastManager.add(
             stackedThreadToast({
               type: "error",
-              title: gt("Could not import the VCS plugin"),
+              title: pluginImportFailedTitle,
               description: gt("Choose a folder in the environment the plugin is imported into."),
             }),
           );
@@ -3137,7 +3170,9 @@ function OpenCommandPaletteDialog(props: {
   const browseSubmitLabel = isVcsPluginImport
     ? canImportVcsPlugin
       ? `${submitActionLabel} (${addShortcutLabel})`
-      : gt("This connection cannot import VCS plugins.")
+      : importsHostPlugin
+        ? gt("This connection cannot import host plugins.")
+        : gt("This connection cannot import VCS plugins.")
     : isCloneDestinationStep && !canCloneProject
       ? gt("This connection needs permission to write source control and add projects.")
       : canCreateProject
