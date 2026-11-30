@@ -318,7 +318,7 @@ it("does not read a renamed folder under its new name until the rename lands", a
     void state.view.load("docs/drafts");
   });
 
-  await act(async () => state.view.moveLocally("docs", "manual"));
+  await act(async () => state.view.moveLocally("docs", "manual", true));
   // The tree expands the moved rows while disk still says `docs`.
   await act(async () => {
     void state.view.load("manual");
@@ -341,10 +341,25 @@ it("does not read a renamed folder under its new name until the rename lands", a
     "manual/drafts",
   ]);
   await state.settle(4, []);
-  await state.settle(3, [{ path: "manual/notes.md", kind: "file" }]);
+  await state.settle(3, [
+    { path: "manual/notes.md", kind: "file" },
+    { path: "manual/assets", kind: "directory" },
+  ]);
   expect(state.view.entries).toEqual([
     { path: "manual", kind: "directory" },
     { path: "manual/notes.md", kind: "file" },
+    { path: "manual/assets", kind: "directory" },
   ]);
   expect(state.view.error).toBeNull();
+
+  // Never listed: expanding it under its new name waits for the rename too.
+  await act(async () => state.view.moveLocally("manual/assets", "manual/media", true));
+  await act(async () => {
+    void state.view.load("manual/media");
+  });
+  expect(state.calls).toHaveLength(5);
+  // Refused: back under the old name, read again from disk.
+  await act(async () => state.view.moveLocally("manual/media", "manual/assets", true));
+  await act(async () => state.view.refreshWithin("manual/assets"));
+  expect(state.calls.at(-1)?.path).toBe("manual/assets");
 });

@@ -191,14 +191,17 @@ export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
     listings.current = next;
     setDirectories(next);
   };
-  const moveLocally = (from: string, to: string) => {
+  const moveLocally = (from: string, to: string, isFolder: boolean) => {
     const within = (path: string, folder: string) =>
       path === folder || path.startsWith(`${folder}/`);
     const move = (path: string) => (within(path, from) ? `${to}${path.slice(from.length)}` : path);
     const touched = (path: string) => within(path, from) || within(path, to);
-    // Moved folders, listed or still being read, count as read under the new name until the
-    // rename lands, so expanding one does not read a folder disk does not have yet.
-    const moved = [...new Set([...listings.current.keys(), ...requested.current])]
+    // Moved folders, the renamed one included even if never read, count as read under the new
+    // name until the rename lands, so expanding one does not read a folder disk does not have yet.
+    // `refreshWithin` reads them once it has.
+    const moved = [
+      ...new Set([...listings.current.keys(), ...requested.current, ...(isFolder ? [from] : [])]),
+    ]
       .filter((path) => within(path, from))
       .map(move);
     for (const set of [loaded.current, requested.current]) {

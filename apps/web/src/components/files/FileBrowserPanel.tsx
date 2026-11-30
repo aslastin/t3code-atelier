@@ -398,7 +398,7 @@ export default function FileBrowserPanel({
         addLocally({ path: destinationPath, kind: isFolder ? "directory" : "file" });
         previousTreePathsRef.current = [...previous, treeEntryPath(destinationPath, isFolder)];
       } else {
-        moveLocally(sourcePath, destinationPath);
+        moveLocally(sourcePath, destinationPath, isFolder);
         previousTreePathsRef.current = movedTreePaths(previous, sourcePath, destinationPath);
       }
       void (async () => {
@@ -418,7 +418,8 @@ export default function FileBrowserPanel({
           const outcome = await renameFileEntry(workspace, sourcePath, name, messages);
           if (outcome._tag === "failed") {
             // The new name may be another folder on disk; the next listings say what each holds.
-            moveLocally(destinationPath, sourcePath);
+            moveLocally(destinationPath, sourcePath, isFolder);
+            if (isFolder) refreshWithin(sourcePath);
             showEntryError(gt("Couldn't rename {name}", { name: sourceName }), outcome.message);
           }
           if (outcome._tag === "done") {

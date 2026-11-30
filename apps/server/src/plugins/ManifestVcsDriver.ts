@@ -519,6 +519,8 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
             // The paths are relative to the root, so the command runs there.
             cwd: root,
             values: { repositoryRoot: root, oldPath, newPath },
+            // Stopped halfway, a rename would leave entries moved on disk but not recorded.
+            timeoutMs: null,
           })
           .pipe(Effect.mapError(failed));
       }),

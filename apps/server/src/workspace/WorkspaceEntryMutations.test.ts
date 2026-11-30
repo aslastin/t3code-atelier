@@ -172,14 +172,20 @@ describe("WorkspaceEntryMutations", () => {
 
   it.live("moves a folder with tracked and untracked files, which stay untracked", () =>
     Effect.gen(function* () {
-      const cwd = gitRepository(yield* tempDir("t3-entry-mutations-git-"), { "docs/a.md": "a\n" });
+      const cwd = gitRepository(yield* tempDir("t3-entry-mutations-git-"), {
+        "docs/a.md": "a\n",
+        "docs/gone.md": "g\n",
+      });
       write(cwd, "docs/untracked.md", "u\n");
       write(cwd, "loose.md", "l\n");
+      // Deleted from the panel, not yet staged: `git mv` alone refuses the folder.
+      NodeFS.rmSync(NodePath.join(cwd, "docs/gone.md"));
       const service = yield* makeService();
 
       yield* service.rename({ cwd, relativePath: "docs", newName: "guide" });
       yield* service.rename({ cwd, relativePath: "loose.md", newName: "free.md" });
       assert.deepStrictEqual(status(cwd), [
+        " D docs/gone.md",
         "R  docs/a.md -> guide/a.md",
         "?? free.md",
         "?? guide/untracked.md",

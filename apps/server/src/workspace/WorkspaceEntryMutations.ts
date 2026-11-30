@@ -301,16 +301,31 @@ export const make = Effect.gen(function* () {
         if (!caseOnly && staged.stdout.length > 0) return yield* fail("entry_exists", relativePath);
         const tracked = yield* trackedPaths(source.name);
         if (tracked.stdout.length > 0) {
+          // `-k` moves a folder whose tracked file was deleted on disk, which plain `git mv`
+          // refuses; that file stays a deletion at its old path. It skips any other error too, so
+          // the move is checked afterwards.
+          const move = Effect.fn("WorkspaceEntryMutations.moveTracked")(function* (
+            from: string,
+            to: string,
+          ) {
+            yield* git("moveTracked", ["mv", "-k", "--", from, to]);
+            const left = yield* lstatOrNull(source.relativePath, path.join(source.folder, from));
+            const arrived = yield* lstatOrNull(source.relativePath, path.join(source.folder, to));
+            if (left !== null || arrived === null)
+              return yield* fail("vcs_failed", source.relativePath, {
+                detail: `Git could not move ${from} to ${to}.`,
+              });
+          });
           // `git mv Docs docs` fails on a filesystem that ignores case; a free name between works.
           if (caseOnly) {
             // Short, so a name near the length limit still has a free spelling between.
             const temporary = `.t3-rename-${NodeCrypto.randomBytes(6).toString("hex")}`;
             if ((yield* lstatOrNull(relativePath, path.join(source.folder, temporary))) !== null)
               return yield* fail("entry_exists", siblingPath(source.parentRelativePath, temporary));
-            yield* git("moveTracked", ["mv", "--", source.name, temporary]);
-            yield* git("moveTracked", ["mv", "--", temporary, input.newName]);
+            yield* move(source.name, temporary);
+            yield* move(temporary, input.newName);
           } else {
-            yield* git("moveTracked", ["mv", "--", source.name, input.newName]);
+            yield* move(source.name, input.newName);
           }
           return { relativePath };
         }
