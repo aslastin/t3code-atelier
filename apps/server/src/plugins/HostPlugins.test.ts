@@ -35,6 +35,7 @@ import {
   fakeChangeRequest,
   makeFakeRepository,
   setFakeChangeRequestState,
+  setFakeChangeRequestTitle,
   writeFakeHostPlugin,
   writeFakeVcsPlugin,
   type FakeHostPluginOptions,
@@ -433,6 +434,16 @@ describe("host plugins", () => {
             },
           },
         );
+        // A title is saved with its thread and sent to every client, so a runaway one is cut.
+        // Cut inside a character written as two code units, it loses the whole character.
+        setFakeChangeRequestTitle(installed, "feature", `${"x".repeat(511)}\u{1F426} and on`);
+        assert.strictEqual(
+          (yield* changeRequests.find({ cwd: repository, branch: "feature", refresh: true }))
+            ?.title,
+          `${"x".repeat(511)}…`,
+        );
+        setFakeChangeRequestTitle(installed, "feature", "Teach kites to land");
+        yield* changeRequests.find({ cwd: repository, branch: "feature", refresh: true });
         // Without a refresh, a lookup is answered from the last one for a minute.
         setFakeChangeRequestState(installed, "feature", "open");
         assert.strictEqual(

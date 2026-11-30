@@ -356,7 +356,7 @@ such as `github`, or another installed plugin's.
 Both commands run in the thread's worktree, or in the project folder when the thread has none,
 and are optional: without `createChangeRequest` the
 host only finds pull requests, and without `findByBranch` T3 Code does not know a branch's pull
-request or whether it merged. `{remoteBranch}` is the branch's name on the remote for Git, and the
+request or whether it merged. A `title` longer than 512 characters is cut. `{remoteBranch}` is the branch's name on the remote for Git, and the
 branch name T3 Code knows for a VCS plugin: map it in your script if the remote names it
 differently. `findByBranch` is asked again as the thread works, so keep it quick. Its optional
 `files` is every file the pull request changes, as `{ "path", "additions", "deletions" }`: with

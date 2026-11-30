@@ -46,6 +46,14 @@ function changesOf(
 }
 // A host may not list a change request the moment it is created.
 const CREATED_VISIBLE_FOR_MS = 2 * 60_000;
+// A title is saved with its thread and sent to every client; a host's own limit is far below.
+const MAX_TITLE_LENGTH = 512;
+const titleOf = (printed: string | undefined) => {
+  const title = printed?.trim() ?? "";
+  return title.length <= MAX_TITLE_LENGTH
+    ? title
+    : `${title.slice(0, MAX_TITLE_LENGTH).replace(/[\uD800-\uDBFF]$/, "")}…`;
+};
 
 export interface ManifestSourceControlDriverInput {
   readonly directory: string;
@@ -176,7 +184,7 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
                 provider: kind,
                 number: found.number,
                 title:
-                  found.title?.trim() ||
+                  titleOf(found.title) ||
                   (remembered?.number === found.number ? remembered.title : "") ||
                   `${shortLabel} #${found.number}`,
                 url,
