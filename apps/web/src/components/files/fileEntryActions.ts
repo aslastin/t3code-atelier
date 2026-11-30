@@ -68,12 +68,27 @@ const renamesInFlight = new Map<string, Set<RenameInFlight>>();
 const workspaceKey = ({ environmentId, cwd }: FileEntryWorkspace) =>
   JSON.stringify([environmentId, cwd]);
 
-/** Whether `path` is at or below the new name of an earlier rename that did not land. */
-async function afterFailedRename(workspace: FileEntryWorkspace, path: string): Promise<boolean> {
-  const earlier = [...(renamesInFlight.get(workspaceKey(workspace)) ?? [])];
-  const landed = await Promise.all(earlier.map((rename) => rename.landed));
-  // The tree showed that rename at once, so the path named an entry that never came to be.
-  return earlier.some((rename, index) => !landed[index] && isAtOrBelow(path, rename.to));
+/** The renames still running when the user picked an entry, in the order they started. */
+export type RenameBasis = ReadonlyArray<RenameInFlight>;
+
+export function renameBasis(workspace: FileEntryWorkspace): RenameBasis {
+  return [...(renamesInFlight.get(workspaceKey(workspace)) ?? [])];
+}
+
+/**
+ * Waits for every earlier rename, then says whether `path` was the new name of a rename in
+ * `basis` that did not land: the tree showed it at once, so the path named an entry that never
+ * came to be. The latest rename in `basis` to name the path decides.
+ */
+async function namedByFailedRename(
+  workspace: FileEntryWorkspace,
+  basis: RenameBasis,
+  path: string,
+): Promise<boolean> {
+  await Promise.all(renameBasis(workspace).map((rename) => rename.landed));
+  const landed = await Promise.all(basis.map((rename) => rename.landed));
+  const latest = basis.findLastIndex((rename) => isAtOrBelow(path, rename.to));
+  return latest !== -1 && !landed[latest];
 }
 
 function trackRename(workspace: FileEntryWorkspace, to: string): (landed: boolean) => void {
@@ -177,12 +192,14 @@ const sessionGeneration = (workspace: FileEntryWorkspace) =>
  * has since `generation`, the session its check ran in.
  */
 function recheckOnReconnect(workspace: FileEntryWorkspace, path: string, generation: number): void {
-  const recheck = () =>
+  const recheck = () => {
+    if (!retiredHolds.has(retiredKey(workspace, path))) return;
+    const checkedIn = sessionGeneration(workspace);
     void fileStillExists(workspace, path).then((exists) => {
       if (exists === true) releaseRetired(workspace, path);
-      else if (exists === null && retiredHolds.has(retiredKey(workspace, path)))
-        recheckOnReconnect(workspace, path, sessionGeneration(workspace));
+      else if (exists === null) recheckOnReconnect(workspace, path, checkedIn);
     });
+  };
   if (sessionGeneration(workspace) !== generation) return recheck();
   const stop = subscribeAtomChanges(
     environmentCatalog.sessionGenerationAtom(workspace.environmentId),
@@ -272,9 +289,10 @@ export async function createFileEntry(
     readonly kind: "file" | "directory";
   },
   resolve: MessageResolver,
+  basis: RenameBasis = renameBasis(workspace),
 ): Promise<FileEntryOutcome<string>> {
   // The tree already shows earlier renames: a new entry at an old name waits for them to land.
-  if (await afterFailedRename(workspace, input.parentPath))
+  if (await namedByFailedRename(workspace, basis, input.parentPath))
     return missing(input.parentPath, resolve);
   const result = await runAtomCommand(
     appAtomRegistry,
@@ -297,10 +315,11 @@ export async function renameFileEntry(
   relativePath: string,
   newName: string,
   resolve: MessageResolver,
+  basis: RenameBasis = renameBasis(workspace),
 ): Promise<
   FileEntryOutcome<ProjectRenameEntryResult & { readonly unsavedPaths: ReadonlyArray<string> }>
 > {
-  const earlier = afterFailedRename(workspace, relativePath);
+  const earlier = namedByFailedRename(workspace, basis, relativePath);
   const parent = parentFolder(relativePath);
   const finish = trackRename(workspace, parent === "" ? newName : `${parent}/${newName}`);
   let landed = false;
@@ -354,20 +373,13 @@ async function renameAfterEarlier(
     moved.push({ path: movedPath, contents: unsaved.contents });
   }
   discardFileSaves(affected);
-  // A file held since it vanished is replaced by the one renamed onto its path; its draft goes.
-  for (const [key, retired] of retiredHolds) {
-    if (
-      retired.workspace.environmentId !== environmentId ||
-      retired.workspace.cwd !== cwd ||
-      !isAtOrBelow(retired.path, to)
-    )
-      continue;
-    if (!moved.some((file) => file.path === retired.path))
-      clearProjectFileQueryData(environmentId, cwd, retired.path);
-    discardFileSaves(savesAtOrBelow(workspace, retired.path));
-    retiredHolds.delete(key);
-    retired.release();
-  }
+  // A file held since it vanished has nothing of its own to write unless it has unsaved edits,
+  // so the file renamed onto its path saves.
+  if (
+    moved.some((file) => file.path === to) ||
+    !getUnsavedProjectFileQueryData(environmentId, cwd, to)
+  )
+    releaseRetired(workspace, to);
   recordFileEntryMove(workspace.threadRef, environmentId, cwd, relativePath, to);
   release();
   // Written here rather than by an editor at the new path: a rendered preview, such as an
@@ -442,6 +454,7 @@ export async function deleteFileEntry(
   relativePath: string,
   options: DeleteFileEntryOptions,
   resolve: MessageResolver,
+  basis: RenameBasis = renameBasis(workspace),
 ): Promise<FileEntryOutcome<string>> {
   const { environmentId, cwd } = workspace;
   const unsaved = () =>
@@ -458,7 +471,7 @@ export async function deleteFileEntry(
     if (!(await options.confirm(question))) return { _tag: "cancelled" };
     const affected = savesAtOrBelow(workspace, relativePath);
     const release = await holdFileSaves(affected);
-    if (await afterFailedRename(workspace, relativePath)) {
+    if (await namedByFailedRename(workspace, basis, relativePath)) {
       release();
       return missing(relativePath, resolve);
     }

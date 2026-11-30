@@ -88,24 +88,36 @@ export const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   // One action at a time per workspace, as disk resolves it: a conflict check only holds until
   // the next action's rename, and a slow VCS rename in one workspace never holds up the others.
-  // Nested workspaces share entries, so an action takes the lock of every root above or below its
-  // own, in one order so two never wait on each other.
-  const locks = new Map<string, Semaphore.Semaphore>();
+  // Nested workspaces share entries, so an action also takes the lock of every root above or
+  // below its own that is in use, in one order so two never wait on each other.
+  const locks = new Map<string, { readonly lock: Semaphore.Semaphore; users: number }>();
   const oneAtATime = <A, E, R>(
     effect: Effect.Effect<A, E, R>,
     input: { readonly cwd: string },
   ): Effect.Effect<A, E, R> =>
     Effect.promise(() => NodeFSP.realpath(input.cwd).catch(() => path.resolve(input.cwd))).pipe(
       Effect.flatMap((root) => {
-        if (!locks.has(root)) locks.set(root, Semaphore.makeUnsafe(1));
-        return [...locks.keys()]
+        if (!locks.has(root)) locks.set(root, { lock: Semaphore.makeUnsafe(1), users: 0 });
+        const roots = [...locks.keys()]
           .filter(
             (other) =>
               KnownWorkspaces.isWithinRoot(path, other, root) ||
               KnownWorkspaces.isWithinRoot(path, root, other),
           )
-          .sort()
-          .reduceRight((inner, other) => locks.get(other)!.withPermits(1)(inner), effect);
+          .sort();
+        for (const other of roots) locks.get(other)!.users++;
+        return roots
+          .reduceRight((inner, other) => locks.get(other)!.lock.withPermits(1)(inner), effect)
+          .pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                for (const other of roots) {
+                  const entry = locks.get(other)!;
+                  if (--entry.users === 0) locks.delete(other);
+                }
+              }),
+            ),
+          );
       }),
     );
 

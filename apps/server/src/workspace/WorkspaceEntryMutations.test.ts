@@ -426,11 +426,20 @@ describe("WorkspaceEntryMutations", () => {
       // The same workspace through a link, and one nested in it, wait for the rename.
       const linked = NodePath.join(other, "linked");
       NodeFS.symlinkSync(repository, linked);
+      // A sibling nested workspace does not, even once their parent has been used.
+      NodeFS.mkdirSync(NodePath.join(repository, "sibling"));
+      yield* service.create({ cwd: repository, parentPath: "", name: "used.txt", kind: "file" });
 
       const held = yield* service
-        .rename({ cwd: repository, relativePath: "sub/a.txt", newName: "c.txt" })
+        .rename({ cwd: NodePath.join(repository, "sub"), relativePath: "a.txt", newName: "c.txt" })
         .pipe(Effect.forkChild);
       yield* Effect.promise(() => NodeFSP.readFile(started));
+      yield* service.create({
+        cwd: NodePath.join(repository, "sibling"),
+        parentPath: "",
+        name: "free.txt",
+        kind: "file",
+      });
       const creates = yield* Effect.all(
         [
           failure(service.create({ cwd: linked, parentPath: "sub", name: "c.txt", kind: "file" })),
