@@ -12428,6 +12428,40 @@
   "56d3f4a265db57b9": "Wird aktualisiert…",
   "17b6d4a362afabc4": "Dateien aktualisieren",
   "3e7ac644de5ef747": "Dateien durchsuchen",
+  "7f454e9e201d3aa3": "Eine andere Änderung läuft noch",
+  "fac5d4817b072cbf": "Versuche es erneut, wenn sie fertig ist.",
+  "c67ffaf904f32907": ["Der Ordner ", ["name"], " konnte nicht gelesen werden."],
+  "8e8d0a7a4ef00c31": ["„", ["name"], "“ existiert nicht mehr."],
+  "94010f59ab0903b4": "Datei konnte nicht erstellt werden",
+  "2742ead8db1abc1f": "Ordner konnte nicht erstellt werden",
+  "bbf1676f2bdcc6ea": [["name"], " konnte nicht erstellt werden"],
+  "eb79ef09e6e0de7d": [["name"], " konnte nicht umbenannt werden"],
+  "5d68ada53dbbb735": "Ein Name darf höchstens 255 Zeichen lang sein.",
+  "06652d47f77acdea": "Ein Name darf nicht . oder .. sein und weder / noch \\ enthalten.",
+  "d93a08c9a5d1e55f": "Auf der Festplatte umbenannt",
+  "b05d834f36f999a7": "Dein VCS-Plugin hat keinen Befehl zum Umbenennen, daher musst du die Umbenennung eventuell selbst erfassen.",
+  "601219255136c9a0": "Umbenannt, aber Änderungen nicht gespeichert",
+  "7498579ca2966928": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Änderungen an ",
+          ["count"],
+          " Datei bleiben offen, konnten aber nicht gespeichert werden."
+        ],
+        "other": [
+          "Änderungen an ",
+          ["count"],
+          " Dateien bleiben offen, konnten aber nicht gespeichert werden."
+        ]
+      }
+    ]
+  ],
+  "d4b217dffd9608c7": "Erstellen fehlgeschlagen",
+  "28fd13c048c5b965": "Umbenennen fehlgeschlagen",
+  "839a31bdffa43a3b": ["„", ["name"], "“ existiert bereits."],
   "c505637f45050dc1": "Vorschau öffnen",
   "9b06e8601b5b3727": "Erwähnung kopieren",
   "b0e67819483ba238": "Erwähnung konnte nicht kopiert werden",
@@ -12635,6 +12669,30 @@
   "2f6d3ddf55da6c24": "Der Bilddecoder konnte nicht geladen werden.",
   "a807787449ddd55c": "Dieses Bild konnte nicht decodiert werden.",
   "59543fcececb5132": ["Z. ", ["start"], " bis Z. ", ["end"]],
+  "091c47e8914736da": ["„", ["name"], "“ ist kein gültiger Name."],
+  "045baca1f9d6480a": ["Der Ordner „", ["name"], "“ ist nicht leer."],
+  "61c5f8866f4ef7a5": ["„", ["name"], "“ kann im Dateien-Bereich nicht geändert werden."],
+  "06b12f9da2e84499": ["Die Versionsverwaltung konnte „", ["name"], "“ nicht umbenennen."],
+  "b1953c763fb37b7b": ["„", ["name"], "“ konnte nicht geändert werden."],
+  "c760783df4d4d84b": [
+    "Ungespeicherte Änderungen der entfernten Datei '",
+    ["path"],
+    "' sind noch geöffnet. Lege sie erneut an, um sie zu behalten, oder wähle einen anderen Namen."
+  ],
+  "daf12b62499104dd": ["„", ["path"], "“ löschen?"],
+  "4ef46ed2cc2492d1": "Das kann nicht rückgängig gemacht werden.",
+  "f2f874d5c11aee61": ["Ordner „", ["path"], "“ löschen?"],
+  "3548f499be8c0d65": "Sein Inhalt wird endgültig gelöscht.",
+  "e0aa1dface187ec3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Ungespeicherte Änderungen in ", ["count"], " geöffneten Datei gehen verloren."],
+        "other": ["Ungespeicherte Änderungen in ", ["count"], " geöffneten Dateien gehen verloren."]
+      }
+    ]
+  ],
   "edd2ca03885c8c63": "Der Pfad ist ein Verzeichnis oder eine Spezialdatei, keine normale Datei.",
   "a2351e890e06560d": "Die Datei ist binär und kann nicht als Text angezeigt werden.",
   "2926a1b785e6fa61": "Der angeforderte Pfad liegt außerhalb des Arbeitsbereichs.",
@@ -18722,6 +18780,10 @@
   "defe064067aaf23a": "Gespeichertes Geheimnis, gib einen neuen Wert ein, um es zu ersetzen",
   "baae238d32303934": "Nicht festgelegt",
   "7b421fa00833aeca": "Gib einen Namen ein.",
+  "ec52df7d53cb74c6": [["name"], " konnte nicht gelöscht werden"],
+  "8e999a3e77c6d9cc": "Neue Datei",
+  "b746ff89419e03ef": "Neuer Ordner",
+  "1499142ea86a5946": "Löschen…",
   "ee817488b5716bc0": "Gib das 1Password-Konto ein.",
   "75302d75e5939d6a": "Ein Geheimnisanbieter mit diesem Namen existiert bereits.",
   "96f46fc6fb6f61f4": [["label"], " bearbeiten"],

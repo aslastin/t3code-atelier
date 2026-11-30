@@ -12322,6 +12322,40 @@
   "56d3f4a265db57b9": "Atualizando…",
   "17b6d4a362afabc4": "Atualizar arquivos",
   "3e7ac644de5ef747": "Pesquisar arquivos",
+  "7f454e9e201d3aa3": "Outra alteração ainda está em andamento",
+  "fac5d4817b072cbf": "Tente novamente quando ela terminar.",
+  "c67ffaf904f32907": ["Não foi possível ler a pasta ", ["name"], "."],
+  "8e8d0a7a4ef00c31": ["“", ["name"], "” não existe mais."],
+  "94010f59ab0903b4": "Não foi possível criar o arquivo",
+  "2742ead8db1abc1f": "Não foi possível criar a pasta",
+  "bbf1676f2bdcc6ea": ["Não foi possível criar ", ["name"]],
+  "eb79ef09e6e0de7d": ["Não foi possível renomear ", ["name"]],
+  "5d68ada53dbbb735": "Um nome não pode ter mais de 255 caracteres.",
+  "06652d47f77acdea": "Um nome não pode ser . ou .. nem conter / ou \\.",
+  "d93a08c9a5d1e55f": "Renomeado no disco",
+  "b05d834f36f999a7": "Seu plugin de VCS não tem um comando de renomear, então talvez você precise registrar a renomeação por conta própria.",
+  "601219255136c9a0": "Renomeado, mas as edições não foram salvas",
+  "7498579ca2966928": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "As edições em ",
+          ["count"],
+          " arquivo continuam abertas, mas não puderam ser salvas."
+        ],
+        "other": [
+          "As edições em ",
+          ["count"],
+          " arquivos continuam abertas, mas não puderam ser salvas."
+        ]
+      }
+    ]
+  ],
+  "d4b217dffd9608c7": "Não foi possível criar",
+  "28fd13c048c5b965": "Não foi possível renomear",
+  "839a31bdffa43a3b": ["“", ["name"], "” já existe."],
   "c505637f45050dc1": "Abrir pré-visualização",
   "9b06e8601b5b3727": "Copiar menção",
   "b0e67819483ba238": "Falha ao copiar a menção",
@@ -12529,6 +12563,30 @@
   "2f6d3ddf55da6c24": "Não foi possível carregar o decodificador de imagem.",
   "a807787449ddd55c": "Não foi possível decodificar esta imagem.",
   "59543fcececb5132": ["L", ["start"], " a L", ["end"]],
+  "091c47e8914736da": ["“", ["name"], "” não é um nome válido."],
+  "045baca1f9d6480a": ["A pasta “", ["name"], "” não está vazia."],
+  "61c5f8866f4ef7a5": ["“", ["name"], "” não pode ser alterado pelo painel Arquivos."],
+  "06b12f9da2e84499": ["O controle de versão não conseguiu renomear “", ["name"], "”."],
+  "b1953c763fb37b7b": ["Não foi possível alterar “", ["name"], "”."],
+  "c760783df4d4d84b": [
+    "As edições não salvas do arquivo removido '",
+    ["path"],
+    "' ainda estão abertas. Crie-o novamente para mantê-las ou escolha outro nome."
+  ],
+  "daf12b62499104dd": ["Excluir “", ["path"], "”?"],
+  "4ef46ed2cc2492d1": "Esta ação não pode ser desfeita.",
+  "f2f874d5c11aee61": ["Excluir a pasta “", ["path"], "”?"],
+  "3548f499be8c0d65": "O conteúdo dela será excluído permanentemente.",
+  "e0aa1dface187ec3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["As edições não salvas em ", ["count"], " arquivo aberto serão descartadas."],
+        "other": ["As edições não salvas em ", ["count"], " arquivos abertos serão descartadas."]
+      }
+    ]
+  ],
   "edd2ca03885c8c63": "O caminho é um diretório ou arquivo especial, não um arquivo comum.",
   "a2351e890e06560d": "O arquivo é binário e não pode ser exibido como texto.",
   "2926a1b785e6fa61": "O caminho solicitado está fora do workspace.",
@@ -18683,6 +18741,10 @@
   "defe064067aaf23a": "Segredo armazenado, informe um novo valor para substituir",
   "baae238d32303934": "Não definido",
   "7b421fa00833aeca": "Informe um nome.",
+  "ec52df7d53cb74c6": ["Não foi possível excluir ", ["name"]],
+  "8e999a3e77c6d9cc": "Novo arquivo",
+  "b746ff89419e03ef": "Nova pasta",
+  "1499142ea86a5946": "Excluir…",
   "ee817488b5716bc0": "Informe a conta do 1Password.",
   "75302d75e5939d6a": "Já existe um provedor de segredos com este nome.",
   "96f46fc6fb6f61f4": ["Editar ", ["label"]],

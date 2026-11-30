@@ -13347,6 +13347,46 @@
   "56d3f4a265db57b9": "Odświeżanie…",
   "17b6d4a362afabc4": "Odśwież pliki",
   "3e7ac644de5ef747": "Szukaj plików",
+  "7f454e9e201d3aa3": "Inna zmiana jest jeszcze w toku",
+  "fac5d4817b072cbf": "Spróbuj ponownie, gdy się zakończy.",
+  "c67ffaf904f32907": ["Nie udało się odczytać folderu ", ["name"], "."],
+  "8e8d0a7a4ef00c31": ["„", ["name"], "” już nie istnieje."],
+  "94010f59ab0903b4": "Nie udało się utworzyć pliku",
+  "2742ead8db1abc1f": "Nie udało się utworzyć folderu",
+  "bbf1676f2bdcc6ea": ["Nie udało się utworzyć ", ["name"]],
+  "eb79ef09e6e0de7d": ["Nie udało się zmienić nazwy ", ["name"]],
+  "5d68ada53dbbb735": "Nazwa nie może być dłuższa niż 255 znaków.",
+  "06652d47f77acdea": "Nazwa nie może być . ani .. ani zawierać / lub \\.",
+  "d93a08c9a5d1e55f": "Zmieniono nazwę na dysku",
+  "b05d834f36f999a7": "Twoja wtyczka VCS nie ma polecenia zmiany nazwy, więc być może trzeba zapisać tę zmianę samodzielnie.",
+  "601219255136c9a0": "Zmieniono nazwę, ale zmian nie zapisano",
+  "7498579ca2966928": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [
+          "Zmiany w ",
+          ["count"],
+          " plikach pozostają otwarte, ale nie udało się ich zapisać."
+        ],
+        "many": [
+          "Zmiany w ",
+          ["count"],
+          " plikach pozostają otwarte, ale nie udało się ich zapisać."
+        ],
+        "one": ["Zmiany w ", ["count"], " pliku pozostają otwarte, ale nie udało się ich zapisać."],
+        "other": [
+          "Zmiany w ",
+          ["count"],
+          " pliku pozostają otwarte, ale nie udało się ich zapisać."
+        ]
+      }
+    ]
+  ],
+  "d4b217dffd9608c7": "Nie udało się utworzyć",
+  "28fd13c048c5b965": "Nie udało się zmienić nazwy",
+  "839a31bdffa43a3b": ["„", ["name"], "” już istnieje."],
   "c505637f45050dc1": "Otwórz podgląd",
   "9b06e8601b5b3727": "Skopiuj wzmiankę",
   "b0e67819483ba238": "Nie udało się skopiować wzmianki",
@@ -13576,6 +13616,32 @@
   "2f6d3ddf55da6c24": "Nie udało się wczytać dekodera obrazów.",
   "a807787449ddd55c": "Nie udało się zdekodować tego obrazu.",
   "59543fcececb5132": ["L", ["start"], " do L", ["end"]],
+  "091c47e8914736da": ["„", ["name"], "” nie jest prawidłową nazwą."],
+  "045baca1f9d6480a": ["Folder „", ["name"], "” nie jest pusty."],
+  "61c5f8866f4ef7a5": ["„", ["name"], "” nie można zmienić z panelu Pliki."],
+  "06b12f9da2e84499": ["System kontroli wersji nie mógł zmienić nazwy „", ["name"], "”."],
+  "b1953c763fb37b7b": ["Nie udało się zmienić „", ["name"], "”."],
+  "c760783df4d4d84b": [
+    "Niezapisane zmiany usuniętego pliku „",
+    ["path"],
+    "” są nadal otwarte. Utwórz go ponownie, aby je zachować, albo wybierz inną nazwę."
+  ],
+  "daf12b62499104dd": ["Usunąć „", ["path"], "”?"],
+  "4ef46ed2cc2492d1": "Tej operacji nie można cofnąć.",
+  "f2f874d5c11aee61": ["Usunąć folder „", ["path"], "”?"],
+  "3548f499be8c0d65": "Jego zawartość zostanie trwale usunięta.",
+  "e0aa1dface187ec3": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Niezapisane zmiany w ", ["count"], " otwartych plikach zostaną odrzucone."],
+        "many": ["Niezapisane zmiany w ", ["count"], " otwartych plikach zostaną odrzucone."],
+        "one": ["Niezapisane zmiany w ", ["count"], " otwartym pliku zostaną odrzucone."],
+        "other": ["Niezapisane zmiany w ", ["count"], " otwartego pliku zostaną odrzucone."]
+      }
+    ]
+  ],
   "edd2ca03885c8c63": "Ścieżka jest katalogiem lub plikiem specjalnym, a nie zwykłym plikiem.",
   "a2351e890e06560d": "Plik jest binarny i nie może być wyświetlony jako tekst.",
   "2926a1b785e6fa61": "Żądana ścieżka znajduje się poza obszarem roboczym.",
@@ -20096,6 +20162,10 @@
   "defe064067aaf23a": "Zapisany sekret, wprowadź nową wartość, aby go zastąpić",
   "baae238d32303934": "Nie ustawiono",
   "7b421fa00833aeca": "Podaj nazwę.",
+  "ec52df7d53cb74c6": ["Nie udało się usunąć ", ["name"]],
+  "8e999a3e77c6d9cc": "Nowy plik",
+  "b746ff89419e03ef": "Nowy folder",
+  "1499142ea86a5946": "Usuń…",
   "ee817488b5716bc0": "Podaj konto 1Password.",
   "75302d75e5939d6a": "Dostawca sekretów o tej nazwie już istnieje.",
   "96f46fc6fb6f61f4": ["Edytuj ", ["label"]],

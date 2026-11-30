@@ -40,6 +40,7 @@ export const COMMAND_PLACEHOLDERS: Readonly<Record<ManifestCommandName, Readonly
   commitList: ["repositoryRoot", "baseRef"],
   commitDiff: ["repositoryRoot", "revision", "ignoreWhitespace"],
   mergeBase: ["repositoryRoot", "baseRef"],
+  renamePath: ["repositoryRoot", "oldPath", "newPath"],
   push: ["repositoryRoot"],
   pull: ["repositoryRoot"],
   worktreeCreate: ["repositoryRoot", "worktreePath", "newRef", "baseRef"],

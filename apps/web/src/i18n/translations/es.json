@@ -12304,6 +12304,40 @@
   "56d3f4a265db57b9": "Actualizando…",
   "17b6d4a362afabc4": "Actualizar archivos",
   "3e7ac644de5ef747": "Buscar archivos",
+  "7f454e9e201d3aa3": "Todavía hay otro cambio en curso",
+  "fac5d4817b072cbf": "Vuelve a intentarlo cuando termine.",
+  "c67ffaf904f32907": ["No se pudo leer la carpeta ", ["name"], "."],
+  "8e8d0a7a4ef00c31": ["«", ["name"], "» ya no existe."],
+  "94010f59ab0903b4": "No se pudo crear el archivo",
+  "2742ead8db1abc1f": "No se pudo crear la carpeta",
+  "bbf1676f2bdcc6ea": ["No se pudo crear ", ["name"]],
+  "eb79ef09e6e0de7d": ["No se pudo cambiar el nombre de ", ["name"]],
+  "5d68ada53dbbb735": "Un nombre no puede tener más de 255 caracteres.",
+  "06652d47f77acdea": "Un nombre no puede ser . ni .. ni contener / ni \\.",
+  "d93a08c9a5d1e55f": "Nombre cambiado en el disco",
+  "b05d834f36f999a7": "Tu plugin de VCS no tiene un comando para cambiar nombres, así que quizá tengas que registrar el cambio tú mismo.",
+  "601219255136c9a0": "Nombre cambiado, pero los cambios no se guardaron",
+  "7498579ca2966928": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Los cambios en ",
+          ["count"],
+          " archivo siguen abiertos, pero no se pudieron guardar."
+        ],
+        "other": [
+          "Los cambios en ",
+          ["count"],
+          " archivos siguen abiertos, pero no se pudieron guardar."
+        ]
+      }
+    ]
+  ],
+  "d4b217dffd9608c7": "No se pudo crear",
+  "28fd13c048c5b965": "No se pudo cambiar el nombre",
+  "839a31bdffa43a3b": ["«", ["name"], "» ya existe."],
   "c505637f45050dc1": "Abrir vista previa",
   "9b06e8601b5b3727": "Copiar mención",
   "b0e67819483ba238": "No se pudo copiar la mención",
@@ -12503,6 +12537,30 @@
   "2f6d3ddf55da6c24": "No se pudo cargar el decodificador de imágenes.",
   "a807787449ddd55c": "No se pudo decodificar esta imagen.",
   "59543fcececb5132": ["L", ["start"], " a L", ["end"]],
+  "091c47e8914736da": ["«", ["name"], "» no es un nombre válido."],
+  "045baca1f9d6480a": ["La carpeta «", ["name"], "» no está vacía."],
+  "61c5f8866f4ef7a5": ["«", ["name"], "» no se puede cambiar desde el panel Archivos."],
+  "06b12f9da2e84499": ["El control de versiones no pudo cambiar el nombre de «", ["name"], "»."],
+  "b1953c763fb37b7b": ["No se pudo cambiar «", ["name"], "»."],
+  "c760783df4d4d84b": [
+    "Los cambios sin guardar del archivo eliminado '",
+    ["path"],
+    "' siguen abiertos. Vuelve a crearlo para conservarlos o elige otro nombre."
+  ],
+  "daf12b62499104dd": ["¿Eliminar «", ["path"], "»?"],
+  "4ef46ed2cc2492d1": "Esta acción no se puede deshacer.",
+  "f2f874d5c11aee61": ["¿Eliminar la carpeta «", ["path"], "»?"],
+  "3548f499be8c0d65": "Su contenido se eliminará de forma permanente.",
+  "e0aa1dface187ec3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Se descartarán los cambios sin guardar en ", ["count"], " archivo abierto."],
+        "other": ["Se descartarán los cambios sin guardar en ", ["count"], " archivos abiertos."]
+      }
+    ]
+  ],
   "edd2ca03885c8c63": "La ruta es un directorio o un archivo especial, no un archivo normal.",
   "a2351e890e06560d": "El archivo es binario y no se puede mostrar como texto.",
   "2926a1b785e6fa61": "La ruta solicitada está fuera del espacio de trabajo.",
@@ -18669,6 +18727,10 @@
   "defe064067aaf23a": "Secreto guardado; introduce un valor nuevo para reemplazarlo",
   "baae238d32303934": "Sin definir",
   "7b421fa00833aeca": "Introduce un nombre.",
+  "ec52df7d53cb74c6": ["No se pudo eliminar ", ["name"]],
+  "8e999a3e77c6d9cc": "Nuevo archivo",
+  "b746ff89419e03ef": "Nueva carpeta",
+  "1499142ea86a5946": "Eliminar…",
   "ee817488b5716bc0": "Introduce la cuenta de 1Password.",
   "75302d75e5939d6a": "Ya existe un proveedor de secretos con este nombre.",
   "96f46fc6fb6f61f4": ["Editar ", ["label"]],

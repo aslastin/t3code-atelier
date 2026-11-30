@@ -94,6 +94,7 @@ import {
   ProjectSearchContentsError,
   ProjectSearchEntriesError,
   ProjectWriteFileError,
+  ProjectEntryError,
   ProjectMutationError,
   ProviderUploadFeedbackError,
   ProviderSetupError,
@@ -238,6 +239,7 @@ import * as LayoutCommandApprovalWrites from "./workspace/LayoutCommandApprovalW
 import * as TaskFolders from "./workspace/TaskFolders.ts";
 import * as KnownWorkspaces from "./workspace/KnownWorkspaces.ts";
 import * as WorkspaceFileSystem from "./workspace/WorkspaceFileSystem.ts";
+import * as WorkspaceEntryMutations from "./workspace/WorkspaceEntryMutations.ts";
 import { readWorkflowScript } from "./orchestration-v2/workflowScriptQuery.ts";
 import * as WorkspacePaths from "./workspace/WorkspacePaths.ts";
 import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
@@ -790,6 +792,15 @@ function filesystemBrowseFailureContext(error: WorkspaceEntries.WorkspaceEntries
       return unexpectedCompatibilityError(error);
   }
 }
+
+// Atelier fork: Files panel entry actions.
+const toProjectEntryError = (error: WorkspaceEntryMutations.WorkspaceEntryMutationError) =>
+  new ProjectEntryError({
+    failure: error.failure,
+    relativePath: error.relativePath,
+    ...(error.detail === undefined ? {} : { detail: error.detail }),
+    message: error.message,
+  });
 
 function projectFileFailureContext(
   error:
@@ -1724,6 +1735,7 @@ export const layerWsRpc = (
       const layoutCommandApprovalWrites =
         yield* LayoutCommandApprovalWrites.LayoutCommandApprovalWrites;
       const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+      const workspaceEntryMutations = yield* WorkspaceEntryMutations.WorkspaceEntryMutations;
       const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
       const backgroundPolicy = yield* BackgroundPolicy.BackgroundPolicy;
       const rpcClientIds = yield* Ref.make(new Set<RpcClientId>());
@@ -3412,6 +3424,12 @@ export const layerWsRpc = (
                 }),
             ),
           ),
+        [WS_METHODS.projectsCreateEntry]: (input) =>
+          workspaceEntryMutations.create(input).pipe(Effect.mapError(toProjectEntryError)),
+        [WS_METHODS.projectsRenameEntry]: (input) =>
+          workspaceEntryMutations.rename(input).pipe(Effect.mapError(toProjectEntryError)),
+        [WS_METHODS.projectsDeleteEntry]: (input) =>
+          workspaceEntryMutations.delete(input).pipe(Effect.mapError(toProjectEntryError)),
         [WS_METHODS.projectsRemovalPreview]: () =>
           projectService.removalPreview().pipe(
             Effect.mapError(

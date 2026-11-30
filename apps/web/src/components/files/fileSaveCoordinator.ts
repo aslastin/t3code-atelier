@@ -24,6 +24,8 @@ export class FileSaveCoordinator<A = unknown, E = unknown> {
   private flushing = false;
   /** Set when the editor flushes or closes during a write, so a failed write of the newest draft is retried once. */
   private retryFailedWrite = false;
+  private idleWaiters: Array<() => void> = [];
+  private discarded = false;
 
   constructor(private readonly options: FileSaveCoordinatorOptions<A, E>) {}
 
@@ -49,6 +51,26 @@ export class FileSaveCoordinator<A = unknown, E = unknown> {
     void this.persistLatest();
   }
 
+  get isSaving(): boolean {
+    return this.saving;
+  }
+
+  /** Resolves once no write is on its way, so the file's path can change under it. */
+  idle(): Promise<void> {
+    if (!this.saving) return Promise.resolve();
+    return new Promise((resolve) => this.idleWaiters.push(resolve));
+  }
+
+  /** Atelier fork: forgets the draft without writing it, as when its file was moved or deleted. */
+  discard(): void {
+    this.discarded = true;
+    this.disposed = true;
+    this.clearTimer();
+    const pending = this.unconfirmedContents !== null;
+    this.confirmedRevision = this.latestRevision;
+    if (pending) this.options.onPendingChange(false);
+  }
+
   dispose(): void {
     this.disposed = true;
     this.clearTimer();
@@ -72,7 +94,11 @@ export class FileSaveCoordinator<A = unknown, E = unknown> {
 
   private async persistLatest(): Promise<void> {
     if (this.saving) return;
-    if (this.latestRevision === this.confirmedRevision || this.options.canPersist?.() === false) {
+    if (
+      this.discarded ||
+      this.latestRevision === this.confirmedRevision ||
+      this.options.canPersist?.() === false
+    ) {
       this.settle();
       return;
     }
@@ -83,7 +109,10 @@ export class FileSaveCoordinator<A = unknown, E = unknown> {
     const result = await this.options.persist(contents);
     const succeeded = result._tag === "Success";
     let confirmed = false;
-    if (succeeded) {
+    // Atelier fork: a discarded draft's write is neither confirmed nor reported.
+    if (this.discarded) {
+      confirmed = false;
+    } else if (succeeded) {
       this.confirmedRevision = revision;
       confirmed = this.options.onConfirmed(contents) !== false;
     } else {
@@ -91,6 +120,11 @@ export class FileSaveCoordinator<A = unknown, E = unknown> {
     }
 
     this.saving = false;
+    for (const resolve of this.idleWaiters.splice(0)) resolve();
+    if (this.discarded) {
+      this.settle();
+      return;
+    }
     const wroteLatest = revision === this.latestRevision;
     const retry = this.retryFailedWrite && !succeeded && wroteLatest;
     // Keep the retry for the newest draft when an older write finished first.

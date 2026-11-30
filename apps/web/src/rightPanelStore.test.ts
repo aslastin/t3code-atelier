@@ -521,6 +521,45 @@ describe("rightPanelStore", () => {
     });
   });
 
+  it("moves file tabs with a renamed file or folder and closes them when it is deleted", () => {
+    const store = useRightPanelStore.getState();
+    store.openFile(refA, "docs/draft.md");
+    store.openFile(refA, "docs/notes/a.md");
+    store.openFile(refA, "docs-other.md");
+    store.openFile(refA, "guide/a.md");
+
+    store.moveFileSurfaces(refA, "docs", "guide");
+    const moved = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    expect(moved.surfaces.map((surface) => surface.id)).toEqual([
+      "file:guide/draft.md",
+      "file:guide/notes/a.md",
+      "file:docs-other.md",
+      "file:guide/a.md",
+    ]);
+    expect(moved.activeSurfaceId).toBe("file:guide/a.md");
+
+    store.moveFileSurfaces(refA, "guide/notes", "guide");
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces.map(
+        (surface) => surface.id,
+      ),
+    ).toEqual(["file:guide/draft.md", "file:guide/a.md", "file:docs-other.md"]);
+
+    store.moveFileSurfaces(refA, "guide", null);
+    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+      isOpen: true,
+      activeSurfaceId: "file:docs-other.md",
+      surfaces: [expect.objectContaining({ id: "file:docs-other.md" })],
+    });
+
+    store.moveFileSurfaces(refA, "docs-other.md", null);
+    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+      isOpen: true,
+      activeSurfaceId: "files",
+      surfaces: [{ id: "files", kind: "files" }],
+    });
+  });
+
   it("tracks one surface per pull request", () => {
     const first = { projectId: "project-a", repository: "pingdotgg/t3code", number: 4909 };
     const second = { projectId: "project-a", repository: "pingdotgg/t3code", number: 4910 };

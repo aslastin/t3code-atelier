@@ -12246,6 +12246,32 @@
   "56d3f4a265db57b9": "Uppdaterar…",
   "17b6d4a362afabc4": "Uppdatera filer",
   "3e7ac644de5ef747": "Sök filer",
+  "7f454e9e201d3aa3": "En annan ändring pågår fortfarande",
+  "fac5d4817b072cbf": "Försök igen när den är klar.",
+  "c67ffaf904f32907": ["Det gick inte att läsa mappen ", ["name"], "."],
+  "8e8d0a7a4ef00c31": ["”", ["name"], "” finns inte längre."],
+  "94010f59ab0903b4": "Det gick inte att skapa filen",
+  "2742ead8db1abc1f": "Det gick inte att skapa mappen",
+  "bbf1676f2bdcc6ea": ["Det gick inte att skapa ", ["name"]],
+  "eb79ef09e6e0de7d": ["Det gick inte att byta namn på ", ["name"]],
+  "5d68ada53dbbb735": "Ett namn får inte vara längre än 255 tecken.",
+  "06652d47f77acdea": "Ett namn kan inte vara . eller .. eller innehålla / eller \\.",
+  "d93a08c9a5d1e55f": "Namnet ändrades på disken",
+  "b05d834f36f999a7": "Ditt VCS-plugin saknar ett kommando för att byta namn, så du kan behöva registrera namnbytet själv.",
+  "601219255136c9a0": "Namnet ändrades, men ändringarna sparades inte",
+  "7498579ca2966928": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Ändringar i ", ["count"], " fil är kvar men kunde inte sparas."],
+        "other": ["Ändringar i ", ["count"], " filer är kvar men kunde inte sparas."]
+      }
+    ]
+  ],
+  "d4b217dffd9608c7": "Det gick inte att skapa",
+  "28fd13c048c5b965": "Det gick inte att byta namn",
+  "839a31bdffa43a3b": ["”", ["name"], "” finns redan."],
   "c505637f45050dc1": "Öppna förhandsvisning",
   "9b06e8601b5b3727": "Kopiera omnämnande",
   "b0e67819483ba238": "Det gick inte att kopiera omnämnandet",
@@ -12453,6 +12479,30 @@
   "2f6d3ddf55da6c24": "Kunde inte läsa in bildavkodaren.",
   "a807787449ddd55c": "Kunde inte avkoda den här bilden.",
   "59543fcececb5132": ["L", ["start"], " till L", ["end"]],
+  "091c47e8914736da": ["”", ["name"], "” är inte ett giltigt namn."],
+  "045baca1f9d6480a": ["Mappen ”", ["name"], "” är inte tom."],
+  "61c5f8866f4ef7a5": ["”", ["name"], "” kan inte ändras från panelen Filer."],
+  "06b12f9da2e84499": ["Versionshanteringen kunde inte byta namn på ”", ["name"], "”."],
+  "b1953c763fb37b7b": ["Det gick inte att ändra ”", ["name"], "”."],
+  "c760783df4d4d84b": [
+    "Osparade ändringar i den borttagna filen '",
+    ["path"],
+    "' är fortfarande öppna. Skapa den igen för att behålla dem, eller välj ett annat namn."
+  ],
+  "daf12b62499104dd": ["Ta bort ”", ["path"], "”?"],
+  "4ef46ed2cc2492d1": "Det går inte att ångra.",
+  "f2f874d5c11aee61": ["Ta bort mappen ”", ["path"], "”?"],
+  "3548f499be8c0d65": "Dess innehåll tas bort permanent.",
+  "e0aa1dface187ec3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Osparade ändringar i ", ["count"], " öppen fil går förlorade."],
+        "other": ["Osparade ändringar i ", ["count"], " öppna filer går förlorade."]
+      }
+    ]
+  ],
   "edd2ca03885c8c63": "Sökvägen är en katalog eller specialfil, inte en vanlig fil.",
   "a2351e890e06560d": "Filen är binär och kan inte visas som text.",
   "2926a1b785e6fa61": "Den begärda sökvägen ligger utanför arbetsytan.",
@@ -18560,6 +18610,10 @@
   "defe064067aaf23a": "Sparad hemlighet, ange ett nytt värde för att ersätta den",
   "baae238d32303934": "Inte angiven",
   "7b421fa00833aeca": "Ange ett namn.",
+  "ec52df7d53cb74c6": ["Det gick inte att ta bort ", ["name"]],
+  "8e999a3e77c6d9cc": "Ny fil",
+  "b746ff89419e03ef": "Ny mapp",
+  "1499142ea86a5946": "Ta bort…",
   "ee817488b5716bc0": "Ange 1Password-kontot.",
   "75302d75e5939d6a": "Det finns redan en hemlighetsleverantör med det här namnet.",
   "96f46fc6fb6f61f4": ["Redigera ", ["label"]],

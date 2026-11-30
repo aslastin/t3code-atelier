@@ -57,6 +57,7 @@ import { useLogicalProjectEnvironments } from "../hooks/useLogicalProjectEnviron
 import { useStableCallback } from "../hooks/useStableCallback";
 import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
 import { RightPanelSurfaceContent } from "./chat/RightPanelSurfaceContent";
+import { watchFileEntryMoves } from "./files/fileEntryMoves";
 import { usePendingThreadRequests } from "./chat/usePendingThreadRequests";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { resolveWorktreeRepositorySelection } from "@t3tools/client-runtime/state/thread-repositories";
@@ -2061,6 +2062,11 @@ export default function ChatView(props: ChatViewProps) {
   const activeProjectCwd = activeProject?.workspaceRoot ?? null;
   const activeThreadWorktreePath = activeThread?.worktreePath ?? null;
   const activeWorkspaceRoot = activeThreadWorktreePath ?? activeProjectCwd ?? undefined;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- moves or closes this thread's file tabs for Files panel renames and deletions made in other threads on its workspace
+  useEffect(() => {
+    if (!activeThreadRef || !activeWorkspaceRoot) return;
+    return watchFileEntryMoves(activeThreadRef, activeThreadRef.environmentId, activeWorkspaceRoot);
+  }, [activeThreadRef, activeWorkspaceRoot]);
   const activeTerminalLaunchContext =
     terminalUiLaunchContext?.threadId === activeThreadId ? terminalUiLaunchContext : null;
   const liveIsGitRepo = gitStatusQuery.data?.isRepo;
