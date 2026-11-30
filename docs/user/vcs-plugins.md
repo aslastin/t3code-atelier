@@ -305,7 +305,8 @@ of them inside T3 Code yet.
 ```
 
 The rules for `id`, commands, placeholders, timeouts and output are the ones for a VCS plugin,
-except that a host's commands have no `{repositoryRoot}`. An `id` cannot be a host T3 Code ships,
+except that a host's commands have no `{repositoryRoot}` and `createChangeRequest` runs as long
+as it needs. An `id` cannot be a host T3 Code ships,
 such as `github`, or another installed plugin's.
 
 - `vcs` lists the VCS kinds whose repositories the host serves: `git`, or a VCS plugin's `id`.
@@ -313,7 +314,9 @@ such as `github`, or another installed plugin's.
 - `remotes.match` is a regular expression tested against each of the repository's remotes. A
   remote it matches makes the host the repository's. For Git that is the remote's URL. For a
   VCS plugin it is what `remoteList` prints. Its named groups, such as `repository`, become
-  placeholders in the host's commands. Name groups with letters only. Keep two host plugins
+  placeholders in the host's commands. Name groups with letters only. Keep the pattern plain:
+  it is tested against every remote, and one that backtracks, such as a repeated group inside
+  a repeated group, stalls T3 Code on a long remote. Keep two host plugins
   that serve the same VCS from matching the same remote: which of them gets the repository is
   then not defined. A host T3 Code ships keeps the remotes it recognizes, whatever a plugin's
   pattern matches. A forge on a host name of your own, such as a self-hosted GitLab, is
@@ -371,7 +374,9 @@ finds it open, and follows the thread's own branch: a pull request in a reposito
 only tracks is not linked, whether T3 Code found it or created it there. A host reports no
 time for a merge or a close, so T3 Code takes the moment it first saw one on a linked pull
 request. A pull request it first finds already merged or closed is not linked, and does not
-settle its thread.
+settle its thread. A host also reports no commit for a pull request, so on a Git repository
+**Delete merged worktrees** removes a worktree only when its branch is in the default branch:
+a squash or rebase merge is not recognized there.
 
 For a VCS plugin's repository, **Create PR** pushes the branch when it has unpushed work, then
 opens the pull request against the branch `refList` marks as default. T3 Code does not read

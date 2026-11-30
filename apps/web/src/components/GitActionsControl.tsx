@@ -1080,7 +1080,7 @@ function CheckoutGitActionsControl({
     reportFailure: false,
   });
   const { data: gitStatus, error: gitStatusError } = gitStatusQuery;
-  // A host plugin's name and icon arrive with its environment's config.
+  // Atelier fork: a host plugin's name and icon arrive with its environment's config.
   useAtomValue(sourceControlClientsVersionAtom);
   const sourceControlPresentation = getSourceControlPresentation(gitStatus?.sourceControlProvider);
   const changeRequestTerminology = sourceControlPresentation.terminology;

@@ -243,9 +243,11 @@ describe("host plugins", () => {
         assert.deepStrictEqual(yield* errors({ remoteMatch: "^kite://", extraManifest: noGroup }), [
           'changeRequestUrl: {repository} needs a group named "repository" in remotes.match.',
         ]);
-        assert.deepStrictEqual(yield* errors({ extraManifest: { webUrl: "https://github.com" } }), [
-          "webUrl: github.com is a host T3 Code already ships.",
-        ]);
+        // A built-in host answers for its subdomains too.
+        for (const host of ["github.com", "www.github.com"])
+          assert.deepStrictEqual(yield* errors({ extraManifest: { webUrl: `https://${host}` } }), [
+            `webUrl: ${host} is a host T3 Code already ships.`,
+          ]);
         for (const changeRequestUrl of [
           "{webUrl}/#/review/{number}",
           "{webUrl}/review/{{draft}}/{number}",

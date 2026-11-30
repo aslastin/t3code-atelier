@@ -1544,7 +1544,7 @@ export const layerWsRpc = (
       const projectCloneTracker = yield* ProjectCloneTracker.ProjectCloneTracker;
       const topics = yield* TopicService.TopicService;
       const plugins = yield* PluginService.PluginService;
-      // Absent only where a test builds the routes without the plugin service's context.
+      // Atelier fork: absent only where a test builds the routes without the plugin services.
       const hostPlugins = Option.getOrUndefined(yield* Effect.serviceOption(HostPluginDrivers));
       const hostPluginData = () => hostPlugins?.entries().map((entry) => entry.data) ?? [];
       const withProjectLookup = <A, E>(effect: Effect.Effect<A, E>) =>

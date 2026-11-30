@@ -2318,7 +2318,7 @@ export const make = Effect.gen(function* () {
     > &
       Partial<Pick<BranchHeadContext, "headRemoteUrlKey" | "targetRemoteUrlKey">>,
     ownerHeadSelector?: string,
-    /** The host a create already resolved, so its lookups ask the repository it creates in. */
+    /** Atelier fork: the host a create already resolved, so lookups ask where it creates. */
     resolved?: SourceControlProvider.SourceControlProvider["Service"],
   ) {
     const provider = resolved ?? (yield* sourceControlProvider(cwd));
@@ -2821,7 +2821,7 @@ export const make = Effect.gen(function* () {
       readonly baseRef: string;
       readonly headBranch: string;
     }) => Effect.Effect<{ readonly title: string; readonly body: string }, E>,
-    /** A host plugin's repository as it was before the branch was pushed for this. */
+    /** Atelier fork: a host plugin's repository as it was before the branch was pushed. */
     heldRepository?: string,
   ) {
     const handle = yield* createHandle(cwd);

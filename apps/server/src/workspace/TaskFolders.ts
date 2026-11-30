@@ -71,7 +71,6 @@ interface TaskFolderRemoval {
   readonly kept: ReadonlyArray<{ readonly path: string; readonly reason: string }>;
 }
 
-/** One checkout of a task folder, as removal sees it. */
 /** Whether a checkout stays, and how one that goes is removed. */
 interface TaskFolderVerdict {
   readonly keep: string | null;
@@ -80,6 +79,7 @@ interface TaskFolderVerdict {
   readonly onlyIfUnchanged?: UnchangedCheckout;
 }
 
+/** One checkout of a task folder, as removal sees it. */
 interface TaskFolderCheckout {
   readonly worktreePath: string;
   /** The checkout this is a worktree of. */

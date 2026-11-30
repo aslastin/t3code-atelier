@@ -127,6 +127,7 @@ function LinkRowImpl({
   const snapshot = link.snapshot;
   const open = snapshot === null || snapshot.state === "open";
   const watching = link.watch !== undefined;
+  // Atelier fork: a host plugin's name and icon arrive with its environment's config.
   useAtomValue(sourceControlClientsVersionAtom);
   const linkHost =
     sourceControlClients.findByChangeRequestUrl(link.url) ?? UNKNOWN_SOURCE_CONTROL_CLIENT;

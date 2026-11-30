@@ -479,7 +479,7 @@ export function SourceControlSettingsPanel() {
   const result = discovery.data ?? EMPTY_DISCOVERY_RESULT;
   const hasVersionControlSystems = result.versionControlSystems.length > 0;
   const hasDiscoveryItems = hasVersionControlSystems || result.sourceControlProviders.length > 0;
-  // A scan retried after a failure keeps the page, and with it a path typed into an import form.
+  // Atelier fork: a scan retried after a failure keeps the page, and a path typed to import.
   const isInitialScanPending =
     discovery.isPending && discovery.data === null && discovery.error === null;
   // Atelier fork: plugins are listed with what they add to, and each list imports its own kind.
