@@ -18,6 +18,8 @@ import {
   ProviderSessionId,
   ProviderThreadId,
   ThreadId,
+  VcsDriverKind,
+  VcsUnsupportedOperationError,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
@@ -67,6 +69,39 @@ const layerCheckpointRollbackService = CheckpointRollbackService.layer.pipe(
     ),
   ),
 );
+
+it("tells the client why a restore was refused, and nothing internal otherwise", () => {
+  const failure = (cause: unknown) =>
+    CheckpointRollbackService.rollbackFailureClientMessage(
+      new CheckpointRollbackService.CheckpointRollbackExecutionError({
+        reason: "unexpected-failure",
+        threadId: ThreadId.make("thread:refused"),
+        providerThreadId: ProviderThreadId.make("provider-thread:refused"),
+        checkpointId: CheckpointId.make("checkpoint:refused"),
+        cause: new CheckpointService.CheckpointRestoreError({
+          scopeId: CheckpointScopeId.make("checkpoint-scope:refused"),
+          checkpointId: CheckpointId.make("checkpoint:refused"),
+          cause,
+        }),
+      }),
+    );
+  const detail =
+    "The Kite revision changed since this checkpoint, so its files cannot be restored.";
+  assert.equal(
+    failure(
+      new VcsUnsupportedOperationError({
+        operation: "restoreCheckpoint",
+        kind: VcsDriverKind.make("kite"),
+        detail,
+      }),
+    ),
+    detail,
+  );
+  assert.equal(
+    failure(new Error("/private/path exploded")),
+    CheckpointRollbackService.ROLLBACK_FAILED_MESSAGE,
+  );
+});
 
 it.effect.each(["initial", "waiting"])(
   "rejects a non-ready checkpoint from %s before opening a session or restoring files",

@@ -270,7 +270,11 @@ a new thread starts from the top of the list again.
   pull, they compare only with `revisionFiles`. A turn's changes then leave out `external` files
   the turn did not change, as they leave out what a fetch brought in with Git. A revision move
   that changed more than 500 other files in the project's folder is not compared, and the turn
-  says so. Rolling back to a snapshot taken on another revision is refused.
+  says so. **Rewind** with **Revert files too** onto a snapshot taken on another revision
+  restores the snapshot's files, what the commits and pulls since changed included, and leaves
+  the revision where it is, as Git does: the commits stay, and their undoing shows as
+  uncommitted changes. Without `revisionFiles`, or past 500 files changed in the project's
+  folder, the rewind is refused and says why.
 - `full` copies the whole thread folder into that Git repository. It reads every file, so on a
   network or FUSE mount it downloads the whole folder. Only list it if that is acceptable. A Git
   repository inside the folder is kept as its commit alone.
