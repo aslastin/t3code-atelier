@@ -15,11 +15,14 @@ const FAILURE_MAX_COOLDOWN_MS = 15 * 60_000;
 // As Git's status fetch cache: repositories polled once each over a long run stay bounded.
 const MAX_REPOSITORIES = 2_048;
 // With the background flag, hung fetches leave process slots for status reads and user actions,
-// also when a plugin's command is `git` itself, which the flag does not cover.
+// also when a plugin's command is `git` itself, which the flag does not cover. A repository that
+// finds both taken waits for the next poll rather than queueing, so nothing stale runs later.
 const CONCURRENT_FETCHES = 2;
 
 interface RepositoryFetch {
   running: Fiber.Fiber<void> | null;
+  /** Until when status reads wait for the running fetch, however many join it. */
+  waitUntil: number;
   endedAt: number;
   retryAt: number;
   failures: number;
@@ -38,6 +41,7 @@ export const makePluginBackgroundFetch = Effect.gen(function* () {
   const remember = (root: string) => {
     const state = repositories.get(root) ?? {
       running: null,
+      waitUntil: 0,
       endedAt: Number.NEGATIVE_INFINITY,
       retryAt: 0,
       failures: 0,
@@ -54,25 +58,23 @@ export const makePluginBackgroundFetch = Effect.gen(function* () {
   const start = Effect.fnUntraced(function* <E>(
     root: string,
     interval: Duration.Duration,
-    readInterval: Effect.Effect<Duration.Duration>,
     fetch: Effect.Effect<void, E>,
   ) {
     const state = remember(root);
-    if (state.running !== null) return state.running;
+    if (state.running !== null) return state;
     const now = yield* Clock.currentTimeMillis;
-    // From when the last one ended, so time queued for a process slot never shortens it; and the
-    // interval in effect now, so a shorter setting applies at once.
+    // From when the last one ended, and the interval in effect now, so a shorter setting applies
+    // at once.
     if (now < state.endedAt + Duration.toMillis(interval) || now < state.retryAt) return null;
-    const fiber = yield* Effect.gen(function* () {
-      // Turned off while this one queued.
-      if (Duration.isZero(yield* readInterval)) return null;
-      return yield* Effect.exit(fetch.pipe(Effect.provideService(VcsProcess.Background, true)));
-    }).pipe(
-      fetching.withPermits(1),
+    if (!(yield* fetching.takeIfAvailable(1))) return null;
+    state.waitUntil = now + Duration.toMillis(STATUS_WAIT);
+    state.running = yield* Effect.exit(
+      fetch.pipe(Effect.provideService(VcsProcess.Background, true)),
+    ).pipe(
+      Effect.ensuring(fetching.release(1)),
       Effect.flatMap((exit) =>
         Effect.gen(function* () {
           state.running = null;
-          if (exit === null) return;
           const ended = yield* Clock.currentTimeMillis;
           state.endedAt = ended;
           if (Exit.isSuccess(exit)) {
@@ -90,18 +92,19 @@ export const makePluginBackgroundFetch = Effect.gen(function* () {
       // Not started until it is recorded, so a fetch that ends at once still clears its slot.
       Effect.forkIn(scope, { startImmediately: false }),
     );
-    state.running = fiber;
-    return fiber;
+    return state;
   });
 
   return Effect.fn("PluginBackgroundFetch.run")(function* <E>(
     root: string,
-    readInterval: Effect.Effect<Duration.Duration>,
+    interval: Duration.Duration,
     fetch: Effect.Effect<void, E>,
   ) {
-    const interval = yield* readInterval;
     if (Duration.isZero(interval)) return;
-    const fiber = yield* starting.withPermits(1)(start(root, interval, readInterval, fetch));
-    if (fiber !== null) yield* Fiber.await(fiber).pipe(Effect.timeoutOption(STATUS_WAIT));
+    const state = yield* starting.withPermits(1)(start(root, interval, fetch));
+    const fiber = state?.running ?? null;
+    if (state === null || fiber === null) return;
+    const wait = state.waitUntil - (yield* Clock.currentTimeMillis);
+    if (wait > 0) yield* Fiber.await(fiber).pipe(Effect.timeoutOption(Duration.millis(wait)));
   });
 });

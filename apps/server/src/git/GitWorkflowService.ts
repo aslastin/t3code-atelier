@@ -968,7 +968,7 @@ export const make = Effect.gen(function* () {
             Effect.orElseSucceed(() => handle.repository.rootPath),
             Effect.flatMap((root) => withoutFirmlink(fileSystem, root)),
           ),
-          automaticFetchInterval,
+          yield* automaticFetchInterval,
           fetchRemote({ cwd: input.cwd }),
         );
       return yield* Effect.map(pluginStatus(handle, input), toRemoteStatusPart);
