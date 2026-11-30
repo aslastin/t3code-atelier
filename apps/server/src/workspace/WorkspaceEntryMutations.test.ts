@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - Fixtures build Git repositories with the real CLI.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
+import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 
 import * as PlatformNodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -8,6 +9,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 
@@ -373,6 +375,28 @@ describe("WorkspaceEntryMutations", () => {
         1,
       );
       assert.isTrue(NodeFS.existsSync(NodePath.join(repository, "a.txt")));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("lets another workspace act while a plugin rename is still running", () =>
+    Effect.gen(function* () {
+      const { service, repository } = yield* kiteSetup();
+      const started = NodePath.join(repository, ".kite/rename-started");
+      const hold = NodePath.join(repository, ".kite/hold-rename");
+      NodeChildProcess.execFileSync("mkfifo", [started, hold]);
+      const other = yield* tempDir("t3-entry-mutations-other-");
+      write(other, "free.txt", "f\n");
+
+      const held = yield* service
+        .rename({ cwd: repository, relativePath: "a.txt", newName: "b.txt" })
+        .pipe(Effect.forkChild);
+      yield* Effect.promise(() => NodeFSP.readFile(started));
+      yield* service.rename({ cwd: other, relativePath: "free.txt", newName: "moved.txt" });
+      assert.isTrue(NodeFS.existsSync(NodePath.join(other, "moved.txt")));
+
+      yield* Effect.promise(() => NodeFSP.writeFile(hold, "go\n"));
+      yield* Fiber.join(held);
+      assert.isTrue(NodeFS.existsSync(NodePath.join(repository, "b.txt")));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 

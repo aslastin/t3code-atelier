@@ -87,7 +87,20 @@ export const make = Effect.gen(function* () {
   const isServerInternalPath = yield* makeIsServerInternalPath;
   const config = yield* ServerConfig.ServerConfig;
   // One action at a time: a conflict check only holds until the next action's rename.
-  const lock = yield* Semaphore.make(1);
+  // One action at a time per workspace, so a slow VCS rename in one never holds up the others.
+  const locks = new Map<string, Semaphore.Semaphore>();
+  const oneAtATime = <A, E, R>(
+    effect: Effect.Effect<A, E, R>,
+    input: { readonly cwd: string },
+  ): Effect.Effect<A, E, R> => {
+    const key = path.resolve(input.cwd);
+    let lock = locks.get(key);
+    if (lock === undefined) {
+      lock = Semaphore.makeUnsafe(1);
+      locks.set(key, lock);
+    }
+    return lock.withPermits(1)(effect);
+  };
 
   const fail = (
     failure: ProjectEntryFailure,
@@ -219,7 +232,7 @@ export const make = Effect.gen(function* () {
     });
     yield* workspaceEntries.refresh(input.cwd);
     return { relativePath: entry.relativePath };
-  }, lock.withPermits(1));
+  }, oneAtATime);
 
   const renameOnDisk = (relativePath: string, from: string, to: string) =>
     tryFs(relativePath, () => NodeFSP.rename(from, to));
@@ -355,7 +368,7 @@ export const make = Effect.gen(function* () {
       // A failed VCS command may already have moved entries, so the index rescans either way.
     }).pipe(Effect.ensuring(workspaceEntries.refresh(input.cwd)));
     return result;
-  }, lock.withPermits(1));
+  }, oneAtATime);
 
   const remove: WorkspaceEntryMutations["Service"]["delete"] = Effect.fn(
     "WorkspaceEntryMutations.delete",
@@ -385,7 +398,7 @@ export const make = Effect.gen(function* () {
       },
     }).pipe(Effect.ensuring(workspaceEntries.refresh(input.cwd)));
     return { relativePath: entry.relativePath };
-  }, lock.withPermits(1));
+  }, oneAtATime);
 
   return WorkspaceEntryMutations.of({ create, rename, delete: remove });
 });

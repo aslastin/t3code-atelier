@@ -348,9 +348,14 @@ switch (command) {
     );
     break;
   }
-  // A test can make it fail with .kite/reject-rename.
+  // A test can make it fail with .kite/reject-rename, or hold it with two named pipes: it says
+  // it started through .kite/rename-started and waits for a line on .kite/hold-rename.
   case "rename-path": {
     if (fs.existsSync(path.join(kite, "reject-rename"))) fail("Kite cannot rename " + args[0]);
+    if (fs.existsSync(path.join(kite, "hold-rename"))) {
+      fs.writeFileSync(path.join(kite, "rename-started"), "started\n");
+      fs.readFileSync(path.join(kite, "hold-rename"));
+    }
     fs.renameSync(path.join(root, args[0]), path.join(root, args[1]));
     break;
   }
