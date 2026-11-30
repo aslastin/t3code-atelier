@@ -244,6 +244,10 @@ export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
     refreshWithin,
     addLocally,
     isListed: (directoryPath: string) => listings.current.has(directoryPath),
+    isInListing: (path: string) =>
+      (listings.current.get(path.slice(0, Math.max(0, path.lastIndexOf("/")))) ?? []).some(
+        (entry) => entry.path === path,
+      ),
     isPending: pending > 0,
     loadingDirectories,
     treeWalkUnavailable,

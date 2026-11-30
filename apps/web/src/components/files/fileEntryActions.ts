@@ -24,6 +24,7 @@ import {
   holdFileSaves,
   openFileSaveTargets,
 } from "./fileSaveSessions";
+import { recordFileEntryMove } from "./fileEntryMoves";
 import {
   clearProjectFileQueryData,
   confirmProjectFileQueryData,
@@ -290,7 +291,7 @@ async function renameAfterEarlier(
     moved.push({ path: movedPath, contents: unsaved.contents });
   }
   discardFileSaves(affected);
-  useRightPanelStore.getState().moveFileSurfaces(workspace.threadRef, relativePath, to);
+  recordFileEntryMove(workspace.threadRef, environmentId, cwd, relativePath, to);
   release();
   // Written here rather than by an editor at the new path: a rendered preview, such as an
   // `.html` file's, has none. An editor's later, newer save queues behind this one.
@@ -390,7 +391,7 @@ export async function deleteFileEntry(
     if (AsyncResult.isSuccess(result)) {
       for (const path of unsaved()) clearProjectFileQueryData(environmentId, cwd, path);
       discardFileSaves(affected);
-      useRightPanelStore.getState().moveFileSurfaces(workspace.threadRef, relativePath, null);
+      recordFileEntryMove(workspace.threadRef, environmentId, cwd, relativePath, null);
       release();
       forgetFileReads(workspace);
       return { _tag: "done", value: result.value.relativePath };

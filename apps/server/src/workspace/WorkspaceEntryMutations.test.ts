@@ -226,6 +226,24 @@ describe("WorkspaceEntryMutations", () => {
       assert.deepStrictEqual(status(cwd), [""]);
       assert.deepStrictEqual(NodeFS.readdirSync(NodePath.join(cwd, "target")), ["b.md"]);
 
+      // A hard link by the other spelling is a second entry, not a case-only rename. Only a
+      // case-sensitive disk can hold both names.
+      const linked = (() => {
+        try {
+          NodeFS.linkSync(NodePath.join(cwd, "a.md"), NodePath.join(cwd, "A.md"));
+          return true;
+        } catch {
+          return false;
+        }
+      })();
+      if (linked) {
+        assert.strictEqual(
+          yield* failure(service.rename({ cwd, relativePath: "a.md", newName: "A.md" })),
+          "entry_exists",
+        );
+        NodeFS.rmSync(NodePath.join(cwd, "A.md"));
+      }
+
       // A path deleted on disk but still staged holds content a rename must not replace.
       write(cwd, "staged.md", "staged only\n");
       git(cwd, "add", "staged.md");

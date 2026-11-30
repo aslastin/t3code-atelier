@@ -243,11 +243,16 @@ export const make = Effect.gen(function* () {
 
     // A filesystem that ignores case finds the source under its new spelling.
     const destinationStat = yield* lstatOrNull(relativePath, destination);
+    // Hard links share an inode too; only a folder that lists no entry by the new name exactly
+    // ignores case.
     const caseOnly =
       destinationStat !== null &&
       destinationStat.dev === sourceStat.dev &&
       destinationStat.ino === sourceStat.ino &&
-      sameNameIgnoringCase(source.name, input.newName);
+      sameNameIgnoringCase(source.name, input.newName) &&
+      !(yield* tryFs(source.relativePath, () => NodeFSP.readdir(source.folder))).includes(
+        input.newName,
+      );
     if (destinationStat !== null && !caseOnly) return yield* fail("entry_exists", relativePath);
 
     const handle = yield* vcsRegistry

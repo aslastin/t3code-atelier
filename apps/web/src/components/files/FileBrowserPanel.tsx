@@ -238,6 +238,7 @@ export default function FileBrowserPanel({
     refreshWithin,
     addLocally,
     isListed,
+    isInListing,
     ready,
     error,
     isPending,
@@ -309,22 +310,38 @@ export default function FileBrowserPanel({
     return started;
   };
 
+  const showEntryError = (title: string, description: string) =>
+    toastManager.add({ type: "error", title, description });
+
   // Resolved after each tree sync, once a listing that arrived has reached the tree.
   const treeSyncWaitersRef = useRef<Array<() => void>>([]);
   /**
    * Renaming or naming a new entry closes the search, and a row only the search supplied goes
    * with it, so the row's folders are read from disk into the tree first. A folder listed before
    * the row appeared on disk is read again. With `listed`, the row's own folder is read too.
+   * Says why when the row cannot be shown: a folder that could not be read, or a row gone.
    */
-  const readRowIntoTree = async (path: string, options: { readonly listed?: boolean } = {}) => {
+  const readRowIntoTree = async (
+    path: string,
+    options: { readonly listed?: boolean } = {},
+  ): Promise<string | null> => {
     const reachable =
       directoryEntries.some((entry) => entry.path === path) && (!options.listed || isListed(path));
-    if (reachable) return;
+    if (reachable) return null;
     const segments = path.split("/");
     const folders = segments.map((_, index) => segments.slice(0, index).join("/"));
     if (options.listed) folders.push(path);
     for (const folder of folders) await load(folder, true);
+    // A failed read changes no listing, so no tree sync would come.
+    const unread = folders.find((folder) => !isListed(folder));
+    if (unread !== undefined)
+      return gt("Couldn't read the folder {name}.", {
+        name: unread.slice(unread.lastIndexOf("/") + 1) || projectName,
+      });
+    if (!isInListing(path))
+      return gt("''{name}'' no longer exists.", { name: path.slice(path.lastIndexOf("/") + 1) });
     await new Promise<void>((resolve) => treeSyncWaitersRef.current.push(resolve));
+    return null;
   };
   const startCreate = useStableCallback(async (parentPath: string, kind: "file" | "directory") => {
     let model = treeModelRef.current;
@@ -333,7 +350,14 @@ export default function FileBrowserPanel({
       const parent = model.getItem(`${parentPath}/`);
       if (parent && "expand" in parent) parent.expand();
       // A listing that lands while the name is typed would redraw the row and end the edit.
-      await readRowIntoTree(parentPath, { listed: true });
+      const problem = await readRowIntoTree(parentPath, { listed: true });
+      if (problem !== null) {
+        showEntryError(
+          kind === "file" ? gt("Couldn't create a file") : gt("Couldn't create a folder"),
+          problem,
+        );
+        return;
+      }
       model = treeModelRef.current;
       if (!model) return;
     }
@@ -351,9 +375,6 @@ export default function FileBrowserPanel({
       model.remove(treePlaceholder, kind === "directory" ? { recursive: true } : undefined);
     }
   });
-
-  const showEntryError = (title: string, description: string) =>
-    toastManager.add({ type: "error", title, description });
 
   const handleTreeRename = useStableCallback(
     ({ sourcePath, destinationPath, isFolder }: FileTreeRenameEvent) => {
@@ -382,13 +403,16 @@ export default function FileBrowserPanel({
         undo();
         return;
       }
-      if (projectEntryNameProblem(name) !== null) {
+      const problem = projectEntryNameProblem(name);
+      if (problem !== null) {
         undo();
         showEntryError(
           creating
             ? gt("Couldn't create {name}", { name })
             : gt("Couldn't rename {name}", { name }),
-          gt("A name can't be . or .. or contain / or \\."),
+          problem === "too_long"
+            ? gt("A name can't be longer than 255 characters.")
+            : gt("A name can't be . or .. or contain / or \\."),
         );
         return;
       }
@@ -516,7 +540,14 @@ export default function FileBrowserPanel({
       : [];
 
   const startRename = useStableCallback(async (path: string, isDirectory: boolean) => {
-    await readRowIntoTree(path);
+    const problem = await readRowIntoTree(path);
+    if (problem !== null) {
+      showEntryError(
+        gt("Couldn't rename {name}", { name: path.slice(path.lastIndexOf("/") + 1) }),
+        problem,
+      );
+      return;
+    }
     const model = treeModelRef.current;
     if (model) startRenamingRow(model, treeEntryPath(path, isDirectory));
   });
