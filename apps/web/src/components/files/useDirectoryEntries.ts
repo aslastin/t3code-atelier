@@ -196,9 +196,11 @@ export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
       path === folder || path.startsWith(`${folder}/`);
     const move = (path: string) => (within(path, from) ? `${to}${path.slice(from.length)}` : path);
     const touched = (path: string) => within(path, from) || within(path, to);
-    // The moved listings stand in for the new name until the rename lands, so expanding a moved
-    // row does not read a folder disk does not have yet. A failed rename's parent listing drops them.
-    const moved = [...listings.current.keys()].filter((path) => within(path, from)).map(move);
+    // Moved folders, listed or still being read, count as read under the new name until the
+    // rename lands, so expanding one does not read a folder disk does not have yet.
+    const moved = [...new Set([...listings.current.keys(), ...requested.current])]
+      .filter((path) => within(path, from))
+      .map(move);
     for (const set of [loaded.current, requested.current]) {
       for (const path of set) if (touched(path)) set.delete(path);
       for (const path of moved) set.add(path);

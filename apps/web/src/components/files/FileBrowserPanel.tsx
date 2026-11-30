@@ -416,8 +416,11 @@ export default function FileBrowserPanel({
         } else {
           const sourceName = sourcePath.slice(sourcePath.lastIndexOf("/") + 1);
           const outcome = await renameFileEntry(workspace, sourcePath, name, messages);
-          if (outcome._tag === "failed")
+          if (outcome._tag === "failed") {
+            // The new name may be another folder on disk; the next listings say what each holds.
+            moveLocally(destinationPath, sourcePath);
             showEntryError(gt("Couldn't rename {name}", { name: sourceName }), outcome.message);
+          }
           if (outcome._tag === "done") {
             if (isFolder) refreshWithin(destinationPath);
             if (outcome.value.vcsRenameUnrecorded)
@@ -935,9 +938,12 @@ export default function FileBrowserPanel({
       // Atelier fork: F2 renames the focused row inside the tree, without opening it.
       onKeyDownCapture={(event) => {
         if (event.key !== "F2" || !entryWorkspace) return;
-        const onRow = event.nativeEvent
-          .composedPath()
-          .some((target) => target instanceof HTMLElement && target.dataset.type === "item");
+        const path = event.nativeEvent.composedPath();
+        // F2 in the name field keeps the name being typed.
+        if (path.some((target) => target instanceof HTMLInputElement)) return;
+        const onRow = path.some(
+          (target) => target instanceof HTMLElement && target.dataset.type === "item",
+        );
         const focused = model.getFocusedPath();
         if (!onRow || focused === null) return;
         event.preventDefault();

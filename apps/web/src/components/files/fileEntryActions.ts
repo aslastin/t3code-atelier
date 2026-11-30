@@ -58,6 +58,10 @@ const savesAtOrBelow =
 
 // A path that vanished in a failed action keeps its drafts on screen, but nothing may write them
 // back until the path is created again.
+// A rename writes moved drafts after it lands; a later rename or delete waits, so none of them
+// recreates a path that has moved or gone since.
+const movedDraftWrites = new Set<Promise<unknown>>();
+
 const retiredHolds = new Map<
   string,
   { readonly workspace: FileEntryWorkspace; readonly path: string; readonly release: () => void }
@@ -219,6 +223,7 @@ export async function renameFileEntry(
   const affected = savesAtOrBelow(workspace, relativePath);
   // Pending edits are written first, so they move with their files.
   const release = await holdFileSaves(affected, { flush: true });
+  await Promise.all(movedDraftWrites);
   const result = await runAtomCommand(
     appAtomRegistry,
     projectEnvironment.renameEntry,
@@ -247,7 +252,7 @@ export async function renameFileEntry(
   release();
   // Written here rather than by an editor at the new path: a rendered preview, such as an
   // `.html` file's, has none. An editor's later, newer save queues behind this one.
-  const failedWrites = await Promise.all(
+  const writes = Promise.all(
     moved.map(async ({ path, contents }) => {
       const written = await runAtomCommand(
         appAtomRegistry,
@@ -260,6 +265,9 @@ export async function renameFileEntry(
       return [];
     }),
   );
+  movedDraftWrites.add(writes);
+  const failedWrites = await writes;
+  movedDraftWrites.delete(writes);
   forgetFileReads(workspace);
   return { _tag: "done", value: { ...result.value, unsavedPaths: failedWrites.flat() } };
 }
@@ -333,6 +341,7 @@ export async function deleteFileEntry(
     if (!(await options.confirm(question))) return { _tag: "cancelled" };
     const affected = savesAtOrBelow(workspace, relativePath);
     const release = await holdFileSaves(affected);
+    await Promise.all(movedDraftWrites);
     const result = await runAtomCommand(
       appAtomRegistry,
       projectEnvironment.deleteEntry,

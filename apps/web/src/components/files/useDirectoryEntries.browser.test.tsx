@@ -309,22 +309,39 @@ it("does not read a renamed folder under its new name until the rename lands", a
   await act(async () => {
     void state.view.load("docs");
   });
-  await state.settle(1, [{ path: "docs/guide.md", kind: "file" }]);
+  await state.settle(1, [
+    { path: "docs/guide.md", kind: "file" },
+    { path: "docs/drafts", kind: "directory" },
+  ]);
+  // Expanded, its first listing still on the way.
+  await act(async () => {
+    void state.view.load("docs/drafts");
+  });
 
   await act(async () => state.view.moveLocally("docs", "manual"));
-  // The tree expands the moved row while disk still says `docs`.
+  // The tree expands the moved rows while disk still says `docs`.
   await act(async () => {
     void state.view.load("manual");
+    void state.view.load("manual/drafts");
   });
-  expect(state.calls).toHaveLength(2);
+  expect(state.calls).toHaveLength(3);
+  await state.settle(2, [{ path: "docs/drafts/old.md", kind: "file" }]);
   expect(state.view.entries).toEqual([
     { path: "manual", kind: "directory" },
     { path: "manual/guide.md", kind: "file" },
+    { path: "manual/drafts", kind: "directory" },
   ]);
 
   await act(async () => state.view.refreshWithin("manual"));
-  expect(state.calls.map((call) => call.path)).toEqual(["", "docs", "manual"]);
-  await state.settle(2, [{ path: "manual/notes.md", kind: "file" }]);
+  expect(state.calls.map((call) => call.path)).toEqual([
+    "",
+    "docs",
+    "docs/drafts",
+    "manual",
+    "manual/drafts",
+  ]);
+  await state.settle(4, []);
+  await state.settle(3, [{ path: "manual/notes.md", kind: "file" }]);
   expect(state.view.entries).toEqual([
     { path: "manual", kind: "directory" },
     { path: "manual/notes.md", kind: "file" },
