@@ -5,8 +5,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   appSignInTargetForRemote,
-  changeRequestHostFinderAtom,
   sourceControlClients,
+  sourceControlClientsAtom,
 } from "./sourceControlClients.ts";
 import { normalizeThreadPullRequestKey } from "./threadPullRequests.ts";
 
@@ -447,13 +447,15 @@ describe("sourceControlClients.findByPublicDomain", () => {
   });
 });
 
-describe("changeRequestHostFinderAtom", () => {
-  it("gives a new finder when a host plugin comes or goes, so a kept result is found again", () => {
+describe("sourceControlClientsAtom", () => {
+  it("gives a new value when a host plugin comes or goes, so a kept result is read again", () => {
     const registry = AtomRegistry.make();
-    const unmount = registry.mount(changeRequestHostFinderAtom);
+    const unmount = registry.mount(sourceControlClientsAtom);
     const url = "https://perch.example/nest/review/7";
-    const before = registry.get(changeRequestHostFinderAtom);
-    expect(before(url)).toBeUndefined();
+    const find = (clients: typeof sourceControlClients) =>
+      clients.findByChangeRequestUrl(url)?.label;
+    const before = registry.get(sourceControlClientsAtom);
+    expect(find(before)).toBeUndefined();
     sourceControlClients.setHostPlugins("finder-test", [
       {
         id: SourceControlProviderKind.make("perch"),
@@ -466,13 +468,15 @@ describe("changeRequestHostFinderAtom", () => {
         changeRequestIconSvg: null,
       },
     ]);
-    const added = registry.get(changeRequestHostFinderAtom);
+    const added = registry.get(sourceControlClientsAtom);
     expect(added).not.toBe(before);
-    expect(added(url)?.label).toBe("Perch");
+    expect(find(added)).toBe("Perch");
+    // A value a component still holds keeps what it read: only the new one sees the change.
+    expect(find(before)).toBeUndefined();
     sourceControlClients.setHostPlugins("finder-test", []);
-    const removed = registry.get(changeRequestHostFinderAtom);
+    const removed = registry.get(sourceControlClientsAtom);
     expect(removed).not.toBe(added);
-    expect(removed(url)).toBeUndefined();
+    expect(find(removed)).toBeUndefined();
     unmount();
   });
 });

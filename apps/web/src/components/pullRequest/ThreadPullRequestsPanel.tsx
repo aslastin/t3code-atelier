@@ -1,8 +1,7 @@
 import type { ProjectId, ScopedThreadRef, ThreadPullRequestLink } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import {
-  sourceControlClients,
-  sourceControlClientsVersionAtom,
+  sourceControlClientsAtom,
   UNKNOWN_SOURCE_CONTROL_CLIENT,
 } from "@t3tools/client-runtime/source-control-clients";
 import {
@@ -129,9 +128,8 @@ function LinkRowImpl({
   const open = snapshot === null || snapshot.state === "open";
   const watching = link.watch !== undefined;
   // Atelier fork: a host plugin's name and icon arrive with its environment's config.
-  useAtomValue(sourceControlClientsVersionAtom);
-  const linkHost =
-    sourceControlClients.findByChangeRequestUrl(link.url) ?? UNKNOWN_SOURCE_CONTROL_CLIENT;
+  const clients = useAtomValue(sourceControlClientsAtom);
+  const linkHost = clients.findByChangeRequestUrl(link.url) ?? UNKNOWN_SOURCE_CONTROL_CLIENT;
   const markHost = useChangeRequestMarkHost(link.url);
   const linkHostActions = linkHost.changeRequestActions;
   const actionEntry =
@@ -277,7 +275,7 @@ function LinkRowImpl({
                   <TooltipPopup>
                     {stack.kind === "native"
                       ? gt("{host} stack of {size}: merging a layer lands the ones below it.", {
-                          host: sourceControlClients.hostLabelForChangeRequestUrl(link.url),
+                          host: clients.hostLabelForChangeRequestUrl(link.url),
                           size: stack.size,
                         })
                       : gt(

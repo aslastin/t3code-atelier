@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  changeRequestHostFinderAtom,
+  changeRequestMarkSvg,
+  sourceControlClientsAtom,
   type SourceControlDefinition,
 } from "@t3tools/client-runtime/source-control-clients";
 import { cn } from "../lib/utils";
@@ -28,16 +29,13 @@ export function HostPluginIcon({
   );
 }
 
-const changeRequestMarkSvg = (host: SourceControlDefinition) =>
-  host.changeRequestIconSvg ?? host.iconSvg;
-
 /**
  * Atelier fork: the plugin host that marks the pull request at `url`, found from the address alone
  * so a row never carries another host's mark. None for a host T3 Code ships.
  */
 export function useChangeRequestMarkHost(url: string | undefined) {
-  const findHost = useAtomValue(changeRequestHostFinderAtom);
-  const host = url === undefined ? undefined : findHost(url);
+  const clients = useAtomValue(sourceControlClientsAtom);
+  const host = url === undefined ? undefined : clients.findByChangeRequestUrl(url);
   return host !== undefined && changeRequestMarkSvg(host) !== undefined ? host : undefined;
 }
 
@@ -58,9 +56,9 @@ export function HostPluginChangeRequestMark({
       id={id}
       role="img"
       aria-label={host.label}
-      className={cn("inline-flex shrink-0", className)}
+      className={cn("inline-flex size-3 shrink-0", className)}
     >
-      <HostPluginIcon svg={svg} className="size-3" />
+      <HostPluginIcon svg={svg} className="size-full" />
     </span>
   );
 }

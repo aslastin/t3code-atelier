@@ -18,6 +18,7 @@ import { PierreEntryIcon } from "./chat/PierreEntryIcon";
 import { middleTruncateAttachmentName } from "./composerInlineChip";
 import { PullRequestContextDetails } from "./PullRequestContextDetails";
 import { ContextChip, ContextChipLabel, type ContextChipKind } from "./ContextChip";
+import { HostPluginChangeRequestMark, useChangeRequestMarkHost } from "./HostPluginIcon";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "./ui/popover";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 import { PullRequestLinkPreview } from "./pullRequest/PullRequestLinkPreview";
@@ -115,6 +116,7 @@ export function PullRequestChip(props: {
   const displayState =
     props.metadata.state === "open" && props.metadata.isDraft ? "draft" : props.metadata.state;
   const StateIcon = PULL_REQUEST_STATE_PRESENTATION[displayState].Icon;
+  const markHost = useChangeRequestMarkHost(props.metadata.url);
   const button = (
     <ContextChip
       kind={props.kind}
@@ -130,6 +132,7 @@ export function PullRequestChip(props: {
     >
       <StateIcon />
       <ContextChipLabel>{props.label}</ContextChipLabel>
+      {markHost ? <HostPluginChangeRequestMark host={markHost} className="size-[1em]" /> : null}
     </ContextChip>
   );
   if (previewTarget !== null) {

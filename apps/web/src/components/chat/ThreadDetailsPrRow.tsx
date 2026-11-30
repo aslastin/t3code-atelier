@@ -1,8 +1,7 @@
 import { resolvePullRequestDetailChecks } from "@t3tools/client-runtime/pull-request-checks";
 import { useAtomValue } from "@effect/atom-react";
 import {
-  changeRequestHostFinderAtom,
-  sourceControlClients,
+  sourceControlClientsAtom,
   UNKNOWN_BASE_BRANCH,
 } from "@t3tools/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../pullRequest/changeRequestTerm";
@@ -133,14 +132,14 @@ export function ThreadDetailsPrRow({
   const m = useMessages();
   const serverConfigs = useServerConfigs();
   const supportsPullRequests = serverConfigs.get(environmentId) !== undefined;
-  const repository = sourceControlClients.repositorySelector(project?.repositoryIdentity);
+  const clients = useAtomValue(sourceControlClientsAtom);
+  const repository = clients.repositorySelector(project?.repositoryIdentity);
   // Atelier fork: a host plugin's pull request cannot be read by the server, only found by its
   // branch, so the row shows what status found and asks for no detail.
-  const findHost = useAtomValue(changeRequestHostFinderAtom);
   const url = linkUrl ?? pr?.url;
   const pluginHost =
-    (url === undefined ? undefined : findHost(url)) ??
-    sourceControlClients.find(project?.repositoryIdentity?.provider ?? "");
+    (url === undefined ? undefined : clients.findByChangeRequestUrl(url)) ??
+    clients.find(project?.repositoryIdentity?.provider ?? "");
   const markHost = useChangeRequestMarkHost(url);
   const markId = useId();
   const opensInBrowser = pluginHost?.changeRequestsOpenInBrowser === true;
@@ -173,7 +172,7 @@ export function ThreadDetailsPrRow({
   const checksQuery = useEnvironmentQueryRefresh(checksAtom);
   const checksAreNewer = useEnvironmentQueryIsNewer(checksAtom, detailAtom);
   const detail = resolvePullRequestDetailChecks(detailData, checksData, checksAreNewer);
-  const terminology = sourceControlClients.get(
+  const terminology = clients.get(
     detail?.provider ?? project?.repositoryIdentity?.provider,
   ).changeRequest;
   const term = changeRequestTermKind(terminology);

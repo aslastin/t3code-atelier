@@ -46,12 +46,21 @@ export const sourceControlClients = makeHostPluginDefinitionRegistry((plugins) =
 export function sourceControlClientForLink(
   host: string,
   href: string | null | undefined,
+  clients: Pick<
+    typeof sourceControlClients,
+    "findByChangeRequestUrl" | "findByPublicDomain"
+  > = sourceControlClients,
 ): SourceControlDefinition | undefined {
-  const linked = href ? sourceControlClients.findByChangeRequestUrl(href) : undefined;
-  return linked?.changeRequestsOpenInBrowser === true
-    ? linked
-    : sourceControlClients.findByPublicDomain(host);
+  const linked = href ? clients.findByChangeRequestUrl(href) : undefined;
+  return linked?.changeRequestsOpenInBrowser === true ? linked : clients.findByPublicDomain(host);
 }
+
+/**
+ * Atelier fork: the icon that tells a plugin host's change requests from another host's in a
+ * list. None for a host T3 Code ships.
+ */
+export const changeRequestMarkSvg = (host: SourceControlDefinition) =>
+  host.changeRequestIconSvg ?? host.iconSvg;
 
 /** The saved per-hostname accounts and tokens of a host whose definition has `credentials`. */
 export function readHostCredentialSettings(
@@ -103,11 +112,11 @@ export const sourceControlClientsVersionAtom = Atom.make((get) => {
 }).pipe(Atom.keepAlive, Atom.withLabel("source-control-clients:version"));
 
 /**
- * Atelier fork: finds the host a change request's address belongs to. A new function whenever a
- * plugin comes or goes: React's compiler keeps what a component read from `sourceControlClients`
- * for as long as the address stays the same, and a call through this one is made again.
+ * Atelier fork: the hosts as of their latest change, a new value whenever a plugin comes or
+ * goes. React's compiler keeps what a component read from `sourceControlClients` itself for as
+ * long as its other inputs stay the same; what it reads from this value, it reads again.
  */
-export const changeRequestHostFinderAtom = Atom.make((get) => {
+export const sourceControlClientsAtom = Atom.make((get) => {
   get(sourceControlClientsVersionAtom);
-  return (url: string) => sourceControlClients.findByChangeRequestUrl(url);
-}).pipe(Atom.withLabel("source-control-clients:change-request-host-finder"));
+  return { ...sourceControlClients };
+}).pipe(Atom.withLabel("source-control-clients:current"));
