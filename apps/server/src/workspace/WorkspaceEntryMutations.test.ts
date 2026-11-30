@@ -230,7 +230,15 @@ describe("WorkspaceEntryMutations", () => {
       );
       assert.strictEqual(git(cwd, "show", ":staged.md"), "staged only\n");
       // Where the repository ignores case, so does the check.
-      if (git(cwd, "config", "--bool", "core.ignorecase").trim() === "true")
+      // `git config` exits 1 when the key is unset, as on a case-sensitive checkout.
+      const ignoreCase = (() => {
+        try {
+          return git(cwd, "config", "--bool", "core.ignorecase").trim() === "true";
+        } catch {
+          return false;
+        }
+      })();
+      if (ignoreCase)
         assert.strictEqual(
           yield* failure(service.rename({ cwd, relativePath: "a.md", newName: "STAGED.md" })),
           "entry_exists",

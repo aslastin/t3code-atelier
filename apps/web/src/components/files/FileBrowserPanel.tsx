@@ -22,6 +22,7 @@ import * as Cause from "effect/Cause";
 import { T, useGT, useMessages } from "gt-react";
 import { ChevronsDownUpIcon, ChevronsUpDownIcon, FilePlusIcon, FolderPlusIcon } from "lucide-react";
 import {
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type Ref,
   useEffect,
@@ -69,6 +70,7 @@ import {
 import { loadFileAncestors } from "./loadFileAncestors";
 import { useDirectoryEntries } from "./useDirectoryEntries";
 import { useProjectPathSearch } from "~/state/queries";
+import { useRightPanelStore } from "~/rightPanelStore";
 import { projectEnvironment } from "~/state/projects";
 import { isMacPlatform } from "~/lib/utils";
 import { type PreviewAction, subscribePreviewAction } from "../preview/previewActionBus";
@@ -308,19 +310,31 @@ export default function FileBrowserPanel({
 
   // Resolved after each tree sync, once a listing that arrived has reached the tree.
   const treeSyncWaitersRef = useRef<Array<() => void>>([]);
+  /**
+   * Renaming or naming a new entry closes the search, and a row only the search supplied goes
+   * with it, so the row's folders are read from disk into the tree first. A folder listed before
+   * the row appeared on disk is read again. With `listed`, the row's own folder is read too.
+   */
+  const readRowIntoTree = async (path: string, options: { readonly listed?: boolean } = {}) => {
+    const reachable =
+      directoryEntries.some((entry) => entry.path === path) && (!options.listed || isListed(path));
+    if (reachable) return;
+    const segments = path.split("/");
+    const folders = segments.map((_, index) => segments.slice(0, index).join("/"));
+    if (options.listed) folders.push(path);
+    for (const folder of folders) await load(folder, true);
+    await new Promise<void>((resolve) => treeSyncWaitersRef.current.push(resolve));
+  };
   const startCreate = useStableCallback(async (parentPath: string, kind: "file" | "directory") => {
     let model = treeModelRef.current;
     if (!entryWorkspace || !model) return;
     if (parentPath) {
       const parent = model.getItem(`${parentPath}/`);
       if (parent && "expand" in parent) parent.expand();
-      // A listing that lands while the name is typed redraws the row and ends the edit.
-      if (!isListed(parentPath)) {
-        await load(parentPath);
-        await new Promise<void>((resolve) => treeSyncWaitersRef.current.push(resolve));
-        model = treeModelRef.current;
-        if (!model) return;
-      }
+      // A listing that lands while the name is typed would redraw the row and end the edit.
+      await readRowIntoTree(parentPath, { listed: true });
+      model = treeModelRef.current;
+      if (!model) return;
     }
     const placeholder = parentPath
       ? `${parentPath}/${NEW_ENTRY_PLACEHOLDER}`
@@ -395,22 +409,35 @@ export default function FileBrowserPanel({
           );
           if (outcome._tag === "failed")
             showEntryError(gt("Couldn't create {name}", { name }), outcome.message);
-          else if (outcome._tag === "done" && pending.kind === "file") onOpenFile(outcome.value);
+          // In the panel that asked, even if another thread is shown by now.
+          else if (outcome._tag === "done" && pending.kind === "file")
+            useRightPanelStore.getState().openFile(workspace.threadRef, outcome.value);
         } else {
           const sourceName = sourcePath.slice(sourcePath.lastIndexOf("/") + 1);
           const outcome = await renameFileEntry(workspace, sourcePath, name, messages);
           if (outcome._tag === "failed")
             showEntryError(gt("Couldn't rename {name}", { name: sourceName }), outcome.message);
-          // Its expanded rows listed the new name before it existed on disk.
-          else if (outcome._tag === "done" && isFolder) void load(destinationPath, true);
-          else if (outcome._tag === "done" && outcome.value.vcsRenameUnrecorded)
-            toastManager.add({
-              type: "warning",
-              title: gt("Renamed on disk"),
-              description: gt(
-                "Your VCS plugin has no rename command, so you may need to record the rename yourself.",
-              ),
-            });
+          if (outcome._tag === "done") {
+            // Its expanded rows listed the new names before they existed on disk.
+            if (isFolder) refresh();
+            if (outcome.value.vcsRenameUnrecorded)
+              toastManager.add({
+                type: "warning",
+                title: gt("Renamed on disk"),
+                description: gt(
+                  "Your VCS plugin has no rename command, so you may need to record the rename yourself.",
+                ),
+              });
+            if (outcome.value.unsavedPaths.length > 0)
+              toastManager.add({
+                type: "warning",
+                title: gt("Renamed, but edits weren't saved"),
+                description: gt(
+                  "{count, plural, one {Edits to # file are kept open but could not be saved.} other {Edits to # files are kept open but could not be saved.}}",
+                  { count: outcome.value.unsavedPaths.length },
+                ),
+              });
+          }
         }
         // The folder as it is on disk now, whatever the action managed to do.
         void load(parentFolder(destinationPath), true);
@@ -484,15 +511,8 @@ export default function FileBrowserPanel({
         ]
       : [];
 
-  // Renaming closes the search, and a row only the search supplied would go with it, so the
-  // row's folders are read into the tree first.
   const startRename = useStableCallback(async (path: string, isDirectory: boolean) => {
-    const segments = path.split("/");
-    const folders = segments.map((_, index) => segments.slice(0, index).join("/"));
-    if (!folders.every((folder) => isListed(folder))) {
-      await loadFileAncestors(path, load, { signal: new AbortController().signal });
-      await new Promise<void>((resolve) => treeSyncWaitersRef.current.push(resolve));
-    }
+    await readRowIntoTree(path);
     const model = treeModelRef.current;
     if (model) startRenamingRow(model, treeEntryPath(path, isDirectory));
   });
@@ -519,6 +539,17 @@ export default function FileBrowserPanel({
         if (clicked) runEntryAction(clicked, "", true);
       });
   });
+
+  // Atelier fork: the space below the rows stands for the workspace root.
+  const showBlankAreaContextMenu = (event: ReactMouseEvent) => {
+    if (!entryWorkspace) return;
+    const onRow = event.nativeEvent
+      .composedPath()
+      .some((target) => target instanceof HTMLElement && target.dataset.type === "item");
+    if (onRow) return;
+    event.preventDefault();
+    showRootContextMenu({ x: event.clientX, y: event.clientY });
+  };
 
   const showEntryContextMenu = useStableCallback(
     (item: TreeContextMenuItem, context: TreeContextMenuOpenContext) => {
@@ -903,7 +934,15 @@ export default function FileBrowserPanel({
       onTouchStart={stopFollowingReveal}
       // Atelier fork: F2 renames the focused row inside the tree, without opening it.
       onKeyDownCapture={(event) => {
-        if (event.key === "F2" && entryWorkspace) withoutOpeningRenamedRow(model, () => undefined);
+        if (event.key !== "F2" || !entryWorkspace) return;
+        const onRow = event.nativeEvent
+          .composedPath()
+          .some((target) => target instanceof HTMLElement && target.dataset.type === "item");
+        const focused = model.getFocusedPath();
+        if (!onRow || focused === null) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void startRename(focused.replace(/\/$/, ""), focused.endsWith("/"));
       }}
       onKeyDown={(event) => {
         stopFollowingReveal();
@@ -1000,7 +1039,11 @@ export default function FileBrowserPanel({
       )}
       {hasNoSearchMatches ? (
         ready && !isPending && !pathSearch.isPending && !error && !pathSearch.error ? (
-          <div role="status" className="px-3 py-4 text-xs text-muted-foreground">
+          <div
+            role="status"
+            className="px-3 py-4 text-xs text-muted-foreground"
+            onContextMenu={showBlankAreaContextMenu}
+          >
             {pathSearch.unavailable ? (
               <T>File search isn't available in this repository yet. Open folders to browse it.</T>
             ) : (
@@ -1014,16 +1057,7 @@ export default function FileBrowserPanel({
           aria-label={gt("{projectName} files", { projectName })}
           className="min-h-0 flex-1 overflow-hidden"
           style={pierreTreeStyle(resolvedTheme)}
-          // Atelier fork: the space below the rows stands for the workspace root.
-          onContextMenu={(event) => {
-            if (!entryWorkspace) return;
-            const onRow = event.nativeEvent
-              .composedPath()
-              .some((target) => target instanceof HTMLElement && target.dataset.type === "item");
-            if (onRow) return;
-            event.preventDefault();
-            showRootContextMenu({ x: event.clientX, y: event.clientY });
-          }}
+          onContextMenu={showBlankAreaContextMenu}
         />
       )}
     </div>

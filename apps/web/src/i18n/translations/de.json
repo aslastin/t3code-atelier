@@ -5639,6 +5639,8 @@
   "2051034e51b18722": "Ein Name darf nicht . oder .. sein und weder / noch \\ enthalten.",
   "1d8805ab4965664f": "Auf der Festplatte umbenannt",
   "e3db67134a5e160f": "Dein VCS-Plugin hat keinen Befehl zum Umbenennen, daher musst du die Umbenennung eventuell selbst erfassen.",
+  "3b1f7f7d6144e9d0": "Umbenannt, aber Änderungen nicht gespeichert",
+  "3ddc8ef289a6f034": "{count, plural, one {Änderungen an # Datei bleiben offen, konnten aber nicht gespeichert werden.} other {Änderungen an # Dateien bleiben offen, konnten aber nicht gespeichert werden.}}",
   "5e0c19537f40a4f8": "Erstellen fehlgeschlagen",
   "f0b7c6041d4cf181": "Umbenennen fehlgeschlagen",
   "b097fca30b3ed968": "„{name}“ existiert bereits.",

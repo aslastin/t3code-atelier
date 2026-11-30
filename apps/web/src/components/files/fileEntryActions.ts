@@ -201,8 +201,8 @@ export async function createFileEntry(
     forgetFileReads(workspace);
     return failed(result.cause, resolve);
   }
-  // A held draft may write into the new, empty file; a renamed-in file keeps its own contents.
-  releaseRetired(workspace, result.value.relativePath);
+  // A held draft may write into a new, empty file; a renamed-in file or a folder keeps its own.
+  if (input.kind === "file") releaseRetired(workspace, result.value.relativePath);
   forgetFileReads(workspace);
   return { _tag: "done", value: result.value.relativePath };
 }
@@ -212,7 +212,9 @@ export async function renameFileEntry(
   relativePath: string,
   newName: string,
   resolve: MessageResolver,
-): Promise<FileEntryOutcome<ProjectRenameEntryResult>> {
+): Promise<
+  FileEntryOutcome<ProjectRenameEntryResult & { readonly unsavedPaths: ReadonlyArray<string> }>
+> {
   const { environmentId, cwd } = workspace;
   const affected = savesAtOrBelow(workspace, relativePath);
   // Pending edits are written first, so they move with their files.
@@ -245,7 +247,7 @@ export async function renameFileEntry(
   release();
   // Written here rather than by an editor at the new path: a rendered preview, such as an
   // `.html` file's, has none. An editor's later, newer save queues behind this one.
-  await Promise.all(
+  const failedWrites = await Promise.all(
     moved.map(async ({ path, contents }) => {
       const written = await runAtomCommand(
         appAtomRegistry,
@@ -253,12 +255,13 @@ export async function renameFileEntry(
         { environmentId, input: { cwd, relativePath: path, contents } },
         { reportFailure: false },
       );
-      if (AsyncResult.isSuccess(written))
-        confirmProjectFileQueryData(environmentId, cwd, path, contents);
+      if (!AsyncResult.isSuccess(written)) return [path];
+      confirmProjectFileQueryData(environmentId, cwd, path, contents);
+      return [];
     }),
   );
   forgetFileReads(workspace);
-  return { _tag: "done", value: result.value };
+  return { _tag: "done", value: { ...result.value, unsavedPaths: failedWrites.flat() } };
 }
 
 export interface DeleteFileEntryOptions {
