@@ -4,6 +4,7 @@ import * as DateTime from "effect/DateTime";
 import {
   DEFAULT_SERVER_SETTINGS,
   ProjectId,
+  PullRequestUnavailableError,
   EventId,
   ProviderInstanceId,
   MessageId,
@@ -38,10 +39,12 @@ import { TestClock } from "effect/testing";
 
 import * as GitManager from "../git/GitManager.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ServerActivation from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -582,6 +585,8 @@ interface HarnessOptions {
   readonly branchPullRequest?: GitManager.GitManager["Service"]["branchPullRequest"];
   readonly pullRequestSummary?: PullRequestService.PullRequestService["Service"]["summary"];
   readonly existingWorktreePaths?: ReadonlyArray<string>;
+  /** Folders a VCS plugin answers for. */
+  readonly pluginWorktreePaths?: ReadonlyArray<string>;
   readonly unreadablePaths?: ReadonlyArray<string>;
   readonly onDispatch?: (command: AutoSettleCommand) => Effect.Effect<void>;
   readonly onScriptRun?: (
@@ -734,6 +739,10 @@ const makeHarness = Effect.fn("makeThreadSettlementHarness")(function* (options:
     Layer.mock(GitManager.GitManager)({
       branchPullRequest,
       invalidateStatus: (cwd) => Ref.update(invalidatedCwds, (cwds) => [...cwds, cwd]),
+    }),
+    Layer.mock(PluginChangeRequests)({
+      hostCreates: () => undefined,
+      handles: (cwd) => Effect.succeed(options.pluginWorktreePaths?.includes(cwd) ?? false),
     }),
     Layer.mock(PullRequestService.PullRequestService)({
       summary: pullRequestSummary,
@@ -2041,6 +2050,60 @@ describe("ThreadSettlementServiceV2 worker", () => {
         assert.deepStrictEqual(
           (yield* Ref.get(fixture.commands)).map((command) => command.threadId),
           [ThreadId.make("merged-branch")],
+        );
+      }).pipe(Effect.provide(fixture.layer));
+    }),
+  );
+
+  // Atelier fork: a host plugin answers for a branch, in the checkout that holds it.
+  it.effect("settles on a host plugin's pull request by the branch in its own worktree", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(Date.parse(NOW));
+      sourceControlDefinitions.setHostPlugins("test", [
+        {
+          id: SourceControlProviderKind.make("perch"),
+          label: "Perch",
+          vcs: ["kite"],
+          remoteMatch: "^kite://(?<repository>.+)$",
+          webUrl: "https://perch.example",
+          changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+          iconSvg: null,
+          changeRequestIconSvg: null,
+        },
+      ]);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => sourceControlDefinitions.setHostPlugins("test", [])),
+      );
+      const fixture = yield* makeHarness({
+        snapshot: makeSnapshot([
+          makeThread("plugin-branch", {
+            branch: "feature",
+            worktreePath: "/worktrees/plugin",
+            branchPullRequest: {
+              projectId: PROJECT_ID,
+              repository: "nest",
+              number: 42,
+              url: "https://perch.example/nest/review/42",
+            },
+          }),
+        ]),
+        settings: { ...DEFAULT_SERVER_SETTINGS, sidebarAutoSettleAfterDays: null },
+        existingWorktreePaths: ["/worktrees/plugin"],
+        pluginWorktreePaths: ["/worktrees/plugin"],
+        branchPullRequest: () => Effect.succeed(makeBranchPullRequest("merged")),
+        pullRequestSummary: () =>
+          Effect.fail(new PullRequestUnavailableError({ reason: "provider-unsupported" })),
+      });
+
+      yield* Effect.gen(function* () {
+        const reactor = yield* ThreadSettlementService.ThreadSettlementServiceV2;
+        yield* startHarness(reactor, fixture.activation, fixture.snapshotReads);
+        expect((yield* Ref.get(fixture.commands)).map((command) => command.threadId)).toEqual([
+          ThreadId.make("plugin-branch"),
+        ]);
+        expect(yield* Ref.get(fixture.summaryCalls)).toEqual([]);
+        expect(new Set((yield* Ref.get(fixture.branchCalls)).map((call) => call.cwd))).toEqual(
+          new Set(["/worktrees/plugin"]),
         );
       }).pipe(Effect.provide(fixture.layer));
     }),
