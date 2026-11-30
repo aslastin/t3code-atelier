@@ -88,19 +88,24 @@ export const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   // One action at a time per workspace, as disk resolves it: a conflict check only holds until
   // the next action's rename, and a slow VCS rename in one workspace never holds up the others.
+  // Nested workspaces share entries, so an action takes the lock of every root above or below its
+  // own, in one order so two never wait on each other.
   const locks = new Map<string, Semaphore.Semaphore>();
   const oneAtATime = <A, E, R>(
     effect: Effect.Effect<A, E, R>,
     input: { readonly cwd: string },
   ): Effect.Effect<A, E, R> =>
     Effect.promise(() => NodeFSP.realpath(input.cwd).catch(() => path.resolve(input.cwd))).pipe(
-      Effect.flatMap((key) => {
-        let lock = locks.get(key);
-        if (lock === undefined) {
-          lock = Semaphore.makeUnsafe(1);
-          locks.set(key, lock);
-        }
-        return lock.withPermits(1)(effect);
+      Effect.flatMap((root) => {
+        if (!locks.has(root)) locks.set(root, Semaphore.makeUnsafe(1));
+        return [...locks.keys()]
+          .filter(
+            (other) =>
+              KnownWorkspaces.isWithinRoot(path, other, root) ||
+              KnownWorkspaces.isWithinRoot(path, root, other),
+          )
+          .sort()
+          .reduceRight((inner, other) => locks.get(other)!.withPermits(1)(inner), effect);
       }),
     );
 

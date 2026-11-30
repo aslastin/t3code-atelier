@@ -420,27 +420,41 @@ describe("WorkspaceEntryMutations", () => {
       const started = NodePath.join(repository, ".kite/rename-started");
       const hold = NodePath.join(repository, ".kite/hold-rename");
       NodeChildProcess.execFileSync("mkfifo", [started, hold]);
+      write(repository, "sub/a.txt", "one\n");
       const other = yield* tempDir("t3-entry-mutations-other-");
       write(other, "free.txt", "f\n");
-
-      // The same workspace through a link waits for the rename.
+      // The same workspace through a link, and one nested in it, wait for the rename.
       const linked = NodePath.join(other, "linked");
       NodeFS.symlinkSync(repository, linked);
 
       const held = yield* service
-        .rename({ cwd: repository, relativePath: "a.txt", newName: "b.txt" })
+        .rename({ cwd: repository, relativePath: "sub/a.txt", newName: "c.txt" })
         .pipe(Effect.forkChild);
       yield* Effect.promise(() => NodeFSP.readFile(started));
-      const create = yield* failure(
-        service.create({ cwd: linked, parentPath: "", name: "b.txt", kind: "file" }),
+      const creates = yield* Effect.all(
+        [
+          failure(service.create({ cwd: linked, parentPath: "sub", name: "c.txt", kind: "file" })),
+          failure(
+            service.create({
+              cwd: NodePath.join(repository, "sub"),
+              parentPath: "",
+              name: "c.txt",
+              kind: "file",
+            }),
+          ),
+        ],
+        { concurrency: "unbounded" },
       ).pipe(Effect.forkChild);
       yield* service.rename({ cwd: other, relativePath: "free.txt", newName: "moved.txt" });
       assert.isTrue(NodeFS.existsSync(NodePath.join(other, "moved.txt")));
 
       yield* Effect.promise(() => NodeFSP.writeFile(hold, "go\n"));
       yield* Fiber.join(held);
-      assert.strictEqual(yield* Fiber.join(create), "entry_exists");
-      assert.strictEqual(NodeFS.readFileSync(NodePath.join(repository, "b.txt"), "utf8"), "one\n");
+      assert.deepStrictEqual(yield* Fiber.join(creates), ["entry_exists", "entry_exists"]);
+      assert.strictEqual(
+        NodeFS.readFileSync(NodePath.join(repository, "sub/c.txt"), "utf8"),
+        "one\n",
+      );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
