@@ -272,9 +272,33 @@ export const make = Effect.gen(function* () {
             .pipe(Effect.mapError(vcsFailed));
         const trackedPaths = (name: string) =>
           git("trackedPaths", ["ls-files", "-z", "--cached", "--", name]);
-        // A path deleted on disk but staged still holds content `git mv` would replace.
-        if (!caseOnly && (yield* trackedPaths(input.newName)).stdout.length > 0)
-          return yield* fail("entry_exists", relativePath);
+        // A path deleted on disk but staged still holds content `git mv` would replace, under any
+        // spelling the repository treats as the same name.
+        const ignoreCase = yield* handle.driver
+          .execute({
+            operation: "WorkspaceEntryMutations.ignoreCase",
+            cwd: source.folder,
+            args: ["config", "--bool", "core.ignorecase"],
+            allowNonZeroExit: true,
+          })
+          .pipe(
+            Effect.map((output) => output.stdout.trim() === "true"),
+            Effect.orElseSucceed(() => false),
+          );
+        const staged = yield* handle.driver
+          .execute({
+            operation: "WorkspaceEntryMutations.trackedPaths",
+            cwd: source.folder,
+            args: [
+              "ls-files",
+              "-z",
+              "--cached",
+              "--",
+              `:(literal${ignoreCase ? ",icase" : ""})${input.newName}`,
+            ],
+          })
+          .pipe(Effect.mapError(vcsFailed));
+        if (!caseOnly && staged.stdout.length > 0) return yield* fail("entry_exists", relativePath);
         const tracked = yield* trackedPaths(source.name);
         if (tracked.stdout.length > 0) {
           // `git mv Docs docs` fails on a filesystem that ignores case; a free name between works.

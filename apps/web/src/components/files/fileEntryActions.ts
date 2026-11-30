@@ -14,7 +14,7 @@ import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-react";
 
 import type { MessageResolver } from "~/i18n/messages";
-import { useRightPanelStore } from "~/rightPanelStore";
+import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { projectEnvironment } from "~/state/projects";
 
@@ -104,11 +104,8 @@ function fileEntryErrorMessage(cause: unknown, resolve: MessageResolver): string
   return thrownErrorMessage(cause, resolve) ?? resolve(msg("An error occurred."));
 }
 
-/** Whether the listing of the file's folder still holds it; null when it cannot be read. */
-async function fileStillExists(
-  workspace: FileEntryWorkspace,
-  path: string,
-): Promise<boolean | null> {
+/** Whether the listing of the file's folder still holds it. */
+async function fileStillExists(workspace: FileEntryWorkspace, path: string): Promise<boolean> {
   const listing = await executeAtomQuery(
     appAtomRegistry,
     projectEnvironment.listEntries({
@@ -117,14 +114,15 @@ async function fileStillExists(
     }),
     { refresh: true, reportFailure: false, reportDefect: false },
   );
-  if (!AsyncResult.isSuccess(listing)) return null;
+  // A folder that cannot be read is no sign the file is gone.
+  if (!AsyncResult.isSuccess(listing)) return true;
   return listing.value.entries.some((entry) => entry.path === path);
 }
 
 /**
  * After a failed action, which may have moved some entries: each unsaved file at or below the path
- * saves again only if it is still where it was, or stays held, edits kept, until it is created
- * there again. A listing that cannot be read counts as gone.
+ * saves again only if it is still where it was, or stays held, edits kept, until a new file is
+ * created there.
  */
 async function settleFailure(
   workspace: FileEntryWorkspace,
@@ -133,16 +131,26 @@ async function settleFailure(
 ): Promise<void> {
   const { environmentId, cwd } = workspace;
   forgetFileReads(workspace);
-  // Files with unsaved edits, and files open in an editor that could write them again.
+  // Files with unsaved edits, and files open in an editor or a tab that could write them again.
+  const tabs = selectThreadRightPanelState(
+    useRightPanelStore.getState().byThreadKey,
+    workspace.threadRef,
+  ).surfaces.flatMap((surface) =>
+    surface.kind === "file" &&
+    surface.attachment === undefined &&
+    isAtOrBelow(surface.relativePath, path)
+      ? [surface.relativePath]
+      : [],
+  );
   const drafts = [
     ...new Set([
       ...listUnsavedProjectFiles(environmentId, cwd, (draft) => isAtOrBelow(draft, path)),
       ...openFileSaveTargets(savesAtOrBelow(workspace, path)).map((target) => target.relativePath),
+      ...tabs,
     ]),
   ];
   const gone: string[] = [];
-  for (const draft of drafts)
-    if ((await fileStillExists(workspace, draft)) !== true) gone.push(draft);
+  for (const draft of drafts) if (!(await fileStillExists(workspace, draft))) gone.push(draft);
   // Each gone file's own hold starts before the action's hold ends, so no save slips between.
   const retired = gone.map((draft) => {
     const holding = holdFileSaves(
@@ -188,7 +196,11 @@ export async function createFileEntry(
     { environmentId: workspace.environmentId, input: { cwd: workspace.cwd, ...input } },
     { reportFailure: false },
   );
-  if (!AsyncResult.isSuccess(result)) return failed(result.cause, resolve);
+  if (!AsyncResult.isSuccess(result)) {
+    forgetFileReads(workspace);
+    return failed(result.cause, resolve);
+  }
+  // A held draft may write into the new, empty file; a renamed-in file keeps its own contents.
   releaseRetired(workspace, result.value.relativePath);
   forgetFileReads(workspace);
   return { _tag: "done", value: result.value.relativePath };
@@ -232,7 +244,6 @@ export async function renameFileEntry(
   discardFileSaves(affected);
   useRightPanelStore.getState().moveFileSurfaces(workspace.threadRef, relativePath, to);
   release();
-  releaseRetired(workspace, to);
   forgetFileReads(workspace);
   return { _tag: "done", value: result.value };
 }

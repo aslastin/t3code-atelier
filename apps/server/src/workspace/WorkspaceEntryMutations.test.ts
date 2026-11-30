@@ -229,6 +229,12 @@ describe("WorkspaceEntryMutations", () => {
         "entry_exists",
       );
       assert.strictEqual(git(cwd, "show", ":staged.md"), "staged only\n");
+      // Where the repository ignores case, so does the check.
+      if (git(cwd, "config", "--bool", "core.ignorecase").trim() === "true")
+        assert.strictEqual(
+          yield* failure(service.rename({ cwd, relativePath: "a.md", newName: "STAGED.md" })),
+          "entry_exists",
+        );
       git(cwd, "reset", "-q", "--", "staged.md");
 
       // Two renames to one free name at once: the second finds the first's result.

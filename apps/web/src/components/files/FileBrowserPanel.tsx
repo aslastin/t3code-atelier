@@ -268,7 +268,8 @@ export default function FileBrowserPanel({
     projectEnvironment.renameEntry.permissionAtom(environmentId),
   );
   const entryWorkspace: FileEntryWorkspace | null =
-    threadRef && !hostFolder && canWriteEntries ? { environmentId, cwd, threadRef } : null;
+    // Not before the first listing: its rebuild of the tree would drop a name being typed.
+    threadRef && !hostFolder && canWriteEntries && ready ? { environmentId, cwd, threadRef } : null;
   // Set once the tree exists; the tree's own options call these handlers.
   const treeModelRef = useRef<ReturnType<typeof useFileTree>["model"] | null>(null);
   const pendingCreateRef = useRef<{
@@ -277,17 +278,32 @@ export default function FileBrowserPanel({
     readonly kind: "file" | "directory";
   } | null>(null);
   const treeEntryPath = (path: string, isFolder: boolean) => (isFolder ? `${path}/` : path);
-  // Renaming selects its row; that selection must not open the file and swap the tree away.
+  // Renaming selects its row; that selection must not open the file and swap the tree away, and
+  // must not stay behind either, or the next click on the row would not open it.
+  const withoutOpeningRenamedRow = (
+    model: ReturnType<typeof useFileTree>["model"],
+    start: () => void,
+  ) => {
+    const selectedBefore = new Set(model.getSelectedPaths());
+    syncingSelectionRef.current = true;
+    start();
+    // After the whole event: a microtask would run between our capture listener and the tree's.
+    setTimeout(() => {
+      for (const selected of model.getSelectedPaths())
+        if (!selectedBefore.has(selected)) model.getItem(selected)?.deselect();
+      syncingSelectionRef.current = false;
+    }, 0);
+  };
   const startRenamingRow = (
     model: ReturnType<typeof useFileTree>["model"],
     path: string,
     removeIfCanceled = false,
   ) => {
-    syncingSelectionRef.current = true;
-    queueMicrotask(() => {
-      syncingSelectionRef.current = false;
+    let started = false;
+    withoutOpeningRenamedRow(model, () => {
+      started = model.startRenaming(path, { removeIfCanceled });
     });
-    return model.startRenaming(path, { removeIfCanceled });
+    return started;
   };
 
   // Resolved after each tree sync, once a listing that arrived has reached the tree.
@@ -385,6 +401,8 @@ export default function FileBrowserPanel({
           const outcome = await renameFileEntry(workspace, sourcePath, name, messages);
           if (outcome._tag === "failed")
             showEntryError(gt("Couldn't rename {name}", { name: sourceName }), outcome.message);
+          // Its expanded rows listed the new name before it existed on disk.
+          else if (outcome._tag === "done" && isFolder) void load(destinationPath, true);
           else if (outcome._tag === "done" && outcome.value.vcsRenameUnrecorded)
             toastManager.add({
               type: "warning",
@@ -875,6 +893,10 @@ export default function FileBrowserPanel({
       onWheel={stopFollowingReveal}
       onPointerDown={stopFollowingReveal}
       onTouchStart={stopFollowingReveal}
+      // Atelier fork: F2 renames the focused row inside the tree, without opening it.
+      onKeyDownCapture={(event) => {
+        if (event.key === "F2" && entryWorkspace) withoutOpeningRenamedRow(model, () => undefined);
+      }}
       onKeyDown={(event) => {
         stopFollowingReveal();
         const isModPressed = isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
