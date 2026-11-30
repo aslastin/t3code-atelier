@@ -25,6 +25,11 @@ in `ATELIER.md` describes the path.
 1. Find the feature's issue in `aslastin/t3code-atelier`. If there is none, draft one with the
    fields of `.github/ISSUE_TEMPLATE/atelier-feature.yml`, show it to the user, and file it after
    they confirm. Discussions are for open-ended ideas, not for agreed work.
+
+   Every issue you draft for this repository, for a feature or not, names the priority label you
+   propose (`priority: high`, `priority: medium` or `priority: low`) and one line of why, so the
+   user confirms it with the text. "Working on the fork" in `ATELIER.md` defines the levels.
+
 2. Branch `atelier/<short-name>` from a fresh `origin/main`.
 3. Open the pull request against `aslastin/t3code-atelier` `main`, never upstream: pass
    `-R aslastin/t3code-atelier --base main` to `gh pr create`. Title it `feat(atelier): …`, put
