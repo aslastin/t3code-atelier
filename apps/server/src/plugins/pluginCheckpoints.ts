@@ -6,6 +6,7 @@ import {
   VcsCheckpointStorageError,
   VcsPluginChangedFilesOutput,
   VcsPluginOutputError,
+  VcsPluginRevisionFilesOutput,
   VcsUnsupportedOperationError,
   type CheckpointRef,
   type ReviewDiffChangeType,
@@ -14,6 +15,7 @@ import {
   type VcsPluginChangedFileStatus,
   type VcsPluginCheckpointStrategy,
 } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -32,6 +34,12 @@ const CHECKPOINT_TIMEOUT_MS = 120_000;
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const READ_FILE_MAX_BYTES = 50_000_000;
 export const CHANGED_FILES_MAX_BYTES = 5_000_000;
+/** Files of a revision move a turn's diff reads at most; each can cost a `readFile` per side. */
+export const REVISION_FILES_MAX = 500;
+const BASE_READ_CONCURRENCY = 8;
+// Tree ids only. Kept well under the two weeks Git keeps the unreferenced trees they name.
+const COMPARISON_CACHE_CAPACITY = 64;
+const COMPARISON_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
  * One line per failed strategy for the turn's note; the full error, with paths, goes to the log.
@@ -78,6 +86,20 @@ interface ChangedFile {
   readonly executable?: boolean;
   readonly symlink?: boolean;
 }
+
+type RevisionFile = VcsPluginRevisionFilesOutput["files"][number];
+
+/** The folders around `file`, nearest first. */
+const ancestors = (file: string) => {
+  const found: string[] = [];
+  for (let end = file.lastIndexOf("/"); end > 0; end = file.lastIndexOf("/", end - 1))
+    found.push(file.slice(0, end));
+  return found;
+};
+
+/** Whether `paths` holds `file` or a folder around it. */
+const listedIn = (paths: ReadonlySet<string>, file: string) =>
+  paths.has(file) || ancestors(file).some((folder) => paths.has(folder));
 
 interface CheckpointRecord {
   readonly strategy: VcsPluginCheckpointStrategy;
@@ -740,32 +762,78 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     );
   });
 
-  /** A shadow commit's index with the base content of `others` added where it lacks them. */
+  /**
+   * A shadow commit's tree with the base content of `others` and of the files the revision move
+   * changed added where it lacks them.
+   */
   const materialize = Effect.fn("pluginCheckpoints.materialize")(function* (
     location: Location,
     cwd: string,
     record: CheckpointRecord,
+    side: "from" | "to",
+    other: CheckpointRecord,
     others: ReadonlyArray<ChangedFile>,
+    between: ReadonlyArray<RevisionFile>,
   ) {
     const own = new Set((record.files ?? []).map((file) => file.path));
-    return yield* withIndex(location, (index) =>
-      Effect.gen(function* () {
-        yield* git(location, ["read-tree", record.revision], { index });
-        const entries: string[] = [];
-        for (const file of others) {
-          // A path the other side added did not exist at the shared base.
-          if (own.has(file.path) || file.status === "added") continue;
+    const otherStatuses = new Map((other.files ?? []).map((file) => [file.path, file.status]));
+    const moved = new Map(between.map((file) => [file.path, file]));
+    const candidates = new Map<string, ChangedFile>(others.map((file) => [file.path, file]));
+    for (const file of between)
+      if (!candidates.has(file.path))
+        candidates.set(file.path, { path: file.path, status: file.status });
+    const reads: ChangedFile[] = [];
+    for (const file of candidates.values()) {
+      // The snapshot's own copy wins, also for a path inside a folder it lists.
+      if (listedIn(own, file.path)) continue;
+      // Whether the path existed at this side's base: the revision move says so for the paths it
+      // changed; at every other path both bases agree, and the other side's status tells.
+      const change = moved.get(file.path);
+      const existed =
+        change === undefined
+          ? file.status !== "added"
+          : side === "from"
+            ? change.status !== "added"
+            : change.status !== "deleted";
+      if (existed) reads.push(file);
+    }
+    const reportedMode = (file: ChangedFile) => {
+      const change = moved.get(file.path);
+      const mode = side === "from" ? change?.fromMode : change?.toMode;
+      if (mode !== undefined) return mode;
+      if (file.symlink === undefined && file.executable === undefined) return undefined;
+      return file.symlink === true ? "120000" : file.executable === true ? "100755" : "100644";
+    };
+    // A file the other snapshot added has no base mode to report; without one from the plugin it
+    // keeps the mode that snapshot saved, as a guess would show a mode change nobody made.
+    const otherModes = yield* savedFiles(
+      location,
+      other.revision,
+      reads
+        .filter(
+          (file) => reportedMode(file) === undefined && otherStatuses.get(file.path) === "added",
+        )
+        .map((file) => file.path),
+    );
+    const entries = yield* Effect.forEach(
+      reads,
+      (file) =>
+        Effect.gen(function* () {
           const bytes = yield* readBaseFile(location, cwd, record.baseRevision!, file.path);
-          // A modified or deleted path existed at the base; an empty side would hide the change.
+          // The path existed at the base; an empty side would hide the change.
           if (bytes === null)
             return yield* unsupported(
               "diffCheckpoints",
               `${runner.label} could not read ${file.path} at its base revision.`,
             );
-          const mode =
-            file.symlink === true ? "120000" : file.executable === true ? "100755" : "100644";
-          entries.push(`${mode} ${yield* writeBlob(location, bytes)}\t${file.path}`);
-        }
+          const mode = reportedMode(file) ?? otherModes.get(file.path) ?? "100644";
+          return `${mode} ${yield* writeBlob(location, bytes)}\t${file.path}`;
+        }),
+      { concurrency: BASE_READ_CONCURRENCY },
+    );
+    return yield* withIndex(location, (index) =>
+      Effect.gen(function* () {
+        yield* git(location, ["read-tree", record.revision], { index });
         if (entries.length > 0)
           yield* git(location, ["update-index", "-z", "--index-info"], {
             index,
@@ -774,6 +842,170 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
         return (yield* git(location, ["write-tree"], { index })).trim();
       }),
     );
+  });
+
+  /** Files that differ between two revisions, repository-relative. */
+  const revisionFiles = Effect.fn("pluginCheckpoints.revisionFiles")(function* (
+    location: Location,
+    cwd: string,
+    fromRevision: string,
+    toRevision: string,
+  ) {
+    const output = yield* runner.runJson("revisionFiles", VcsPluginRevisionFilesOutput, {
+      cwd,
+      values: { repositoryRoot: location.root, fromRevision, toRevision },
+      timeoutMs: CHECKPOINT_TIMEOUT_MS,
+      maxOutputBytes: CHANGED_FILES_MAX_BYTES,
+    });
+    const outside = output.files.find((file) => !isRepositoryPath(file.path));
+    if (outside)
+      return yield* new VcsPluginOutputError({
+        operation: "revisionFiles",
+        kind,
+        detail: `"${outside.path}" is not a repository-relative path.`,
+      });
+    return output.files;
+  });
+
+  /** Modes of the files among `paths` that a shadow commit holds; folders are not files. */
+  const savedFiles = Effect.fnUntraced(function* (
+    location: Location,
+    revision: string,
+    paths: ReadonlyArray<string>,
+  ) {
+    const modes = new Map<string, string>();
+    for (let start = 0; start < paths.length; start += 500) {
+      const listed = yield* git(location, [
+        "--literal-pathspecs",
+        "ls-tree",
+        "--full-tree",
+        "-z",
+        revision,
+        "--",
+        ...paths.slice(start, start + 500),
+      ]);
+      // "<mode> <type> <object>\t<path>"
+      for (const entry of listed.split("\0")) {
+        const tab = entry.indexOf("\t");
+        const [mode, type] = entry.slice(0, tab).split(" ");
+        if (tab !== -1 && type === "blob") modes.set(entry.slice(tab + 1), mode!);
+      }
+    }
+    return modes;
+  });
+
+  /**
+   * The files among `files` a snapshot saved: it lists the path, or a new folder around it that
+   * holds it. A listed file never holds a path below it, whatever came there since.
+   */
+  const savedAmong = Effect.fnUntraced(function* (
+    location: Location,
+    record: CheckpointRecord,
+    files: ReadonlyArray<string>,
+  ) {
+    const statuses = new Map((record.files ?? []).map((entry) => [entry.path, entry.status]));
+    const saved = new Set<string>();
+    const inNewFolder: string[] = [];
+    for (const file of files) {
+      if (statuses.has(file)) saved.add(file);
+      else if (ancestors(file).some((folder) => statuses.get(folder) === "added"))
+        inNewFolder.push(file);
+    }
+    for (const file of (yield* savedFiles(location, record.revision, inNewFolder)).keys())
+      saved.add(file);
+    return saved;
+  });
+
+  const comparisons = new Map<
+    string,
+    { readonly trees: { readonly from: string; readonly to: string }; readonly at: number }
+  >();
+
+  /** Trees of two `changed-files` snapshots that compare path by path, or why they cannot. */
+  const compareChangedFiles = Effect.fn("pluginCheckpoints.compareChangedFiles")(function* (
+    location: Location,
+    cwd: string,
+    from: CheckpointRecord,
+    to: CheckpointRecord,
+    excludes: ReadonlyArray<string>,
+  ) {
+    // Paths never hold NUL, so it separates the parts unambiguously.
+    const describe = (record: CheckpointRecord) => [
+      record.revision,
+      record.baseRevision ?? "",
+      ...(record.files ?? []).map((file) => `${file.status}:${file.path}`),
+    ];
+    const key = NodeCrypto.createHash("sha256")
+      .update(
+        [
+          location.root,
+          location.scope,
+          ...excludes,
+          "\0",
+          ...describe(from),
+          "\0",
+          ...describe(to),
+        ].join("\0"),
+      )
+      .digest("hex");
+    const now = yield* Clock.currentTimeMillis;
+    const cached = comparisons.get(key);
+    if (cached !== undefined) {
+      comparisons.delete(key);
+      if (now - cached.at < COMPARISON_CACHE_TTL_MS) {
+        comparisons.set(key, cached);
+        return cached.trees;
+      }
+    }
+    let between: ReadonlyArray<RevisionFile> = [];
+    if (from.baseRevision !== to.baseRevision) {
+      const moved = `The ${runner.label} revision changed between these checkpoints`;
+      if (!runner.has("revisionFiles"))
+        return yield* unsupported("diffCheckpoints", `${moved}, so they cannot be compared.`);
+      const listed = yield* revisionFiles(location, cwd, from.baseRevision!, to.baseRevision!).pipe(
+        Effect.result,
+      );
+      if (listed._tag === "Failure") {
+        if (listed.failure._tag === "VcsProcessOutputLimitError")
+          return yield* unsupported(
+            "diffCheckpoints",
+            `${moved} in more files than the ${REVISION_FILES_MAX} a turn's diff compares, so they cannot be compared.`,
+          );
+        yield* Effect.logWarning("VCS plugin revision files failed", {
+          plugin: runner.label,
+          error: listed.failure,
+        });
+        return yield* unsupported("diffCheckpoints", `${moved}, so they cannot be compared.`);
+      }
+      // What came from elsewhere is not the turn's work, unless a snapshot also saved it.
+      const listedInScope = listed.success.filter((file) =>
+        inScope(file.path, location.scope, excludes),
+      );
+      const external = listedInScope.filter((file) => file.external === true).map((f) => f.path);
+      const [savedByFrom, savedByTo] = [
+        yield* savedAmong(location, from, external),
+        yield* savedAmong(location, to, external),
+      ];
+      between = listedInScope.filter(
+        (file) => file.external !== true || savedByFrom.has(file.path) || savedByTo.has(file.path),
+      );
+      if (between.length > REVISION_FILES_MAX)
+        return yield* unsupported(
+          "diffCheckpoints",
+          `${moved} in ${between.length.toLocaleString("en-US")} files, more than the ${REVISION_FILES_MAX} a turn's diff compares, so they cannot be compared.`,
+        );
+    }
+    // A path a nested scope took over since one snapshot is not compared, so never read.
+    const inScopeFiles = (record: CheckpointRecord) =>
+      (record.files ?? []).filter((file) => inScope(file.path, location.scope, excludes));
+    const trees = {
+      from: yield* materialize(location, cwd, from, "from", to, inScopeFiles(to), between),
+      to: yield* materialize(location, cwd, to, "to", from, inScopeFiles(from), between),
+    };
+    comparisons.set(key, { trees, at: now });
+    if (comparisons.size > COMPARISON_CACHE_CAPACITY)
+      comparisons.delete(comparisons.keys().next().value!);
+    return trees;
   });
 
   const requireRecord = Effect.fn("pluginCheckpoints.requireRecord")(function* (
@@ -799,6 +1031,7 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
         "diffCheckpoints",
         `The snapshots were taken with different strategies (\`${from.strategy}\`, then \`${to.strategy}\`), so they cannot be compared.`,
       );
+    const excludes = repositoryExcludes(location, input.excludePaths);
     if (from.strategy === "native") {
       // Said in the turn's note: a snapshot the plugin no longer reads is not an empty change.
       const patch = yield* nativeDiff(location, input.cwd, from.revision, to.revision).pipe(
@@ -806,7 +1039,6 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
           unsupported("diffCheckpoints", `${runner.label} could not read one of these snapshots.`),
         ),
       );
-      const excludes = repositoryExcludes(location, input.excludePaths);
       const kept = excludePatch(
         input.filePaths ? filterPatch(patch, new Set(input.filePaths)) : patch,
         excludes,
@@ -816,13 +1048,9 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     let fromTree = from.revision;
     let toTree = to.revision;
     if (from.strategy === "changed-files") {
-      if (from.baseRevision !== to.baseRevision)
-        return yield* unsupported(
-          "diffCheckpoints",
-          `The ${runner.label} revision changed between these checkpoints, so they cannot be compared.`,
-        );
-      fromTree = yield* materialize(location, input.cwd, from, to.files ?? []);
-      toTree = yield* materialize(location, input.cwd, to, from.files ?? []);
+      const trees = yield* compareChangedFiles(location, input.cwd, from, to, excludes);
+      fromTree = trees.from;
+      toTree = trees.to;
     }
     return yield* git(
       location,
@@ -837,7 +1065,7 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
         ...(input.ignoreWhitespace ? ["--ignore-all-space"] : []),
         fromTree,
         toTree,
-        ...diffPathspecs(input.filePaths ?? [], repositoryExcludes(location, input.excludePaths)),
+        ...diffPathspecs(input.filePaths ?? [], excludes),
       ],
       { maxOutputBytes: input.maxOutputBytes ?? CHECKPOINT_DIFF_MAX_OUTPUT_BYTES, truncate: true },
     ).pipe(
