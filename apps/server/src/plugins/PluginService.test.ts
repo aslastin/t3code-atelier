@@ -1344,6 +1344,18 @@ describe("ManifestVcsDriver", () => {
       });
       assert.include(nested, "+kept");
       assert.notInclude(nested, "nested/");
+
+      // A file a pull puts where the turn's new folder had a folder is not the turn's.
+      NodeFS.mkdirSync(`${repository}/new/sub`, { recursive: true });
+      NodeFS.writeFileSync(`${repository}/new/sub/owned`, "owned\n");
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("9") });
+      NodeFS.rmSync(`${repository}/new/sub`, { recursive: true });
+      moveRevision("base-9", { "new/sub": "upstream\n" });
+      NodeFS.writeFileSync(`${kite}/external`, "new/sub\n");
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("10") });
+      const pulled = yield* diff("9", "10");
+      assert.notInclude(pulled, "+upstream");
+      assert.include(pulled, "-owned");
     }).pipe(Effect.provide(layer), Effect.scoped),
   );
 

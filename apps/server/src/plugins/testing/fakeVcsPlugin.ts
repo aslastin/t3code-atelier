@@ -368,7 +368,8 @@ switch (command) {
     const [revision, file] = args;
     const dir = revisionDir(revision);
     const target = dir && path.join(dir, file);
-    if (!target || !fs.existsSync(target)) fail("no such file");
+    // lstat: a link whose target is gone still exists.
+    if (!target || !fs.lstatSync(target, { throwIfNoEntry: false })) fail("no such file");
     process.stdout.write(
       fs.lstatSync(target).isSymbolicLink() ? fs.readlinkSync(target) : fs.readFileSync(target),
     );
@@ -400,12 +401,14 @@ switch (command) {
       const is = after.has(file);
       if (was && is && mode(from, file) === mode(to, file) && bytes(from, file).equals(bytes(to, file)))
         continue;
+      // Modes are optional; like a plugin saving lookups, Kite leaves them out for external files.
+      const shown = !external.includes(file);
       files.push({
         path: file,
         status: !was ? "added" : !is ? "deleted" : "modified",
-        ...(was ? { fromMode: mode(from, file) } : {}),
-        ...(is ? { toMode: mode(to, file) } : {}),
-        ...(external.includes(file) ? { external: true } : {}),
+        ...(was && shown ? { fromMode: mode(from, file) } : {}),
+        ...(is && shown ? { toMode: mode(to, file) } : {}),
+        ...(shown ? {} : { external: true }),
       });
     }
     out({ files });

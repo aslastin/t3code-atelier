@@ -767,10 +767,12 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     cwd: string,
     record: CheckpointRecord,
     side: "from" | "to",
+    other: CheckpointRecord,
     others: ReadonlyArray<ChangedFile>,
     between: ReadonlyArray<RevisionFile>,
   ) {
     const own = new Set((record.files ?? []).map((file) => file.path));
+    const otherOwn = new Set((other.files ?? []).map((file) => file.path));
     const moved = new Map(between.map((file) => [file.path, file]));
     const candidates = new Map<string, ChangedFile>(others.map((file) => [file.path, file]));
     for (const file of between)
@@ -791,6 +793,22 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
             : change.status !== "deleted";
       if (existed) reads.push(file);
     }
+    const reportedMode = (file: ChangedFile) => {
+      const change = moved.get(file.path);
+      const mode = side === "from" ? change?.fromMode : change?.toMode;
+      if (mode !== undefined) return mode;
+      if (file.symlink === undefined && file.executable === undefined) return undefined;
+      return file.symlink === true ? "120000" : file.executable === true ? "100755" : "100644";
+    };
+    // Without a mode from the plugin, a file keeps the one the other snapshot saved it with: a
+    // guess there would show a mode change nobody made.
+    const otherModes = yield* savedFiles(
+      location,
+      other.revision,
+      reads
+        .filter((file) => reportedMode(file) === undefined && listedIn(otherOwn, file.path))
+        .map((file) => file.path),
+    );
     const entries = yield* Effect.forEach(
       reads,
       (file) =>
@@ -802,9 +820,7 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
               "diffCheckpoints",
               `${runner.label} could not read ${file.path} at its base revision.`,
             );
-          const mode =
-            (side === "from" ? moved.get(file.path)?.fromMode : moved.get(file.path)?.toMode) ??
-            (file.symlink === true ? "120000" : file.executable === true ? "100755" : "100644");
+          const mode = reportedMode(file) ?? otherModes.get(file.path) ?? "100644";
           return `${mode} ${yield* writeBlob(location, bytes)}\t${file.path}`;
         }),
       { concurrency: BASE_READ_CONCURRENCY },
@@ -845,6 +861,33 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     return output.files;
   });
 
+  /** Modes of the files among `paths` that a shadow commit holds; folders are not files. */
+  const savedFiles = Effect.fnUntraced(function* (
+    location: Location,
+    revision: string,
+    paths: ReadonlyArray<string>,
+  ) {
+    const modes = new Map<string, string>();
+    for (let start = 0; start < paths.length; start += 500) {
+      const listed = yield* git(location, [
+        "--literal-pathspecs",
+        "ls-tree",
+        "--full-tree",
+        "-z",
+        revision,
+        "--",
+        ...paths.slice(start, start + 500),
+      ]);
+      // "<mode> <type> <object>\t<path>"
+      for (const entry of listed.split("\0")) {
+        const tab = entry.indexOf("\t");
+        const [mode, type] = entry.slice(0, tab).split(" ");
+        if (tab !== -1 && type === "blob") modes.set(entry.slice(tab + 1), mode!);
+      }
+    }
+    return modes;
+  });
+
   /**
    * Whether a snapshot saved `file`: it lists the path, or a new folder around it that holds it.
    * A listed file never holds a path below it, whatever came there since.
@@ -855,16 +898,7 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       if (statuses.has(file)) return true;
       for (let end = file.lastIndexOf("/"); end > 0; end = file.lastIndexOf("/", end - 1)) {
         if (statuses.get(file.slice(0, end)) !== "added") continue;
-        const saved = yield* git(location, [
-          "ls-tree",
-          "--full-tree",
-          "--name-only",
-          "-z",
-          record.revision,
-          "--",
-          file,
-        ]);
-        return saved.split("\0").includes(file);
+        return (yield* savedFiles(location, record.revision, [file])).has(file);
       }
       return false;
     });
@@ -954,8 +988,8 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     const inScopeFiles = (record: CheckpointRecord) =>
       (record.files ?? []).filter((file) => inScope(file.path, location.scope, excludes));
     const trees = {
-      from: yield* materialize(location, cwd, from, "from", inScopeFiles(to), between),
-      to: yield* materialize(location, cwd, to, "to", inScopeFiles(from), between),
+      from: yield* materialize(location, cwd, from, "from", to, inScopeFiles(to), between),
+      to: yield* materialize(location, cwd, to, "to", from, inScopeFiles(from), between),
     };
     comparisons.set(key, { trees, at: now });
     if (comparisons.size > COMPARISON_CACHE_CAPACITY)
