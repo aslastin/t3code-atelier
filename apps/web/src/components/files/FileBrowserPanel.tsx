@@ -484,11 +484,23 @@ export default function FileBrowserPanel({
         ]
       : [];
 
+  // Renaming closes the search, and a row only the search supplied would go with it, so the
+  // row's folders are read into the tree first.
+  const startRename = useStableCallback(async (path: string, isDirectory: boolean) => {
+    const segments = path.split("/");
+    const folders = segments.map((_, index) => segments.slice(0, index).join("/"));
+    if (!folders.every((folder) => isListed(folder))) {
+      await loadFileAncestors(path, load, { signal: new AbortController().signal });
+      await new Promise<void>((resolve) => treeSyncWaitersRef.current.push(resolve));
+    }
+    const model = treeModelRef.current;
+    if (model) startRenamingRow(model, treeEntryPath(path, isDirectory));
+  });
+
   const runEntryAction = (action: EntryAction, path: string, isDirectory: boolean) => {
     if (action === "new-file" || action === "new-folder")
       void startCreate(path, action === "new-file" ? "file" : "directory");
-    else if (action === "rename" && treeModelRef.current)
-      startRenamingRow(treeModelRef.current, treeEntryPath(path, isDirectory));
+    else if (action === "rename") void startRename(path, isDirectory);
     else void deleteEntry(path, isDirectory ? "directory" : "file");
   };
 

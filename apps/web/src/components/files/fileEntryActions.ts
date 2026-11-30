@@ -26,6 +26,7 @@ import {
 } from "./fileSaveSessions";
 import {
   clearProjectFileQueryData,
+  confirmProjectFileQueryData,
   getUnsavedProjectFileQueryData,
   listUnsavedProjectFiles,
   setProjectFileQueryData,
@@ -227,23 +228,35 @@ export async function renameFileEntry(
     return failed(result.cause, resolve);
   }
   const to = result.value.relativePath;
-  // Unsaved edits move with their files, and the editors there save them to the new path.
+  // Unsaved edits, typed while the rename ran, move with their files.
+  const moved: Array<{ readonly path: string; readonly contents: string }> = [];
   for (const path of listUnsavedProjectFiles(environmentId, cwd, (path) =>
     isAtOrBelow(path, relativePath),
   )) {
     const unsaved = getUnsavedProjectFileQueryData(environmentId, cwd, path);
     clearProjectFileQueryData(environmentId, cwd, path);
-    if (unsaved)
-      setProjectFileQueryData(
-        environmentId,
-        cwd,
-        `${to}${path.slice(relativePath.length)}`,
-        unsaved.contents,
-      );
+    if (!unsaved) continue;
+    const movedPath = `${to}${path.slice(relativePath.length)}`;
+    setProjectFileQueryData(environmentId, cwd, movedPath, unsaved.contents);
+    moved.push({ path: movedPath, contents: unsaved.contents });
   }
   discardFileSaves(affected);
   useRightPanelStore.getState().moveFileSurfaces(workspace.threadRef, relativePath, to);
   release();
+  // Written here rather than by an editor at the new path: a rendered preview, such as an
+  // `.html` file's, has none. An editor's later, newer save queues behind this one.
+  await Promise.all(
+    moved.map(async ({ path, contents }) => {
+      const written = await runAtomCommand(
+        appAtomRegistry,
+        projectEnvironment.writeFile,
+        { environmentId, input: { cwd, relativePath: path, contents } },
+        { reportFailure: false },
+      );
+      if (AsyncResult.isSuccess(written))
+        confirmProjectFileQueryData(environmentId, cwd, path, contents);
+    }),
+  );
   forgetFileReads(workspace);
   return { _tag: "done", value: result.value };
 }
