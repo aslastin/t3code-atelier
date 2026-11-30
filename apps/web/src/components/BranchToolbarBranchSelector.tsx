@@ -3,6 +3,7 @@ import { contextMenuSourceOf } from "../contextMenuSource";
 import { ComposerContextLabel } from "./ComposerContextLabel";
 import { useVcsPlugin, VcsKindIcon } from "./VcsKindIcon";
 import { vcsAllows } from "@t3tools/client-runtime/state/vcs-capabilities";
+import { changeRequestOpensInBrowser } from "@t3tools/client-runtime/change-request-links";
 import { useRightPanelStore } from "../rightPanelStore";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -321,7 +322,8 @@ export function BranchToolbarBranchSelector({
     canChangeThreadBranch &&
     prReference &&
     onCheckoutPullRequestRequest &&
-    vcsAllows(branchStatusQuery.data, "pullRequest")
+    vcsAllows(branchStatusQuery.data, "pullRequestCheckout") &&
+    !changeRequestOpensInBrowser(prReference, branchStatusQuery.data?.sourceControlProvider?.kind)
       ? `__checkout_pull_request__:${prReference}`
       : null;
   // A VCS plugin starts no branch in place and cannot switch one: only its worktrees are offered.

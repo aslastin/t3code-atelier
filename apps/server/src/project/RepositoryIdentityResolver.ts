@@ -13,8 +13,10 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Stream from "effect/Stream";
 
 import * as ProcessRunner from "../processRunner.ts";
+import { recognizeGitRemote } from "../plugins/recognizeRemoteForVcs.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { explicitBareRepositoryEnv, unsetInheritedRepositoryEnv } from "../vcs/VcsProcess.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -29,6 +31,13 @@ export interface RepositoryIdentityResolverOptions {
   readonly refine?: (
     identity: RepositoryIdentity,
   ) => Effect.Effect<RepositoryIdentity, SourceControlProviderError>;
+  /**
+   * Atelier fork: asked first, for a repository of a VCS that is not Git, as a VCS plugin's.
+   * Undefined leaves the folder to Git.
+   */
+  readonly foreign?: (cwd: string) => Effect.Effect<RepositoryIdentity | null | undefined>;
+  /** Atelier fork: emits when plugins change, which can change any repository's host. */
+  readonly invalidations?: Stream.Stream<void>;
 }
 
 export class RepositoryIdentityResolver extends Context.Service<
@@ -213,13 +222,25 @@ const sshResolvedRemoteUrl = Effect.fn("RepositoryIdentityResolver.sshResolvedRe
   },
 );
 
+// Atelier fork: a host plugin claims the remote as it is written and keys it by its own web
+// address, so an SSH alias resolved to another host name would key it apart from its links.
+function repositoryKeyOf(remoteUrl: string, keyUrl: string): string {
+  const kind = recognizeGitRemote(remoteUrl)?.kind;
+  const pluginHost = kind === undefined ? undefined : sourceControlDefinitions.find(kind);
+  return (
+    (pluginHost?.changeRequestsOpenInBrowser === true
+      ? pluginHost.repositoryKeyFromRemoteUrl?.(remoteUrl)
+      : null) ?? sourceControlDefinitions.repositoryKeyFromRemote(keyUrl)
+  );
+}
+
 function buildRepositoryOrigin(
   originUrl: string | undefined,
   originKeyUrl: string | undefined,
   canonicalKey: string,
 ): RepositoryIdentity["origin"] {
   if (!originUrl) return undefined;
-  const originKey = sourceControlDefinitions.repositoryKeyFromRemote(originKeyUrl ?? originUrl);
+  const originKey = repositoryKeyOf(originUrl, originKeyUrl ?? originUrl);
   if (originKey === canonicalKey) return undefined;
   const displayName = repositoryPathOf(originKey, originUrl);
   return { canonicalKey: originKey, remoteUrl: originUrl, ...(displayName ? { displayName } : {}) };
@@ -233,8 +254,8 @@ function buildRepositoryIdentity(input: {
   readonly originKeyUrl: string | undefined;
   readonly rootPath: string;
 }): RepositoryIdentity {
-  const canonicalKey = sourceControlDefinitions.repositoryKeyFromRemote(input.keyUrl);
-  const sourceControlProvider = sourceControlDefinitions.recognizeRemote(input.remoteUrl);
+  const sourceControlProvider = recognizeGitRemote(input.remoteUrl);
+  const canonicalKey = repositoryKeyOf(input.remoteUrl, input.keyUrl);
   const repositoryPath = repositoryPathOf(canonicalKey, input.remoteUrl);
   const repositoryPathSegments = repositoryPath.split("/").filter((segment) => segment.length > 0);
   const [owner] = repositoryPathSegments;
@@ -442,8 +463,36 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
     { capacity: cacheCapacity, timeToLive },
   );
 
+  const foreign = options.foreign;
+  const foreignIdentityCache = yield* Cache.makeWith<string, RepositoryIdentity | null | undefined>(
+    (cwd) => foreign?.(cwd) ?? Effect.undefined,
+    {
+      capacity: cacheCapacity,
+      // "Not this VCS's" is as short-lived as "no identity": a plugin may be imported meanwhile.
+      timeToLive: Exit.match({
+        onSuccess: (value) =>
+          value == null ? DEFAULT_NEGATIVE_CACHE_TTL : DEFAULT_POSITIVE_CACHE_TTL,
+        onFailure: () => Duration.zero,
+      }),
+    },
+  );
+
+  if (options.invalidations !== undefined)
+    yield* Stream.runForEach(options.invalidations, () =>
+      Effect.all([
+        Cache.invalidateAll(foreignIdentityCache),
+        Cache.invalidateAll(repositoryRootCache),
+        Cache.invalidateAll(repositoryIdentityCache),
+      ]),
+    ).pipe(Effect.forkScoped);
+
   const resolve: RepositoryIdentityResolver["Service"]["resolve"] = Effect.fnUntraced(
     function* (cwd, options) {
+      if (foreign !== undefined) {
+        if (options?.refresh) yield* Cache.invalidate(foreignIdentityCache, cwd);
+        const identity = yield* Cache.get(foreignIdentityCache, cwd);
+        if (identity !== undefined) return identity;
+      }
       if (options?.refresh) yield* Cache.invalidate(repositoryRootCache, cwd);
       const cacheKey = yield* Cache.get(repositoryRootCache, cwd);
       if (cacheKey === null) return null;

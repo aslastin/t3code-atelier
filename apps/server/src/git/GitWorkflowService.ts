@@ -25,7 +25,6 @@ import {
   type GitPreparePullRequestThreadResult,
   type GitPullRequestRefInput,
   type VcsPullResult,
-  type VcsRemoveWorktreeInput,
   type GitResolvePullRequestResult,
   type GitRunStackedActionInput,
   type GitRunStackedActionResult,
@@ -44,8 +43,10 @@ import {
   toRemoteStatusPart,
 } from "@t3tools/shared/git";
 import { pluginMarksBeforeGit, VcsPluginDrivers } from "../plugins/VcsPluginDrivers.ts";
-import type { VcsWorkflowOps } from "../vcs/VcsDriver.ts";
+import type { RemoveWorktreeRequest, VcsWorkflowOps } from "../vcs/VcsDriver.ts";
 import * as GitManager from "./GitManager.ts";
+import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
+import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { makeListWorktrees } from "../vcs/listWorktrees.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
@@ -178,7 +179,7 @@ export class GitWorkflowService extends Context.Service<
       remoteName: string,
     ) => Effect.Effect<string | null, VcsWorkflowCommandError>;
     readonly removeWorktree: (
-      input: VcsRemoveWorktreeInput,
+      input: RemoveWorktreeRequest,
     ) => Effect.Effect<void, VcsWorkflowCommandError>;
     readonly pruneWorktrees: (input: {
       readonly cwd: string;
@@ -288,21 +289,68 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
   handle: DriverHandle,
   input: GitRunStackedActionInput,
   options: GitManager.GitRunStackedActionOptions | undefined,
-  writeCommitMessage: GitManager.GitManager["Service"]["writeCommitMessage"],
+  gitManager: Pick<
+    GitManager.GitManager["Service"],
+    "writeCommitMessage" | "writePullRequestContent"
+  >,
+  changeRequests: PluginChangeRequests["Service"] | undefined,
 ) {
   const { action, cwd } = input;
-  if (action === "create_pr" || action === "commit_push_pr") {
+  const { writeCommitMessage } = gitManager;
+  const opensChangeRequest = action === "create_pr" || action === "commit_push_pr";
+  // A change request needs a host plugin that serves the repository and can create one.
+  const host = opensChangeRequest
+    ? yield* changeRequests?.host(cwd, { refresh: true }) ?? Effect.succeed(null)
+    : null;
+  if (opensChangeRequest && (changeRequests === undefined || host?.creates !== true))
     return yield* unsupported(handle, "create_pr");
-  }
   const ops = handle.driver.workflow;
-  const commit = action === "push" ? undefined : ops?.commit;
-  const push = action === "commit" ? undefined : ops?.push;
+  const commitsOnly = action === "commit";
+  const commit = action === "push" || action === "create_pr" ? undefined : ops?.commit;
+  // "Create PR" pushes only what is not pushed yet.
+  const initial = opensChangeRequest ? yield* driverStatus(handle, { cwd }) : null;
+  const needsPush =
+    action !== "create_pr" || initial === null || !initial.hasUpstream || initial.aheadCount > 0;
+  const push = commitsOnly || !needsPush ? undefined : ops?.push;
   const createBranch = input.featureBranch ? ops?.createBranch : undefined;
   // Check the whole request before committing anything on a driver that cannot push.
-  if (input.featureBranch && (!createBranch || action === "push"))
+  if (input.featureBranch && (!createBranch || action === "push" || action === "create_pr"))
     return yield* unsupported(handle, "featureBranch");
-  if (action !== "push" && !commit) return yield* unsupported(handle, "commit");
-  if (action !== "commit" && !push) return yield* unsupported(handle, "push");
+  if (action !== "push" && action !== "create_pr" && !commit)
+    return yield* unsupported(handle, "commit");
+  if (!commitsOnly && needsPush && !push) return yield* unsupported(handle, "push");
+  // A change request with no base branch, or from the base branch, is refused before anything
+  // is committed or pushed, unless the branch's one is already open. An action that starts a
+  // branch of its own leaves the base branch, so only an unknown one stops it.
+  if (opensChangeRequest && changeRequests !== undefined) {
+    const head = createBranch ? null : (yield* driverStatus(handle, { cwd })).refName;
+    const base = yield* changeRequests.defaultBranch(cwd);
+    const unknownBase =
+      "The repository's default branch is unknown, so there is no branch to merge into.";
+    const blocked = createBranch
+      ? base === null
+        ? unknownBase
+        : null
+      : head === null
+        ? "Check out a branch first."
+        : base === null
+          ? unknownBase
+          : base === head
+            ? `${base} is the base branch. Check out a feature branch first.`
+            : null;
+    if (
+      blocked !== null &&
+      (head === null ||
+        (yield* changeRequests.find({ cwd, branch: head, refresh: true }))?.state !== "open")
+    )
+      return yield* new GitCommandError({
+        vcs: handle.kind,
+        operation: `${handle.kind}.createChangeRequest`,
+        command: "createChangeRequest",
+        cwd,
+        detail: blocked,
+      });
+  }
   // Refused before a branch is started, so a failed request leaves the checkout as it was.
   if (commit && input.filePaths && handle.driver.capabilities?.supportsPartialCommit === false)
     return yield* unsupported(handle, "commit selected files");
@@ -322,14 +370,15 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
 
   const context = { action, cwd, actionId: options?.actionId ?? input.actionId };
   const reporter = options?.progressReporter;
-  const phases: Array<"branch" | "commit" | "push"> = [];
+  const phases: Array<"branch" | "commit" | "push" | "pr"> = [];
   if (createBranch) phases.push("branch");
   if (commit) phases.push("commit");
   if (push) phases.push("push");
+  if (opensChangeRequest) phases.push("pr");
   if (reporter) yield* reporter.publish({ ...context, kind: "action_started", phases });
   const skipped = { status: "skipped_not_requested" } as const;
   const runPhase = <A, E extends { readonly message: string }>(
-    phase: "branch" | "commit" | "push",
+    phase: "branch" | "commit" | "push" | "pr",
     effect: Effect.Effect<A, E>,
   ) =>
     reporter
@@ -341,6 +390,28 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
         )
       : effect;
 
+  const selected = input.filePaths ? new Set(input.filePaths) : null;
+  type ChangedFile = VcsStatusResult["workingTree"]["files"][number];
+  const selectedFiles = (status: VcsStatusResult) =>
+    status.workingTree.files.filter((file) => selected === null || selected.has(file.path));
+  // What the action commits, read once before it is committed: the commit message is written
+  // from it, and so is a change request opened by the same action, which has no other diff.
+  let changes: { readonly summary: string; readonly patch: string } | undefined;
+  const describeChanges = Effect.fnUntraced(function* (files: ReadonlyArray<ChangedFile>) {
+    if (changes !== undefined) return changes;
+    // The files to describe are always named, so a diff that takes a file list gets one.
+    const patch = yield* (
+      ops?.workingDiff?.({ cwd, filePaths: files.map((file) => file.path) }) ?? Effect.succeed("")
+    ).pipe(Effect.orElseSucceed(() => ""));
+    changes = {
+      summary: files
+        .map((file) => `${file.path} (+${file.insertions} -${file.deletions})`)
+        .join("\n"),
+      patch,
+    };
+    return changes;
+  });
+
   // The message, and for a new branch its name, written as for Git from what the driver says
   // changed. Null when nothing selected changed.
   const writeMessage = Effect.fn("GitWorkflowService.writeDriverCommitMessage")(function* (
@@ -348,15 +419,16 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
   ) {
     const typed = input.commitMessage?.trim();
     const status = yield* driverStatus(handle, { cwd });
-    const selected = input.filePaths ? new Set(input.filePaths) : null;
-    const files = status.workingTree.files.filter(
-      (file) => selected === null || selected.has(file.path),
-    );
+    const files = selectedFiles(status);
     if (files.length === 0) return null;
     // Checked before a branch is started: a plugin may list every file one per line.
     if (includeBranch && files.some((file) => /[\r\n]/.test(file.path)))
       return yield* unsupported(handle, "commit a file whose name has a line break");
-    if (typed) return { commitMessage: typed };
+    // A typed message needs no diff, but the change request this action opens still does.
+    if (typed) {
+      if (opensChangeRequest) yield* describeChanges(files);
+      return { commitMessage: typed };
+    }
     if (reporter)
       yield* reporter.publish({
         ...context,
@@ -364,10 +436,7 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
         phase: includeBranch ? "branch" : "commit",
         label: "Generating commit message...",
       });
-    // The files to describe are always named, so a diff that takes a file list gets one.
-    const patch = yield* (
-      ops?.workingDiff?.({ cwd, filePaths: files.map((file) => file.path) }) ?? Effect.succeed("")
-    ).pipe(Effect.orElseSucceed(() => ""));
+    const { summary, patch } = yield* describeChanges(files);
     const subjects = yield* (
       ops?.recentCommitSubjects?.({ cwd }) ?? Effect.succeed<ReadonlyArray<string>>([])
     ).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
@@ -376,9 +445,7 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
       threadId: input.threadId,
       projectId: input.projectId,
       branch: status.refName,
-      summary: files
-        .map((file) => `${file.path} (+${file.insertions} -${file.deletions})`)
-        .join("\n"),
+      summary,
       patch,
       subjects,
       includeBranch,
@@ -415,26 +482,146 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
         }),
       )
     : skipped;
-  const result: GitRunStackedActionResult = {
-    action,
-    branch,
-    commit: commit
+  // Read after the branch is made: a plugin may name it otherwise than asked.
+  const meant = !opensChangeRequest
+    ? null
+    : branch.status === "created"
+      ? (yield* driverStatus(handle, { cwd })).refName
+      : (initial?.refName ?? null);
+  const committed: GitRunStackedActionResult["commit"] = commit
+    ? yield* runPhase(
+        "commit",
+        Effect.gen(function* () {
+          const message = prepared ?? (yield* writeMessage(false));
+          if (message === null) return { status: "skipped_no_changes" as const };
+          return yield* commit({
+            cwd,
+            commitMessage: message.commitMessage,
+            filePaths: input.filePaths,
+          });
+        }),
+      )
+    : skipped;
+  // A change request is for the branch the action began on, or the one it made: another one
+  // checked out since is neither pushed nor opened in its place. Compared as the checkout
+  // names a branch, not as a push prints it.
+  const moved = (now: string | null) =>
+    meant === null || now === meant
+      ? null
+      : new GitCommandError({
+          vcs: handle.kind,
+          operation: `${handle.kind}.createChangeRequest`,
+          command: "createChangeRequest",
+          cwd,
+          detail: `${now ?? "Another revision"} was checked out during this action, which began on ${meant}. Check out ${meant}, then try again.`,
+        });
+  if (push && meant !== null) {
+    const left = moved((yield* driverStatus(handle, { cwd })).refName);
+    if (left !== null) return yield* left;
+  }
+  const pushed: GitRunStackedActionResult["push"] = push
+    ? yield* runPhase("push", push({ cwd }))
+    : skipped;
+  const terms = sourceControlDefinitions.get(host?.provider.kind ?? "unknown").changeRequest;
+  const pr: GitRunStackedActionResult["pr"] =
+    opensChangeRequest && changeRequests !== undefined
       ? yield* runPhase(
-          "commit",
+          "pr",
           Effect.gen(function* () {
-            const message = prepared ?? (yield* writeMessage(false));
-            if (message === null) return { status: "skipped_no_changes" as const };
-            return yield* commit({
+            const status = yield* driverStatus(handle, { cwd });
+            const headBranch = status.refName;
+            if (headBranch === null)
+              return yield* new GitCommandError({
+                vcs: handle.kind,
+                operation: `${handle.kind}.createChangeRequest`,
+                command: "createChangeRequest",
+                cwd,
+                detail: `Check out a branch to create ${terms.shortLabelWithArticle}.`,
+              });
+            const left = moved(headBranch);
+            if (left !== null) return yield* left;
+            // Asked of the repository the push went to: a remote changed since is refused.
+            const existing = yield* changeRequests.find({
               cwd,
-              commitMessage: message.commitMessage,
-              filePaths: input.filePaths,
+              branch: headBranch,
+              refresh: true,
+              ...(host === null ? {} : { repository: host.repository }),
+            });
+            if (existing?.state === "open")
+              return {
+                status: "opened_existing" as const,
+                url: existing.url,
+                number: existing.number,
+                baseBranch: existing.baseRef,
+                headBranch: existing.headRef,
+                title: existing.title,
+              };
+            const baseBranch = yield* changeRequests.defaultBranch(cwd);
+            if (baseBranch === null || baseBranch === headBranch)
+              return yield* new GitCommandError({
+                vcs: handle.kind,
+                operation: `${handle.kind}.createChangeRequest`,
+                command: "createChangeRequest",
+                cwd,
+                detail:
+                  baseBranch === null
+                    ? `The repository's default branch is unknown, so ${terms.shortLabelWithArticle} has no branch to merge into.`
+                    : `${baseBranch} is the base branch. Check out a feature branch to create ${terms.shortLabelWithArticle}.`,
+              });
+            if (reporter)
+              yield* reporter.publish({
+                ...context,
+                kind: "phase_started",
+                phase: "pr",
+                label: `Generating ${terms.shortLabel} content...`,
+              });
+            const subjects = yield* (
+              ops?.recentCommitSubjects?.({ cwd }) ?? Effect.succeed<ReadonlyArray<string>>([])
+            ).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+            const content = yield* gitManager.writePullRequestContent({
+              cwd,
+              threadId: input.threadId,
+              projectId: input.projectId,
+              baseBranch,
+              headBranch,
+              subjects,
+              ...(changes === undefined
+                ? {}
+                : { diffSummary: changes.summary, diffPatch: changes.patch }),
+            });
+            if (reporter)
+              yield* reporter.publish({
+                ...context,
+                kind: "phase_started",
+                phase: "pr",
+                label: `Creating ${terms.singular}...`,
+              });
+            return yield* changeRequests.create({
+              cwd,
+              branch: headBranch,
+              baseBranch,
+              ...content,
+              ...(host === null ? {} : { repository: host.repository }),
             });
           }),
         )
-      : skipped,
-    push: push ? yield* runPhase("push", push({ cwd })) : skipped,
-    pr: skipped,
-    toast: { title: "Done", cta: { kind: "none" } },
+      : skipped;
+  const opened = pr.status === "created" || pr.status === "opened_existing";
+  const result: GitRunStackedActionResult = {
+    action,
+    branch,
+    commit: committed,
+    push: pushed,
+    pr,
+    toast: opened
+      ? {
+          title: `${pr.status === "created" ? "Created" : "Opened"} ${terms.shortLabel}${pr.number ? ` #${pr.number}` : ""}`,
+          ...(pr.title ? { description: pr.title } : {}),
+          cta: pr.url
+            ? { kind: "open_pr", label: `View ${terms.shortLabel}`, url: pr.url }
+            : { kind: "none" },
+        }
+      : { title: "Done", cta: { kind: "none" } },
   };
   if (reporter) yield* reporter.publish({ ...context, kind: "action_finished", result });
   return result;
@@ -448,6 +635,93 @@ export const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const plugins = Option.getOrUndefined(yield* Effect.serviceOption(VcsPluginDrivers));
+  // Atelier fork: a VCS plugin's repository gets its host and change request from a host plugin.
+  const changeRequests = Option.getOrUndefined(yield* Effect.serviceOption(PluginChangeRequests));
+
+  const withHost = Effect.fnUntraced(function* <A extends VcsStatusLocalResult>(
+    handle: DriverHandle,
+    cwd: string,
+    status: A,
+  ) {
+    const local = withCapabilities(handle, status);
+    if (changeRequests === undefined) return local;
+    if (handle.kind === GIT_VCS_KIND) {
+      // Git's own status names its host; a host plugin without `createChangeRequest` cannot
+      // open a change request, which the client learns here.
+      const creates =
+        local.sourceControlProvider === undefined
+          ? undefined
+          : changeRequests.hostCreates(local.sourceControlProvider.kind);
+      if (creates !== false || local.capabilities === undefined) return local;
+      // Status names the host of the branch's remote; a create goes to the one `origin` names,
+      // which may be a host that can open one.
+      const destination = yield* changeRequests.host(cwd);
+      return destination !== null && changeRequests.hostCreates(destination.provider.kind) !== false
+        ? local
+        : { ...local, capabilities: { ...local.capabilities, supportsChangeRequests: false } };
+    }
+    if (!(yield* changeRequests.handles(cwd))) return local;
+    const host = yield* changeRequests.host(cwd);
+    if (host === null) return local;
+    return {
+      ...local,
+      // A host was found through one of the repository's remotes, whatever its status left out.
+      hasPrimaryRemote: true,
+      sourceControlProvider: host.provider,
+      ...(local.capabilities === undefined
+        ? {}
+        : { capabilities: { ...local.capabilities, supportsChangeRequests: host.creates } }),
+    };
+  });
+
+  /** The remote part of a plugin's status, with the branch's change request from its host. */
+  const withChangeRequest = Effect.fnUntraced(function* (cwd: string, status: VcsStatusResult) {
+    const branch = status.refName;
+    if (changeRequests === undefined || branch === null) return status;
+    if (!(yield* changeRequests.handles(cwd))) return status;
+    const host = yield* changeRequests.host(cwd);
+    if (host === null) return status;
+    const found = yield* changeRequests.find({ cwd, branch }).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("VCS plugin change request lookup failed", {
+          provider: error.provider,
+          detail: error.detail,
+        }).pipe(Effect.as(null)),
+      ),
+    );
+    // As a Git lookup does: a state other than the one last seen is synced to its threads now.
+    if (found !== null) yield* gitManager.notePullRequestState(found);
+    // As for Git: a merged or closed match on the default branch is old history, not its own.
+    const pr =
+      found === null || (status.isDefaultRef && found.state !== "open")
+        ? null
+        : {
+            number: found.number,
+            title: found.title,
+            url: found.url,
+            baseRef: found.baseRef,
+            headRef: found.headRef,
+            state: found.state,
+            updatedAt: found.updatedAt,
+          };
+    return {
+      ...status,
+      pr,
+      // The plugin cannot count a branch's commits beyond the default one; any other branch
+      // may hold work to open a change request for.
+      ...(host.creates && status.aheadOfDefaultCount === undefined
+        ? {
+            aheadOfDefaultCount: status.isDefaultRef
+              ? status.aheadCount
+              : Math.max(status.aheadCount, 1),
+          }
+        : {}),
+    };
+  });
+  const pluginStatus = (handle: DriverHandle, input: VcsStatusInput) =>
+    driverStatus(handle, input).pipe(
+      Effect.flatMap((status) => withChangeRequest(input.cwd, status)),
+    );
 
   // Nested projects and path aliases must share the checkout's branch-mutation lease.
   const withCheckoutLease = <A, E, R>(rootPath: string, effect: Effect.Effect<A, E, R>) =>
@@ -614,8 +888,8 @@ export const make = Effect.gen(function* () {
       if (!handle) return nonRepositoryStatus();
       const status = yield* handle.kind === GIT_VCS_KIND
         ? gitManager.status(input)
-        : driverStatus(handle, input);
-      return withCapabilities(handle, status);
+        : pluginStatus(handle, input);
+      return yield* withHost(handle, input.cwd, status);
     }),
     localStatus: Effect.fn("GitWorkflowService.localStatus")(function* (input, options) {
       const handle = yield* detectWorkflow("GitWorkflowService.localStatus", input.cwd);
@@ -623,7 +897,7 @@ export const make = Effect.gen(function* () {
       const local = yield* handle.kind === GIT_VCS_KIND
         ? gitManager.localStatus(input, options)
         : Effect.map(driverStatus(handle, input), toLocalStatusPart);
-      return withCapabilities(handle, local);
+      return yield* withHost(handle, input.cwd, local);
     }),
     vcsKind: Effect.fn("GitWorkflowService.vcsKind")(function* (cwd) {
       return (yield* detectWorkflow("GitWorkflowService.vcsKind", cwd))?.kind ?? null;
@@ -681,7 +955,7 @@ export const make = Effect.gen(function* () {
       if (!handle) return null;
       return yield* handle.kind === GIT_VCS_KIND
         ? gitManager.remoteStatus(input, options)
-        : Effect.map(driverStatus(handle, input), toRemoteStatusPart);
+        : Effect.map(pluginStatus(handle, input), toRemoteStatusPart);
     }),
     invalidateLocalStatus: gitManager.invalidateLocalStatus,
     invalidateRemoteStatus: gitManager.invalidateRemoteStatus,
@@ -728,7 +1002,7 @@ export const make = Effect.gen(function* () {
         handle.repository.rootPath,
         handle.kind === GIT_VCS_KIND
           ? gitManager.runStackedAction(input, options)
-          : runDriverAction(handle, input, options, gitManager.writeCommitMessage),
+          : runDriverAction(handle, input, options, gitManager, changeRequests),
       );
     }),
     resolvePullRequest: Effect.fn("GitWorkflowService.resolvePullRequest")(function* (input) {
@@ -928,6 +1202,19 @@ export const make = Effect.gen(function* () {
     ),
     removeWorktree: Effect.fn("GitWorkflowService.removeWorktree")(function* (input) {
       const operation = "GitWorkflowService.removeWorktree";
+      // Atelier fork: only a VCS plugin's checkout is removed under `onlyIfUnchanged`, and Git
+      // holds none of it: a folder that turned into Git's since it was looked at stays.
+      const removeWithGit = () =>
+        input.onlyIfUnchanged === undefined
+          ? git.removeWorktree(input)
+          : Effect.fail(
+              new GitCommandError({
+                operation,
+                cwd: input.cwd,
+                command: "worktree",
+                detail: `${input.path} is no longer a VCS plugin's checkout.`,
+              }),
+            );
       // A bare project has no work tree to resolve; Git checks the worktree belongs to `cwd`.
       const handle = registry.hasAdditionalDrivers
         ? yield* detectCommand(operation, input.cwd)
@@ -947,14 +1234,9 @@ export const make = Effect.gen(function* () {
             kind: VcsDriverKind.make("unknown"),
             detail: `${input.path} is a checkout of a VCS plugin that is off or unavailable.`,
           });
-        return yield* git.removeWorktree(input);
+        return yield* removeWithGit();
       }
-      return yield* route(
-        handle,
-        operation,
-        () => git.removeWorktree(input),
-        (ops) => ops.removeWorktree?.(input),
-      );
+      return yield* route(handle, operation, removeWithGit, (ops) => ops.removeWorktree?.(input));
     }),
     pruneWorktrees: Effect.fn("GitWorkflowService.pruneWorktrees")(function (input) {
       return routeCommand(

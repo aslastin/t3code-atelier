@@ -13347,8 +13347,9 @@
   "0c6a492b49c4667c": ["Hantera ", ["provider"]],
   "bd8c6798c25a4b73": ["Leverantörer för versionshantering · ", ["environment"]],
   "c73b6841a79e2e6d": ["Erbjud ", ["provider"], " när ett projekt läggs till eller publiceras"],
-  "48b9165796743dcb": ["Kontrollpunkter: ", ["strategies"]],
-  "10fe357b477652c7": "Inga kontrollpunkter: turer i dess förråd kan inte jämföras eller återställas.",
+  "8987eb9f9e73e722": "Värdplugin. Dess pull requests öppnas i webbläsaren.",
+  "e15062b3694483e6": ["VCS-plugin. Kontrollpunkter: ", ["strategies"]],
+  "18744ebd6f8fdbeb": "VCS-plugin. Inga kontrollpunkter: turer i dess förråd kan inte jämföras eller återställas.",
   "15166c1be00d83be": "Inte tillgänglig",
   "3dc5e3e141dceb28": [
     "Inga kontrollpunkter i ",

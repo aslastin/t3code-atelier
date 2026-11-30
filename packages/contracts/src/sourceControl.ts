@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { GitRefName, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { GitRefName, NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { VcsDriverKind } from "./vcs.ts";
 
 /** Accept unknown hosts so clients can fall back to generic presentation. */
@@ -19,6 +19,29 @@ export type SourceControlProviderInfo = typeof SourceControlProviderInfo.Type;
 export const ChangeRequestState = Schema.Literals(["open", "closed", "merged"]);
 export type ChangeRequestState = typeof ChangeRequestState.Type;
 
+const ChangeRequestLineCount = Schema.Struct({
+  additions: NonNegativeInt,
+  deletions: NonNegativeInt,
+});
+
+/**
+ * Atelier fork: what a change request changes, where its host lists the files with a lookup:
+ * the totals, and the lines split by what the files are, as a pull request's breakdown is.
+ */
+export const ChangeRequestChanges = Schema.Struct({
+  changedFiles: NonNegativeInt,
+  additions: NonNegativeInt,
+  deletions: NonNegativeInt,
+  breakdown: Schema.Struct({
+    code: ChangeRequestLineCount,
+    tests: ChangeRequestLineCount,
+    mocks: ChangeRequestLineCount,
+    generated: ChangeRequestLineCount,
+    docs: ChangeRequestLineCount,
+  }),
+});
+export type ChangeRequestChanges = typeof ChangeRequestChanges.Type;
+
 export const ChangeRequest = Schema.Struct({
   provider: SourceControlProviderKind,
   number: PositiveInt,
@@ -35,6 +58,7 @@ export const ChangeRequest = Schema.Struct({
   isCrossRepository: Schema.optional(Schema.Boolean),
   headRepositoryNameWithOwner: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   headRepositoryOwnerLogin: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
+  changes: Schema.optional(ChangeRequestChanges),
 });
 export type ChangeRequest = typeof ChangeRequest.Type;
 

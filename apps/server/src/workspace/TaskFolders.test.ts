@@ -1185,13 +1185,21 @@ it.live("keeps a repository git will not remove and removes the rest", () =>
         [api],
       );
 
+      // What cleanup found in a checkout goes with its removal, for a VCS plugin's driver to
+      // find again on its own last look.
+      state.removals = [];
+      const onlyIfUnchanged = { refName: "feature", files: ["README.md"] };
       const second = yield* taskFolders.remove({
         root,
         force: true,
         forget: true,
         projectCommands: "permitted",
+        inspect: () => Effect.succeed({ keep: null, force: true, onlyIfUnchanged }),
       });
 
+      assert.deepEqual(state.removals, [
+        { cwd: api, path: path.join(root, "api"), force: true, onlyIfUnchanged },
+      ]);
       assert.deepEqual(second.kept, []);
       assert.isFalse(yield* fileSystem.exists(root));
       assert.isNull(yield* taskFolders.find(root));

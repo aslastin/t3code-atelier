@@ -75,8 +75,10 @@ export function resolveChangeRequestLinkTarget<Project extends ChangeRequestProj
   readonly number: number;
   readonly host?: string;
 } | null {
-  const link = sourceControlClients.parseChangeRequestUrl(url)?.link;
-  if (link === undefined) return null;
+  const parsed = sourceControlClients.parseChangeRequestUrl(url);
+  // Atelier fork: a host plugin's change requests have no view in the app yet.
+  if (parsed === null || parsed.definition.changeRequestsOpenInBrowser === true) return null;
+  const { link } = parsed;
   // Matching remotes do not make project ids usable outside the link's environment.
   const candidates = (
     environmentId === undefined
@@ -117,8 +119,10 @@ export function resolvePullRequestPreviewTarget({
   url: string;
 }): { environmentId: EnvironmentId; input: PullRequestRef } | null {
   if (!pullRequestsEnabled || environmentId === null) return null;
-  const parsed = sourceControlClients.parseChangeRequestUrl(url)?.link;
-  if (parsed === undefined) return null;
+  const found = sourceControlClients.parseChangeRequestUrl(url);
+  // Atelier fork: the server cannot read a host plugin's change request for a preview.
+  if (found === null || found.definition.changeRequestsOpenInBrowser === true) return null;
+  const parsed = found.link;
   const project = findProjectForChangeRequest(
     projects.filter((candidate) => candidate.environmentId === environmentId),
     parsed,
@@ -190,4 +194,18 @@ export function projectCommitUrl(
       ...(identity.webUrl !== undefined ? { webUrl: identity.webUrl } : {}),
     }) ?? null
   );
+}
+
+/**
+ * Atelier fork: whether a change request named by a link, or one on the host of that kind, has
+ * no view in the app: a host plugin's. Such a one opens in the browser and cannot be checked out.
+ */
+export function changeRequestOpensInBrowser(
+  reference: string,
+  hostKind?: string | null | undefined,
+): boolean {
+  const host =
+    sourceControlClients.findByChangeRequestUrl(reference) ??
+    (hostKind == null ? undefined : sourceControlClients.find(hostKind));
+  return host?.changeRequestsOpenInBrowser === true;
 }

@@ -14537,8 +14537,9 @@
   "0c6a492b49c4667c": ["Zarządzaj ", ["provider"]],
   "bd8c6798c25a4b73": ["Dostawcy kontroli wersji · ", ["environment"]],
   "c73b6841a79e2e6d": ["Proponuj ", ["provider"], " przy dodawaniu lub publikowaniu projektu"],
-  "48b9165796743dcb": ["Checkpointy: ", ["strategies"]],
-  "10fe357b477652c7": "Brak checkpointów: dla tur w jej repozytoriach nie można pokazać diff ani ich cofnąć.",
+  "8987eb9f9e73e722": "Wtyczka hosta. Jej pull requesty otwierają się w przeglądarce.",
+  "e15062b3694483e6": ["Wtyczka VCS. Checkpointy: ", ["strategies"]],
+  "18744ebd6f8fdbeb": "Wtyczka VCS. Brak checkpointów: dla tur w jej repozytoriach nie można pokazać diff ani ich cofnąć.",
   "15166c1be00d83be": "Niedostępna",
   "3dc5e3e141dceb28": [
     "Brak checkpointów w: ",

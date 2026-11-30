@@ -27,6 +27,7 @@ import {
 import {
   type ScopedThreadRef,
   type EnvironmentId,
+  type PluginKind,
   type ProjectId,
   type EnvironmentMachineKind,
   type FilesystemBrowseEntry,
@@ -96,7 +97,11 @@ export type CommandPaletteOpenIntent =
       readonly draftId?: DraftId;
     }
   /** Atelier fork: browse the environment's folders for a VCS plugin to import. */
-  | { readonly kind: "import-vcs-plugin"; readonly environmentId: EnvironmentId }
+  | {
+      readonly kind: "import-vcs-plugin";
+      readonly environmentId: EnvironmentId;
+      readonly pluginKind?: PluginKind;
+    }
   | {
       readonly kind: "search";
       readonly query: string;
@@ -126,7 +131,11 @@ export type CommandPaletteUiAction =
   | { readonly _tag: "OpenNewThreadIn" }
   | { readonly _tag: "OpenWorkspaceFolder"; readonly target: WorkspaceFolderPickerTarget }
   | { readonly _tag: "OpenChangeTheme" }
-  | { readonly _tag: "OpenImportVcsPlugin"; readonly environmentId: EnvironmentId }
+  | {
+      readonly _tag: "OpenImportVcsPlugin";
+      readonly environmentId: EnvironmentId;
+      readonly pluginKind?: PluginKind;
+    }
   | {
       readonly _tag: "OpenChildSearch";
       readonly mode: "files" | "content";
@@ -195,7 +204,11 @@ export function reduceCommandPaletteUiState(
     case "OpenChangeTheme":
       return openWithIntent({ kind: "change-theme" });
     case "OpenImportVcsPlugin":
-      return openWithIntent({ kind: "import-vcs-plugin", environmentId: action.environmentId });
+      return openWithIntent({
+        kind: "import-vcs-plugin",
+        environmentId: action.environmentId,
+        ...(action.pluginKind ? { pluginKind: action.pluginKind } : {}),
+      });
   }
 }
 
@@ -278,6 +291,8 @@ export interface CommandPaletteView {
   readonly initialQuery?: string;
   /** Atelier fork: a folder browsed in this view is imported as a VCS plugin into it. */
   readonly importVcsPluginIn?: EnvironmentId;
+  /** The kind the import was started for; the server refuses a folder holding the other. */
+  readonly importPluginKind?: PluginKind;
 }
 
 // Child search unmounts the palette; retain search data without its view closures.

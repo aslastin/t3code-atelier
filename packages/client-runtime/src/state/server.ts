@@ -85,6 +85,8 @@ import { mFallback, msg, select, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 import { bumpMcpGatewayRevision, mcpGatewayRevision } from "./mcpGatewayRevision.ts";
 
+import { sourceControlClients } from "../sourceControlClients.ts";
+
 export type { ServerConfigProjection } from "./serverConfigProjection.ts";
 
 export type ServerUpdateStage = "downloading" | "installing" | "resuming";
@@ -625,6 +627,30 @@ export const makeEnvironmentServerConfigState = Effect.fn("EnvironmentServerConf
         source: "cache" as const,
       })),
     );
+    // Atelier fork: this environment's host plugins join the client's host registry, from the
+    // cached config too, and leave it when the environment's state is dropped.
+    // Provider status pushes arrive often and leave the list as it was, so it is compared by
+    // identity before its text.
+    let syncedHostPlugins: ServerConfig["hostPlugins"] | null = null;
+    const syncHostPlugins = (config: ServerConfig | undefined) =>
+      Effect.sync(() => {
+        const hostPlugins = config?.hostPlugins;
+        if (hostPlugins === syncedHostPlugins) return [];
+        syncedHostPlugins = hostPlugins;
+        return sourceControlClients.setHostPlugins(environmentId, hostPlugins ?? []);
+      }).pipe(
+        Effect.flatMap(
+          Effect.forEach(
+            ({ id }) =>
+              Effect.logWarning("Ignored a host plugin: another host already has its id.").pipe(
+                Effect.annotateLogs({ environmentId, hostPluginId: id }),
+              ),
+            { discard: true },
+          ),
+        ),
+      );
+    yield* syncHostPlugins(Option.getOrUndefined(cachedConfig));
+    yield* Effect.addFinalizer(() => syncHostPlugins(undefined));
     const persistence = yield* Queue.sliding<ServerConfig>(1);
     const pendingPersistence = yield* Ref.make<Option.Option<ServerConfig>>(Option.none());
     let lastPersisted = Option.getOrUndefined(cachedConfig);
@@ -744,6 +770,7 @@ export const makeEnvironmentServerConfigState = Effect.fn("EnvironmentServerConf
             return;
           }
           yield* Ref.set(pendingPersistence, Option.some(next.value.config));
+          yield* syncHostPlugins(next.value.config);
           yield* SubscriptionRef.set(state, next);
           yield* Queue.offer(persistence, next.value.config);
         }),

@@ -1365,7 +1365,8 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [
       msg("Version Control"),
       msg("Server environment"),
-      `version control git ${SOURCE_CONTROL_HOST_TERMS} hosting integrations credentials scan server environment`,
+      // Atelier fork: VCS and host plugins are imported and listed on this page.
+      `version control git ${SOURCE_CONTROL_HOST_TERMS} hosting integrations credentials scan server environment vcs host plugin import`,
     ],
   },
   {

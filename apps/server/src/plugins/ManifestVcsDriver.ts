@@ -10,6 +10,7 @@ import {
   VcsPluginPullOutput,
   VcsPluginPushOutput,
   VcsPluginRefsOutput,
+  VcsPluginRemoteListOutput,
   VcsPluginStatusOutput,
   VcsPluginWorktreeCreateOutput,
   VcsPluginWorktreeListOutput,
@@ -275,6 +276,9 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
       hasUpstream: out.hasUpstream ?? false,
       aheadCount: out.aheadCount ?? 0,
       behindCount: out.behindCount ?? 0,
+      ...(out.aheadOfDefaultCount === undefined
+        ? {}
+        : { aheadOfDefaultCount: out.aheadOfDefaultCount }),
       pr: null,
     } satisfies VcsStatusResult;
   });
@@ -648,12 +652,40 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
         }
         if (runner.has("worktreeList") && !(yield* isListed(target)))
           return yield* refuse(`${manifest.label} does not list ${target} as a worktree.`);
-        // As `git worktree remove` without --force: local work keeps the checkout.
+        // As `git worktree remove` without --force: local work keeps the checkout. Cleanup asks
+        // for what it found to hold on this last look too: every command above took time.
+        const unchanged = request.onlyIfUnchanged;
+        if (unchanged !== undefined) {
+          // The listing took time too: a folder gone or put in its place since would have the
+          // status below answer for nothing, or for the checkout around it.
+          const own = yield* detect(target);
+          if (own === null || (yield* real(own.root)) !== realTarget)
+            return yield* refuse(`${target} is not the ${manifest.label} checkout it was.`);
+        }
         if (
-          request.force !== true &&
-          (yield* fs.exists(target).pipe(Effect.orElseSucceed(() => false)))
+          unchanged !== undefined ||
+          (request.force !== true &&
+            (yield* fs.exists(target).pipe(Effect.orElseSucceed(() => false))))
         ) {
-          const files = (yield* json("status", VcsPluginStatusOutput, target)).files ?? [];
+          // Asked where cleanup asked, so a plugin that lists paths from there names them alike.
+          const last = yield* json(
+            "status",
+            VcsPluginStatusOutput,
+            unchanged === undefined ? target : requested,
+          );
+          if (unchanged !== undefined && last.ref !== unchanged.refName)
+            return yield* refuse(`${target} is on another branch than it was.`);
+          if (unchanged !== undefined && (last.aheadCount ?? 0) > 0)
+            return yield* refuse(`${target} has commits that are not pushed.`);
+          // What cleanup walked for a repository of its own is what it saw listed: anything
+          // listed since was not looked into.
+          const seen = unchanged?.files === undefined ? undefined : new Set(unchanged.files);
+          if (seen !== undefined && (last.files ?? []).some((file) => !seen.has(file.path)))
+            return yield* refuse(`${target} has files that were not there when it was checked.`);
+          // Forced, only untracked files may go.
+          const files = (last.files ?? []).filter(
+            (file) => request.force !== true || file.untracked !== true,
+          );
           if (files.length > 0)
             return yield* refuse(
               `${target} has uncommitted changes (${files.length} ${files.length === 1 ? "file" : "files"}).`,
@@ -840,10 +872,23 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     listWorkspaceFiles: Effect.fn("ManifestVcsDriver.listWorkspaceFiles")(function* () {
       return yield* unsupported("listWorkspaceFiles", "Plugins do not list workspace files.");
     }),
-    // Remotes only feed change-request hosts, which plugins do not have yet.
-    listRemotes: Effect.fn("ManifestVcsDriver.listRemotes")(function* () {
+    // Remotes only feed change-request hosts: a host plugin claims the repository by one.
+    // Asked afresh each time: which host serves the repository decides what cleanup may remove.
+    listRemotes: Effect.fn("ManifestVcsDriver.listRemotes")(function* (cwd) {
+      // A plugin whose remotes cannot be read has no host, as one that lists none.
+      const listed = runner.has("remoteList")
+        ? yield* json("remoteList", VcsPluginRemoteListOutput, cwd).pipe(
+            Effect.map((out) => out.remotes),
+            Effect.orElseSucceed(() => []),
+          )
+        : [];
       return {
-        remotes: [],
+        remotes: listed.map((remote, index) => ({
+          name: remote.name ?? (index === 0 ? "origin" : `remote-${index + 1}`),
+          url: remote.url,
+          pushUrl: Option.none(),
+          isPrimary: index === 0,
+        })),
         freshness: {
           source: "live-local" as const,
           observedAt: yield* DateTime.now,

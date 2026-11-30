@@ -13481,8 +13481,9 @@
   "0c6a492b49c4667c": ["Gerenciar ", ["provider"]],
   "bd8c6798c25a4b73": ["Provedores de controle de versão · ", ["environment"]],
   "c73b6841a79e2e6d": ["Oferecer ", ["provider"], " ao adicionar ou publicar um projeto"],
-  "48b9165796743dcb": ["Checkpoints: ", ["strategies"]],
-  "10fe357b477652c7": "Sem checkpoints: os turnos em seus repositórios não podem ser comparados nem revertidos.",
+  "8987eb9f9e73e722": "Plugin de host. Os pull requests dele abrem no navegador.",
+  "e15062b3694483e6": ["Plugin de VCS. Checkpoints: ", ["strategies"]],
+  "18744ebd6f8fdbeb": "Plugin de VCS. Sem checkpoints: os turnos em seus repositórios não podem ser comparados nem revertidos.",
   "15166c1be00d83be": "Indisponível",
   "3dc5e3e141dceb28": [
     "Sem checkpoints em ",

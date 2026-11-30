@@ -43,6 +43,7 @@ import {
   type OrchestrationV2StoredEvent,
   type OrchestrationV2ThreadShell,
   type OrchestrationProjectShell,
+  type ServerConfig,
   type ServerConfigStreamEvent,
   type ServerProvider,
 } from "@t3tools/contracts";
@@ -199,9 +200,43 @@ import {
   layerWsRpc,
   subscribeOrchestrationV2Shell,
   subscribeOrchestrationV2Thread,
+  withLateConfigDiscovery,
   WS_RPC_SERVER_OPTIONS,
 } from "./ws.ts";
 
+// Atelier fork: host plugins arrive as an event of their own, which a later snapshot must carry.
+it.effect("keeps host plugins an earlier event brought in the snapshot that follows", () =>
+  Effect.gen(function* () {
+    const hostPlugins = [
+      {
+        id: "perch",
+        label: "Perch",
+        vcs: ["kite"],
+        remoteMatch: "^kite://",
+        webUrl: "https://perch.example",
+        changeRequestUrl: "{webUrl}/review/{number}",
+        iconSvg: null,
+        changeRequestIconSvg: null,
+      },
+    ] as never;
+    const events = yield* withLateConfigDiscovery(
+      { availableEditors: [], settings: {} } as unknown as ServerConfig,
+      Stream.make({ version: 1, type: "hostPluginsUpdated", payload: { hostPlugins } } as const),
+      {
+        resolveAvailableEditors: () => Effect.succeed(["file-manager"]),
+        resolveFileManagerRevealKind: () => Effect.succeed("file-explorer" as const),
+      },
+      { resolveTargets: () => Effect.succeed([]) },
+      { resolve: () => Effect.succeed([]) },
+    ).pipe(Stream.runCollect);
+
+    const snapshots = Array.from(events).flatMap((event) =>
+      event.type === "snapshot" ? [event.config] : [],
+    );
+    assert.isAbove(snapshots.length, 0);
+    for (const config of snapshots) assert.deepEqual(config.hostPlugins, hostPlugins);
+  }),
+);
 const ReplayTestLayer = OrchestrationEventStore.layer.pipe(
   Layer.provideMerge(SqlitePersistence.layerMemory),
 );

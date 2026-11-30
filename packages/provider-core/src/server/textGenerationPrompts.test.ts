@@ -41,4 +41,19 @@ describe("buildPrContentPrompt", () => {
     expect(prompt).toContain("Always leave the PR/MR description completely empty.");
     expect(prompt).not.toContain(requiredHeadings);
   });
+
+  it("puts a host's writing guidance beside the repository's template", () => {
+    const { prompt } = buildPrContentPrompt({
+      ...change,
+      changeRequestTemplate: "## What changed",
+      changeRequestAuthoringHint: "  Write a note as {% note info %}.  ",
+    });
+    expect(prompt).toContain("Repository change request template:\n## What changed");
+    expect(prompt).toContain(
+      "Host writing guidance (how this host formats change request text):\nWrite a note as {% note info %}.",
+    );
+    expect(prompt).toContain("write the body in the host's format");
+    // Without a hint the prompt does not mention a host format at all.
+    expect(buildPrContentPrompt(change).prompt).not.toContain("Host writing guidance");
+  });
 });

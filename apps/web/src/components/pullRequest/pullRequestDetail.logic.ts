@@ -234,6 +234,20 @@ export function threadPullRequestPanelTarget(thread: {
   readonly linkedPullRequest?: ThreadLinkedPullRequest | null | undefined;
   readonly branchPullRequest?: ThreadLinkedPullRequest | null | undefined;
 }) {
+  const target = threadPullRequestTarget(thread);
+  // Atelier fork: a host plugin's pull request has no panel; its links open in the browser.
+  return target !== null &&
+    sourceControlClients.findByChangeRequestUrl(target.url)?.changeRequestsOpenInBrowser === true
+    ? null
+    : target;
+}
+
+function threadPullRequestTarget(thread: {
+  readonly projectId: string;
+  readonly pullRequests?: ReadonlyArray<ThreadPullRequestLink> | undefined;
+  readonly linkedPullRequest?: ThreadLinkedPullRequest | null | undefined;
+  readonly branchPullRequest?: ThreadLinkedPullRequest | null | undefined;
+}) {
   const current = resolveThreadCurrentPullRequestLink(thread.pullRequests ?? []);
   if (current !== null) {
     return {

@@ -48,6 +48,10 @@ export interface TaskFoldersTestState {
   pluginNamesBranch?: string;
   /** Checkouts whose plugin status fails, as one whose store is gone. */
   brokenCheckouts?: ReadonlyArray<string>;
+  /** Every removal the workflow service was asked for, when a test collects them. */
+  removals?: Array<
+    Parameters<GitWorkflowService.GitWorkflowService["Service"]["removeWorktree"]>[0]
+  >;
 }
 
 /**
@@ -94,7 +98,10 @@ export const layerTaskFoldersWithGit = (
             };
           }),
         listRefs: () => Effect.sync(() => ({ refs: state.pluginRefs ?? [] }) as never),
-        removeWorktree: git.removeWorktree,
+        removeWorktree: (input) =>
+          Effect.sync(() => state.removals?.push(input)).pipe(
+            Effect.andThen(git.removeWorktree(input)),
+          ),
         deleteLocalBranch: git.deleteLocalBranch,
         listLocalBranchNames: (cwd) =>
           Effect.gen(function* () {

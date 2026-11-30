@@ -1,7 +1,8 @@
 import * as AzureDevOpsDriver from "@t3tools/source-control-azure-devops/server/driver";
 import * as BitbucketDriver from "@t3tools/source-control-bitbucket/server/driver";
 import * as CursorOriginDriver from "@t3tools/source-control-cursor-origin/server/driver";
-import { builtInSourceControlDefinitions } from "@t3tools/source-control-definitions/registry";
+import { makeHostPluginDefinitionRegistry } from "@t3tools/source-control-core/shared/hostPlugin";
+import { makeBuiltInSourceControlDefinitions } from "@t3tools/source-control-definitions/registry";
 import * as ForgejoDriver from "@t3tools/source-control-forgejo/server/driver";
 import * as GitCafeDriver from "@t3tools/source-control-gitcafe/server/driver";
 import * as GitHubDriver from "@t3tools/source-control-github/server/driver";
@@ -23,7 +24,13 @@ export const BUILT_IN_SOURCE_CONTROL_DRIVER_LIST = [
   AzureDevOpsDriver.driver,
 ];
 
-export const sourceControlDefinitions = builtInSourceControlDefinitions;
+/**
+ * Atelier fork: the built-in hosts plus the hosts of enabled host plugins, which the plugin
+ * service sets as plugins come and go. Read its members when used, never keep one aside.
+ */
+export const sourceControlDefinitions = makeHostPluginDefinitionRegistry(
+  makeBuiltInSourceControlDefinitions,
+);
 
 /** A host CLI command that merges or closes a change request, such as `gh pr merge`. */
 export const isChangeRequestCloseCommand = (command: string) =>

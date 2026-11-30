@@ -317,7 +317,11 @@ function worktreeSettlementChain(
   return chain;
 }
 
-/** Squash/rebase merges require the merged PR to name this exact head commit. */
+/**
+ * Squash/rebase merges require the merged PR to name this exact head commit. Atelier fork: a VCS
+ * plugin's worktree has no default branch or head commit the server can read, so null there
+ * leaves the host's word on the branch as the only signal.
+ */
 export function storageCleanupPullRequestMerged(
   pullRequest: Pick<
     GitManager.GitBranchPullRequest,
@@ -325,8 +329,8 @@ export function storageCleanupPullRequestMerged(
   > | null,
   worktree: {
     readonly branch: string;
-    readonly defaultBranch: string;
-    readonly headSha: string;
+    readonly defaultBranch: string | null;
+    readonly headSha: string | null;
     readonly integrated: boolean;
   },
 ): boolean {
@@ -334,8 +338,8 @@ export function storageCleanupPullRequestMerged(
     pullRequest?.state === "merged" &&
     (worktree.integrated ||
       (pullRequest.headRef === worktree.branch &&
-        pullRequest.baseRef === worktree.defaultBranch &&
-        pullRequest.headSha === worktree.headSha))
+        (worktree.defaultBranch === null || pullRequest.baseRef === worktree.defaultBranch) &&
+        (worktree.headSha === null || pullRequest.headSha === worktree.headSha)))
   );
 }
 
@@ -524,6 +528,7 @@ const make = Effect.gen(function* () {
       // Only a checkout with files the rule lets go is removed by force; a clean one is removed
       // without, so the plugin keeps work saved after this check.
       force: status.workingTree.files.length > 0,
+      paths: status.workingTree.files.map((file) => file.path),
       changes:
         // A plugin lists no ignored files, so a rule that keeps them cannot tell: it keeps all.
         rules.worktreeKeepWhen === "any-local-files"
@@ -1536,7 +1541,14 @@ const make = Effect.gen(function* () {
           if (lastReason !== null)
             return { keep: lastReason, force: false, bytes: inspection.bytes };
           // Checked as the sweep checks it, so the plugin is not asked to keep untracked files.
-          return { keep: null, force: last.force, bytes: inspection.bytes };
+          // Other checkouts are looked at before this one is removed, so the driver holds what
+          // was found here on its own last look.
+          return {
+            keep: null,
+            force: last.force,
+            bytes: inspection.bytes,
+            onlyIfUnchanged: { refName: branch, files: last.paths },
+          };
         }
         const reason =
           (yield* worktreePathReason(checkoutPath)) ??
@@ -1999,13 +2011,18 @@ const make = Effect.gen(function* () {
         if (taskFolder !== null && !taskFolder.projectIsWorktree) return keep(notDueReason);
         // Only the task folder's root was checked above; its checkout may already be gone.
         if (taskFolder !== null && !(yield* fs.exists(worktreePath))) return;
-        // Atelier fork: a VCS plugin's worktree goes through the plugin. Only age, settling and
-        // deletion apply; the merge and unchanged rules read Git history a plugin does not expose.
+        // Atelier fork: a VCS plugin's worktree goes through the plugin. Age, settling and
+        // deletion apply, and the merge rule when a host plugin says the branch's pull request
+        // merged; the unchanged rule reads Git history a plugin does not expose.
         const pluginKind = yield* pluginWorktreeKind(worktreePath, project.workspaceRoot);
         if (pluginKind === UNVERIFIED_PLUGIN)
           return keep("its VCS plugin is off, did not answer, or does not list it");
         if (pluginKind !== null) {
-          if (!eligible) return keep(notDueReason);
+          // In a task folder only age, settling and deletion remove a plugin's checkout: the
+          // merge rule there removes the whole folder, by Git history each checkout would need.
+          const mergeApplies =
+            taskFolder === null && settings.worktreeOnMerge && thread.branch !== null;
+          if (!eligible && !mergeApplies) return keep(notDueReason);
           const pluginPathReason = yield* worktreePathReason(worktreePath, false);
           if (pluginPathReason !== null) return keep(pluginPathReason);
           const first = yield* pluginWorktreeState(worktreePath, thread.branch, settings);
@@ -2014,6 +2031,24 @@ const make = Effect.gen(function* () {
           if (first.branchChanged) {
             if (!deleted) yield* followBranch(thread.worktreePath!);
             return keep("repository or branch changed");
+          }
+          const hostSaysMerged = Effect.fnUntraced(function* (branch: string) {
+            const pullRequest = yield* gitManager.branchPullRequest(
+              { cwd: worktreePath, branch },
+              { refresh: true },
+            );
+            return storageCleanupPullRequestMerged(pullRequest, {
+              branch,
+              defaultBranch: null,
+              headSha: null,
+              integrated: false,
+            });
+          });
+          const mergedBranch = eligible ? null : thread.branch;
+          if (mergedBranch !== null) {
+            eligible = yield* hostSaysMerged(mergedBranch);
+            if (!eligible) return keep(notDueReason);
+            removalReason = "pull request was merged";
           }
           // A live thread's next turn brings its checkout back: the plugin checks the branch out
           // again, so the repository must still list it once the worktree is gone.
@@ -2039,24 +2074,43 @@ const make = Effect.gen(function* () {
           return yield* withCleanupLease(
             worktreePath,
             Effect.gen(function* () {
-              const blockedWhileMeasuring = yield* blockedSinceCheck();
-              if (blockedWhileMeasuring !== null) return keep(blockedWhileMeasuring);
+              // No commit pins a plugin's merged pull request, so the host is asked again. It is
+              // asked first: it is the slowest, and all it could miss is looked at after it.
+              if (mergedBranch !== null && !(yield* hostSaysMerged(mergedBranch)))
+                return keep("pull request changed since check");
+              if ((yield* pluginWorktreeKind(worktreePath, project.workspaceRoot)) !== pluginKind)
+                return keep("repository or branch changed since check");
               const lastPathReason = yield* worktreePathReason(worktreePath, false);
               if (lastPathReason !== null) return keep(lastPathReason);
+              // Cleanup's last look at the checkout. What follows reads the repository, the
+              // settings and T3 Code's own records: the removal looks at the checkout itself.
               const last = yield* pluginWorktreeState(worktreePath, thread.branch, settings);
               if (
                 last.kind !== pluginKind ||
-                (yield* pluginWorktreeKind(worktreePath, project.workspaceRoot)) !== pluginKind ||
-                last.branchChanged
+                last.branchChanged ||
+                last.recreates !== first.recreates
               )
                 return keep("repository or branch changed since check");
-              if (yield* unrecoverable(last.recreates)) return keep(cannotRecreate);
               if (last.changes !== null) return keep(last.changes);
+              // Asking the host took time: a repository moved in meanwhile is among the files
+              // just listed and is found by walking again. One listed later, the driver keeps.
+              if (mergedBranch !== null) {
+                const walkedAgain = yield* measureWorktree(worktreePath, "plugin");
+                if (walkedAgain.reason !== null) return keep(walkedAgain.reason);
+              }
+              // After the walk, which takes long enough for a project or a thread to move in.
+              const blockedWhileMeasuring = yield* blockedSinceCheck();
+              if (blockedWhileMeasuring !== null) return keep(blockedWhileMeasuring);
+              // The branch may leave the repository while the checkout still names it.
+              if (yield* unrecoverable(last.recreates)) return keep(cannotRecreate);
               if (yield* settingsChangedSinceCheck) return keep("settings changed since check");
               yield* gitWorkflow.removeWorktree({
                 cwd: project.workspaceRoot,
                 path: worktreePath,
                 force: last.force,
+                // Held on the driver's own last look: a commit, a branch change, a tracked edit
+                // or a file listed since keeps the checkout.
+                onlyIfUnchanged: { refName: thread.branch, files: last.paths },
               });
               entries.push({
                 ...entry,

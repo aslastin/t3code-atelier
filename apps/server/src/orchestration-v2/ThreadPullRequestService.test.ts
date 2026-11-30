@@ -34,6 +34,8 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { EventId } from "@t3tools/contracts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ThreadPullRequestService from "./ThreadPullRequestService.ts";
+import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
+import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 
 describe("ThreadPullRequestServiceV2 reads", () => {
   const NOW = DateTime.makeUnsafe("2026-09-20T00:00:00.000Z");
@@ -254,16 +256,93 @@ describe("ThreadPullRequestServiceV2 reads", () => {
       unreadablePaths: [],
       cwd: "/workspace/project",
     },
-  ] as const)(
+    // A VCS plugin's worktree has no .git; its host plugin is asked there, and the open change
+    // request it finds becomes a thread link, the only way clients can show its state.
+    {
+      worktree: "a VCS plugin's worktree",
+      existingPaths: ["/workspace/worktree"],
+      unreadablePaths: [],
+      cwd: "/workspace/worktree",
+      plugin: true,
+      links: true,
+    },
+    // Linked when first found only: a link the user removed since is not added back.
+    {
+      worktree: "a VCS plugin's worktree the thread already saved the change request of",
+      existingPaths: ["/workspace/worktree"],
+      unreadablePaths: [],
+      cwd: "/workspace/worktree",
+      plugin: true,
+      saved: true,
+    },
+    // The lookup takes time; a thread on another branch by then does not get the old one's.
+    {
+      worktree: "a VCS plugin's worktree whose thread changed branch meanwhile",
+      existingPaths: ["/workspace/worktree"],
+      unreadablePaths: [],
+      cwd: "/workspace/worktree",
+      plugin: true,
+      moved: true,
+    },
+  ] as ReadonlyArray<{
+    readonly worktree: string;
+    readonly existingPaths: ReadonlyArray<string>;
+    readonly unreadablePaths: ReadonlyArray<string>;
+    readonly cwd: string;
+    readonly plugin?: boolean;
+    readonly links?: boolean;
+    readonly saved?: boolean;
+    readonly moved?: boolean;
+  }>)(
     "looks up a branch whose worktree is $worktree in $cwd",
-    ({ existingPaths, unreadablePaths, cwd }) =>
+    ({ existingPaths, unreadablePaths, cwd, plugin = false, links, saved, moved }) =>
       Effect.gen(function* () {
+        const linked: Array<Record<string, unknown>> = [];
+        if (plugin) {
+          sourceControlDefinitions.setHostPlugins("test", [
+            {
+              id: SourceControlProviderKind.make("perch"),
+              label: "Perch",
+              vcs: ["kite"],
+              remoteMatch: "^kite://(?<repository>.+)$",
+              webUrl: "https://perch.example",
+              changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+              iconSvg: null,
+              changeRequestIconSvg: null,
+            },
+          ]);
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => sourceControlDefinitions.setHostPlugins("test", [])),
+          );
+        }
+        const pluginIdentity = {
+          canonicalKey: "perch.example/nest",
+          locator: {
+            source: "git-remote" as const,
+            remoteName: "origin",
+            remoteUrl: "kite://nest",
+          },
+          provider: SourceControlProviderKind.make("perch"),
+          displayName: "nest",
+        };
+        const base = threadShell("worktree-thread");
+        const savedRepository = sourceControlDefinitions.repositorySelector(pluginIdentity);
         const thread = {
-          ...threadShell("worktree-thread"),
-          settledOverride: "settled" as const,
-          settledAt: NOW,
+          ...base,
+          // A settled thread that saved one is not looked up again.
+          ...(saved === true ? {} : { settledOverride: "settled" as const, settledAt: NOW }),
           branch: "feature/worktree",
           worktreePath: "/workspace/worktree",
+          ...(saved === true && savedRepository !== null
+            ? {
+                branchPullRequest: {
+                  projectId: base.projectId,
+                  repository: savedRepository,
+                  number: 41,
+                  url: "https://perch.example/nest/review/41",
+                },
+              }
+            : {}),
         };
         const project: OrchestrationProjectShell = {
           id: thread.projectId,
@@ -280,6 +359,19 @@ describe("ThreadPullRequestServiceV2 reads", () => {
         const dependencies = Layer.mergeAll(
           Layer.mock(Orchestrator.OrchestratorV2)({
             streamDomainEvents: Stream.never,
+            dispatch: (command) =>
+              moved === true && command.type === "thread.pull-request.sync"
+                ? Effect.fail(
+                    new Orchestrator.OrchestratorDispatchError({
+                      commandId: command.commandId,
+                      commandType: command.type,
+                      cause: "Thread changed before pull request discovery.",
+                    }),
+                  )
+                : Effect.sync(() => {
+                    linked.push(command);
+                    return { sequence: 1, storedEvents: [] };
+                  }),
             getPullRequestSnapshot: () =>
               Deferred.succeed(sweepStarted, undefined).pipe(
                 Effect.as({
@@ -294,11 +386,26 @@ describe("ThreadPullRequestServiceV2 reads", () => {
             listShells: () => Effect.succeed([project]),
             getShell: () => Effect.succeedSome(project),
           }),
+          Layer.mock(PluginChangeRequests)({
+            hostCreates: () => undefined,
+            handles: () => Effect.succeed(plugin),
+          }),
           Layer.mock(GitManager.GitManager)({
             branchPullRequest: (input) =>
               Effect.sync(() => {
                 lookupCwds.push(input.cwd);
-                return null;
+                return plugin
+                  ? {
+                      number: 41,
+                      title: "Teach kites to land",
+                      url: "https://perch.example/nest/review/41",
+                      baseRef: "trunk",
+                      headRef: "feature/worktree",
+                      state: "open" as const,
+                      updatedAt: null,
+                      repositoryKey: "perch.example/nest",
+                    }
+                  : null;
               }),
           }),
           Layer.mock(PullRequestService.PullRequestService)({
@@ -306,17 +413,21 @@ describe("ThreadPullRequestServiceV2 reads", () => {
           }),
           Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
             resolve: () =>
-              Effect.succeed({
-                canonicalKey: "github.com/acme/project",
-                locator: {
-                  source: "git-remote" as const,
-                  remoteName: "origin",
-                  remoteUrl: "git@github.com:acme/project.git",
-                },
-                provider: SourceControlProviderKind.make("github"),
-                owner: "acme",
-                name: "project",
-              }),
+              Effect.succeed(
+                plugin
+                  ? pluginIdentity
+                  : {
+                      canonicalKey: "github.com/acme/project",
+                      locator: {
+                        source: "git-remote" as const,
+                        remoteName: "origin",
+                        remoteUrl: "git@github.com:acme/project.git",
+                      },
+                      provider: SourceControlProviderKind.make("github"),
+                      owner: "acme",
+                      name: "project",
+                    },
+              ),
           }),
           Layer.mock(BackgroundPolicy.BackgroundPolicy)({}),
           Layer.succeed(ServerActivation.ServerActivation, Deferred.await(activation)),
@@ -347,8 +458,26 @@ describe("ThreadPullRequestServiceV2 reads", () => {
           yield* service.drain;
         }).pipe(Effect.provide(dependencies));
 
-        expect(lookupCwds).toEqual([cwd]);
-      }),
+        expect([...new Set(lookupCwds)]).toEqual([cwd]);
+        // The link rides the guarded command that saves the branch's pull request.
+        expect(linked.filter((command) => command.type === "thread.pull-request.link")).toEqual([]);
+        expect(linked.flatMap((command) => (command.link === undefined ? [] : [command]))).toEqual(
+          links === true
+            ? [
+                expect.objectContaining({
+                  type: "thread.pull-request.sync",
+                  threadId: thread.id,
+                  link: {
+                    host: "perch.example",
+                    repository: "nest",
+                    number: 41,
+                    url: "https://perch.example/nest/review/41",
+                  },
+                }),
+              ]
+            : [],
+        );
+      }).pipe(Effect.scoped),
   );
 
   it.effect.each([
@@ -356,11 +485,41 @@ describe("ThreadPullRequestServiceV2 reads", () => {
     { name: "in the project folder", checkouts: "/workspace/wrapper", branch: null },
     // The repositories are the thread's worktrees; `web` stands for a checkout off its branch.
     { name: "in a task folder", checkouts: "/worktrees/wrapper/task", branch: "feature/api" },
-  ])(
+    // A host plugin's pull request is kept up to date by the thread's own branch alone, so one
+    // in a tracked repository is asked about but not linked: its row would never change.
+    {
+      name: "in the project folder, unless a host plugin serves it",
+      checkouts: "/workspace/wrapper",
+      branch: null,
+      plugin: true,
+    },
+  ] as ReadonlyArray<{
+    readonly name: string;
+    readonly checkouts: string;
+    readonly branch: string | null;
+    readonly plugin?: boolean;
+  }>)(
     "links the open pull request of each tracked repository a thread $name changed",
-    ({ checkouts, branch }) =>
+    ({ checkouts, branch, plugin = false }) =>
       Effect.scoped(
         Effect.gen(function* () {
+          if (plugin) {
+            sourceControlDefinitions.setHostPlugins("test", [
+              {
+                id: SourceControlProviderKind.make("perch"),
+                label: "Perch",
+                vcs: ["git"],
+                remoteMatch: "^https://git\\.perch\\.example/(?<repository>.+)$",
+                webUrl: "https://perch.example",
+                changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+                iconSvg: null,
+                changeRequestIconSvg: null,
+              },
+            ]);
+            yield* Effect.addFinalizer(() =>
+              Effect.sync(() => sourceControlDefinitions.setHostPlugins("test", [])),
+            );
+          }
           let thread: OrchestrationV2ThreadShell = {
             ...threadShell("repositories-thread"),
             branch,
@@ -435,7 +594,9 @@ describe("ThreadPullRequestServiceV2 reads", () => {
                     return {
                       number: 7,
                       title: "API change",
-                      url: "https://github.com/Acme/API/pull/7",
+                      url: plugin
+                        ? "https://perch.example/api/review/7"
+                        : "https://github.com/Acme/API/pull/7",
                       baseRef: "main",
                       headRef: input.branch,
                       state: "open" as const,
@@ -478,16 +639,20 @@ describe("ThreadPullRequestServiceV2 reads", () => {
             // Only the repository on a branch of its own is asked, and nothing touches the
             // thread's own branch.
             expect(lookups).toEqual([{ cwd: `${checkouts}/api`, branch: "feature/api" }]);
-            expect(dispatched).toMatchObject([
-              {
-                type: "thread.pull-request.link",
-                threadId: thread.id,
-                host: "github.com",
-                repository: "acme/api",
-                number: 7,
-                source: "created",
-              },
-            ]);
+            expect(dispatched).toMatchObject(
+              plugin
+                ? []
+                : [
+                    {
+                      type: "thread.pull-request.link",
+                      threadId: thread.id,
+                      host: "github.com",
+                      repository: "acme/api",
+                      number: 7,
+                      source: "created",
+                    },
+                  ],
+            );
 
             thread = {
               ...thread,
@@ -507,7 +672,7 @@ describe("ThreadPullRequestServiceV2 reads", () => {
             yield* Queue.offer(domainEvents, turnEnd);
             yield* Queue.take(lookedUp);
             yield* service.drain;
-            expect(dispatched).toHaveLength(1);
+            expect(dispatched).toHaveLength(plugin ? 0 : 1);
           }).pipe(Effect.provide(dependencies));
         }),
       ),

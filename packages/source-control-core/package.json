@@ -7,6 +7,10 @@
       "types": "./src/shared/definition.ts",
       "import": "./src/shared/definition.ts"
     },
+    "./shared/hostPlugin": {
+      "types": "./src/shared/hostPlugin.ts",
+      "import": "./src/shared/hostPlugin.ts"
+    },
     "./shared/threadPullRequests": {
       "types": "./src/shared/threadPullRequests.ts",
       "import": "./src/shared/threadPullRequests.ts"

@@ -22,6 +22,7 @@ import * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 import * as Result from "effect/Result";
 import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as Clock from "effect/Clock";
 import { ChildProcessSpawner } from "effect/process";
@@ -51,6 +52,9 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
+import { HostPluginDrivers } from "../plugins/HostPluginDrivers.ts";
+import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
+import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
 import {
   fromRunner,
   decodeJsonReply,
@@ -660,10 +664,45 @@ function makeManager(input?: {
     ProjectionStore.ProjectionStoreV2Error | ProjectStore.ProjectStoreV2Error,
     ProjectionStore.ProjectionStoreV2 | ProjectStore.ProjectStoreV2
   >;
+  /** Makes the repository's host a host plugin whose manifest carries this writing guidance. */
+  hostAuthoringHint?: string;
 }) {
   const { service: fakeProvider, calls: providerCalls } = createFakeSourceControlProvider(
     input?.providerScenario,
   );
+  const layerHostPlugins =
+    input?.hostAuthoringHint === undefined
+      ? Layer.empty
+      : Layer.merge(
+          // A Git repository: its change requests are not read through a VCS plugin.
+          Layer.mock(PluginChangeRequests)({
+            handles: () => Effect.succeed(false),
+            hostCreates: () => true,
+          }),
+          Layer.succeed(HostPluginDrivers, {
+            entries: () => [
+              {
+                kind: fakeProvider.kind,
+                data: {
+                  id: fakeProvider.kind,
+                  label: "Host",
+                  vcs: ["git"],
+                  remoteMatch: ".*",
+                  webUrl: "https://host.example",
+                  changeRequestUrl: "{webUrl}/{number}",
+                  iconSvg: null,
+                  changeRequestIconSvg: null,
+                },
+                authoringHint: input.hostAuthoringHint ?? null,
+                commands: [],
+                instance: null,
+              },
+            ],
+            ready: Effect.void,
+            changes: Stream.empty,
+            subscribeChanges: Effect.succeed(Stream.empty),
+          }),
+        );
   const textGeneration = createTextGeneration(input?.textGeneration);
   const layerServerConfig = ServerConfig.layerTest(process.cwd(), {
     prefix: "t3-git-manager-test-",
@@ -760,6 +799,7 @@ function makeManager(input?: {
 
   const layerManager = Layer.mergeAll(
     Layer.succeed(TextGeneration.TextGeneration, textGeneration),
+    layerHostPlugins,
     Layer.mock(PullRequestService.PullRequestService)(input?.pullRequests ?? {}),
     Layer.mock(ProviderRegistry.ProviderRegistry)({
       getProviders: Effect.succeed(input?.providers ?? []),
@@ -4069,6 +4109,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       const generatedInputs: TextGeneration.PrContentGenerationInput[] = [];
       const { manager, providerCalls } = yield* makeManager({
         providerScenario: { prListSequence: [[], []] },
+        hostAuthoringHint: "Write notes as {% note %}.",
         textGeneration: {
           generatePrContent: (input) => {
             generatedInputs.push(input);
@@ -4081,6 +4122,8 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       expect(result.pr.status).toBe("created");
       expect(generatedInputs).toHaveLength(1);
       const generated = generatedInputs[0]!;
+      // A host plugin's writing guidance goes with the repository's template.
+      expect.soft(generated.changeRequestAuthoringHint).toBe("Write notes as {% note %}.");
       expect.soft(generated.commitSummary).toContain("Feature commit");
       expect.soft(generated.commitSummary).not.toContain("Upstream release commit");
       expect.soft(generated.commitSummary).not.toContain("Fork release commit");
@@ -4097,6 +4140,110 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         ),
       ).toBe(true);
     }),
+  );
+
+  it.effect(
+    "tells a host plugin's repository from another by the plugin's reading of the remotes",
+    () =>
+      Effect.gen(function* () {
+        // The host's definition as its plugin supplies it, for as long as the test runs.
+        yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            sourceControlDefinitions.setHostPlugins("git-manager-test", [
+              {
+                id: SourceControlProviderKind.make("perch"),
+                label: "Perch",
+                vcs: ["git"],
+                remoteMatch:
+                  "^(?:https://host\\.example/scm/|git@host\\.example:)(?<repository>.+?)(?:\\.git)?$",
+                webUrl: "https://host.example",
+                changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+                iconSvg: null,
+                changeRequestIconSvg: null,
+              },
+            ]),
+          ),
+          () => Effect.sync(() => sourceControlDefinitions.setHostPlugins("git-manager-test", [])),
+        );
+        const repoDir = yield* makeTempDir("t3code-git-manager-");
+        yield* initRepo(repoDir);
+        const originDir = yield* createBareRemote();
+        const mirrorDir = yield* createBareRemote();
+        yield* runGit(repoDir, ["remote", "add", "origin", originDir]);
+        yield* runGit(repoDir, ["push", "-u", "origin", "main"]);
+        yield* runGit(repoDir, ["remote", "add", "mirror", mirrorDir]);
+        // The repository itself over SSH: another spelling, the same repository.
+        yield* runGit(repoDir, ["remote", "add", "publish", originDir]);
+        for (const [branch, remote] of [
+          ["spelled", "publish"],
+          ["tracked", "origin"],
+          ["feature", "mirror"],
+        ] as const) {
+          yield* runGit(repoDir, ["checkout", "-b", branch, "main"]);
+          yield* runGit(repoDir, ["push", "-u", remote, branch]);
+        }
+        // Tracks the repository's branch, yet pushes go to the mirror.
+        yield* runGit(repoDir, ["config", "branch.tracked.pushRemote", "mirror"]);
+        // Tracks the base and is published under its own name, over the SSH spelling.
+        yield* runGit(repoDir, ["checkout", "-b", "based", "main"]);
+        yield* runGit(repoDir, ["push", "publish", "based"]);
+        yield* runGit(repoDir, ["branch", "--set-upstream-to=origin/main", "based"]);
+        yield* runGit(repoDir, ["config", "branch.based.pushRemote", "publish"]);
+        // No upstream, on both remotes, and pushes go to the mirror.
+        yield* runGit(repoDir, ["checkout", "-b", "loose", "main"]);
+        yield* runGit(repoDir, ["push", "origin", "loose"]);
+        yield* runGit(repoDir, ["push", "mirror", "loose"]);
+        yield* runGit(repoDir, ["config", "branch.loose.pushRemote", "mirror"]);
+        // Never pushed: it tracks the base, and its push remote is not there.
+        yield* runGit(repoDir, ["checkout", "-b", "stale", "main"]);
+        yield* runGit(repoDir, ["branch", "--set-upstream-to=origin/main", "stale"]);
+        yield* runGit(repoDir, ["config", "branch.stale.pushRemote", "gone"]);
+        yield* runGit(repoDir, ["checkout", "feature"]);
+        for (const [remote, visible, local] of [
+          ["origin", "https://host.example/scm/team/app.git", originDir],
+          ["publish", "git@host.example:team/app.git", originDir],
+          // The same path on another host: a host plugin's commands take the branch name alone,
+          // so the change request of the host's own branch would answer for this one.
+          ["mirror", "https://other.example/scm/team/app.git", mirrorDir],
+        ] as const)
+          yield* configureVisibleRemoteUrlWithLocalRewrite(repoDir, remote, visible, local);
+        const own = (number: number, headRefName: string): FakeChangeRequest => ({
+          number,
+          title: `The host's own ${headRefName}`,
+          url: `https://host.example/team/app/review/${number}`,
+          baseRefName: "main",
+          headRefName,
+          state: "open",
+        });
+        const { manager, providerCalls } = yield* makeManager({
+          hostAuthoringHint: "",
+          providerScenario: {
+            kind: "perch",
+            prListByHeadSelector: {
+              stale: [own(93, "stale")],
+              loose: [own(94, "loose")],
+              main: [own(95, "main")],
+              based: [own(96, "based")],
+              spelled: [own(97, "spelled")],
+              tracked: [own(98, "tracked")],
+              feature: [own(99, "feature")],
+            },
+          },
+        });
+        const find = (branch: string) => manager.branchPullRequest({ cwd: repoDir, branch });
+        expect(yield* find("spelled")).toMatchObject({ number: 97 });
+        expect(yield* find("based")).toMatchObject({ number: 96 });
+        expect(yield* find("loose")).toBeNull();
+        expect(yield* find("stale")).toBeNull();
+        expect(yield* find("tracked")).toBeNull();
+        expect(yield* find("feature")).toBeNull();
+        const refused = yield* runStackedAction(manager, {
+          cwd: repoDir,
+          action: "create_pr",
+        }).pipe(Effect.flip);
+        expect(refused.message).toContain("pushed to another repository");
+        expect(created(providerCalls)).toEqual([]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect.each(["main"])(

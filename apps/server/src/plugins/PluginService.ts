@@ -5,12 +5,17 @@ import {
   PLUGIN_MANIFEST_FILE_NAME,
   PluginCheckOutput,
   PluginError,
+  SourceControlProviderKind,
+  type HostPluginDefinitionData,
+  type PluginKind,
   type PluginListResult,
+  type PluginManifest,
   type PluginStatus,
   type PluginSummary,
   type VcsDriverKind,
-  type VcsPluginManifest,
 } from "@t3tools/contracts";
+import type { SourceControlDriverInstance } from "@t3tools/source-control-core/server/driver";
+import { hostPluginWebUrl } from "@t3tools/source-control-core/shared/hostPlugin";
 import { isCommandAvailable } from "@t3tools/shared/shell";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
@@ -32,10 +37,13 @@ import * as Stream from "effect/Stream";
 import * as ServerConfig from "../config.ts";
 import { ProjectStoreV2 } from "../orchestration-v2/ProjectStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import type * as VcsDriver from "../vcs/VcsDriver.ts";
 import { VcsDriverRegistry } from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { resolveWorktreesDirectory } from "../worktreesDirectory.ts";
+import { HostPluginDrivers, type HostPluginEntry } from "./HostPluginDrivers.ts";
+import { makeManifestSourceControlDriver } from "./ManifestSourceControlDriver.ts";
 import { makeManifestVcsDriver } from "./ManifestVcsDriver.ts";
 import { ensurePluginCheckpointTable } from "./pluginCheckpoints.ts";
 import { makePluginCommandRunner } from "./pluginCommandRunner.ts";
@@ -45,8 +53,10 @@ import {
   checkpointStrategies,
   classifyExecutable,
   manifestCommands,
+  readAuthoringHint,
   readIcon,
   readManifest,
+  readSvgFile,
   supportsWorktrees,
 } from "./pluginManifest.ts";
 
@@ -64,7 +74,11 @@ export class PluginService extends Context.Service<
   PluginService,
   {
     readonly list: Effect.Effect<PluginListResult>;
-    readonly importFolder: (source: string) => Effect.Effect<PluginListResult, PluginError>;
+    /** `expected` is the kind the importer asked for: the other kind is refused. */
+    readonly importFolder: (
+      source: string,
+      expected?: PluginKind,
+    ) => Effect.Effect<PluginListResult, PluginError>;
     readonly remove: (id: string) => Effect.Effect<PluginListResult, PluginError>;
     readonly setEnabled: (
       id: string,
@@ -74,23 +88,55 @@ export class PluginService extends Context.Service<
   }
 >()("t3/plugins/PluginService") {}
 
+/** The registry source the server's own host plugins are set under. */
+const HOST_PLUGIN_SOURCE = "plugins";
+
 interface PluginEntry {
   readonly folder: string;
   readonly directory: string;
-  readonly manifest: VcsPluginManifest | null;
+  /** What the file says it is, so an invalid one is still listed under its kind. */
+  readonly kind: PluginKind;
+  readonly manifest: PluginManifest | null;
   /** Its markers, kept from an invalid manifest too: they guard its checkouts either way. */
   readonly markers: ReadonlyArray<string>;
   readonly manifestErrors: ReadonlyArray<string>;
   readonly manifestNotes: ReadonlyArray<string>;
   readonly iconSvg: string | null;
+  /** A host plugin's second icon and writing guidance, read from its folder. */
+  readonly changeRequestIconSvg: string | null;
+  readonly authoringHint: string | null;
   readonly enabled: boolean;
   readonly status: PluginStatus;
   readonly version: string | null;
+  /** The account `check` said its tools are signed in as. */
+  readonly account: string | null;
   readonly problems: ReadonlyArray<string>;
   readonly lastError: PluginSummary["lastError"];
   readonly checkedAt: string | null;
   readonly driver: VcsDriver.VcsDriver["Service"] | null;
+  /** A host plugin's driver, once its check passed. */
+  readonly host: SourceControlDriverInstance | null;
 }
+
+const vcsManifest = (entry: Pick<PluginEntry, "manifest">) =>
+  entry.manifest?.kind === "vcs" ? entry.manifest : null;
+
+/** What clients need of a host plugin: its manifest without commands, icons read in. */
+const hostData = (entry: PluginEntry): HostPluginDefinitionData | null => {
+  const manifest = entry.manifest;
+  if (manifest?.kind !== "host") return null;
+  return {
+    id: manifest.id,
+    label: manifest.label,
+    vcs: manifest.vcs,
+    remoteMatch: manifest.remotes.match,
+    webUrl: manifest.webUrl,
+    changeRequestUrl: manifest.changeRequestUrl,
+    ...(manifest.changeRequest === undefined ? {} : { changeRequest: manifest.changeRequest }),
+    iconSvg: entry.iconSvg,
+    changeRequestIconSvg: entry.changeRequestIconSvg,
+  };
+};
 
 const KnownMarkers = Schema.Record(Schema.String, Schema.Array(Schema.String));
 const decodeKnownMarkers = Schema.decodeUnknownEffect(Schema.fromJsonString(KnownMarkers));
@@ -105,21 +151,27 @@ const PluginState = Schema.Struct({ disabled: Schema.Array(Schema.String) });
 const decodeState = Schema.decodeUnknownEffect(Schema.fromJsonString(PluginState));
 const encodeState = Schema.encodeEffect(Schema.fromJsonString(PluginState));
 
-const summarize = (entry: PluginEntry): PluginSummary => ({
-  id: entry.manifest?.id ?? entry.folder,
-  kind: "vcs",
-  label: entry.manifest?.label ?? entry.folder,
-  enabled: entry.enabled,
-  status: entry.status,
-  version: entry.version,
-  problems: [...entry.manifestErrors, ...entry.problems],
-  ...(entry.manifestNotes.length > 0 ? { notes: entry.manifestNotes } : {}),
-  lastError: entry.lastError,
-  iconSvg: entry.iconSvg,
-  checkpoints: entry.manifest ? [...checkpointStrategies(entry.manifest)] : [],
-  supportsWorktrees: entry.manifest ? supportsWorktrees(entry.manifest) : false,
-  checkedAt: entry.checkedAt,
-});
+const summarize = (entry: PluginEntry): PluginSummary => {
+  const vcs = vcsManifest(entry);
+  const host = hostData(entry);
+  return {
+    id: entry.manifest?.id ?? entry.folder,
+    kind: entry.kind,
+    label: entry.manifest?.label ?? entry.folder,
+    enabled: entry.enabled,
+    status: entry.status,
+    version: entry.version,
+    ...(entry.account === null ? {} : { account: entry.account }),
+    problems: [...entry.manifestErrors, ...entry.problems],
+    ...(entry.manifestNotes.length > 0 ? { notes: entry.manifestNotes } : {}),
+    lastError: entry.lastError,
+    iconSvg: entry.iconSvg,
+    checkpoints: vcs ? [...checkpointStrategies(vcs)] : [],
+    supportsWorktrees: vcs ? supportsWorktrees(vcs) : false,
+    ...(host === null ? {} : { host }),
+    checkedAt: entry.checkedAt,
+  };
+};
 
 const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -146,7 +198,32 @@ const make = Effect.gen(function* () {
   const startupChecks = yield* Deferred.make<void>();
   // Status caches hold what a driver reported, so they refresh when the drivers change.
   const changes = yield* Effect.acquireRelease(PubSub.unbounded<void>(), PubSub.shutdown);
-  const announce = PubSub.publish(changes, undefined);
+  // Definitions come from the manifest alone, so a host is known before its check passes.
+  const hostEntries = (): ReadonlyArray<HostPluginEntry> =>
+    [...entries.values()].flatMap((entry) => {
+      const data = entry.enabled ? hostData(entry) : null;
+      return data === null
+        ? []
+        : [
+            {
+              kind: SourceControlProviderKind.make(data.id),
+              data,
+              authoringHint: entry.authoringHint,
+              commands: Object.keys(entry.manifest?.commands ?? {}),
+              instance: entry.host,
+            },
+          ];
+    });
+  const syncHostDefinitions = Effect.sync(() =>
+    sourceControlDefinitions.setHostPlugins(
+      HOST_PLUGIN_SOURCE,
+      hostEntries().map((entry) => entry.data),
+    ),
+  );
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => sourceControlDefinitions.setHostPlugins(HOST_PLUGIN_SOURCE, [])),
+  );
+  const announce = syncHostDefinitions.pipe(Effect.andThen(PubSub.publish(changes, undefined)));
 
   const failure = (operation: string, detail: string, pluginId?: string) =>
     new PluginError({ operation, detail, ...(pluginId === undefined ? {} : { pluginId }) });
@@ -217,6 +294,7 @@ const make = Effect.gen(function* () {
   ) {
     const {
       manifest,
+      kind,
       markers: named,
       errors,
       notes,
@@ -226,7 +304,26 @@ const make = Effect.gen(function* () {
       manifest && manifest.id !== folder && pluginDirectory === path.join(directory, folder)
         ? [`id: "${manifest.id}" must match the folder name "${folder}".`]
         : [];
-    const manifestErrors = [...errors, ...fileErrors, ...idErrors];
+    // A change request's key and a host's settings go by its host name: one name, one host.
+    // Checked on every load, so a manifest edited in place cannot take a name in use.
+    const webHost = (candidate: PluginManifest | null) =>
+      candidate?.kind === "host"
+        ? (hostPluginWebUrl(candidate.webUrl)?.url.hostname.toLowerCase() ?? null)
+        : null;
+    const ownHost = webHost(manifest);
+    const sameHost =
+      ownHost === null
+        ? undefined
+        : [...entries].find(
+            ([other, entry]) => other !== folder && webHost(entry.manifest) === ownHost,
+          );
+    const hostErrors =
+      sameHost === undefined
+        ? []
+        : [
+            `webUrl: ${ownHost} is already the host of the ${sameHost[1].manifest?.label ?? sameHost[0]} plugin.`,
+          ];
+    const manifestErrors = [...errors, ...fileErrors, ...idErrors, ...hostErrors];
     const valid = manifestErrors.length === 0 ? manifest : null;
     // An installed copy remembers its markers; a folder being imported is not installed yet.
     const installed = pluginDirectory === path.join(directory, folder);
@@ -236,7 +333,9 @@ const make = Effect.gen(function* () {
     // remembered, and what this server already guarded (should that file not have been written).
     const markers =
       valid !== null
-        ? valid.detect.markers
+        ? valid.kind === "vcs"
+          ? valid.detect.markers
+          : []
         : [
             ...new Set([
               ...named,
@@ -244,7 +343,7 @@ const make = Effect.gen(function* () {
               ...(installed ? (entries.get(folder)?.markers ?? []) : []),
             ]),
           ];
-    if (installed && valid !== null) {
+    if (installed && valid?.kind === "vcs") {
       const current = valid.detect.markers;
       const stored = remembered;
       if (current.length !== stored.length || current.some((marker, i) => marker !== stored[i]))
@@ -253,23 +352,32 @@ const make = Effect.gen(function* () {
     return {
       folder,
       directory: pluginDirectory,
+      kind,
       manifest: valid,
       markers,
       manifestErrors,
       manifestNotes: notes,
       iconSvg: valid ? yield* readIcon(fs, path, pluginDirectory, valid) : null,
+      changeRequestIconSvg:
+        valid?.kind === "host"
+          ? yield* readSvgFile(fs, path, pluginDirectory, valid.changeRequestIcon)
+          : null,
+      authoringHint:
+        valid?.kind === "host" ? yield* readAuthoringHint(fs, path, pluginDirectory, valid) : null,
       enabled,
       status: valid === null ? "invalid" : enabled ? "checking" : "disabled",
       version: null,
+      account: null,
       problems: [],
       lastError: null,
       checkedAt: null,
       driver: null,
+      host: null,
     } satisfies PluginEntry as PluginEntry;
   });
 
   const missingCommands = Effect.fn("PluginService.missingCommands")(function* (
-    manifest: VcsPluginManifest,
+    manifest: PluginManifest,
   ) {
     const names = new Set<string>();
     for (const [, argv] of manifestCommands(manifest)) {
@@ -287,7 +395,7 @@ const make = Effect.gen(function* () {
   const check = Effect.fn("PluginService.check")(function* (entry: PluginEntry) {
     const checkedAt = yield* nowIso;
     const manifest = entry.manifest;
-    if (manifest === null || !entry.enabled) return { ...entry, driver: null };
+    if (manifest === null || !entry.enabled) return { ...entry, driver: null, host: null };
     const missing = yield* missingCommands(manifest);
     if (missing.length > 0)
       return {
@@ -296,6 +404,7 @@ const make = Effect.gen(function* () {
         problems: missing,
         checkedAt,
         driver: null,
+        host: null,
       } satisfies PluginEntry;
     const runner = yield* makePluginCommandRunner({
       directory: entry.directory,
@@ -313,11 +422,14 @@ const make = Effect.gen(function* () {
         ...entry,
         status: "unavailable",
         version: null,
+        account: null,
         problems: [`check failed: ${result.failure.message}`],
         checkedAt,
         driver: null,
+        host: null,
       } satisfies PluginEntry;
     const { version } = result.success;
+    const account = result.success.account?.trim() || null;
     const problems = result.success.problems.map(
       (problem) => problem.trim() || "The plugin's check reported a problem without describing it.",
     );
@@ -326,11 +438,13 @@ const make = Effect.gen(function* () {
         ...entry,
         status: "unavailable",
         version,
+        account,
         problems,
         checkedAt,
         driver: null,
+        host: null,
       } satisfies PluginEntry;
-    return yield* withDriver(entry, manifest, version, checkedAt);
+    return yield* withDriver({ ...entry, account }, manifest, version, checkedAt);
   }, Effect.provideContext(services));
 
   /** An entry whose check passed, with its driver. */
@@ -350,10 +464,29 @@ const make = Effect.gen(function* () {
 
   const withDriver = Effect.fn("PluginService.withDriver")(function* (
     entry: PluginEntry,
-    manifest: VcsPluginManifest,
+    manifest: PluginManifest,
     version: string,
     checkedAt: string,
   ) {
+    const checked = {
+      ...entry,
+      status: "available",
+      version,
+      problems: [],
+      lastError: null,
+      checkedAt,
+    } as const;
+    if (manifest.kind === "host")
+      return {
+        ...checked,
+        driver: null,
+        host: yield* makeManifestSourceControlDriver({
+          directory: entry.directory,
+          manifest,
+          data: hostData({ ...entry, manifest })!,
+          reportError: reportError(entry.folder),
+        }),
+      } satisfies PluginEntry;
     const driver = yield* makeManifestVcsDriver({
       directory: entry.directory,
       manifest,
@@ -362,15 +495,7 @@ const make = Effect.gen(function* () {
       installedMarkers: () => [...entries.values()].flatMap((other) => other.markers),
       locks: yield* locksFor(manifest.id),
     });
-    return {
-      ...entry,
-      status: "available",
-      version,
-      problems: [],
-      lastError: null,
-      checkedAt,
-      driver,
-    } satisfies PluginEntry;
+    return { ...checked, driver, host: null } satisfies PluginEntry;
   }, Effect.provideContext(services));
 
   const listFolders = fs.readDirectory(directory).pipe(
@@ -378,10 +503,17 @@ const make = Effect.gen(function* () {
     Effect.orElseSucceed((): string[] => []),
   );
 
-  const snapshot = (): PluginListResult => ({
-    plugins: [...entries.values()].map(summarize),
-    directory,
-  });
+  // Host plugins go in a field of their own: a client older than them rejects a row whose kind
+  // it does not know, and would lose the whole list.
+  const snapshot = (): PluginListResult => {
+    const plugins = [...entries.values()].map(summarize);
+    const hosts = plugins.filter((plugin) => plugin.kind === "host");
+    return {
+      plugins: plugins.filter((plugin) => plugin.kind !== "host"),
+      ...(hosts.length > 0 ? { hosts } : {}),
+      directory,
+    };
+  };
 
   // An import interrupted mid-swap leaves the old copy aside: put it back, then drop leftovers.
   for (const name of yield* fs
@@ -414,6 +546,7 @@ const make = Effect.gen(function* () {
     const entry = yield* load(folder, !disabledAtStart.has(folder));
     entries.set(folder, entry);
   }
+  yield* syncHostDefinitions;
   yield* Effect.forEach(
     [...entries.values()],
     (entry) =>
@@ -477,7 +610,7 @@ const make = Effect.gen(function* () {
 
   const importFolder: PluginService["Service"]["importFolder"] = Effect.fn(
     "PluginService.importFolder",
-  )(function* (requested) {
+  )(function* (requested, expected) {
     const operation = "plugins.import";
     const source = yield* fs
       .realPath(path.resolve(expandHomePath(requested.trim(), yield* HostProcess.HomeDirectory)))
@@ -492,11 +625,29 @@ const make = Effect.gen(function* () {
       return yield* failure(operation, "This folder is already in the plugins folder.");
     const preview = yield* readManifest(fs, path, source);
     if (preview.manifest === null) return yield* failure(operation, preview.errors.join(" "));
-    yield* walkSource(source);
     const id = preview.manifest.id;
+    const kind = preview.manifest.kind;
+    if (expected !== undefined && kind !== expected)
+      return yield* failure(
+        operation,
+        kind === "vcs"
+          ? "This folder holds a VCS plugin. Import it under Version Control."
+          : "This folder holds a host plugin. Import it under Source control providers.",
+        id,
+      );
+    yield* walkSource(source);
 
     return yield* lock.withPermits(1)(
       Effect.gen(function* () {
+        // One folder per id: a host plugin must not silently replace a VCS plugin, nor the
+        // reverse. Checked under the lock, so no other import installs one meanwhile.
+        const installedKind = entries.get(id)?.kind;
+        if (installedKind !== undefined && installedKind !== kind)
+          return yield* failure(
+            operation,
+            `A ${installedKind === "vcs" ? "VCS" : "host"} plugin with the id "${id}" is installed. Remove it first, or give this plugin another id.`,
+            id,
+          );
         yield* fs
           .makeDirectory(directory, { recursive: true })
           .pipe(Effect.mapError((cause) => failure(operation, cause.message, id)));
@@ -517,7 +668,7 @@ const make = Effect.gen(function* () {
           return yield* failure(operation, staged.manifestErrors.join(" "), id);
         }
         // The source can change after the preview; the copy installs under the id it carries.
-        if (staged.manifest.id !== id) {
+        if (staged.manifest.id !== id || staged.manifest.kind !== kind) {
           yield* cleanupStaging;
           return yield* failure(operation, "The plugin's id changed while it was imported.", id);
         }
@@ -578,7 +729,7 @@ const make = Effect.gen(function* () {
             checked.status === "available"
               ? (yield* sameManifest(path.join(directory, id))) && installed.manifest !== null
                 ? yield* withDriver(
-                    installed,
+                    { ...installed, account: checked.account },
                     installed.manifest!,
                     checked.version!,
                     checked.checkedAt!,
@@ -588,6 +739,7 @@ const make = Effect.gen(function* () {
                   ...installed,
                   status: checked.status,
                   version: checked.version,
+                  account: checked.account,
                   problems: checked.problems,
                   checkedAt: checked.checkedAt,
                 },
@@ -657,15 +809,18 @@ const make = Effect.gen(function* () {
       Effect.map(() => {
         const available = new Map<VcsDriverKind, VcsDriver.VcsDriver["Service"]>();
         for (const entry of entries.values()) {
-          if (entry.driver && entry.manifest) available.set(entry.manifest.id, entry.driver);
+          const manifest = vcsManifest(entry);
+          if (entry.driver && manifest) available.set(manifest.id, entry.driver);
         }
         return available;
       }),
     ),
-    hasAny: () => [...entries.values()].some((entry) => entry.manifest !== null && entry.enabled),
+    hasAny: () =>
+      [...entries.values()].some((entry) => vcsManifest(entry) !== null && entry.enabled),
     describe: (kind) => {
-      for (const { driver, manifest } of entries.values()) {
-        if (driver && manifest?.id === kind)
+      for (const entry of entries.values()) {
+        const manifest = vcsManifest(entry);
+        if (entry.driver && manifest?.id === kind)
           return {
             label: manifest.label,
             markers: manifest.detect.markers,
@@ -681,34 +836,40 @@ const make = Effect.gen(function* () {
     changes: Stream.fromPubSub(changes),
     markers: () =>
       [...entries.values()].flatMap((entry) =>
-        entry.driver && entry.manifest ? entry.manifest.detect.markers : [],
+        entry.driver ? (vcsManifest(entry)?.detect.markers ?? []) : [],
       ),
     installedMarkers: () => [...entries.values()].flatMap((entry) => entry.markers),
     available: () =>
-      [...entries.values()].flatMap((entry) =>
-        entry.driver && entry.manifest
-          ? [
-              {
-                markers: entry.manifest.detect.markers,
-                worktrees: supportsWorktrees(entry.manifest),
-              },
-            ]
-          : [],
-      ),
+      [...entries.values()].flatMap((entry) => {
+        const manifest = vcsManifest(entry);
+        return entry.driver && manifest
+          ? [{ markers: manifest.detect.markers, worktrees: supportsWorktrees(manifest) }]
+          : [];
+      }),
+  });
+  const hosts = HostPluginDrivers.of({
+    entries: hostEntries,
+    ready: Deferred.await(startupChecks).pipe(
+      Effect.timeoutOption(STARTUP_CHECK_WAIT),
+      Effect.asVoid,
+    ),
+    changes: Stream.fromPubSub(changes),
+    subscribeChanges: PubSub.subscribe(changes).pipe(Effect.map(Stream.fromSubscription)),
   });
 
   // Read when asked, from the caller's services: the project list is not this service's own.
   const withUncheckpointedProjects = Effect.fnUntraced(function* (result: PluginListResult) {
     const nativeOnly = new Set(
-      [...entries.values()].flatMap((entry) =>
-        entry.driver !== null &&
-        entry.manifest !== null &&
-        entry.enabled &&
-        checkpointStrategies(entry.manifest).length > 0 &&
-        checkpointStrategies(entry.manifest).every((strategy) => strategy === "native")
-          ? [entry.manifest.id]
-          : [],
-      ),
+      [...entries.values()].flatMap((entry) => {
+        const manifest = vcsManifest(entry);
+        return entry.driver !== null &&
+          manifest !== null &&
+          entry.enabled &&
+          checkpointStrategies(manifest).length > 0 &&
+          checkpointStrategies(manifest).every((strategy) => strategy === "native")
+          ? [manifest.id]
+          : [];
+      }),
     );
     const store = yield* Effect.serviceOption(ProjectStoreV2);
     const registry = yield* Effect.serviceOption(VcsDriverRegistry);
@@ -758,7 +919,7 @@ const make = Effect.gen(function* () {
       setEnabled: announced(setEnabled),
       recheck: announced(recheck),
     }),
-  ).pipe(Context.add(VcsPluginDrivers, drivers));
+  ).pipe(Context.add(VcsPluginDrivers, drivers), Context.add(HostPluginDrivers, hosts));
 });
 
 export const layer = Layer.effectContext(make);
@@ -789,7 +950,7 @@ export const layerInstalledMarkers = Layer.effect(
         read.manifest.id === name &&
         (yield* checkPluginFiles(fs, path, path.join(directory, name), read.manifest)).length === 0;
       if (valid && read.manifest !== null) {
-        markers.push(...read.manifest.detect.markers);
+        if (read.manifest.kind === "vcs") markers.push(...read.manifest.detect.markers);
         continue;
       }
       markers.push(...read.markers);

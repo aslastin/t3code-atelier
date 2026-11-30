@@ -849,10 +849,44 @@ describe("ManifestVcsDriver", () => {
       }).pipe(Effect.flip);
       assert.include(dirty.message, "uncommitted changes");
       assert.isTrue(NodeFS.existsSync(`${worktree.path}/a.txt`));
+      // Cleanup's forced removal lets only untracked files go, and holds what it found on the
+      // driver's own last look: a tracked edit, another branch or an unpushed commit keeps it.
+      NodeFS.writeFileSync(`${worktree.path}/scratch.tmp`, "scratch\n");
+      const guarded = (refName: string) =>
+        workflow.removeWorktree!({
+          cwd: `${repository}/sub`,
+          path: worktree.projectPath!,
+          force: true,
+          onlyIfUnchanged: { refName },
+        }).pipe(Effect.flip);
+      assert.include((yield* guarded("t3code/feature")).message, "uncommitted changes (1 file)");
       NodeFS.writeFileSync(`${worktree.path}/a.txt`, original);
+      // Nor does an untracked file listed since cleanup looked go, with nothing else changed:
+      // a repository moved in is one.
+      const listedSince = yield* workflow.removeWorktree!({
+        cwd: `${repository}/sub`,
+        path: worktree.projectPath!,
+        force: true,
+        onlyIfUnchanged: { refName: "t3code/feature", files: [] },
+      }).pipe(Effect.flip);
+      assert.include(listedSince.message, "files that were not there when it was checked");
+      assert.include((yield* guarded("t3code/other")).message, "is on another branch");
+      NodeFS.writeFileSync(`${worktree.path}/.kite/ahead`, "1\n");
+      assert.include((yield* guarded("t3code/feature")).message, "commits that are not pushed");
+      NodeFS.rmSync(`${worktree.path}/.kite/ahead`);
+      assert.isTrue(NodeFS.existsSync(`${worktree.path}/a.txt`));
+      NodeFS.rmSync(`${worktree.path}/scratch.tmp`);
 
       // A folder put where a listed checkout was is not removed, even forced.
       NodeFS.renameSync(worktree.path, `${worktree.path}-moved`);
+      // Nor is one that is gone removed for cleanup: there is no checkout left to look at.
+      const gone = yield* workflow.removeWorktree!({
+        cwd: `${repository}/sub`,
+        path: worktree.path,
+        force: true,
+        onlyIfUnchanged: { refName: "t3code/feature" },
+      }).pipe(Effect.flip);
+      assert.include(gone.message, "is not the Kite checkout it was");
       NodeFS.mkdirSync(worktree.path);
       NodeFS.writeFileSync(`${worktree.path}/mine.txt`, "mine\n");
       const replaced = yield* workflow.removeWorktree!({
@@ -861,6 +895,14 @@ describe("ManifestVcsDriver", () => {
         force: true,
       }).pipe(Effect.flip);
       assert.include(replaced.message, "is not a Kite checkout");
+      // Nor for cleanup, whatever it found in the checkout that was there.
+      const replacedForCleanup = yield* workflow.removeWorktree!({
+        cwd: `${repository}/sub`,
+        path: worktree.path,
+        force: true,
+        onlyIfUnchanged: { refName: "t3code/feature", files: ["mine.txt"] },
+      }).pipe(Effect.flip);
+      assert.match(replacedForCleanup.message, /is not (a|the) Kite checkout/);
       assert.isTrue(NodeFS.existsSync(`${worktree.path}/mine.txt`));
       NodeFS.rmSync(worktree.path, { recursive: true });
       NodeFS.renameSync(`${worktree.path}-moved`, worktree.path);
@@ -935,6 +977,17 @@ describe("ManifestVcsDriver", () => {
         "t3code/feature",
       );
       assert.include(fakeCalls(repository), `worktree-attach ${worktree.path} t3code/feature`);
+
+      // Forced for cleanup, the untracked file it saw listed goes with the checkout.
+      NodeFS.writeFileSync(`${worktree.path}/scratch.tmp`, "scratch\n");
+      yield* workflow.removeWorktree!({
+        cwd: `${repository}/sub`,
+        path: worktree.path,
+        force: true,
+        onlyIfUnchanged: { refName: "t3code/feature", files: ["scratch.tmp"] },
+      });
+      assert.isFalse(NodeFS.existsSync(worktree.path));
+      assert.include(fakeCalls(repository), `worktree-remove ${worktree.path} true`);
     }).pipe(Effect.provide(layer), Effect.scoped),
   );
 

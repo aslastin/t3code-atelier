@@ -138,6 +138,23 @@ const fixtures = [
     emptyBody: true,
     threadContext: undefined,
   },
+  {
+    id: "host-authoring-hint",
+    source: "Host plugins pass their body format to the PR writer (aslastin/t3code-atelier#17)",
+    launchArgs: undefined,
+    titlePrefix: undefined,
+    producedBy: undefined,
+    policy: undefined,
+    commitSummary: "abc123 Retire legacy models",
+    conventionalTitle: undefined,
+    emptyBody: false,
+    threadContext:
+      "user: Retire legacy models.\nassistant: Added retirement dates and successors. Tests passed.",
+    authoringHint:
+      "This host renders its own markup, not Markdown headings. Write each section title on its own line as `=== Title ===` instead of a `##` heading. Bullet lists are written as in Markdown.",
+    // Sections in the host's markup, and none left as Markdown headings.
+    bodyFormat: (body: string) => /^=== .+ ===$/m.test(body) && !/^#{1,6} /m.test(body),
+  },
 ];
 const selectedFixtures = fixtures.filter(
   (fixture) => values.case === undefined || fixture.id === values.case,
@@ -178,6 +195,9 @@ await Effect.runPromise(
           threadContext: fixture.threadContext,
           producedBy: fixture.producedBy,
           policy: fixture.policy,
+          ...(fixture.authoringHint === undefined
+            ? {}
+            : { changeRequestAuthoringHint: fixture.authoringHint }),
         });
         results.push({
           id: fixture.id,
@@ -191,7 +211,8 @@ await Effect.runPromise(
               (fixture.producedBy.every(({ model }) => generated.body.includes(model)) &&
                 !generated.body.includes(model))) &&
             (fixture.conventionalTitle === undefined ||
-              hasConventionalCommitPrefix(generated.title) === fixture.conventionalTitle),
+              hasConventionalCommitPrefix(generated.title) === fixture.conventionalTitle) &&
+            (fixture.bodyFormat === undefined || fixture.bodyFormat(generated.body)),
         });
       }
     }

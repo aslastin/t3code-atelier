@@ -23,6 +23,7 @@ import * as Stream from "effect/Stream";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as GitManager from "../git/GitManager.ts";
+import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
@@ -129,6 +130,9 @@ export const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const backgroundPolicy = yield* BackgroundPolicy.BackgroundPolicy;
+  const pluginChangeRequests = Option.getOrUndefined(
+    yield* Effect.serviceOption(PluginChangeRequests),
+  );
   const pendingBackfill = new Map<ThreadId, number>();
   const noPullRequestRechecks = makeNoPullRequestRechecks();
 
@@ -187,10 +191,14 @@ export const make = Effect.gen(function* () {
             { refresh, confirmTerminal: false },
           );
           if (detected === null || detected.state !== "open") return;
-          const key = sourceControlDefinitions.parseChangeRequestUrl(detected.url)?.link;
+          const parsed = sourceControlDefinitions.parseChangeRequestUrl(detected.url);
+          const key = parsed?.link;
           // A link the user removed from a stack stays as a tombstone and is not added back.
+          // Atelier fork: a host plugin's pull request is read by the thread's own branch only,
+          // so one in a tracked repository would stay as it was first seen. It is not linked.
           if (
             key === undefined ||
+            parsed?.definition.changeRequestsOpenInBrowser === true ||
             threadPullRequestsOf(thread).some((link) => threadPullRequestKeysEqual(link, key))
           ) {
             return;
@@ -220,6 +228,17 @@ export const make = Effect.gen(function* () {
       { concurrency: REPOSITORY_LOOKUP_CONCURRENCY, discard: true },
     );
   });
+
+  // Atelier fork: a host plugin's pull request cannot be read by number, so clients show it from
+  // a thread link's snapshot, which the sync reactor keeps by branch. An open one is linked in
+  // the command that saves it as the branch's: when first found, so a removed link stays removed.
+  const pluginHostLink = (detected: GitManager.GitBranchPullRequest) => {
+    if (detected.state !== "open") return undefined;
+    const parsed = sourceControlDefinitions.parseChangeRequestUrl(detected.url);
+    if (parsed?.definition.changeRequestsOpenInBrowser !== true) return undefined;
+    const { host, repository, number } = parsed.link;
+    return { host, repository, number, url: detected.url };
+  };
 
   const synchronize = Effect.fn("ThreadPullRequestServiceV2.synchronize")(function* (
     request: RefreshRequest,
@@ -281,11 +300,14 @@ export const make = Effect.gen(function* () {
       (thread) =>
         Effect.gen(function* () {
           const project = projects.get(thread.projectId);
+          // Atelier fork: a VCS plugin's worktree has no .git, and is asked about itself too.
           const cwd =
             thread.worktreePath !== null &&
-            (yield* fileSystem
+            ((yield* fileSystem
               .exists(path.join(thread.worktreePath, ".git"))
-              .pipe(Effect.orElseSucceed(() => true)))
+              .pipe(Effect.orElseSucceed(() => true))) ||
+              (pluginChangeRequests !== undefined &&
+                (yield* pluginChangeRequests.handles(thread.worktreePath))))
               ? thread.worktreePath
               : (project?.workspaceRoot ?? null);
           lookupCwds.set(thread.id, cwd);
@@ -458,6 +480,10 @@ export const make = Effect.gen(function* () {
                   return failBackfill([thread]);
                 }
                 const uuid = yield* random.uuidV4();
+                const link =
+                  branchPullRequest === null || detected === null
+                    ? undefined
+                    : pluginHostLink(detected);
                 yield* orchestrator.dispatch({
                   type: "thread.pull-request.sync",
                   commandId: CommandId.make(`server:thread-pull-request:${thread.id}:${uuid}`),
@@ -473,6 +499,7 @@ export const make = Effect.gen(function* () {
                   },
                   branchPullRequest,
                   ...(replacement === undefined ? {} : { linkedPullRequest: replacement }),
+                  ...(link === undefined ? {} : { link }),
                 });
                 pendingBackfill.delete(thread.id);
               }).pipe(

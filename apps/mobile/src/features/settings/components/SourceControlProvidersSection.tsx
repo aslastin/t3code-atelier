@@ -32,6 +32,7 @@ import { SourceControlIcon } from "../../projects/SourceControlIcon";
 import type { SettingsTarget } from "../settings-environment-filter";
 import { SettingsProviderRow } from "./SettingsProviderRow";
 import { SettingsSection } from "./SettingsSection";
+import { HostPluginRows } from "./VcsPluginsSection";
 
 const saveFailure = (result: Parameters<typeof squashAtomCommandFailure>[0]) => {
   const error = squashAtomCommandFailure(result);
@@ -138,6 +139,7 @@ function EnvironmentProviders(props: {
           />
         );
       })}
+      <HostPluginRows environment={environment} />
     </SettingsSection>
   );
 }

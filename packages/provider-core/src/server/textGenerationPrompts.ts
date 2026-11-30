@@ -78,6 +78,8 @@ export interface PrContentPromptInput {
   diffSummary: string;
   diffPatch: string;
   changeRequestTemplate?: string | undefined;
+  /** Atelier fork: a host plugin's guidance for writing in the host's format. */
+  changeRequestAuthoringHint?: string | undefined;
   threadContext?: string | undefined;
   producedBy?: ReadonlyArray<ChangeProducer> | undefined;
   policy?: TextGenerationPolicy | undefined;
@@ -91,6 +93,7 @@ export interface ChangeProducer {
 
 export function buildPrContentPrompt(input: PrContentPromptInput) {
   const changeRequestTemplate = input.changeRequestTemplate?.trim();
+  const authoringHint = input.changeRequestAuthoringHint?.trim();
   const threadContext = input.threadContext?.trim();
   const producedBy = input.producedBy ?? [];
   // Presets carry instructions too, but only the user's own may replace the default body format.
@@ -120,6 +123,11 @@ export function buildPrContentPrompt(input: PrContentPromptInput) {
     "Rules:",
     "- title should be concise and specific",
     ...bodyRules,
+    ...(authoringHint
+      ? [
+          "- write the body in the host's format described under 'Host writing guidance'; where it differs from plain markdown, the guidance wins, and the required sections stay",
+        ]
+      : []),
     ...(threadContext
       ? [
           "- never copy absolute local paths, image embeds, or attachment links from the thread into the body; reviewers cannot open them",
@@ -133,6 +141,13 @@ export function buildPrContentPrompt(input: PrContentPromptInput) {
     ...policyInstruction(input.policy?.changeRequestInstructions),
     ...(changeRequestTemplate
       ? ["", "Repository change request template:", limitSection(changeRequestTemplate, 8_000)]
+      : []),
+    ...(authoringHint
+      ? [
+          "",
+          "Host writing guidance (how this host formats change request text):",
+          limitSection(authoringHint, 16_000),
+        ]
       : []),
     ...(producedBy.length > 0
       ? [

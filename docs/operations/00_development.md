@@ -50,9 +50,9 @@ With `origin` on the mirror, use `src` instead of `gh`. PRs into `main` still me
 
 `vp run dev` registers `Replay (dev)` ([dev-replay-agent.ts](../../apps/server/scripts/dev-replay-agent.ts)), a local ACP agent that streams recorded transcripts without calling a paid model. Add scenarios under `SCENARIOS` pointing at a generic ACP fixture (`registry_transcript.ndjson`) or a file in `apps/server/scripts/dev-replay`.
 
-### Kite VCS plugin
+### Kite and Perch plugins
 
-`vp run --filter t3 kite-plugin <folder>` writes Kite, the made-up VCS the plugin tests use, to `<folder>/plugin` and a Kite repository to `<folder>/repo`. Import the plugin in Settings → Source control and add the repository as a project to try VCS plugin features without a real VCS. Kite keeps its state in plain files under `.kite/` and logs every command to `.kite/calls.log`.
+`vp run --filter t3 kite-plugin <folder>` writes Kite, the made-up VCS the plugin tests use, to `<folder>/plugin`, Perch, their made-up pull request host, to `<folder>/host-plugin`, and a Kite repository that Perch serves to `<folder>/repo`. Import both plugins in Settings → Source control and add the repository as a project to try VCS and host plugin features without a real VCS or host. Kite keeps its state in plain files under `.kite/` and logs every command to `.kite/calls.log`. Perch keeps its pull requests in `changes.json` in its installed folder, `<T3 home>/plugins/perch/`: edit a `state` there to `merged` or `closed` to see T3 Code follow it.
 
 ### Reusable dev credential
 

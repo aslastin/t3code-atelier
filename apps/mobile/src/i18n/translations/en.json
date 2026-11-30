@@ -13279,8 +13279,9 @@
   "0c6a492b49c4667c": ["Manage ", ["provider"]],
   "bd8c6798c25a4b73": ["Source control providers · ", ["environment"]],
   "c73b6841a79e2e6d": ["Offer ", ["provider"], " when adding or publishing a project"],
-  "48b9165796743dcb": ["Checkpoints: ", ["strategies"]],
-  "10fe357b477652c7": "No checkpoints: turns in its repositories cannot be diffed or rolled back.",
+  "8987eb9f9e73e722": "Host plugin. Its pull requests open in the browser.",
+  "e15062b3694483e6": ["VCS plugin. Checkpoints: ", ["strategies"]],
+  "18744ebd6f8fdbeb": "VCS plugin. No checkpoints: turns in its repositories cannot be diffed or rolled back.",
   "15166c1be00d83be": "Unavailable",
   "3dc5e3e141dceb28": [
     "No checkpoints in ",

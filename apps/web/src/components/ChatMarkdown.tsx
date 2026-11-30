@@ -1496,6 +1496,9 @@ const CHAT_MARKDOWN_COMPONENTS = {
               faviconHost !== null &&
               mediaKindFromPath(href) !== null &&
               mediaKindFromPath(href) !== "audio" &&
+              // Atelier fork: a host plugin's link may end in a repository named like a picture.
+              sourceControlClients.findByChangeRequestUrl(href)?.changeRequestsOpenInBrowser !==
+                true &&
               !event.defaultPrevented &&
               !event.metaKey &&
               !event.ctrlKey &&
@@ -1627,7 +1630,11 @@ const CHAT_MARKDOWN_COMPONENTS = {
           }}
         >
           {faviconHost && hasText && !isPullRequestAutolink ? (
-            <MarkdownExternalLinkContent host={faviconHost} plainText={plainHastText(node)}>
+            <MarkdownExternalLinkContent
+              host={faviconHost}
+              href={href}
+              plainText={plainHastText(node)}
+            >
               {linkChildren}
             </MarkdownExternalLinkContent>
           ) : (

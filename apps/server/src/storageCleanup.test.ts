@@ -351,6 +351,17 @@ const cleanupFixture = (
       ? `${repo}/kite-feature`
       : `${config.worktreesDir}/kite-feature`;
     let nativeCheckpointRoots: ReadonlyArray<string> = [];
+    // What the host plugin's `findByBranch` says of the plugin worktree's branch.
+    type PluginPullRequestState = "open" | "merged" | "closed" | null;
+    let pluginPullRequest: PluginPullRequestState = null;
+    // What it says from the second time it is asked, when that differs.
+    let pluginPullRequestLater: PluginPullRequestState | undefined;
+    // Runs while the host is asked the second time, as an edit saved meanwhile would.
+    let duringSecondPluginLookup: Effect.Effect<void> = Effect.void;
+    let pluginStatusReads = 0;
+    let duringLastPluginStatus: Effect.Effect<void> = Effect.void;
+    const pluginRemovals: Array<{ readonly path: string }> = [];
+    let pluginLookups = 0;
     let pluginStatus = {
       refName: "feature",
       files: [] as ReadonlyArray<{ readonly path: string; readonly untracked?: boolean }>,
@@ -522,18 +533,25 @@ const cleanupFixture = (
         ...(plugin && {
           listWorktrees: () =>
             Effect.succeed(plugin.listsGitWorktree ? [pluginWorktree, worktree] : [pluginWorktree]),
+          // Cleanup reads it twice: before the lease, and as its last look under it.
           status: () =>
-            Effect.sync(() => ({
-              refName: pluginStatus.refName,
-              capabilities: { kind: "kite" },
-              workingTree: { files: pluginStatus.files },
-              aheadCount: pluginStatus.aheadCount,
-            })),
+            Effect.suspend(() =>
+              ++pluginStatusReads === 2 ? duringLastPluginStatus : Effect.void,
+            ).pipe(
+              Effect.map(() => ({
+                refName: pluginStatus.refName,
+                capabilities: { kind: "kite" },
+                workingTree: { files: pluginStatus.files },
+                aheadCount: pluginStatus.aheadCount,
+              })),
+            ),
           listLocalBranchNames: () => Effect.sync(() => pluginStatus.repositoryBranches),
           // The project's own repository belongs to the Kite plugin.
           vcsKind: () => Effect.succeed("kite"),
-          removeWorktree: (input: { readonly path: string }) =>
-            fs.remove(input.path, { recursive: true }).pipe(Effect.orDie),
+          removeWorktree: (input: { readonly path: string }) => {
+            pluginRemovals.push(input);
+            return fs.remove(input.path, { recursive: true }).pipe(Effect.orDie);
+          },
         }),
       } as unknown as GitWorkflowService.GitWorkflowService["Service"]),
       // A plugin marker no Git fixture has; without `plugin`, listings still come from Git.
@@ -614,8 +632,27 @@ const cleanupFixture = (
       ),
       Effect.provideService(GitManager.GitManager, {
         invalidateStatus: () => Effect.void,
-        branchPullRequest: (input: { branch: string }) =>
-          Effect.sync(() => branchPullRequests[input.branch] ?? null),
+        branchPullRequest: (input: { readonly cwd: string; readonly branch: string }) =>
+          Effect.gen(function* () {
+            const listed = branchPullRequests[input.branch];
+            if (listed !== undefined) return listed;
+            const state = pluginPullRequest;
+            if (pluginPullRequestLater !== undefined) pluginPullRequest = pluginPullRequestLater;
+            pluginLookups += 1;
+            if (pluginLookups === 2) yield* duringSecondPluginLookup;
+            return state !== null && input.cwd === pluginWorktree
+              ? {
+                  number: 41,
+                  title: "Feature",
+                  url: "https://perch.example/nest/review/41",
+                  baseRef: "?",
+                  headRef: input.branch,
+                  state,
+                  updatedAt: null,
+                  repositoryKey: "perch.example/nest",
+                }
+              : null;
+          }),
       } as unknown as GitManager.GitManager["Service"]),
       Effect.provideService(TerminalManager.TerminalManager, {
         listMetadata: Effect.sync(() => terminals),
@@ -655,6 +692,17 @@ const cleanupFixture = (
       pluginWorktree,
       setNativeCheckpointRoots: (next: ReadonlyArray<string>) => {
         nativeCheckpointRoots = next;
+      },
+      setPluginPullRequest: (next: PluginPullRequestState, later?: PluginPullRequestState) => {
+        pluginPullRequest = next;
+        pluginPullRequestLater = later;
+      },
+      pluginRemovals: () => pluginRemovals,
+      duringSecondPluginLookup: (run: Effect.Effect<void>) => {
+        duringSecondPluginLookup = run;
+      },
+      duringLastPluginStatus: (run: Effect.Effect<void>) => {
+        duringLastPluginStatus = run;
       },
       setPluginStatus: (next: typeof pluginStatus) => {
         pluginStatus = next;
@@ -2072,21 +2120,100 @@ describe("VCS plugin worktrees", () => {
       keepWhen: "tracked-changes" as const,
       removed: true,
     },
+    // The merged rule alone: the host plugin's word on the branch is the only merge signal.
+    {
+      name: "a live thread's worktree whose pull request merged",
+      recreates: true,
+      pullRequest: "merged" as const,
+      removed: true,
+    },
+    {
+      name: "a live thread's worktree whose pull request is still open",
+      recreates: true,
+      pullRequest: "open" as const,
+      reason: "Not merged",
+    },
+    {
+      name: "a live thread's worktree whose pull request closed unmerged",
+      recreates: true,
+      pullRequest: "closed" as const,
+      reason: "Not merged",
+    },
+    {
+      // No commit pins the answer, so the host is asked again right before removal.
+      name: "a worktree whose branch got a new pull request while it was measured",
+      recreates: true,
+      pullRequest: "merged" as const,
+      pullRequestLater: "open" as const,
+      reason: "Pull request changed since check",
+    },
+    {
+      // An untracked file alone lets the plugin force the removal, so nothing slow may run
+      // between the last look at the checkout and the removal.
+      name: "a worktree whose tracked file was edited while the host was asked again",
+      recreates: true,
+      pullRequest: "merged" as const,
+      keepWhen: "tracked-changes" as const,
+      files: untracked,
+      editedMeanwhile: [...untracked, { path: "tracked.txt" }],
+      reason: "Has uncommitted changes (1 file)",
+    },
+    {
+      // The host is asked first under the lease: what the thread records is read after it.
+      name: "a worktree whose thread took another branch while the host was asked again",
+      recreates: true,
+      pullRequest: "merged" as const,
+      movedMeanwhile: true,
+      reason: "Thread activity or shared worktree changed since check",
+    },
+    {
+      // So is the walk for a repository of its own, which the plugin lists as one untracked file.
+      name: "a worktree a repository was moved into while the host was asked again",
+      recreates: true,
+      pullRequest: "merged" as const,
+      keepWhen: "tracked-changes" as const,
+      nestedMeanwhile: true,
+      reason: "Contains a nested Git repository",
+    },
+    {
+      // T3 Code's own records are read after the last look and the walk, which take the longest.
+      name: "a worktree a folder of which became a project while it was looked at last",
+      recreates: true,
+      pullRequest: "merged" as const,
+      projectAddedMeanwhile: true,
+      reason: "Contains a project checkout",
+    },
+    {
+      name: "a worktree whose pull request merged but which holds changes",
+      recreates: true,
+      pullRequest: "merged" as const,
+      files: [{ path: "a.txt" }],
+      reason: "Has uncommitted changes (1 file)",
+    },
   ])("removes or keeps $name through the plugin", (row) =>
     Effect.gen(function* () {
       yield* TestClock.setTime(NOW_MS);
       const fixture = yield* cleanupFixture(
-        row.keepWhen
+        row.pullRequest
           ? {
               ...DEFAULT_SERVER_SETTINGS.storageCleanup,
-              worktreeAfterDays: 8,
-              worktreeOnDelete: true,
-              worktreeKeepWhen: row.keepWhen,
+              worktreeAfterDays: null,
+              worktreeSettledAfterDays: null,
+              worktreeOnMerge: true,
+              ...(row.keepWhen ? { worktreeKeepWhen: row.keepWhen } : {}),
             }
-          : undefined,
+          : row.keepWhen
+            ? {
+                ...DEFAULT_SERVER_SETTINGS.storageCleanup,
+                worktreeAfterDays: 8,
+                worktreeOnDelete: true,
+                worktreeKeepWhen: row.keepWhen,
+              }
+            : undefined,
         undefined,
         { recreates: row.recreates === true },
       );
+      fixture.setPluginPullRequest(row.pullRequest ?? null, row.pullRequestLater);
       const thread = shell({ branch: "feature", worktreePath: fixture.pluginWorktree });
       if (row.native)
         fixture.setNativeCheckpointRoots([yield* fixture.fs.realPath(fixture.pluginWorktree)]);
@@ -2100,6 +2227,44 @@ describe("VCS plugin worktrees", () => {
         aheadCount: row.aheadCount ?? 0,
         repositoryBranches: row.repositoryBranches ?? ["feature"],
       });
+      const editedMeanwhile = row.editedMeanwhile;
+      if (editedMeanwhile)
+        fixture.duringSecondPluginLookup(
+          Effect.sync(() =>
+            fixture.setPluginStatus({
+              refName: "feature",
+              files: editedMeanwhile,
+              aheadCount: 0,
+              repositoryBranches: ["feature"],
+            }),
+          ),
+        );
+      if (row.movedMeanwhile)
+        fixture.duringSecondPluginLookup(
+          Effect.sync(() => fixture.setThreads([{ ...thread, branch: "other" }])),
+        );
+      if (row.projectAddedMeanwhile)
+        fixture.duringLastPluginStatus(
+          Effect.sync(() => fixture.setProjectRoots([fixture.repo, fixture.pluginWorktree])),
+        );
+      if (row.nestedMeanwhile)
+        fixture.duringSecondPluginLookup(
+          fixture.fs
+            .makeDirectory(`${fixture.pluginWorktree}/vendor/.git`, { recursive: true })
+            .pipe(
+              Effect.orDie,
+              Effect.tap(() =>
+                Effect.sync(() =>
+                  fixture.setPluginStatus({
+                    refName: "feature",
+                    files: [{ path: "vendor", untracked: true }],
+                    aheadCount: 0,
+                    repositoryBranches: ["feature"],
+                  }),
+                ),
+              ),
+            ),
+        );
       const entry = (yield* fixture.service.runNow).entries.find(
         (candidate) => candidate.threadId === thread.id,
       );
@@ -2107,12 +2272,19 @@ describe("VCS plugin worktrees", () => {
         path: fixture.pluginWorktree,
         outcome: row.removed ? "removed" : "kept",
         reason: row.removed
-          ? row.deleted
-            ? "Thread was deleted"
-            : "Inactive for 30 days"
+          ? row.pullRequest
+            ? "Pull request was merged"
+            : row.deleted
+              ? "Thread was deleted"
+              : "Inactive for 30 days"
           : row.reason,
       });
       expect(yield* fixture.fs.exists(fixture.pluginWorktree)).toBe(row.removed !== true);
+      // The plugin's driver is told what to find again on its own last look.
+      if (row.removed)
+        expect(fixture.pluginRemovals()).toMatchObject([
+          { path: fixture.pluginWorktree, onlyIfUnchanged: { refName: "feature" } },
+        ]);
     }).pipe(Effect.provide(cleanupTestLayer)),
   );
 
@@ -2214,7 +2386,12 @@ describe("VCS plugin worktrees", () => {
 
   it.effect.each([
     // Clean, it is removed without force, so the plugin keeps work saved after this check.
-    { name: "a clean checkout", files: [], verdict: { keep: null, force: false } },
+    {
+      name: "a clean checkout",
+      files: [],
+      // The plugin's driver holds what was found here on its own last look.
+      verdict: { keep: null, force: false, onlyIfUnchanged: { refName: "feature" } },
+    },
     {
       name: "a clean checkout under a rule that keeps ignored files",
       files: [],
@@ -2278,13 +2455,14 @@ describe("VCS plugin worktrees", () => {
             repositoryPath: fixture.repo,
           }).pipe(
             Effect.map((decided) => {
-              verdict = { keep: decided.keep, force: decided.force };
+              verdict = decided;
               return { removed: [], kept: [] };
             }),
           ),
       });
       yield* fixture.service.runNow;
-      expect(verdict).toEqual(row.verdict);
+      expect(verdict).toMatchObject(row.verdict);
+      expect(Object.hasOwn(verdict as object, "onlyIfUnchanged")).toBe(row.verdict.keep === null);
     }).pipe(Effect.provide(cleanupTestLayer)),
   );
 
@@ -2510,31 +2688,38 @@ describe("VCS plugin worktrees", () => {
     }).pipe(Effect.provide(cleanupTestLayer)),
   );
 
-  it.effect("rechecks that a live thread's branch is still there right before removal", () =>
+  it.effect.each([
+    { when: "between the first check and the lease" },
+    // The checkout still names the branch: only the repository's list tells.
+    { when: "while the checkout was last looked at", duringStatusRead: 2 },
+  ])("keeps a live thread's worktree whose branch left the repository $when", (row) =>
     Effect.gen(function* () {
       yield* TestClock.setTime(NOW_MS);
       const fixture = yield* cleanupFixture(undefined, undefined, { recreates: true });
       const thread = shell({ branch: "feature", worktreePath: fixture.pluginWorktree });
       fixture.setThreads([thread]);
+      let reads = 0;
+      let repositoryBranches = ["feature"];
       fixture.setPluginStatus({
         refName: "feature",
-        files: [],
+        get files() {
+          reads += 1;
+          if (reads === row.duringStatusRead) repositoryBranches = [];
+          return [];
+        },
         aheadCount: 0,
-        repositoryBranches: ["feature"],
+        get repositoryBranches() {
+          return repositoryBranches;
+        },
       });
-      // The branch goes away between the first check and the lease.
       fixture.setOpenSessionCwd(fixture.pluginWorktree);
       fixture.setSessionLive(false);
-      fixture.setOnLiveCheck(
-        Effect.sync(() =>
-          fixture.setPluginStatus({
-            refName: "feature",
-            files: [],
-            aheadCount: 0,
-            repositoryBranches: [],
+      if (row.duringStatusRead === undefined)
+        fixture.setOnLiveCheck(
+          Effect.sync(() => {
+            repositoryBranches = [];
           }),
-        ),
-      );
+        );
       const entry = (yield* fixture.service.runNow).entries.find(
         (candidate) => candidate.threadId === thread.id,
       );

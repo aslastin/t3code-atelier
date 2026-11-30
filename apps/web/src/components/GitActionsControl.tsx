@@ -140,10 +140,14 @@ import {
   isSourceControlProviderOffered,
   type OfferedSourceControlProviders,
 } from "@t3tools/client-runtime/operations/projects";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import {
+  sourceControlClients,
+  sourceControlClientsVersionAtom,
+} from "@t3tools/client-runtime/source-control-clients";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { ChangeBreakdownGrid } from "./pullRequest/ChangeBreakdownGrid";
+import { PullRequestGlyph } from "./pullRequest/pullRequestIcons";
 import { useOpenLink } from "~/browser/useOpenLink";
 
 /** The folder a Git actions control acts on: a thread's own folder or a tracked repository. */
@@ -300,6 +304,15 @@ function GitActionItemIcon({
   if (icon === "commit") return <GitCommitIcon />;
   if (icon === "push") return <CloudUploadIcon />;
   return <SourceControlIcon />;
+}
+
+/** Atelier fork: a host plugin's mark is on the button; its menu shows the plain glyph. */
+function menuSourceControlIcon(
+  presentation: ReturnType<typeof getSourceControlPresentation>,
+): ReturnType<typeof getSourceControlPresentation>["Icon"] {
+  return presentation.definition.iconSvg === undefined
+    ? presentation.Icon
+    : PullRequestGlyph.pullRequest;
 }
 
 function GitQuickActionIcon({
@@ -1064,9 +1077,12 @@ function CheckoutGitActionsControl({
     reportFailure: false,
   });
   const { data: gitStatus, error: gitStatusError } = gitStatusQuery;
+  // Atelier fork: a host plugin's name and icon arrive with its environment's config.
+  useAtomValue(sourceControlClientsVersionAtom);
   const sourceControlPresentation = getSourceControlPresentation(gitStatus?.sourceControlProvider);
   const changeRequestTerminology = sourceControlPresentation.terminology;
   const SourceControlIcon = sourceControlPresentation.Icon;
+  const MenuSourceControlIcon = menuSourceControlIcon(sourceControlPresentation);
   const isRepo = gitStatus?.isRepo ?? true;
   const hasPrimaryRemote = gitStatus?.hasPrimaryRemote ?? false;
   const gitStatusForActions = gitStatus;
@@ -1558,7 +1574,7 @@ function CheckoutGitActionsControl({
                 render={<span className="block w-full cursor-not-allowed" />}
               >
                 <MenuItem className="w-full" disabled>
-                  <GitActionItemIcon icon={item.icon} SourceControlIcon={SourceControlIcon} />
+                  <GitActionItemIcon icon={item.icon} SourceControlIcon={MenuSourceControlIcon} />
                   <MenuItemLabel>{item.label}</MenuItemLabel>
                 </MenuItem>
               </PopoverTrigger>
@@ -1577,7 +1593,7 @@ function CheckoutGitActionsControl({
               openDialogForMenuItem(item);
             }}
           >
-            <GitActionItemIcon icon={item.icon} SourceControlIcon={SourceControlIcon} />
+            <GitActionItemIcon icon={item.icon} SourceControlIcon={MenuSourceControlIcon} />
             <MenuItemLabel>{item.label}</MenuItemLabel>
           </MenuItem>
         );

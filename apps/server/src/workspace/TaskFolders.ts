@@ -47,6 +47,7 @@ import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import type { UnchangedCheckout } from "../vcs/VcsDriver.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { VcsPluginDrivers, withoutFirmlink } from "../plugins/VcsPluginDrivers.ts";
 import {
@@ -112,6 +113,14 @@ export const requireSomeRepository = (
 interface TaskFolderRemoval {
   readonly removed: ReadonlyArray<string>;
   readonly kept: ReadonlyArray<{ readonly path: string; readonly reason: string }>;
+}
+
+/** Whether a checkout stays, and how one that goes is removed. */
+interface TaskFolderVerdict {
+  readonly keep: string | null;
+  readonly force: boolean;
+  /** For a VCS plugin's checkout: what its driver checks again right before removing it. */
+  readonly onlyIfUnchanged?: UnchangedCheckout;
 }
 
 /** One checkout of a task folder, as removal sees it. */
@@ -205,9 +214,7 @@ export class TaskFolders extends Context.Service<
       /** Anything but permitted leaves the project's teardown command out. */
       readonly projectCommands: ProjectCommandsNow;
       readonly deleteBranch?: string | undefined;
-      readonly inspect?: (
-        checkout: TaskFolderCheckout,
-      ) => Effect.Effect<{ readonly keep: string | null; readonly force: boolean }>;
+      readonly inspect?: (checkout: TaskFolderCheckout) => Effect.Effect<TaskFolderVerdict>;
     }) => Effect.Effect<TaskFolderRemoval, TaskFolderError>;
     /**
      * Removes the task folder `path` is the root or the project folder of, for good. False when
@@ -1056,11 +1063,13 @@ const make = Effect.gen(function* () {
     checkout: TaskFolderCheckout,
     force: boolean,
     deleteBranch: string | undefined,
+    onlyIfUnchanged?: UnchangedCheckout,
   ) {
     yield* git.removeWorktree({
       cwd: checkout.repositoryPath,
       path: checkout.worktreePath,
       force,
+      ...(onlyIfUnchanged === undefined ? {} : { onlyIfUnchanged }),
     });
     if (deleteBranch !== undefined) {
       yield* git
@@ -1084,7 +1093,7 @@ const make = Effect.gen(function* () {
     const removed: string[] = [];
     const kept: Array<{ path: string; reason: string }> = [];
     let remaining = taskFolder.repositories;
-    const verdicts = new Map<string, { readonly keep: string | null; readonly force: boolean }>();
+    const verdicts = new Map<string, TaskFolderVerdict>();
     const verdict = Effect.fnUntraced(function* (checkout: TaskFolderCheckout) {
       const known = verdicts.get(checkout.worktreePath);
       if (known !== undefined) return known;
@@ -1149,7 +1158,7 @@ const make = Effect.gen(function* () {
         }
         return true;
       }
-      const { keep, force } = yield* verdict(checkout);
+      const { keep, force, onlyIfUnchanged } = yield* verdict(checkout);
       if (keep !== null) {
         kept.push({ path: checkout.worktreePath, reason: keep });
         return false;
@@ -1158,6 +1167,7 @@ const make = Effect.gen(function* () {
         checkout,
         force,
         keepBranchIn.has(checkout.repositoryPath) ? undefined : input.deleteBranch,
+        onlyIfUnchanged,
       ).pipe(
         Effect.as(true),
         Effect.tap(() => Effect.sync(() => removed.push(checkout.worktreePath))),

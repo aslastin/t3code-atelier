@@ -6,6 +6,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import type { PluginManifest } from "@t3tools/contracts";
 
 import {
   checkpointStrategies,
@@ -93,14 +94,16 @@ describe("pluginManifest", () => {
 
       // Every strategy the commands allow, native first; full only when listed.
       const full = yield* read(() => {});
-      assert.deepStrictEqual(checkpointStrategies(full.manifest!), ["native", "changed-files"]);
+      const strategies = (read: { readonly manifest: PluginManifest | null }) =>
+        read.manifest?.kind === "vcs" ? checkpointStrategies(read.manifest) : null;
+      assert.deepStrictEqual(strategies(full), ["native", "changed-files"]);
 
       // Only `check` and `status`: valid, with no checkpoints.
       const minimal = yield* read((manifest) => {
         manifest.commands = { status: manifest.commands.status };
       });
       assert.deepStrictEqual(minimal.errors, []);
-      assert.deepStrictEqual(checkpointStrategies(minimal.manifest!), []);
+      assert.deepStrictEqual(strategies(minimal), []);
 
       // A field, a command, or a strategy this server does not know still loads, with a note.
       const unknown = yield* read((manifest) => {
@@ -109,7 +112,7 @@ describe("pluginManifest", () => {
         manifest.checkpoints = ["future", "full"];
       });
       assert.deepStrictEqual(unknown.errors, []);
-      assert.deepStrictEqual(checkpointStrategies(unknown.manifest!), ["full"]);
+      assert.deepStrictEqual(strategies(unknown), ["full"]);
       assert.deepStrictEqual(unknown.notes, [
         "capabilities: not a field this server knows; ignored.",
         "commands.worktreeLst: not a command this server knows; ignored.",

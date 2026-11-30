@@ -13542,8 +13542,9 @@
     ["provider"],
     " lors de l’ajout ou de la publication d’un projet"
   ],
-  "48b9165796743dcb": ["Points de contrôle : ", ["strategies"]],
-  "10fe357b477652c7": "Aucun point de contrôle : les tours dans ses dépôts ne peuvent être ni comparés ni annulés.",
+  "8987eb9f9e73e722": "Plugin d’hôte. Ses pull requests s’ouvrent dans le navigateur.",
+  "e15062b3694483e6": ["Plugin VCS. Points de contrôle : ", ["strategies"]],
+  "18744ebd6f8fdbeb": "Plugin VCS. Aucun point de contrôle : les tours dans ses dépôts ne peuvent être ni comparés ni annulés.",
   "15166c1be00d83be": "Indisponible",
   "3dc5e3e141dceb28": [
     "Aucun point de contrôle dans ",

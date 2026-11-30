@@ -3657,6 +3657,45 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         (yield* orchestrator.getThreadProjection(threadId)).thread.branchPullRequest,
         pullRequest,
       );
+      // A sync can link the pull request in the same commit; a second one adds no duplicate.
+      const syncedLink = {
+        host: "github.com",
+        repository: "owner/repository",
+        number: 24,
+        url: pullRequest.url,
+      };
+      for (const commandId of [
+        "runtime-layer-lifecycle-pr-link",
+        "runtime-layer-lifecycle-pr-relink",
+      ])
+        yield* orchestrator.dispatch({
+          type: "thread.pull-request.sync",
+          commandId: CommandId.make(commandId),
+          threadId,
+          projectId,
+          snapshotSequence: pullRequestSnapshot.snapshotSequence,
+          expected: {
+            workspaceRoot: "/workspace/project",
+            branch: "feature/v2",
+            worktreePath: "/tmp/t3-v2-worktree",
+            linkedPullRequest: null,
+            branchPullRequest: pullRequest,
+          },
+          branchPullRequest: pullRequest,
+          link: syncedLink,
+        });
+      assert.deepEqual(
+        ((yield* orchestrator.getThreadProjection(threadId)).thread.pullRequests ?? []).map(
+          ({ host, repository, number, url, source }) => ({
+            host,
+            repository,
+            number,
+            url,
+            source,
+          }),
+        ),
+        [{ ...syncedLink, source: "created" }],
+      );
       const stalePullRequestSync = yield* orchestrator
         .dispatch({
           type: "thread.pull-request.sync",

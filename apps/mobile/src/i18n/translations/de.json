@@ -13527,8 +13527,9 @@
     ["provider"],
     " beim Hinzufügen oder Veröffentlichen eines Projekts anbieten"
   ],
-  "48b9165796743dcb": ["Checkpoints: ", ["strategies"]],
-  "10fe357b477652c7": "Keine Checkpoints: Turns in seinen Repositorys lassen sich weder vergleichen noch zurücksetzen.",
+  "8987eb9f9e73e722": "Host-Plugin. Seine Pull-Requests öffnen sich im Browser.",
+  "e15062b3694483e6": ["VCS-Plugin. Checkpoints: ", ["strategies"]],
+  "18744ebd6f8fdbeb": "VCS-Plugin. Keine Checkpoints: Turns in seinen Repositorys lassen sich weder vergleichen noch zurücksetzen.",
   "15166c1be00d83be": "Nicht verfügbar",
   "3dc5e3e141dceb28": [
     "Keine Checkpoints in ",

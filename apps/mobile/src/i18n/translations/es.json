@@ -13497,8 +13497,9 @@
   "0c6a492b49c4667c": ["Gestionar ", ["provider"]],
   "bd8c6798c25a4b73": ["Proveedores de control de versiones · ", ["environment"]],
   "c73b6841a79e2e6d": ["Ofrecer ", ["provider"], " al añadir o publicar un proyecto"],
-  "48b9165796743dcb": ["Puntos de control: ", ["strategies"]],
-  "10fe357b477652c7": "Sin puntos de control: los turnos en sus repositorios no se pueden comparar ni revertir.",
+  "8987eb9f9e73e722": "Plugin de host. Sus pull requests se abren en el navegador.",
+  "e15062b3694483e6": ["Plugin de VCS. Puntos de control: ", ["strategies"]],
+  "18744ebd6f8fdbeb": "Plugin de VCS. Sin puntos de control: los turnos en sus repositorios no se pueden comparar ni revertir.",
   "15166c1be00d83be": "No disponible",
   "3dc5e3e141dceb28": [
     "Sin puntos de control en ",

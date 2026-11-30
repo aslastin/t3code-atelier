@@ -35,7 +35,7 @@ import { m, type MessageResolver } from "../../i18n/messages";
 
 import { GitIcon, JujutsuIcon, type Icon } from "../Icons";
 import { IssueTrackerSettings } from "./IssueTrackerSettings";
-import { VcsPluginSettings } from "./VcsPluginSettings";
+import { PluginRows, usePlugins } from "./VcsPluginSettings";
 import { SourceControlHostSettings } from "./SourceControlHostSettings";
 import { SourceControlAccountSettings } from "./SourceControlAccountSettings";
 import { SourceControlAppSignInSettings } from "./SourceControlAppSignInSettings";
@@ -475,9 +475,18 @@ export function SourceControlSettingsPanel() {
   const result = discovery.data ?? EMPTY_DISCOVERY_RESULT;
   const hasVersionControlSystems = result.versionControlSystems.length > 0;
   const hasDiscoveryItems = hasVersionControlSystems || result.sourceControlProviders.length > 0;
-  const isInitialScanPending = discovery.isPending && discovery.data === null;
+  // Atelier fork: a scan retried after a failure keeps the page, and a path typed to import.
+  const isInitialScanPending =
+    discovery.isPending && discovery.data === null && discovery.error === null;
+  // Atelier fork: plugins are listed with what they add to, and each list imports its own kind.
+  const pluginsAdvertised = environment?.serverConfig?.environment.capabilities.vcsPlugins === true;
+  // A server from before host plugins sends no list of them, and would import any kind.
+  const hostPluginsAdvertised =
+    pluginsAdvertised && environment?.serverConfig?.hostPlugins !== undefined;
+  const plugins = usePlugins(environmentId, pluginsAdvertised);
   const handleScan = () => {
     discovery.refresh();
+    if (pluginsAdvertised && !plugins.isPending) plugins.refresh();
   };
   // A CLI login on the server host changes nothing the client reads, so returning to the window
   // asks again. Discovery runs every hosting CLI, too costly for a timer nobody asked for.
@@ -565,7 +574,7 @@ export function SourceControlSettingsPanel() {
           disabled={discovery.isPending}
           aria-label={gt`Rescan server environment`}
         >
-          <RefreshIcon refreshing={discovery.isPending} />
+          <RefreshIcon refreshing={discovery.isPending || plugins.isPending} />
         </Button>
       }
       label={
@@ -595,29 +604,52 @@ export function SourceControlSettingsPanel() {
           />
           <SourceControlSectionSkeleton title={gt`Source control providers`} />
         </>
-      ) : hasDiscoveryItems ? (
+      ) : (
         <>
-          {hasVersionControlSystems ? (
+          {hasDiscoveryItems ? null : (
+            <EmptySourceControlDiscovery
+              error={discovery.error}
+              isPending={discovery.isPending}
+              onScan={handleScan}
+            />
+          )}
+          {hasVersionControlSystems || pluginsAdvertised ? (
             <SettingsSection
-              id={searchableSetting("source-control").id}
+              id={hasDiscoveryItems ? searchableSetting("source-control").id : undefined}
               title={`${gt`Version Control`}${environmentSuffix}`}
-              headerAction={scanButton}
+              headerAction={hasDiscoveryItems ? scanButton : null}
             >
               {result.versionControlSystems.map((item) => (
                 <DiscoveryItemRow key={`vcs:${item.kind}`} item={item} />
               ))}
+              {plugins.error ? (
+                <p className="px-3 py-3 text-xs text-destructive sm:px-4">{plugins.error}</p>
+              ) : null}
+              {pluginsAdvertised ? (
+                <PluginRows
+                  key={`vcs-plugins:${environmentId}`}
+                  environmentId={environmentId}
+                  kind="vcs"
+                  plugins={plugins.vcs}
+                  canManage={plugins.canManage}
+                />
+              ) : null}
             </SettingsSection>
           ) : null}
 
-          {result.sourceControlProviders.length > 0 ? (
+          {result.sourceControlProviders.length > 0 || hostPluginsAdvertised ? (
             <SettingsSection
-              id={hasVersionControlSystems ? undefined : searchableSetting("source-control").id}
+              id={
+                hasVersionControlSystems || !hasDiscoveryItems
+                  ? undefined
+                  : searchableSetting("source-control").id
+              }
               title={
-                hasVersionControlSystems
+                hasVersionControlSystems || pluginsAdvertised
                   ? gt`Source control providers`
                   : `${gt`Source control providers`}${environmentSuffix}`
               }
-              headerAction={hasVersionControlSystems ? null : scanButton}
+              headerAction={hasVersionControlSystems || pluginsAdvertised ? null : scanButton}
             >
               {result.sourceControlProviders.map((item) => (
                 <DiscoveryItemRow
@@ -638,24 +670,19 @@ export function SourceControlSettingsPanel() {
                   {hostSettingsPanel(item)}
                 </DiscoveryItemRow>
               ))}
+              {hostPluginsAdvertised ? (
+                <PluginRows
+                  key={`host-plugins:${environmentId}`}
+                  environmentId={environmentId}
+                  kind="host"
+                  plugins={plugins.hosts}
+                  canManage={plugins.canManage}
+                />
+              ) : null}
             </SettingsSection>
           ) : null}
         </>
-      ) : (
-        <EmptySourceControlDiscovery
-          error={discovery.error}
-          isPending={discovery.isPending}
-          onScan={handleScan}
-        />
       )}
-      {environmentId !== null &&
-      environment?.serverConfig?.environment.capabilities.vcsPlugins === true ? (
-        <VcsPluginSettings
-          key={`vcs-plugins:${environmentId}`}
-          environmentId={environmentId}
-          titleSuffix={environmentSuffix}
-        />
-      ) : null}
       {environmentId === null ? null : (
         <IssueTrackerSettings key={environmentId} environmentId={environmentId} />
       )}

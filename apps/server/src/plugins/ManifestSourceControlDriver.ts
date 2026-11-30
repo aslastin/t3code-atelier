@@ -1,0 +1,313 @@
+import {
+  HostPluginCreateChangeRequestOutput,
+  HostPluginFindByBranchOutput,
+  SourceControlProviderError,
+  SourceControlProviderKind,
+  type ChangeRequest,
+  type ChangeRequestChanges,
+  type HostPluginDefinitionData,
+  type HostPluginManifest,
+  type VcsError,
+} from "@t3tools/contracts";
+import { providerAuth } from "@t3tools/source-control-core/server/discovery";
+import type { SourceControlDriverInstance } from "@t3tools/source-control-core/server/driver";
+import * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider";
+import {
+  compileRemoteMatch,
+  definitionFromManifest,
+  remoteMatchGroups,
+  UNKNOWN_BASE_BRANCH,
+} from "@t3tools/source-control-core/shared/hostPlugin";
+import { summarizeChangedFiles } from "@t3tools/shared/changedFileKind";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+
+import { makePluginCommandRunner } from "./pluginCommandRunner.ts";
+import { usesPlaceholder } from "./pluginManifest.ts";
+
+// Atelier fork: a host plugin as a source control driver. It creates change requests and finds
+// one by branch; reading one inside the app is not a plugin command yet, so `pullRequests` is
+// null and clients open its change requests in the browser.
+
+// A longer list is not counted: a lookup runs every minute, and its split is only a glance.
+const MAX_COUNTED_FILES = 5_000;
+
+function changesOf(
+  files: NonNullable<HostPluginFindByBranchOutput>["files"],
+): ChangeRequestChanges | undefined {
+  if (files === undefined || files.length > MAX_COUNTED_FILES) return undefined;
+  return {
+    changedFiles: files.length,
+    additions: files.reduce((sum, file) => sum + file.additions, 0),
+    deletions: files.reduce((sum, file) => sum + file.deletions, 0),
+    breakdown: summarizeChangedFiles(files),
+  };
+}
+// A host may not list a change request the moment it is created.
+const CREATED_VISIBLE_FOR_MS = 2 * 60_000;
+// A title is saved with its thread and sent to every client; a host's own limit is far below.
+const MAX_TITLE_LENGTH = 512;
+const titleOf = (printed: string | undefined) => {
+  const title = printed?.trim() ?? "";
+  return title.length <= MAX_TITLE_LENGTH
+    ? title
+    : `${title.slice(0, MAX_TITLE_LENGTH).replace(/[\uD800-\uDBFF]$/, "")}…`;
+};
+
+export interface ManifestSourceControlDriverInput {
+  readonly directory: string;
+  readonly manifest: HostPluginManifest;
+  /** The manifest as clients get it, which the host's links are built from. */
+  readonly data: HostPluginDefinitionData;
+  readonly reportError: (operation: string, message: string) => Effect.Effect<void>;
+}
+
+interface CreatedChangeRequest {
+  readonly number: number;
+  readonly url: string;
+  readonly title: string;
+  readonly base: string;
+  readonly atMs: number;
+  /** The host has answered with this one since: it has caught up, and its answers stand. */
+  readonly seen?: boolean;
+}
+
+export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlDriver.make")(
+  function* (input: ManifestSourceControlDriverInput) {
+    const { manifest } = input;
+    const kind = SourceControlProviderKind.make(manifest.id);
+    const runner = yield* makePluginCommandRunner(input);
+    const pattern = compileRemoteMatch(manifest.remotes.match);
+    const commands = manifest.commands ?? {};
+    const shortLabel = manifest.changeRequest?.shortLabel ?? "PR";
+    // Keyed by remote and branch, so every checkout of the repository sees what one created.
+    const created = new Map<string, CreatedChangeRequest>();
+
+    type Context = SourceControlProvider.SourceControlProviderContext | undefined;
+    const branchKey = (cwd: string, context: Context, branch: string) =>
+      `${context?.remoteUrl ?? cwd}\0${branch}`;
+    const groupsOf = (context: Context) =>
+      (context === undefined ? null : remoteMatchGroups(pattern, context.remoteUrl)) ?? {};
+    const definition = definitionFromManifest(input.data);
+    /**
+     * A change request's link, built from the manifest's `webUrl` and template and the remote's
+     * `repository` group: never taken from the remote's own address or from what a command
+     * printed.
+     */
+    const linkOf = (number: number, context: Context): string | null =>
+      definition.changeRequestUrl({
+        host: "",
+        repository: groupsOf(context).repository ?? "",
+        number,
+      });
+    const noLink = (operation: string, cwd: string) =>
+      new SourceControlProviderError({
+        provider: kind,
+        operation,
+        cwd,
+        detail: `The ${manifest.label} plugin's link needs a repository this folder's remote does not name.`,
+      });
+
+    const failed =
+      (operation: string, cwd: string) =>
+      (cause: VcsError): SourceControlProviderError =>
+        new SourceControlProviderError({
+          provider: kind,
+          operation,
+          cwd,
+          detail: cause._tag === "VcsUnsupportedOperationError" ? cause.detail : cause.message,
+          cause,
+        });
+    const unsupported = (operation: string, cwd: string) =>
+      new SourceControlProviderError({
+        provider: kind,
+        operation,
+        cwd,
+        detail: `${manifest.label} does not offer this through its plugin.`,
+      });
+
+    const listChangeRequests: SourceControlProvider.SourceControlProvider["Service"]["listChangeRequests"] =
+      Effect.fn("ManifestSourceControlDriver.listChangeRequests")(function* (request) {
+        const branch = SourceControlProvider.sourceBranch(request);
+        const key = branchKey(request.cwd, request.context, branch);
+        const remembered = created.get(key);
+        const now = yield* Clock.currentTimeMillis;
+        if (remembered !== undefined && now - remembered.atMs > CREATED_VISIBLE_FOR_MS)
+          created.delete(key);
+        const fresh = remembered !== undefined && now - remembered.atMs <= CREATED_VISIBLE_FOR_MS;
+        // Without the command, or while it fails, the host still knows what it just created.
+        let unanswered = !runner.has("findByBranch");
+        const printed = runner.has("findByBranch")
+          ? yield* runner
+              .runJson("findByBranch", HostPluginFindByBranchOutput, {
+                cwd: request.cwd,
+                values: { ...groupsOf(request.context), remoteBranch: branch },
+              })
+              .pipe(
+                Effect.mapError(failed("listChangeRequests", request.cwd)),
+                Effect.catchIf(
+                  () => fresh,
+                  () =>
+                    Effect.sync(() => {
+                      unanswered = true;
+                      return null;
+                    }),
+                ),
+              )
+          : null;
+        // Once the host answers with the created one it has caught up: merged or closed, the
+        // create is forgotten; open, any later answer naming another one is the host's own.
+        if (printed !== null && fresh && printed.number === remembered.number) {
+          if (printed.state !== "open") created.delete(key);
+          else if (remembered.seen !== true) created.set(key, { ...remembered, seen: true });
+        } else if (fresh && remembered.seen === true && !unanswered) {
+          // It answered with none or with another one: the created one is no longer the
+          // branch's, and a lookup that fails next must not bring it back.
+          created.delete(key);
+        }
+        // The branch had no open change request when this one was created, so a host answering
+        // with another number before it has shown this one has not caught up: what the create
+        // printed stands meanwhile.
+        const found =
+          printed !== null &&
+          fresh &&
+          remembered.seen !== true &&
+          printed.number !== remembered.number
+            ? null
+            : printed;
+        const url = found === null ? null : linkOf(found.number, request.context);
+        if (found !== null && url === null) return yield* noLink("findByBranch", request.cwd);
+        const changeRequest: ChangeRequest | null =
+          found !== null && url !== null
+            ? {
+                provider: kind,
+                number: found.number,
+                title:
+                  titleOf(found.title) ||
+                  (remembered?.number === found.number ? remembered.title : "") ||
+                  `${shortLabel} #${found.number}`,
+                url,
+                baseRefName:
+                  found.base ??
+                  (remembered?.number === found.number ? remembered.base : UNKNOWN_BASE_BRANCH),
+                headRefName: branch,
+                state: found.state,
+                updatedAt: Option.none(),
+                changes: changesOf(found.files),
+              }
+            : // A host that has shown the created one and now names none says it is gone.
+              fresh && (unanswered || remembered.seen !== true)
+              ? {
+                  provider: kind,
+                  number: remembered.number,
+                  title: remembered.title,
+                  url: remembered.url,
+                  baseRefName: remembered.base,
+                  headRefName: branch,
+                  state: "open",
+                  updatedAt: Option.none(),
+                }
+              : null;
+        return changeRequest !== null &&
+          (request.state === "all" || request.state === changeRequest.state)
+          ? [changeRequest]
+          : [];
+      });
+
+    const sourceControl = SourceControlProvider.SourceControlProvider.of({
+      kind,
+      createsDraftChangeRequests: usesPlaceholder(commands.createChangeRequest, "draft"),
+      // `findByBranch` takes a branch name and no owner, so the bare name is asked once. The
+      // answer names no owner either: Git does not take it for a fork's branch of that name.
+      headBranchProbe: ({ headSelectors }) => ({
+        headSelectors: [
+          ...new Set(
+            headSelectors.map((headSelector) =>
+              SourceControlProvider.sourceBranch({ headSelector }),
+            ),
+          ),
+        ].slice(0, 1),
+        // Above the one answer a lookup gives, so it never reads as a full page.
+        limit: 2,
+      }),
+      listChangeRequests,
+      getChangeRequest: (request) => unsupported("getChangeRequest", request.cwd),
+      createChangeRequest: Effect.fn("ManifestSourceControlDriver.createChangeRequest")(
+        function* (request) {
+          const operation = "createChangeRequest";
+          if (!runner.has("createChangeRequest"))
+            return yield* new SourceControlProviderError({
+              provider: kind,
+              operation,
+              cwd: request.cwd,
+              detail: `The ${manifest.label} plugin has no createChangeRequest command.`,
+            });
+          if (request.draft === true && !usesPlaceholder(commands.createChangeRequest, "draft"))
+            return yield* new SourceControlProviderError({
+              provider: kind,
+              operation,
+              cwd: request.cwd,
+              detail: `The ${manifest.label} plugin cannot open a draft.`,
+            });
+          // The command takes a branch name and no owner: a fork's branch would open the change
+          // request of the repository's own branch of that name.
+          if (SourceControlProvider.sourceControlRefFromInput(request)?.owner !== undefined)
+            return yield* new SourceControlProviderError({
+              provider: kind,
+              operation,
+              cwd: request.cwd,
+              detail: `The ${manifest.label} plugin cannot open a change request from a fork's branch.`,
+            });
+          // Checked before the command runs: a change request without a link would be reported
+          // as a failure and opened again on the next try.
+          if (linkOf(1, request.context) === null) return yield* noLink(operation, request.cwd);
+          const branch = SourceControlProvider.sourceBranch(request);
+          // Network work: no deadline, as a host's own CLI has none.
+          const out = yield* runner
+            .runJson("createChangeRequest", HostPluginCreateChangeRequestOutput, {
+              cwd: request.cwd,
+              values: {
+                ...groupsOf(request.context),
+                remoteBranch: branch,
+                base: request.baseRefName,
+                title: request.title,
+                bodyFile: request.bodyFile,
+                draft: request.draft === true ? "true" : "false",
+              },
+              timeoutMs: null,
+            })
+            .pipe(Effect.mapError(failed(operation, request.cwd)));
+          const url = linkOf(out.number, request.context);
+          if (url === null) return yield* noLink(operation, request.cwd);
+          created.set(branchKey(request.cwd, request.context, branch), {
+            number: out.number,
+            url,
+            title: titleOf(request.title) || `${shortLabel} #${out.number}`,
+            base: request.baseRefName,
+            atMs: yield* Clock.currentTimeMillis,
+          });
+        },
+      ),
+      getRepositoryCloneUrls: (request) => unsupported("getRepositoryCloneUrls", request.cwd),
+      createRepository: (request) => unsupported("createRepository", request.cwd),
+      // T3 Code asks the VCS for the default branch when the host does not name one.
+      getDefaultBranch: Effect.fnUntraced(function* () {
+        return yield* Effect.succeed(null);
+      }),
+      checkoutChangeRequest: (request) => unsupported("checkoutChangeRequest", request.cwd),
+    });
+
+    return {
+      sourceControl,
+      discovery: {
+        type: "api",
+        kind,
+        label: manifest.label,
+        installHint: `Import the ${manifest.label} plugin again.`,
+        probeAuth: Effect.succeed(providerAuth({ status: "unknown" })),
+      },
+      pullRequests: null,
+    } satisfies SourceControlDriverInstance;
+  },
+);

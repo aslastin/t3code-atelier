@@ -1,3 +1,4 @@
+import { changeRequestOpensInBrowser } from "@t3tools/client-runtime/change-request-links";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type {
   PullRequestSummary,
@@ -359,12 +360,16 @@ export function resolveThreadPrSource(
   const linkedPresentation = supportsSnapshots
     ? presentThreadLinkedPullRequests(thread.pullRequests, resolve)
     : null;
-  const pullRequestRef =
+  const fallback =
     linkedPresentation !== null
       ? null
       : ((supportsSnapshots
           ? thread.branchPullRequest
           : (thread.linkedPullRequest ?? thread.branchPullRequest)) ?? null);
+  // Atelier fork: the server cannot read a host plugin's change request by number, so no summary
+  // is asked for one; the thread's link snapshot shows it instead.
+  const pullRequestRef =
+    fallback !== null && changeRequestOpensInBrowser(fallback.url) ? null : fallback;
   return { linkedPresentation, pullRequestRef };
 }
 

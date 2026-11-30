@@ -24,6 +24,7 @@ import {
 } from "./keybindings.ts";
 import { EditorId, FileManagerRevealKind, RemoteOpenTarget } from "./editor.ts";
 import { ManagedPolicySummary } from "./managedPolicy.ts";
+import { HostPluginDefinitionData } from "./plugins.ts";
 import { ModelCapabilities, ModelCapabilityProfiles, ProviderOptionDescriptor } from "./model.ts";
 import { RuntimeMode } from "./providerPolicy.ts";
 import { HostPressure } from "./resourceTelemetry.ts";
@@ -997,6 +998,8 @@ export const ServerConfig = Schema.Struct({
   usageLimitSources: Schema.optional(UsageLimitSourceSnapshots),
   /** Stream-only and opt-in, like `usageLimitSources`; absent while there is none. */
   hostPressure: Schema.optional(HostPressure),
+  /** Atelier fork: the hosts this environment's enabled host plugins add. Older servers omit it. */
+  hostPlugins: Schema.optionalKey(Schema.Array(HostPluginDefinitionData)),
 });
 export type ServerConfig = typeof ServerConfig.Type;
 
@@ -1167,6 +1170,21 @@ export const ServerConfigStreamHostPressureUpdatedEvent = Schema.Struct({
 export type ServerConfigStreamHostPressureUpdatedEvent =
   typeof ServerConfigStreamHostPressureUpdatedEvent.Type;
 
+export const ServerConfigHostPluginsUpdatedPayload = Schema.Struct({
+  hostPlugins: Schema.Array(HostPluginDefinitionData),
+});
+export type ServerConfigHostPluginsUpdatedPayload =
+  typeof ServerConfigHostPluginsUpdatedPayload.Type;
+
+/** Atelier fork: a host plugin was imported, removed, or turned on or off. */
+export const ServerConfigStreamHostPluginsUpdatedEvent = Schema.Struct({
+  version: Schema.Literal(1),
+  type: Schema.Literal("hostPluginsUpdated"),
+  payload: ServerConfigHostPluginsUpdatedPayload,
+});
+export type ServerConfigStreamHostPluginsUpdatedEvent =
+  typeof ServerConfigStreamHostPluginsUpdatedEvent.Type;
+
 export const ServerConfigStreamEvent = Schema.Union([
   ServerConfigStreamSnapshotEvent,
   ServerConfigStreamCompactSnapshotEvent,
@@ -1177,6 +1195,7 @@ export const ServerConfigStreamEvent = Schema.Union([
   ServerConfigStreamEnvironmentThemesUpdatedEvent,
   ServerConfigStreamUsageLimitSourcesUpdatedEvent,
   ServerConfigStreamHostPressureUpdatedEvent,
+  ServerConfigStreamHostPluginsUpdatedEvent,
 ]);
 export type ServerConfigStreamEvent = typeof ServerConfigStreamEvent.Type;
 

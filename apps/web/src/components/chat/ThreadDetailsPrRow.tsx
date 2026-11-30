@@ -1,13 +1,22 @@
 import { resolvePullRequestDetailChecks } from "@t3tools/client-runtime/pull-request-checks";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import {
+  sourceControlClients,
+  UNKNOWN_BASE_BRANCH,
+} from "@t3tools/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../pullRequest/changeRequestTerm";
 import { T, useGT, useMessages, Var, select, plural, part as gtPart } from "gt-react";
+import { ChangeBreakdownGrid } from "../pullRequest/ChangeBreakdownGrid";
 import { PullRequestChangeBreakdownRows } from "../pullRequest/PullRequestChangeBreakdownStat";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ProjectId, PullRequestRef } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  ProjectId,
+  PullRequestRef,
+  ThreadPullRequestSnapshot,
+} from "@t3tools/contracts";
 import {
   ArrowUpRightIcon,
   EyeIcon,
@@ -90,6 +99,7 @@ export function ThreadDetailsPrRow({
   pr,
   number,
   reference: linkedReference,
+  snapshot = null,
   status,
   project,
   label,
@@ -102,6 +112,8 @@ export function ThreadDetailsPrRow({
   pr: ThreadPr;
   number: number;
   reference?: Pick<PullRequestRef, "host" | "repository" | "number"> | null;
+  /** The thread link's last synced state: all a host plugin's pull request can be shown from. */
+  snapshot?: ThreadPullRequestSnapshot | null;
   status: PrStatusIndicator | null;
   project: EnvironmentProject | null;
   label: string;
@@ -116,8 +128,14 @@ export function ThreadDetailsPrRow({
   const serverConfigs = useServerConfigs();
   const supportsPullRequests = serverConfigs.get(environmentId) !== undefined;
   const repository = sourceControlClients.repositorySelector(project?.repositoryIdentity);
+  // Atelier fork: a host plugin's pull request cannot be read by the server, only found by its
+  // branch, so the row shows what status found and asks for no detail.
+  const pluginHost =
+    (pr ? sourceControlClients.findByChangeRequestUrl(pr.url) : undefined) ??
+    sourceControlClients.find(project?.repositoryIdentity?.provider ?? "");
+  const opensInBrowser = pluginHost?.changeRequestsOpenInBrowser === true;
   const reference: PullRequestRef | null =
-    supportsPullRequests && project !== null
+    supportsPullRequests && project !== null && !opensInBrowser
       ? linkedReference
         ? { ...linkedReference, projectId: project.id as ProjectId }
         : repository !== null
@@ -282,7 +300,22 @@ export function ThreadDetailsPrRow({
     statePresentation ??
     (pr ? resolvePullRequestState({ state: pr.state, isDraft: pr.isDraft === true }, m) : null)
   )?.label.toLowerCase();
-  const title = (detail?.title ?? pr?.title)?.trim();
+  const title = (detail?.title ?? pr?.title ?? snapshot?.title)?.trim();
+  // Atelier fork: a host plugin's pull request is shown as a read one is, from what its branch
+  // lookup found: the server can ask its host for no more.
+  const pluginState = pr ?? snapshot;
+  const pluginCard =
+    opensInBrowser && pluginState !== null && title
+      ? {
+          title,
+          state: resolvePullRequestState(
+            { state: pluginState.state, isDraft: pluginState.isDraft === true },
+            m,
+          ),
+          base: pr?.baseRef ?? snapshot?.baseBranch ?? UNKNOWN_BASE_BRANCH,
+          head: pr?.headRef ?? snapshot?.headBranch ?? "",
+        }
+      : null;
   const openAriaLabel =
     stateLabel && title
       ? gt`${select(
@@ -321,20 +354,8 @@ export function ThreadDetailsPrRow({
             )} #${{ number }}`;
 
   const rowTooltip =
-    detail === null || statePresentation === null
-      ? {
-          label:
-            status?.tooltip ??
-            gt`${select(
-              { term },
-              {
-                mr: "Merge request",
-                cr: "Change request",
-                other: "Pull request",
-              },
-            )} #${{ number }}`,
-        }
-      : ({
+    pluginCard !== null
+      ? ({
           align: "start",
           sideOffset: 4,
           variant: "glass",
@@ -342,81 +363,157 @@ export function ThreadDetailsPrRow({
           label: (
             <div className="flex min-w-0 max-w-80 flex-col gap-2 px-1 py-2">
               <div className="flex min-w-0 items-baseline gap-1.5 text-xs leading-none">
-                <span className="min-w-0 truncate font-medium text-foreground">{detail.title}</span>
-                <span className="shrink-0 text-muted-foreground">#{detail.number}</span>
+                {/* The row shows two lines of the title; here it is whole. */}
+                <span className="min-w-0 font-medium leading-4 text-foreground wrap-break-word">
+                  {pluginCard.title}
+                </span>
+                <span className="shrink-0 text-muted-foreground">#{number}</span>
               </div>
               <div className="grid gap-1.5 pl-0.5 text-xs text-muted-foreground">
                 <div className="flex min-w-0 items-center gap-2">
-                  <statePresentation.Icon
+                  <pluginCard.state.Icon
                     aria-hidden
-                    className={cn("size-3 shrink-0", statePresentation.toneClassName)}
+                    className={cn("size-3 shrink-0", pluginCard.state.toneClassName)}
                   />
                   <div className="min-w-0 truncate text-foreground/75">
-                    {statePresentation.label}
+                    {pluginCard.state.label}
                   </div>
                 </div>
-                <div className="flex min-w-0 items-center gap-2">
-                  <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
-                  <div className="min-w-0 truncate text-foreground/75">
-                    {detail.baseBranch} ← {detail.headBranch}
-                  </div>
-                </div>
-                {detail.state === "open" && checksState !== "none" ? (
+                {pluginCard.head ? (
                   <div className="flex min-w-0 items-center gap-2">
-                    <PullRequestCheckStatusIcon
-                      status={
-                        checksState === "failing"
-                          ? "failure"
-                          : checksState === "pending"
-                            ? "pending"
-                            : "success"
-                      }
-                    />
+                    <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
                     <div className="min-w-0 truncate text-foreground/75">
-                      {describePullRequestChecks(detail.checks, m)}
+                      {pluginCard.base === UNKNOWN_BASE_BRANCH
+                        ? pluginCard.head
+                        : `${pluginCard.base} ← ${pluginCard.head}`}
                     </div>
                   </div>
                 ) : null}
-                {detail.isDraft && conflicting ? (
-                  <div className="flex min-w-0 items-start gap-2 text-destructive">
-                    <TriangleAlertIcon
-                      aria-hidden
-                      className="mt-0.5 size-3 shrink-0 stroke-current"
-                    />
-                    <div className="min-w-0 flex-1 wrap-break-word">
-                      <T>
-                        Merge conflicts with <Var>{detail.baseBranch}</Var>
-                      </T>
+                {snapshot?.changedFiles === undefined ? null : (
+                  <div className="flex min-w-0 items-center gap-2">
+                    <FileDiffIcon className="size-3 shrink-0 stroke-muted-foreground" />
+                    <div className="min-w-0 flex items-baseline gap-1 truncate text-foreground/75">
+                      {gt`${plural(
+                        { count: snapshot.changedFiles },
+                        {
+                          one: gtPart`${{ formatted: snapshot.changedFiles.toLocaleString() }} file`,
+                          other: gtPart`${{ formatted: snapshot.changedFiles.toLocaleString() }} files`,
+                        },
+                      )}`}
+                      <PullRequestDiffStat
+                        additions={snapshot.additions ?? 0}
+                        deletions={snapshot.deletions ?? 0}
+                      />
                     </div>
                   </div>
-                ) : null}
-                <div className="flex min-w-0 items-center gap-2">
-                  <FileDiffIcon className="size-3 shrink-0 stroke-muted-foreground" />
-                  <div className="min-w-0 flex items-baseline gap-1 truncate text-foreground/75">
-                    {gt`${plural(
-                      { count: detail.changedFiles },
-                      {
-                        one: gtPart`${{ formatted: detail.changedFiles.toLocaleString() }} file`,
-                        other: gtPart`${{ formatted: detail.changedFiles.toLocaleString() }} files`,
-                      },
-                    )}`}
-                    <PullRequestDiffStat
-                      additions={detail.additions}
-                      deletions={detail.deletions}
-                    />
+                )}
+                {snapshot?.changeBreakdown ? (
+                  <div className="pl-5 text-foreground/75">
+                    <ChangeBreakdownGrid breakdown={snapshot.changeBreakdown} />
                   </div>
-                </div>
-                {reference !== null && (detail.additions > 0 || detail.deletions > 0) ? (
-                  <PullRequestChangeBreakdownRows
-                    environmentId={environmentId}
-                    reference={reference}
-                    className="pl-5 text-foreground/75"
-                  />
                 ) : null}
               </div>
             </div>
           ),
-        } as const);
+        } as const)
+      : detail === null || statePresentation === null
+        ? {
+            label:
+              status?.tooltip ??
+              gt`${select(
+                { term },
+                {
+                  mr: "Merge request",
+                  cr: "Change request",
+                  other: "Pull request",
+                },
+              )} #${{ number }}`,
+          }
+        : ({
+            align: "start",
+            sideOffset: 4,
+            variant: "glass",
+            className: "max-w-80 text-left whitespace-normal",
+            label: (
+              <div className="flex min-w-0 max-w-80 flex-col gap-2 px-1 py-2">
+                <div className="flex min-w-0 items-baseline gap-1.5 text-xs leading-none">
+                  <span className="min-w-0 truncate font-medium text-foreground">
+                    {detail.title}
+                  </span>
+                  <span className="shrink-0 text-muted-foreground">#{detail.number}</span>
+                </div>
+                <div className="grid gap-1.5 pl-0.5 text-xs text-muted-foreground">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <statePresentation.Icon
+                      aria-hidden
+                      className={cn("size-3 shrink-0", statePresentation.toneClassName)}
+                    />
+                    <div className="min-w-0 truncate text-foreground/75">
+                      {statePresentation.label}
+                    </div>
+                  </div>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
+                    <div className="min-w-0 truncate text-foreground/75">
+                      {detail.baseBranch} ← {detail.headBranch}
+                    </div>
+                  </div>
+                  {detail.state === "open" && checksState !== "none" ? (
+                    <div className="flex min-w-0 items-center gap-2">
+                      <PullRequestCheckStatusIcon
+                        status={
+                          checksState === "failing"
+                            ? "failure"
+                            : checksState === "pending"
+                              ? "pending"
+                              : "success"
+                        }
+                      />
+                      <div className="min-w-0 truncate text-foreground/75">
+                        {describePullRequestChecks(detail.checks, m)}
+                      </div>
+                    </div>
+                  ) : null}
+                  {detail.isDraft && conflicting ? (
+                    <div className="flex min-w-0 items-start gap-2 text-destructive">
+                      <TriangleAlertIcon
+                        aria-hidden
+                        className="mt-0.5 size-3 shrink-0 stroke-current"
+                      />
+                      <div className="min-w-0 flex-1 wrap-break-word">
+                        <T>
+                          Merge conflicts with <Var>{detail.baseBranch}</Var>
+                        </T>
+                      </div>
+                    </div>
+                  ) : null}
+                  <div className="flex min-w-0 items-center gap-2">
+                    <FileDiffIcon className="size-3 shrink-0 stroke-muted-foreground" />
+                    <div className="min-w-0 flex items-baseline gap-1 truncate text-foreground/75">
+                      {gt`${plural(
+                        { count: detail.changedFiles },
+                        {
+                          one: gtPart`${{ formatted: detail.changedFiles.toLocaleString() }} file`,
+                          other: gtPart`${{ formatted: detail.changedFiles.toLocaleString() }} files`,
+                        },
+                      )}`}
+                      <PullRequestDiffStat
+                        additions={detail.additions}
+                        deletions={detail.deletions}
+                      />
+                    </div>
+                  </div>
+                  {reference !== null && (detail.additions > 0 || detail.deletions > 0) ? (
+                    <PullRequestChangeBreakdownRows
+                      environmentId={environmentId}
+                      reference={reference}
+                      className="pl-5 text-foreground/75"
+                    />
+                  ) : null}
+                </div>
+              </div>
+            ),
+          } as const);
 
   const newThreadSuffix =
     composerTarget === undefined ? (
@@ -608,6 +705,16 @@ export function ThreadDetailsPrRow({
                 {trailingAction.suffix}
               </SharedTooltipTrigger>
             ) : null}
+          </div>
+        </div>
+      ) : pluginCard !== null ? (
+        <div className="pb-1.5">
+          {openRow(pluginCard.title, "row", true)}
+          <div className="flex h-5 min-w-0 items-center gap-0.5 ps-9 pe-2.5 text-xs text-muted-foreground">
+            <span aria-hidden className="me-1 shrink-0 tabular-nums">
+              #{number}
+            </span>
+            {watchControl("icon")}
           </div>
         </div>
       ) : watching ? (

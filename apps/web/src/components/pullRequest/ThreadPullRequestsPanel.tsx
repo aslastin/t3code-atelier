@@ -9,6 +9,7 @@ import type {
 } from "@t3tools/contracts";
 import {
   sourceControlClients,
+  sourceControlClientsVersionAtom,
   UNKNOWN_SOURCE_CONTROL_CLIENT,
 } from "@t3tools/client-runtime/source-control-clients";
 import {
@@ -144,6 +145,8 @@ function LinkRowImpl({
   const { checksState, reviewDecision, additions, deletions, author, updatedAt } =
     linkedPullRequestRowDetails(summary, snapshot);
   const watching = link.watch !== undefined;
+  // Atelier fork: a host plugin's name and icon arrive with its environment's config.
+  useAtomValue(sourceControlClientsVersionAtom);
   const linkHost =
     sourceControlClients.findByChangeRequestUrl(link.url) ?? UNKNOWN_SOURCE_CONTROL_CLIENT;
   const linkHostActions = linkHost.changeRequestActions;
@@ -384,7 +387,10 @@ function LinkRowImpl({
               <ArrowUpRightIcon className="size-3.5" />
               <T context="verb, open a link">Open</T>
             </MenuItem>
-            {onSetWatching !== null && open && (watching || canStartWatch) ? (
+            {onSetWatching !== null &&
+            open &&
+            // Atelier fork: a watch reads the change request by number, which a host plugin cannot.
+            (watching || (canStartWatch && linkHost.changeRequestsOpenInBrowser !== true)) ? (
               <MenuItem onClick={() => onSetWatching(link, !watching)}>
                 {watching ? <EyeOffIcon className="size-3.5" /> : <EyeIcon className="size-3.5" />}
                 {watching ? gt`Stop watching` : gt`Watch for changes`}

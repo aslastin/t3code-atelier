@@ -44,6 +44,11 @@ export const VcsDriverCapabilities = Schema.Struct({
   /** Atelier fork: whether a VCS plugin can fetch a worktree's base, for "Start from remote". */
   supportsFetchBase: Schema.optionalKey(Schema.Boolean),
   /**
+   * Atelier fork: whether the repository's host plugin can create change requests. True makes
+   * them available in a VCS plugin's repository; false withholds creating in a Git one.
+   */
+  supportsChangeRequests: Schema.optionalKey(Schema.Boolean),
+  /**
    * Atelier fork: the diff panel views a VCS plugin offers. When absent, `supportsReviewDiff`
    * offers all of them or none.
    */
