@@ -209,6 +209,9 @@ export const VcsPluginChangedFilesOutput = Schema.Struct({
 });
 export type VcsPluginChangedFilesOutput = typeof VcsPluginChangedFilesOutput.Type;
 
+/** A regular file, an executable one, or a symbolic link, as Git writes them. */
+const VcsPluginFileMode = Schema.Literals(["100644", "100755", "120000"]);
+
 export const VcsPluginRevisionFilesOutput = Schema.Struct({
   files: Schema.Array(
     Schema.Struct({
@@ -219,6 +222,9 @@ export const VcsPluginRevisionFilesOutput = Schema.Struct({
        * checkout: a turn's changes leave it out, as Git's leave out what a fetch brought in.
        */
       external: Schema.optionalKey(Schema.Boolean),
+      /** Git's mode at each revision where the file exists there, so a mode change shows. */
+      fromMode: Schema.optionalKey(VcsPluginFileMode),
+      toMode: Schema.optionalKey(VcsPluginFileMode),
     }),
   ),
 });

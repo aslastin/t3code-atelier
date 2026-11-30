@@ -383,13 +383,30 @@ switch (command) {
     const external = fs.existsSync(externalFile)
       ? fs.readFileSync(externalFile, "utf8").split("\n").filter(Boolean)
       : [];
+    // Files only, links included as entries: a file that became a folder is a deletion.
+    const before = new Set(walk(from));
+    const after = new Set(walk(to));
+    const mode = (dir, file) => {
+      const info = fs.lstatSync(path.join(dir, file));
+      return info.isSymbolicLink() ? "120000" : (info.mode & 0o111) !== 0 ? "100755" : "100644";
+    };
+    const bytes = (dir, file) =>
+      mode(dir, file) === "120000"
+        ? Buffer.from(fs.readlinkSync(path.join(dir, file)))
+        : fs.readFileSync(path.join(dir, file));
     const files = [];
-    for (const file of [...new Set([...walk(from), ...walk(to)])].sort()) {
-      const before = fs.existsSync(path.join(from, file));
-      const after = fs.existsSync(path.join(to, file));
-      if (before && after && sameContents(path.join(from, file), path.join(to, file))) continue;
-      const status = !before ? "added" : !after ? "deleted" : "modified";
-      files.push({ path: file, status, ...(external.includes(file) ? { external: true } : {}) });
+    for (const file of [...new Set([...before, ...after])].sort()) {
+      const was = before.has(file);
+      const is = after.has(file);
+      if (was && is && mode(from, file) === mode(to, file) && bytes(from, file).equals(bytes(to, file)))
+        continue;
+      files.push({
+        path: file,
+        status: !was ? "added" : !is ? "deleted" : "modified",
+        ...(was ? { fromMode: mode(from, file) } : {}),
+        ...(is ? { toMode: mode(to, file) } : {}),
+        ...(external.includes(file) ? { external: true } : {}),
+      });
     }
     out({ files });
     break;

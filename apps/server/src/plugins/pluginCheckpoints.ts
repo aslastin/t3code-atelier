@@ -87,11 +87,7 @@ interface ChangedFile {
   readonly symlink?: boolean;
 }
 
-interface RevisionFile {
-  readonly path: string;
-  readonly status: VcsPluginChangedFileStatus;
-  readonly external?: boolean;
-}
+type RevisionFile = VcsPluginRevisionFilesOutput["files"][number];
 
 /** Whether `paths` holds `file` or a folder around it. */
 const listedIn = (paths: ReadonlySet<string>, file: string) => {
@@ -807,7 +803,8 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
               `${runner.label} could not read ${file.path} at its base revision.`,
             );
           const mode =
-            file.symlink === true ? "120000" : file.executable === true ? "100755" : "100644";
+            (side === "from" ? moved.get(file.path)?.fromMode : moved.get(file.path)?.toMode) ??
+            (file.symlink === true ? "120000" : file.executable === true ? "100755" : "100644");
           return `${mode} ${yield* writeBlob(location, bytes)}\t${file.path}`;
         }),
       { concurrency: BASE_READ_CONCURRENCY },
@@ -847,6 +844,31 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       });
     return output.files;
   });
+
+  /**
+   * Whether a snapshot saved `file`: it lists the path, or a new folder around it that holds it.
+   * A listed file never holds a path below it, whatever came there since.
+   */
+  const savedBy = (location: Location, record: CheckpointRecord) => {
+    const statuses = new Map((record.files ?? []).map((entry) => [entry.path, entry.status]));
+    return Effect.fnUntraced(function* (file: string) {
+      if (statuses.has(file)) return true;
+      for (let end = file.lastIndexOf("/"); end > 0; end = file.lastIndexOf("/", end - 1)) {
+        if (statuses.get(file.slice(0, end)) !== "added") continue;
+        const saved = yield* git(location, [
+          "ls-tree",
+          "--full-tree",
+          "--name-only",
+          "-z",
+          record.revision,
+          "--",
+          file,
+        ]);
+        return saved.split("\0").includes(file);
+      }
+      return false;
+    });
+  };
 
   const comparisons = new Map<
     string,
@@ -909,24 +931,31 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
         });
         return yield* unsupported("diffCheckpoints", `${moved}, so they cannot be compared.`);
       }
-      // What came from elsewhere is not the turn's work, unless a snapshot also lists it.
-      const listedBySnapshots = new Set(
-        [...(from.files ?? []), ...(to.files ?? [])].map((file) => file.path),
-      );
-      between = listed.success.filter(
-        (file) =>
-          inScope(file.path, location.scope, excludes) &&
-          !(file.external === true && !listedIn(listedBySnapshots, file.path)),
-      );
+      // What came from elsewhere is not the turn's work, unless a snapshot also saved it.
+      const [savedByFrom, savedByTo] = [savedBy(location, from), savedBy(location, to)];
+      const kept: RevisionFile[] = [];
+      for (const file of listed.success) {
+        if (!inScope(file.path, location.scope, excludes)) continue;
+        if (
+          file.external !== true ||
+          (yield* savedByFrom(file.path)) ||
+          (yield* savedByTo(file.path))
+        )
+          kept.push(file);
+      }
+      between = kept;
       if (between.length > REVISION_FILES_MAX)
         return yield* unsupported(
           "diffCheckpoints",
           `${moved} in ${between.length.toLocaleString("en-US")} files, more than the ${REVISION_FILES_MAX} a turn's diff compares, so they cannot be compared.`,
         );
     }
+    // A path a nested scope took over since one snapshot is not compared, so never read.
+    const inScopeFiles = (record: CheckpointRecord) =>
+      (record.files ?? []).filter((file) => inScope(file.path, location.scope, excludes));
     const trees = {
-      from: yield* materialize(location, cwd, from, "from", to.files ?? [], between),
-      to: yield* materialize(location, cwd, to, "to", from.files ?? [], between),
+      from: yield* materialize(location, cwd, from, "from", inScopeFiles(to), between),
+      to: yield* materialize(location, cwd, to, "to", inScopeFiles(from), between),
     };
     comparisons.set(key, { trees, at: now });
     if (comparisons.size > COMPARISON_CACHE_CAPACITY)

@@ -1306,6 +1306,44 @@ describe("ManifestVcsDriver", () => {
         yield* note("3", "4"),
         `in ${REVISION_FILES_MAX + 1} files, more than the ${REVISION_FILES_MAX}`,
       );
+
+      // A committed mode change shows. A pull that puts a folder where the turn changed a file
+      // brings nothing of the turn's into it.
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("5") });
+      moveRevision("base-5", {});
+      for (const root of [`${kite}/base`, repository]) {
+        NodeFS.chmodSync(`${root}/own.txt`, 0o755);
+        NodeFS.rmSync(`${root}/sub/b.txt`);
+        NodeFS.mkdirSync(`${root}/sub/b.txt`);
+        NodeFS.writeFileSync(`${root}/sub/b.txt/upstream`, "theirs\n");
+      }
+      NodeFS.writeFileSync(`${kite}/external`, "sub/b.txt/upstream\n");
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("6") });
+      const moved = yield* diff("5", "6");
+      assert.include(moved, "old mode 100644\nnew mode 100755");
+      assert.include(moved, "deleted file mode 100644");
+      assert.notInclude(moved, "sub/b.txt/upstream");
+
+      // A file a nested scope took over since the older snapshot is never read.
+      moveRevision("base-6", { "nested/f.txt": "base\n" });
+      NodeFS.writeFileSync(`${repository}/nested/f.txt`, "changed\n");
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("7") });
+      moveRevision("base-7", { "kept.txt": "kept\n" });
+      for (const root of [`${kite}/base`, repository]) NodeFS.rmSync(`${root}/nested/f.txt`);
+      yield* checkpoints.captureCheckpoint({
+        cwd: repository,
+        checkpointRef: ref("8"),
+        excludePaths: ["nested"],
+      });
+      const nested = yield* checkpoints.diffCheckpoints({
+        cwd: repository,
+        fromCheckpointRef: ref("7"),
+        toCheckpointRef: ref("8"),
+        ignoreWhitespace: false,
+        excludePaths: ["nested"],
+      });
+      assert.include(nested, "+kept");
+      assert.notInclude(nested, "nested/");
     }).pipe(Effect.provide(layer), Effect.scoped),
   );
 
