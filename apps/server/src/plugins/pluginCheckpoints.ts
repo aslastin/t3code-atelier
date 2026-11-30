@@ -1107,20 +1107,31 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       ),
     );
 
+  /** Whether `file` is there, gone, or cannot be looked at. */
+  const lookup = Effect.fnUntraced(function* (location: Location, file: string) {
+    const absolute = path.join(location.root, file);
+    if (Option.isSome(yield* fs.readLink(absolute).pipe(Effect.option))) return "present" as const;
+    const info = yield* fs.stat(absolute).pipe(Effect.result);
+    if (info._tag === "Success") return "present" as const;
+    if (info.failure.reason._tag === "NotFound") return "absent" as const;
+    // Below a file, the path is gone too; below a folder, something else stopped the look.
+    for (const folder of ancestors(file)) {
+      const parent = yield* fs.stat(path.join(location.root, folder)).pipe(Effect.option);
+      if (Option.isSome(parent))
+        return parent.value.type === "Directory" ? ("unreadable" as const) : ("absent" as const);
+    }
+    return "unreadable" as const;
+  });
+
   const removePath = (location: Location, file: string) =>
     refuseLinkedParent(location, file).pipe(
-      Effect.andThen(
-        Effect.gen(function* () {
-          const absolute = path.join(location.root, file);
-          // Below a file now, the path is already gone; removing it would fail.
-          const present =
-            Option.isSome(yield* fs.readLink(absolute).pipe(Effect.option)) ||
-            Option.isSome(yield* fs.stat(absolute).pipe(Effect.option));
-          if (!present) return;
-          yield* fs
-            .remove(absolute, { recursive: true, force: true })
-            .pipe(Effect.mapError(storageError("pluginCheckpoints.restore", location.root)));
-        }),
+      Effect.andThen(lookup(location, file)),
+      Effect.flatMap((found) =>
+        found === "absent"
+          ? Effect.void
+          : fs
+              .remove(path.join(location.root, file), { recursive: true, force: true })
+              .pipe(Effect.mapError(storageError("pluginCheckpoints.restore", location.root))),
       ),
     );
 
@@ -1332,22 +1343,9 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       if (repository !== undefined)
         return `${repository} is now a repository of its own, so ${file} cannot be restored inside it.`;
     }
-    // A file where a written path needs a folder goes only when the restore removes it.
-    const removed = new Set(change.remove);
-    const folders = new Map<string, boolean>();
-    for (const file of change.write) {
-      for (const folder of ancestors(file)) {
-        if (removed.has(folder) || ancestors(folder).some((outer) => removed.has(outer))) continue;
-        let blocked = folders.get(folder);
-        if (blocked === undefined) {
-          blocked = yield* fs.stat(path.join(location.root, folder)).pipe(
-            Effect.map((info) => info.type !== "Directory"),
-            Effect.orElseSucceed(() => false),
-          );
-          folders.set(folder, blocked);
-        }
-        if (blocked) return `${folder} is now a file, so ${file} cannot be restored inside it.`;
-      }
+    for (const file of [...change.write, ...change.remove]) {
+      if ((yield* lookup(location, file)) === "unreadable")
+        return `${file} cannot be looked at, so it cannot be restored.`;
     }
     for (const file of change.write) {
       if (excludes.some((exclude) => exclude.startsWith(`${file}/`)))
@@ -1448,6 +1446,18 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
         });
         return refused;
       }
+      // On a case-insensitive disk two such paths are one file, which scopes and nested scopes
+      // would each read differently.
+      const spellings = new Map<string, string>();
+      for (const file of listed.success) {
+        const folded = file.path.toLowerCase();
+        const other = spellings.get(folded);
+        if (other !== undefined && other !== file.path)
+          return {
+            problem: `${moved} in ${other} and ${file.path}, which differ only in case, so its files cannot be restored safely.`,
+          } as const;
+        spellings.set(folded, file.path);
+      }
       between = listed.success.filter((file) => kept(file.path));
       if (between.length > REVISION_FILES_MAX)
         return {
@@ -1526,9 +1536,33 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     ];
     for (const file of overwritten) {
       for (const inside of yield* listFiles(location, file)) {
-        if (inside !== file && !reported(inside) && kept(inside))
+        if (inside === file || reported(inside) || !kept(inside)) continue;
+        // In a folder the checkpoint deleted whole, a file the checkout still commits unchanged
+        // is the VCS's to bring back.
+        if (
+          ancestors(inside).some((folder) => deletedByTarget.has(folder)) &&
+          !moved.has(inside) &&
+          (yield* readBaseFile(location, cwd, current.revision, inside).pipe(
+            Effect.orElseSucceed(() => null),
+          )) !== null
+        )
+          continue;
+        return {
+          problem: `${file} is now a folder holding files ${runner.label} does not report, so it cannot be restored.`,
+        } as const;
+      }
+    }
+    // Writing a file below a file now in the way takes that file: only one the VCS reports, or
+    // one the restore removes anyway.
+    const removals = new Set([...deletedByTarget, ...remove]);
+    for (const file of [...baseFiles.map((entry) => entry.path), ...overlay]) {
+      for (const folder of ancestors(file)) {
+        if (reported(folder) || [folder, ...ancestors(folder)].some((entry) => removals.has(entry)))
+          continue;
+        const info = yield* fs.stat(path.join(location.root, folder)).pipe(Effect.option);
+        if (Option.isSome(info) && info.value.type !== "Directory")
           return {
-            problem: `${file} is now a folder holding files ${runner.label} does not report, so it cannot be restored.`,
+            problem: `${folder} is now a file ${runner.label} does not report, so ${file} cannot be restored inside it.`,
           } as const;
       }
     }
@@ -1563,10 +1597,11 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     location: Location,
     cwd: string,
     revision: string,
-    files: ReadonlyArray<{ readonly path: string }>,
+    files: ReadonlyArray<{ readonly path: string; readonly mode: RevisionFile["fromMode"] }>,
     keep: boolean,
   ) {
     const read = new Map<string, Uint8Array>();
+    const linkTarget = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     yield* Effect.forEach(
       files,
       (file) =>
@@ -1580,6 +1615,19 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
                   `${runner.label} could not read ${file.path} at its base revision.`,
                 ),
               );
+            // A link is made from text: a target that is not UTF-8 would point elsewhere.
+            if (file.mode === "120000") {
+              try {
+                linkTarget.decode(bytes);
+              } catch {
+                return Effect.fail(
+                  unsupported(
+                    "restoreCheckpoint",
+                    `The link ${file.path} points to a name that is not UTF-8, so it cannot be restored.`,
+                  ),
+                );
+              }
+            }
             if (keep) read.set(file.path, bytes);
             return Effect.void;
           }),

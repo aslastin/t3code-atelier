@@ -425,7 +425,7 @@ switch (command) {
     // lstat: a link whose target is gone still exists.
     if (!target || !fs.lstatSync(target, { throwIfNoEntry: false })) fail("no such file");
     process.stdout.write(
-      fs.lstatSync(target).isSymbolicLink() ? fs.readlinkSync(target) : fs.readFileSync(target),
+      fs.lstatSync(target).isSymbolicLink() ? fs.readlinkSync(target, "buffer") : fs.readFileSync(target),
     );
     break;
   }
@@ -447,7 +447,7 @@ switch (command) {
     };
     const bytes = (dir, file) =>
       mode(dir, file) === "120000"
-        ? Buffer.from(fs.readlinkSync(path.join(dir, file)))
+        ? fs.readlinkSync(path.join(dir, file), "buffer")
         : fs.readFileSync(path.join(dir, file));
     const files = [];
     for (const file of [...new Set([...before, ...after])].sort()) {

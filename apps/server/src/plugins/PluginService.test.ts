@@ -1569,7 +1569,9 @@ describe("ManifestVcsDriver", () => {
     () =>
       Effect.gen(function* () {
         const scenario = Effect.fn("test.scenario")(function* () {
-          const { driver, repository, home } = yield* setup({ checkpoints: ["changed-files"] });
+          const { driver, repository, home, sql } = yield* setup({
+            checkpoints: ["changed-files"],
+          });
           const checkpoints = driver!.checkpoints;
           const restore = (name: string) => ({ cwd: repository, checkpointRef: ref(name) });
           const refusal = (name: string) =>
@@ -1579,7 +1581,15 @@ describe("ManifestVcsDriver", () => {
                 error._tag === "VcsUnsupportedOperationError" ? error.detail : error._tag,
               ),
             );
-          return { checkpoints, repository, home, kite: `${repository}/.kite`, restore, refusal };
+          return {
+            checkpoints,
+            repository,
+            home,
+            sql,
+            kite: `${repository}/.kite`,
+            restore,
+            refusal,
+          };
         });
         const bothRoots = (kite: string, repository: string, change: (root: string) => void) => {
           for (const root of [`${kite}/base`, repository]) change(root);
@@ -1623,7 +1633,10 @@ describe("ManifestVcsDriver", () => {
           );
           NodeFS.writeFileSync(`${repository}/sub`, "ignored\n");
           NodeFS.writeFileSync(`${kite}/ignored`, "sub\n");
-          assert.include(yield* refusal("0"), "sub is now a file, so sub/b.txt cannot be restored");
+          assert.include(
+            yield* refusal("0"),
+            "sub is now a file Kite does not report, so sub/b.txt cannot be restored",
+          );
           assert.strictEqual(NodeFS.readFileSync(`${repository}/sub`, "utf8"), "ignored\n");
         }
 
@@ -1663,6 +1676,78 @@ describe("ManifestVcsDriver", () => {
           assert.isTrue(yield* checkpoints.restoreCheckpoint(restore("0")));
           assert.strictEqual(NodeFS.readFileSync(`${repository}/sub`, "utf8"), "file\n");
           void kite;
+        }
+
+        // Two spellings of one path on a case-insensitive disk are not guessed between.
+        {
+          const { checkpoints, repository, kite, restore, refusal } = yield* scenario();
+          bothRoots(kite, repository, (root) => {
+            NodeFS.mkdirSync(`${root}/App`);
+            NodeFS.writeFileSync(`${root}/App/keep`, "keep\n");
+          });
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          moveKiteRevision(repository, "base-2", {});
+          bothRoots(kite, repository, (root) => NodeFS.renameSync(`${root}/App`, `${root}/app`));
+          assert.include(yield* refusal("0"), "differ only in case");
+        }
+
+        // A new folder the checkpoint saved comes back over a reported file in its place.
+        {
+          const { checkpoints, repository, restore } = yield* scenario();
+          NodeFS.mkdirSync(`${repository}/fresh`);
+          NodeFS.writeFileSync(`${repository}/fresh/item.txt`, "item\n");
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          NodeFS.rmSync(`${repository}/fresh`, { recursive: true });
+          NodeFS.writeFileSync(`${repository}/fresh`, "blocker\n");
+          assert.isTrue(yield* checkpoints.verifyRestorable!(restore("0")));
+          assert.isTrue(yield* checkpoints.restoreCheckpoint(restore("0")));
+          assert.strictEqual(NodeFS.readFileSync(`${repository}/fresh/item.txt`, "utf8"), "item\n");
+        }
+
+        // A path that cannot be looked at is never taken for one already gone.
+        {
+          const { checkpoints, repository, restore, refusal } = yield* scenario();
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          moveKiteRevision(repository, "base-2", { "locked/added.txt": "added\n" });
+          NodeFS.chmodSync(`${repository}/locked`, 0o400);
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => NodeFS.chmodSync(`${repository}/locked`, 0o755)),
+          );
+          assert.include(yield* refusal("0"), "locked/added.txt cannot be looked at");
+        }
+
+        // A folder the checkpoint deleted as one entry: its committed files are the VCS's.
+        {
+          const { checkpoints, repository, sql, restore } = yield* scenario();
+          NodeFS.rmSync(`${repository}/sub`, { recursive: true });
+          NodeFS.writeFileSync(`${repository}/sub`, "file\n");
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          yield* sql`
+          UPDATE atelier_vcs_plugin_checkpoint_records
+          SET files_json = ${JSON.stringify([
+            { path: "sub", status: "deleted" },
+            { path: "sub", status: "added" },
+          ])}
+          WHERE checkpoint_ref = ${ref("0")}
+        `;
+          NodeFS.rmSync(`${repository}/sub`);
+          NodeFS.mkdirSync(`${repository}/sub`);
+          NodeFS.writeFileSync(`${repository}/sub/b.txt`, "two\n");
+          moveKiteRevision(repository, "base-2", { "other.txt": "other\n" });
+          assert.isTrue(yield* checkpoints.verifyRestorable!(restore("0")));
+          assert.isTrue(yield* checkpoints.restoreCheckpoint(restore("0")));
+          assert.strictEqual(NodeFS.readFileSync(`${repository}/sub`, "utf8"), "file\n");
+        }
+
+        // A link to a name that is not UTF-8 cannot be made back from text.
+        {
+          const { checkpoints, repository, kite, restore, refusal } = yield* scenario();
+          const target = Buffer.from([0x74, 0x80, 0x78]);
+          bothRoots(kite, repository, (root) => NodeFS.symlinkSync(target, `${root}/odd`));
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          moveKiteRevision(repository, "base-2", { odd: null });
+          NodeFS.mkdirSync(`${kite}/revisions/base-1`, { recursive: true });
+          assert.include(yield* refusal("0"), "not UTF-8");
         }
 
         // A plugin that cannot run says why, before the conversation goes back.
