@@ -37,7 +37,18 @@ const decodeResults = Schema.decodeEffect(
     ),
   ),
 );
-const fixtures = [
+interface Fixture {
+  readonly id: string;
+  readonly source: string;
+  readonly launchArgs: string | undefined;
+  readonly titlePrefix: string | undefined;
+  readonly threadContext: string;
+  /** A host plugin's `body.authoringHint`, and what a body written in that format looks like. */
+  readonly authoringHint?: string;
+  readonly bodyFormat?: (body: string) => boolean;
+}
+
+const fixtures: ReadonlyArray<Fixture> = [
   {
     id: "babysit-followup",
     source: "Reported PR title replaced by a babysitting failure, November 2026",
@@ -62,6 +73,18 @@ const fixtures = [
     titlePrefix: "TEAM:",
     threadContext:
       "user: Retire legacy models.\nassistant: Added retirement dates and successors. Tests passed.",
+  },
+  {
+    id: "host-authoring-hint",
+    source: "Host plugins pass their body format to the PR writer (aslastin/t3code-atelier#17)",
+    launchArgs: undefined,
+    titlePrefix: undefined,
+    threadContext:
+      "user: Retire legacy models.\nassistant: Added retirement dates and successors. Tests passed.",
+    authoringHint:
+      "This host renders its own markup, not Markdown headings. Write each section title on its own line as `=== Title ===` instead of a `##` heading. Bullet lists are written as in Markdown.",
+    // Sections in the host's markup, and none left as Markdown headings.
+    bodyFormat: (body) => /^=== .+ ===$/m.test(body) && !/^#{1,6} /m.test(body),
   },
 ];
 const selectedFixtures = fixtures.filter(
@@ -101,6 +124,9 @@ await Effect.runPromise(
           diffPatch:
             'diff --git a/src/models.ts b/src/models.ts\n--- a/src/models.ts\n+++ b/src/models.ts\n@@ -1 +1,3 @@\n export const legacyModel = {\n+  retirementDate: "2026-10-23",\n+  successor: "replacement-model",\n };',
           threadContext: fixture.threadContext,
+          ...(fixture.authoringHint === undefined
+            ? {}
+            : { changeRequestAuthoringHint: fixture.authoringHint }),
         });
         results.push({
           id: fixture.id,
@@ -108,7 +134,9 @@ await Effect.runPromise(
           ...generated,
           passed:
             gradePrContent(generated) &&
-            (fixture.titlePrefix === undefined || generated.title.startsWith(fixture.titlePrefix)),
+            (fixture.titlePrefix === undefined ||
+              generated.title.startsWith(fixture.titlePrefix)) &&
+            (fixture.bodyFormat === undefined || fixture.bodyFormat(generated.body)),
         });
       }
     }

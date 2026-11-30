@@ -6,6 +6,7 @@ import {
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
@@ -60,6 +61,7 @@ export const linkCreatedPullRequest: <E>(input: {
   | Orchestrator.OrchestratorV2
   | ProjectService.ProjectService
   | RepositoryIdentityResolver.RepositoryIdentityResolver
+  | FileSystem.FileSystem
 > = Effect.fn("linkCreatedPullRequest")(
   function* <E>(input: {
     readonly threadId: ThreadId;
@@ -75,11 +77,37 @@ export const linkCreatedPullRequest: <E>(input: {
       .pipe(Effect.map(Option.fromNullishOr));
     if (Option.isNone(thread)) return;
     const project = Option.getOrUndefined(yield* projects.getShell(thread.value.projectId));
-    const key = createdPullRequestKey(
-      input.result,
-      (yield* identities.resolve(input.cwd)) ?? project?.repositoryIdentity,
-    );
+    const actionIdentity = yield* identities.resolve(input.cwd);
+    const key = createdPullRequestKey(input.result, actionIdentity ?? project?.repositoryIdentity);
     if (key === null) return;
+    // Atelier fork: a host plugin's pull request is followed by the thread's own branch only, so
+    // one created in a repository the thread only tracks would stay as it was created. It is
+    // linked as discovery links one: made in the thread's own folder on disk, and in the
+    // repository the project's folder names now, which a remote changed since may not be.
+    const parsed = sourceControlDefinitions.parseChangeRequestUrl(key.url);
+    if (parsed?.definition.changeRequestsOpenInBrowser === true) {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const onDisk = (folder: string) =>
+        fileSystem.realPath(folder).pipe(Effect.orElseSucceed(() => folder));
+      const own = thread.value.worktreePath ?? project?.workspaceRoot;
+      const ownIdentity = own === undefined ? null : yield* identities.resolve(own);
+      const projectIdentity =
+        project === undefined
+          ? null
+          : yield* identities.resolve(project.workspaceRoot, { refresh: true });
+      if (
+        actionIdentity == null ||
+        ownIdentity == null ||
+        projectIdentity == null ||
+        (actionIdentity.rootPath !== undefined && ownIdentity.rootPath !== undefined
+          ? (yield* onDisk(actionIdentity.rootPath)) !== (yield* onDisk(ownIdentity.rootPath))
+          : actionIdentity.canonicalKey !== ownIdentity.canonicalKey) ||
+        sourceControlDefinitions.canonicalRepositoryKey(
+          `${parsed.link.host}/${parsed.link.repository}`,
+        ) !== sourceControlDefinitions.canonicalRepositoryKey(projectIdentity.canonicalKey)
+      )
+        return;
+    }
     const commandId = yield* input.commandId;
     yield* engine
       .dispatch({

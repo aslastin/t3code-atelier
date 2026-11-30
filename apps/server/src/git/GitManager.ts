@@ -66,6 +66,9 @@ import {
 } from "../sourceControl/threadPullRequests.ts";
 import { worktreeProjectFolder } from "../workspace/worktreeProjectPath.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
+import { HostPluginDrivers } from "../plugins/HostPluginDrivers.ts";
+import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
+import { recognizeGitRemote } from "../plugins/recognizeRemoteForVcs.ts";
 
 import { GitManagerError, GitPullRequestMaterializationError } from "@t3tools/contracts";
 import {
@@ -94,7 +97,7 @@ import { isNonRepositoryGitStderr } from "../vcs/GitVcsDriverCore.ts";
 import * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
-import type { ChangeRequest } from "@t3tools/contracts";
+import type { ChangeRequest, ChangeRequestChanges } from "@t3tools/contracts";
 
 export interface GitActionProgressReporter {
   readonly publish: (event: GitActionProgressEvent) => Effect.Effect<void, never>;
@@ -120,6 +123,8 @@ export type GitBranchPullRequest = NonNullable<VcsStatusResult["pr"]> & {
   readonly closedAt?: string | null;
   readonly mergedAt?: string | null;
   readonly headSha?: string | null;
+  /** Atelier fork: what a host plugin's lookup says the change request changes. */
+  readonly changes?: ChangeRequestChanges | undefined;
 };
 
 interface SourceControlTextGenerationSettings {
@@ -171,6 +176,14 @@ export class GitManager extends Context.Service<
         readonly includeHeadRepository?: boolean;
       },
     ) => Effect.Effect<GitBranchPullRequest | null, GitManagerServiceError>;
+    /**
+     * Atelier fork: the pull request of a thread's own branch, read where the thread works: its
+     * worktree while that folder exists, else its project.
+     */
+    readonly threadBranchPullRequest: (
+      threadId: ThreadId,
+      options?: { readonly refresh?: boolean },
+    ) => Effect.Effect<GitBranchPullRequest | null, GitManagerServiceError>;
     /** Whether T3 checked this pull request out onto the branch, which ties it to later threads. */
     readonly checkedOutPullRequest: (input: {
       readonly cwd: string;
@@ -209,6 +222,21 @@ export class GitManager extends Context.Service<
       { readonly commitMessage: string; readonly branch?: string | undefined },
       GitManagerServiceError
     >;
+    /**
+     * Atelier fork: a change request's title and body for a branch another VCS describes, written
+     * as for Git with the same model, style, thread context and host guidance.
+     */
+    readonly writePullRequestContent: (input: {
+      readonly cwd: string;
+      readonly threadId?: ThreadId | undefined;
+      readonly projectId?: ProjectId | undefined;
+      readonly baseBranch: string;
+      readonly headBranch: string;
+      /** The VCS's recent commit subjects, newest first. */
+      readonly subjects?: ReadonlyArray<string> | undefined;
+      readonly diffSummary?: string | undefined;
+      readonly diffPatch?: string | undefined;
+    }) => Effect.Effect<{ readonly title: string; readonly body: string }, GitManagerServiceError>;
     /** Pushes the checkout's branch when needed, then opens its PR or returns the one already open. */
     readonly createPullRequest: (input: {
       readonly cwd: string;
@@ -223,6 +251,8 @@ export class GitManager extends Context.Service<
       never,
       Scope.Scope
     >;
+    /** Atelier fork: what a VCS plugin's status found, so a changed state is synced at once. */
+    readonly notePullRequestState: (pr: NotedPullRequestState) => Effect.Effect<void>;
   }
 >()("t3/git/GitManager") {}
 
@@ -307,6 +337,12 @@ interface PullRequestInfo extends OpenPrInfo, PullRequestHeadRemoteInfo {
   mergedAt?: string | null;
   updatedAt: Option.Option<DateTime.Utc>;
   headSha?: string | undefined;
+  /** Atelier fork: what a host plugin's lookup says it changes. */
+  changes?: ChangeRequestChanges | undefined;
+}
+
+interface NotedPullRequestState extends Pick<PullRequestInfo, "url" | "number" | "state"> {
+  readonly isDraft?: boolean | undefined;
 }
 
 const pullRequestUpdatedAtDescOrder: Order.Order<PullRequestInfo> = Order.mapInput(
@@ -343,7 +379,11 @@ interface BranchHeadContext {
 }
 
 export function pullRequestRepositoryKey(value: string): string | null {
-  const repositoryUrl = sourceControlDefinitions.parseChangeRequestUrl(value)?.link.repositoryUrl;
+  const parsed = sourceControlDefinitions.parseChangeRequestUrl(value);
+  // Atelier fork: a host plugin keys a repository under its web address, as the link names it.
+  if (parsed?.definition.changeRequestsOpenInBrowser === true)
+    return `${parsed.link.host}/${parsed.link.repository}`;
+  const repositoryUrl = parsed?.link.repositoryUrl;
   return repositoryUrl === undefined
     ? null
     : sourceControlDefinitions.repositoryKeyFromRemote(repositoryUrl);
@@ -543,6 +583,7 @@ function toPullRequestInfo(summary: ChangeRequest): PullRequestInfo {
     ...(summary.headRepositoryOwnerLogin !== undefined
       ? { headRepositoryOwnerLogin: summary.headRepositoryOwnerLogin }
       : {}),
+    ...(summary.changes !== undefined ? { changes: summary.changes } : {}),
   };
 }
 
@@ -800,6 +841,46 @@ export const make = Effect.gen(function* () {
   const path = yield* Path.Path;
 
   const sourceControlProvider = (cwd: string) => sourceControlProviders.resolve({ cwd });
+  // Atelier fork: a VCS plugin's repository reads and opens change requests through its host
+  // plugin, and a host plugin may say how to write for its format.
+  const pluginChangeRequests = Option.getOrUndefined(
+    yield* Effect.serviceOption(PluginChangeRequests),
+  );
+  const hostPlugins = Option.getOrUndefined(yield* Effect.serviceOption(HostPluginDrivers));
+  const hostPluginLabel = (kind: string) =>
+    hostPlugins?.entries().find((entry) => entry.kind === kind)?.data.label ?? kind;
+  // A host plugin's commands take a branch name and no repository, so a branch pushed to another
+  // repository than the one its host serves has no change request there to find or to open. The
+  // remote keys are the plugin's own reading of both remotes; the generic one decides without.
+  const pluginHostServesAnother = (
+    kind: string,
+    head: Pick<BranchHeadContext, "isCrossRepository"> &
+      Partial<Pick<BranchHeadContext, "headRemoteUrlKey" | "targetRemoteUrlKey">>,
+  ) =>
+    pluginChangeRequests?.hostCreates(kind) !== undefined &&
+    (head.headRemoteUrlKey != null && head.targetRemoteUrlKey != null
+      ? head.headRemoteUrlKey !== head.targetRemoteUrlKey
+      : head.isCrossRepository);
+  // With a host plugin installed, a create reads afresh which host serves the folder: the one
+  // kept for a few seconds may be the repository a remote named before it was changed.
+  const createHandle = (cwd: string) =>
+    sourceControlProviders.resolveHandle({
+      cwd,
+      ...((hostPlugins?.entries().length ?? 0) > 0 ? { refresh: true } : {}),
+    });
+  /** The host and the repository on it that a create goes to, to hold it to across a push. */
+  const createRepository = (handle: SourceControlProviderRegistry.SourceControlProviderHandle) =>
+    `${handle.provider.kind}\0${
+      handle.context == null
+        ? ""
+        : sourceControlDefinitions.repositoryKeyFromRemote(handle.context.remoteUrl)
+    }`;
+  const isPluginHostRemote = (remoteUrl: string | null) => {
+    const kind = remoteUrl === null ? undefined : recognizeGitRemote(remoteUrl)?.kind;
+    return kind !== undefined && pluginChangeRequests?.hostCreates(kind) !== undefined;
+  };
+  const changeRequestAuthoringHint = (kind: string) =>
+    hostPlugins?.entries().find((entry) => entry.kind === kind)?.authoringHint ?? undefined;
   // Git fetches from a remote's first URL; `config --get` returns the last of several.
   const readRemoteUrl = (cwd: string, remoteName: string) =>
     gitCore
@@ -1458,7 +1539,7 @@ export const make = Effect.gen(function* () {
     string,
     { readonly state: PullRequestInfo["state"]; readonly isDraft: boolean }
   >();
-  const noteLookupState = (pr: PullRequestInfo) =>
+  const noteLookupState = (pr: NotedPullRequestState) =>
     Effect.suspend(() => {
       const parsed = sourceControlDefinitions.parseChangeRequestUrl(pr.url)?.link;
       if (parsed === undefined || parsed.number !== pr.number) return Effect.void;
@@ -1799,8 +1880,7 @@ export const make = Effect.gen(function* () {
     remoteName: string,
     remote: { readonly remoteUrl: string | null; readonly repositoryNameWithOwner: string | null },
   ) {
-    const provider =
-      remote.remoteUrl === null ? null : sourceControlDefinitions.recognizeRemote(remote.remoteUrl);
+    const provider = remote.remoteUrl === null ? null : recognizeGitRemote(remote.remoteUrl);
     if (remote.remoteUrl === null || provider === null) return true;
     const context = { provider, remoteName, remoteUrl: remote.remoteUrl };
     const handle = yield* sourceControlProviders
@@ -1827,7 +1907,7 @@ export const make = Effect.gen(function* () {
       (yield* readRemoteUrlNullable(cwd, preferredRemoteName)) ??
       (yield* readRemoteUrlNullable(cwd, "origin"));
 
-    const provider = remoteUrl ? sourceControlDefinitions.recognizeRemote(remoteUrl) : null;
+    const provider = remoteUrl ? recognizeGitRemote(remoteUrl) : null;
     if (!remoteUrl || provider?.kind !== "unknown") return provider;
     const handle = yield* sourceControlProviders
       .resolveHandle({
@@ -1858,7 +1938,7 @@ export const make = Effect.gen(function* () {
       /^https?:\/\//iu.test(remoteUrl) &&
       (repositoryNameWithOwner?.split("/").length ?? 0) > 2
     ) {
-      const kind = sourceControlDefinitions.recognizeRemote(remoteUrl)?.kind;
+      const kind = recognizeGitRemote(remoteUrl)?.kind;
       const provider =
         kind === undefined
           ? undefined
@@ -1921,19 +2001,30 @@ export const make = Effect.gen(function* () {
         Effect.orElseSucceed(() => 0),
       )) === 1 &&
       (yield* targetsRemote(cwd, remoteName, remoteRepository));
-    const isForeignRemote = remoteName !== null && remoteName !== "origin" && !isOnlyRemote;
+    // Atelier fork: a host plugin tells its repositories apart by its own key of both remotes.
+    // Two spellings of one are the same repository; the same path on another host is not.
+    const pluginSame =
+      remoteRepository.remoteUrlKey !== null &&
+      originRepository.remoteUrlKey !== null &&
+      isPluginHostRemote(originRepository.remoteUrl)
+        ? remoteRepository.remoteUrlKey === originRepository.remoteUrlKey
+        : null;
+    const isForeignRemote =
+      pluginSame !== true && remoteName !== null && remoteName !== "origin" && !isOnlyRemote;
 
     const isCrossRepository =
-      (remoteRepository.repositoryNameWithOwner !== null &&
-      originRepository.repositoryNameWithOwner !== null
-        ? remoteRepository.repositoryNameWithOwner.toLowerCase() !==
-          originRepository.repositoryNameWithOwner.toLowerCase()
-        : isForeignRemote && remoteRepository.repositoryNameWithOwner !== null) ||
-      // A fork as origin, with the host targeting another remote such as upstream.
-      (remoteName !== null &&
-        !isOnlyRemote &&
-        remoteRepository.repositoryNameWithOwner !== null &&
-        !(yield* targetsRemote(cwd, remoteName, remoteRepository)));
+      pluginSame !== null
+        ? !pluginSame
+        : (remoteRepository.repositoryNameWithOwner !== null &&
+          originRepository.repositoryNameWithOwner !== null
+            ? remoteRepository.repositoryNameWithOwner.toLowerCase() !==
+              originRepository.repositoryNameWithOwner.toLowerCase()
+            : isForeignRemote && remoteRepository.repositoryNameWithOwner !== null) ||
+          // A fork as origin, with the host targeting another remote such as upstream.
+          (remoteName !== null &&
+            !isOnlyRemote &&
+            remoteRepository.repositoryNameWithOwner !== null &&
+            !(yield* targetsRemote(cwd, remoteName, remoteRepository)));
 
     const ownerHeadSelector =
       remoteRepository.ownerLogin && headBranch.length > 0
@@ -2092,6 +2183,35 @@ export const make = Effect.gen(function* () {
     return remoteUrl === null ? null : remoteName;
   });
 
+  // Atelier fork: a host plugin finds a change request by the branch's name alone, so the
+  // branch's head is where a push sends it, as for a create: a configured push remote may be a
+  // fork. Null for any other host, and when pushes go where the branch already looks.
+  const pluginHostPushHead = Effect.fn("GitManager.pluginHostPushHead")(function* (
+    cwd: string,
+    branch: string,
+    headContext: Pick<BranchHeadContext, "remoteName">,
+  ) {
+    if (pluginChangeRequests === undefined || (hostPlugins?.entries().length ?? 0) === 0)
+      return null;
+    const kind = yield* sourceControlProvider(cwd).pipe(
+      Effect.map((provider) => provider.kind),
+      Effect.orElseSucceed(() => null),
+    );
+    if (kind === null || pluginChangeRequests.hostCreates(kind) === undefined) return null;
+    const pushRemote =
+      (yield* readLookupConfigValue(cwd, `branch.${branch}.pushRemote`)) ??
+      (yield* readLookupConfigValue(cwd, "remote.pushDefault"));
+    if (pushRemote === null || pushRemote === (headContext.remoteName ?? "origin")) return null;
+    // A push remote that is not there sends nothing anywhere: the branch is looked up as usual.
+    if ((yield* readRemoteUrlNullable(cwd, pushRemote)) === null) return null;
+    // As `git push` sends it to a remote other than its upstream's: under the branch's own name.
+    return yield* resolveBranchHeadContext(cwd, {
+      branch,
+      upstreamRef: `${pushRemote}/${branch}`,
+      remoteName: pushRemote,
+    });
+  });
+
   // worktree add can set the branch's base as upstream; that is not its published PR head.
   const resolveLookupHeadContext = Effect.fn("resolveLookupHeadContext")(function* (
     cwd: string,
@@ -2103,6 +2223,8 @@ export const make = Effect.gen(function* () {
     },
   ) {
     const headContext = yield* resolveBranchHeadContext(cwd, details);
+    const pushed = yield* pluginHostPushHead(cwd, details.branch, headContext);
+    if (pushed !== null) return { headContext: pushed, lookup: true };
     if (details.upstreamRef === null) {
       const remoteName = yield* findPublishedBranchRemote(cwd, details.branch).pipe(
         Effect.orElseSucceed(() => null),
@@ -2193,10 +2315,14 @@ export const make = Effect.gen(function* () {
       | "headRepositoryNameWithOwner"
       | "headRepositoryOwnerLogin"
       | "isCrossRepository"
-    >,
+    > &
+      Partial<Pick<BranchHeadContext, "headRemoteUrlKey" | "targetRemoteUrlKey">>,
     ownerHeadSelector?: string,
+    /** Atelier fork: the host a create already resolved, so lookups ask where it creates. */
+    resolved?: SourceControlProvider.SourceControlProvider["Service"],
   ) {
-    const provider = yield* sourceControlProvider(cwd);
+    const provider = resolved ?? (yield* sourceControlProvider(cwd));
+    if (pluginHostServesAnother(provider.kind, headContext)) return null;
     const probe = headBranchProbe(provider, headContext.headSelectors, "open", ownerHeadSelector);
     for (const headSelector of probe.headSelectors) {
       const pullRequests = yield* provider.listChangeRequests({
@@ -2255,6 +2381,7 @@ export const make = Effect.gen(function* () {
     const parsedByNumber = new Map<number, PullRequestInfo>();
 
     const provider = yield* sourceControlProvider(cwd);
+    if (pluginHostServesAnother(provider.kind, headContext)) return null;
     const probe = headBranchProbe(
       provider,
       headContext.headSelectors,
@@ -2342,10 +2469,16 @@ export const make = Effect.gen(function* () {
       finalBranchContext?.hasUpstream === true;
 
     if (shouldLookupExistingOpenPr && finalBranchContext) {
+      const pushedBranch = finalBranchContext.branch;
       latestOpenPr = yield* resolveBranchHeadContext(cwd, {
-        branch: finalBranchContext.branch,
+        branch: pushedBranch,
         upstreamRef: finalBranchContext.upstreamRef,
       }).pipe(
+        Effect.flatMap((headContext) =>
+          pluginHostPushHead(cwd, pushedBranch, headContext).pipe(
+            Effect.map((pushed) => pushed ?? headContext),
+          ),
+        ),
         Effect.flatMap((headContext) => findOpenPr(cwd, headContext)),
         Effect.orElseSucceed(() => null),
       );
@@ -2688,8 +2821,26 @@ export const make = Effect.gen(function* () {
       readonly baseRef: string;
       readonly headBranch: string;
     }) => Effect.Effect<{ readonly title: string; readonly body: string }, E>,
+    /** Atelier fork: a host plugin's repository as it was before the branch was pushed. */
+    heldRepository?: string,
   ) {
-    const provider = yield* sourceControlProvider(cwd);
+    const handle = yield* createHandle(cwd);
+    const provider = handle.provider;
+    // The push went to the remote as it was: one changed since names another repository. Asked
+    // again after each slow step, whose answer or command would be for the remote as it is.
+    const held = Effect.fnUntraced(function* (
+      now: SourceControlProviderRegistry.SourceControlProviderHandle,
+    ) {
+      if (heldRepository !== undefined && createRepository(now) !== heldRepository)
+        return yield* new GitManagerError({
+          operation: "runPrStep",
+          cwd,
+          detail: "The repository's remote changed during this action. Try again.",
+        });
+    });
+    const stillHeld =
+      heldRepository === undefined ? Effect.void : createHandle(cwd).pipe(Effect.flatMap(held));
+    yield* held(handle);
     const terms = sourceControlDefinitions.get(provider.kind).changeRequest;
     const details = yield* gitCore.statusDetails(cwd);
     const branch = details.branch ?? fallbackBranch;
@@ -2715,7 +2866,15 @@ export const make = Effect.gen(function* () {
       pushRemoteRef ? { branch, ...pushRemoteRef } : { branch, upstreamRef: details.upstreamRef },
     );
 
-    const existing = yield* findOpenPr(cwd, headContext);
+    if (pluginHostServesAnother(provider.kind, headContext))
+      return yield* new GitManagerError({
+        operation: "runPrStep",
+        cwd,
+        detail: `The ${hostPluginLabel(provider.kind)} plugin cannot open a change request from a branch pushed to another repository.`,
+      });
+
+    const existing = yield* findOpenPr(cwd, headContext, undefined, provider);
+    yield* stillHeld;
     if (existing) {
       return {
         status: "opened_existing" as const,
@@ -2764,29 +2923,32 @@ export const make = Effect.gen(function* () {
       phase: "pr",
       label: `Creating ${terms.singular}...`,
     });
-    yield* provider
-      .createChangeRequest({
-        cwd,
-        baseRefName: baseBranch,
-        headSelector: headContext.preferredHeadSelector,
-        ...(provider.kind === "gitlab" &&
-        headContext.isCrossRepository &&
-        headContext.headRepositoryNameWithOwner
-          ? {
-              source: {
-                repository: headContext.headRepositoryNameWithOwner,
-                refName: headContext.headBranch,
-              },
-            }
-          : {}),
-        title: generated.title,
-        bodyFile,
-        ...(draft ? { draft: true } : {}),
-      })
-      .pipe(Effect.ensuring(fileSystem.remove(bodyFile).pipe(Effect.ignore)));
+    yield* stillHeld.pipe(
+      Effect.andThen(
+        provider.createChangeRequest({
+          cwd,
+          baseRefName: baseBranch,
+          headSelector: headContext.preferredHeadSelector,
+          ...(provider.kind === "gitlab" &&
+          headContext.isCrossRepository &&
+          headContext.headRepositoryNameWithOwner
+            ? {
+                source: {
+                  repository: headContext.headRepositoryNameWithOwner,
+                  refName: headContext.headBranch,
+                },
+              }
+            : {}),
+          title: generated.title,
+          bodyFile,
+          ...(draft ? { draft: true } : {}),
+        }),
+      ),
+      Effect.ensuring(fileSystem.remove(bodyFile).pipe(Effect.ignore)),
+    );
 
     // The PR already exists at this point, so a failed lookup only loses its metadata.
-    const created = yield* findOpenPr(cwd, headContext).pipe(
+    const created = yield* findOpenPr(cwd, headContext, undefined, provider).pipe(
       Effect.catch((error) =>
         Effect.logWarning("GitManager.runPrStep lookup after create failed", {
           provider: provider.kind,
@@ -2820,6 +2982,7 @@ export const make = Effect.gen(function* () {
     threadId: ThreadId | undefined,
     emit: GitActionProgressEmitter,
     pushRemoteRef?: { readonly remoteName: string; readonly upstreamRef: string },
+    heldRepository?: string,
   ) =>
     openPrFromBranch(
       cwd,
@@ -2846,6 +3009,7 @@ export const make = Effect.gen(function* () {
                 )
               : undefined;
           const threadContext = yield* readThreadContext(threadId);
+          const authoringHint = changeRequestAuthoringHint(provider.kind);
 
           return yield* textGeneration.generatePrContent({
             cwd,
@@ -2855,18 +3019,48 @@ export const make = Effect.gen(function* () {
             diffSummary: limitContext(rangeContext.diffSummary, 20_000),
             diffPatch: limitContext(rangeContext.diffPatch, 60_000),
             ...(changeRequestTemplate ? { changeRequestTemplate } : {}),
+            ...(authoringHint ? { changeRequestAuthoringHint: authoringHint } : {}),
             ...(threadContext ? { threadContext } : {}),
             ...(policy ? { policy } : {}),
             modelSelection: settings.modelSelection,
             projectId: settings.projectId,
           });
         }),
+      heldRepository,
     );
+
+  // Atelier fork: a host plugin says up front what it cannot do, so a change request it would
+  // refuse is refused before anything is committed or pushed for it.
+  const ensureHostPluginCreates = Effect.fn("GitManager.ensureHostPluginCreates")(function* (
+    cwd: string,
+    draft: boolean,
+  ) {
+    if (pluginChangeRequests === undefined || (hostPlugins?.entries().length ?? 0) === 0) return;
+    // The host the create itself goes to, not the one status names for the branch's remote.
+    const handle = yield* createHandle(cwd);
+    const provider = handle.provider;
+    const creates = pluginChangeRequests.hostCreates(provider.kind);
+    if (creates === undefined) return;
+    const label = hostPluginLabel(provider.kind);
+    const detail = !creates
+      ? `The ${label} plugin has no createChangeRequest command.`
+      : draft && provider.createsDraftChangeRequests !== true
+        ? `The ${label} plugin cannot open a draft.`
+        : null;
+    if (detail !== null)
+      return yield* new GitManagerError({ operation: "createPullRequest", cwd, detail });
+    return createRepository(handle);
+  });
 
   const createPullRequest: GitManager["Service"]["createPullRequest"] = Effect.fn(
     "GitManager.createPullRequest",
   )(function* (input) {
+    if (pluginChangeRequests !== undefined && (yield* pluginChangeRequests.handles(input.cwd)))
+      return yield* pluginChangeRequests
+        .pushAndCreate(input)
+        .pipe(Effect.ensuring(invalidateStatus(input.cwd)));
     const status = yield* gitCore.statusDetails(input.cwd);
+    const heldRepository = yield* ensureHostPluginCreates(input.cwd, input.draft === true);
     const needsPush = yield* createPrNeedsPush(input.cwd, status);
     if (needsPush && status.branch) {
       yield* ensurePrHeadIsNotBase(
@@ -2907,6 +3101,7 @@ export const make = Effect.gen(function* () {
         input.baseBranch,
         input.draft === true,
         () => Effect.succeed({ title: input.title, body: input.body }),
+        heldRepository,
       );
     }).pipe(
       // A push changes the ahead count, and a new PR changes the branch's PR lookup, so
@@ -3297,6 +3492,7 @@ export const make = Effect.gen(function* () {
       closedAt: latest.closedAt ?? null,
       mergedAt: latest.mergedAt ?? null,
       headSha: latest.headSha ?? null,
+      ...(latest.changes !== undefined ? { changes: latest.changes } : {}),
       // Hosting CLIs may target upstream; the PR URL identifies its actual repository.
       repositoryKey: pullRequestRepositoryKey(latest.url),
     };
@@ -3307,6 +3503,13 @@ export const make = Effect.gen(function* () {
   const branchPullRequest: GitManager["Service"]["branchPullRequest"] = Effect.fn(
     "branchPullRequest",
   )(function* ({ cwd, branch }, options) {
+    if (pluginChangeRequests !== undefined && (yield* pluginChangeRequests.handles(cwd)))
+      return yield* pluginChangeRequests.find({
+        cwd,
+        branch,
+        // Nothing local is kept for a plugin's repository, so fresh state is a fresh answer.
+        refresh: options?.refresh === true || options?.freshGitState === true,
+      });
     const cacheCwd = yield* normalizeStatusCacheKey(cwd);
     const refresh = options?.refresh === true;
     const freshGitState = refresh || options?.freshGitState === true;
@@ -3357,6 +3560,29 @@ export const make = Effect.gen(function* () {
     }
     return confirmed;
   }, branchPrLookups.withPermits(1));
+
+  const threadBranchPullRequest: GitManager["Service"]["threadBranchPullRequest"] = Effect.fn(
+    "GitManager.threadBranchPullRequest",
+  )(function* (threadId, options) {
+    const thread = yield* threads.getThreadShell(threadId).pipe(Effect.orElseSucceed(() => null));
+    const branch = thread?.branch ?? null;
+    if (thread === null || branch === null) return null;
+    const project = yield* projects.getShell(thread.projectId).pipe(
+      Effect.map(Option.getOrNull),
+      Effect.orElseSucceed(() => null),
+    );
+    const worktree =
+      thread.worktreePath !== null &&
+      (yield* fileSystem.exists(thread.worktreePath).pipe(Effect.orElseSucceed(() => false)))
+        ? thread.worktreePath
+        : null;
+    const cwd = worktree ?? project?.workspaceRoot ?? null;
+    if (cwd === null) return null;
+    return yield* branchPullRequest(
+      { cwd, branch },
+      { refresh: options?.refresh === true, confirmTerminal: false },
+    );
+  });
 
   const checkedOutPullRequest: GitManager["Service"]["checkedOutPullRequest"] = Effect.fn(
     "checkedOutPullRequest",
@@ -3924,6 +4150,9 @@ export const make = Effect.gen(function* () {
           (input.action === "create_pr" &&
             (!initialStatus.hasUpstream || (yield* createPrNeedsPush(input.cwd, initialStatus))));
         const wantsPr = input.action === "create_pr" || input.action === "commit_push_pr";
+        const heldRepository = wantsPr
+          ? yield* ensureHostPluginCreates(input.cwd, false)
+          : undefined;
 
         if (input.featureBranch && !wantsCommit) {
           return yield* new GitManagerError({
@@ -4049,6 +4278,7 @@ export const make = Effect.gen(function* () {
                     "pushRemote" in push && push.pushRemote && push.upstreamBranch
                       ? { remoteName: push.pushRemote, upstreamRef: push.upstreamBranch }
                       : undefined,
+                    heldRepository,
                   ),
                 ),
               )
@@ -4123,12 +4353,38 @@ export const make = Effect.gen(function* () {
     };
   });
 
+  const writePullRequestContent: GitManager["Service"]["writePullRequestContent"] = Effect.fn(
+    "GitManager.writePullRequestContent",
+  )(function* (input) {
+    const settings = yield* textGenerationSettingsFor(input, "writePullRequestContent");
+    const policy = yield* resolveStylePolicy(input.cwd, settings, () =>
+      Effect.succeed(input.subjects ?? []),
+    );
+    const threadContext = yield* readThreadContext(input.threadId);
+    const provider = yield* sourceControlProvider(input.cwd);
+    const authoringHint = changeRequestAuthoringHint(provider.kind);
+    return yield* textGeneration.generatePrContent({
+      cwd: input.cwd,
+      baseBranch: input.baseBranch,
+      headBranch: input.headBranch,
+      commitSummary: limitContext((input.subjects ?? []).join("\n"), 20_000),
+      diffSummary: limitContext(input.diffSummary ?? "", 20_000),
+      diffPatch: limitContext(input.diffPatch ?? "", 60_000),
+      ...(authoringHint ? { changeRequestAuthoringHint: authoringHint } : {}),
+      ...(threadContext ? { threadContext } : {}),
+      ...(policy ? { policy } : {}),
+      modelSelection: settings.modelSelection,
+      projectId: settings.projectId,
+    });
+  });
+
   return GitManager.of({
     createWorktree,
     localStatus,
     remoteStatus,
     status,
     branchPullRequest,
+    threadBranchPullRequest,
     checkedOutPullRequest,
     invalidateLocalStatus,
     invalidateRemoteStatus,
@@ -4137,10 +4393,12 @@ export const make = Effect.gen(function* () {
     preparePullRequestThread,
     runStackedAction,
     writeCommitMessage,
+    writePullRequestContent,
     createPullRequest,
     subscribePullRequestStateChanges: PubSub.subscribe(pullRequestStateChanges).pipe(
       Effect.map((subscription) => Stream.fromSubscription(subscription)),
     ),
+    notePullRequestState: noteLookupState,
   });
 });
 

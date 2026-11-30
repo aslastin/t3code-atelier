@@ -4,6 +4,7 @@ import * as DateTime from "effect/DateTime";
 import {
   DEFAULT_SERVER_SETTINGS,
   ProjectId,
+  PullRequestUnavailableError,
   EventId,
   ProviderInstanceId,
   MessageId,
@@ -42,6 +43,7 @@ import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.t
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ServerActivation from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -2042,6 +2044,55 @@ describe("ThreadSettlementServiceV2 worker", () => {
           (yield* Ref.get(fixture.commands)).map((command) => command.threadId),
           [ThreadId.make("merged-branch")],
         );
+      }).pipe(Effect.provide(fixture.layer));
+    }),
+  );
+
+  // Atelier fork: a host plugin reads a pull request only by a branch, and reports no times.
+  it.effect("reads nothing for a thread that remembers a host plugin's pull request", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(Date.parse(NOW));
+      sourceControlDefinitions.setHostPlugins("test", [
+        {
+          id: SourceControlProviderKind.make("perch"),
+          label: "Perch",
+          vcs: ["kite"],
+          remoteMatch: "^kite://(?<repository>.+)$",
+          webUrl: "https://perch.example",
+          changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+          iconSvg: null,
+          changeRequestIconSvg: null,
+        },
+      ]);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => sourceControlDefinitions.setHostPlugins("test", [])),
+      );
+      const fixture = yield* makeHarness({
+        snapshot: makeSnapshot([
+          makeThread("plugin-branch", {
+            branch: "feature",
+            branchPullRequest: {
+              projectId: PROJECT_ID,
+              repository: "nest",
+              number: 42,
+              url: "https://perch.example/nest/review/42",
+            },
+          }),
+        ]),
+        settings: { ...DEFAULT_SERVER_SETTINGS, sidebarAutoSettleAfterDays: null },
+        // As the host answers: a state, and no time it was reached.
+        branchPullRequest: () =>
+          Effect.succeed({ ...makeBranchPullRequest("merged"), mergedAt: null }),
+        pullRequestSummary: () =>
+          Effect.fail(new PullRequestUnavailableError({ reason: "provider-unsupported" })),
+      });
+
+      yield* Effect.gen(function* () {
+        const reactor = yield* ThreadSettlementService.ThreadSettlementServiceV2;
+        yield* startHarness(reactor, fixture.activation, fixture.snapshotReads);
+        expect(yield* Ref.get(fixture.summaryCalls)).toEqual([]);
+        expect(yield* Ref.get(fixture.branchCalls)).toEqual([]);
+        expect(yield* Ref.get(fixture.commands)).toEqual([]);
       }).pipe(Effect.provide(fixture.layer));
     }),
   );

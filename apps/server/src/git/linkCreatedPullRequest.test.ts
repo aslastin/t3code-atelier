@@ -10,6 +10,7 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 
@@ -23,11 +24,13 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import { refreshPushedPullRequests } from "./refreshPushedPullRequests.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
+import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { createdPullRequestKey, linkCreatedPullRequest } from "./linkCreatedPullRequest.ts";
 
 const PROJECT_ID = ProjectId.make("project-1");
 const THREAD_ID = ThreadId.make("thread-1");
 const commandId = Effect.succeed(CommandId.make("server:pr-created-link:test"));
+const KITE_WORKTREE = "/work/kite";
 
 const project: OrchestrationProjectShell = {
   id: PROJECT_ID,
@@ -76,27 +79,56 @@ function prResult(pr: GitRunStackedActionResult["pr"]): Pick<GitRunStackedAction
 const layerDependenciesFor = (
   dispatch: Orchestrator.OrchestratorV2Shape["dispatch"],
   threadShell: PullRequestTestThread | null = thread,
+  kiteProjectRepository?: string,
 ) =>
   Layer.mergeAll(
-    // Only the tracked repository answers: anywhere else falls back to the project's identity.
+    // The tracked repository, a Kite worktree and a Kite project's folder answer: anywhere
+    // else falls back to the project's identity.
     Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
       resolve: (cwd) =>
         Effect.succeed(
-          cwd === "/work/tracked"
+          cwd === project.workspaceRoot && kiteProjectRepository !== undefined
             ? {
-                ...project.repositoryIdentity!,
-                canonicalKey: "github.acme.test/platform/tracked",
+                canonicalKey: `perch.example/${kiteProjectRepository}`,
                 locator: {
                   source: "git-remote" as const,
                   remoteName: "origin",
-                  remoteUrl: "git@github.acme.test:Platform/Tracked.git",
+                  remoteUrl: `kite://${kiteProjectRepository}`,
                 },
-                displayName: "Platform/Tracked",
-                name: "Tracked",
+                rootPath: project.workspaceRoot,
+                provider: SourceControlProviderKind.make("perch"),
               }
-            : null,
+            : cwd === "/work/tracked"
+              ? {
+                  ...project.repositoryIdentity!,
+                  canonicalKey: "github.acme.test/platform/tracked",
+                  locator: {
+                    source: "git-remote" as const,
+                    remoteName: "origin",
+                    remoteUrl: "git@github.acme.test:Platform/Tracked.git",
+                  },
+                  rootPath: "/work/tracked",
+                  displayName: "Platform/Tracked",
+                  name: "Tracked",
+                }
+              : cwd === KITE_WORKTREE
+                ? {
+                    canonicalKey: "perch.example/nest",
+                    locator: {
+                      source: "git-remote" as const,
+                      remoteName: "origin",
+                      remoteUrl: "kite://nest",
+                    },
+                    rootPath: KITE_WORKTREE,
+                    provider: SourceControlProviderKind.make("perch"),
+                    displayName: "nest",
+                    owner: "nest",
+                    name: "nest",
+                  }
+                : null,
         ),
     }),
+    FileSystem.layerNoop({ realPath: (folder) => Effect.succeed(folder) }),
     Layer.mock(ProjectService.ProjectService)({
       getShell: () => Effect.succeedSome(project),
     }),
@@ -177,9 +209,53 @@ describe("linkCreatedPullRequest", () => {
         commandId,
       }).pipe(Effect.provide(layerDependenciesFor(dispatch)));
 
+      // A host plugin's pull request is followed by the thread's own branch only: it is linked
+      // when created in the thread's own checkout and in the repository the project's folder
+      // names, and not in a repository the thread only tracks or in a checkout naming another.
+      yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          sourceControlDefinitions.setHostPlugins("link-created-test", [
+            {
+              id: SourceControlProviderKind.make("perch"),
+              label: "Perch",
+              vcs: ["kite"],
+              remoteMatch: "^kite://(?<repository>.+)$",
+              webUrl: "https://perch.example",
+              changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+              iconSvg: null,
+              changeRequestIconSvg: null,
+            },
+          ]),
+        ),
+        () => Effect.sync(() => sourceControlDefinitions.setHostPlugins("link-created-test", [])),
+      );
+      for (const [cwd, projectRepository] of [
+        ["/work/tracked", "nest"],
+        [KITE_WORKTREE, "other"],
+        [KITE_WORKTREE, "nest"],
+      ] as const)
+        yield* linkCreatedPullRequest({
+          threadId: THREAD_ID,
+          result: prResult({
+            status: "created",
+            number: 41,
+            url: "https://perch.example/nest/review/41",
+          }),
+          cwd,
+          commandId,
+        }).pipe(
+          Effect.provide(
+            layerDependenciesFor(
+              dispatch,
+              { ...thread, worktreePath: KITE_WORKTREE },
+              projectRepository,
+            ),
+          ),
+        );
+
       expect(
         (yield* Ref.get(commands)).map((command) => "repository" in command && command.repository),
-      ).toEqual(["t3tools/t3code", "platform/tracked"]);
+      ).toEqual(["t3tools/t3code", "platform/tracked", "nest"]);
       expect((yield* Ref.get(commands)).slice(0, 1)).toEqual([
         {
           type: "thread.pull-request.link",

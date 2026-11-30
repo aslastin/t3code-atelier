@@ -1769,8 +1769,10 @@
   "c504287bfea90f78": "Buscar en el contenido del proyecto",
   "f9153168b50dcc15": "Paleta de comandos",
   "cdf970e90a304cef": "Esta conexión no puede explorar las carpetas del host.",
-  "c01482f232fb3ac8": "Plugin de VCS importado",
+  "5320f7a13e80d95e": "No se pudo importar el plugin de host",
   "2ae14a2ddaaa6530": "No se pudo importar el plugin de VCS",
+  "b7c6fe86969eb364": "Plugin de host importado",
+  "c01482f232fb3ac8": "Plugin de VCS importado",
   "2ff0807c6ca9cb7d": "Carpeta local",
   "264d9bfa6806e746": "Explorar una carpeta del disco",
   "91a9b3a0e9de0821": "Nuevo proyecto",
@@ -1806,6 +1808,7 @@
   "e4b61c891fed297e": "Ir al archivo",
   "d2ccdb8cd3297212": "Añadir proyecto",
   "2b7bac1f88f53516": "Importar plugin de VCS",
+  "141fc37ae769f150": "Importar plugin de host",
   "594bcbef04093f72": "Abrir carpeta de WSL",
   "04fd71efaa2c3b92": "Abrir pull requests",
   "57e875b79b98ab82": "Abrir issues",
@@ -1854,6 +1857,7 @@
   "c2de1f8ef4e99281": "Inicia el backend de WSL correspondiente y vuelve a elegir la carpeta.",
   "d3d8e61a5b1bbffa": "Elige una carpeta en el entorno al que se importa el plugin.",
   "823df676ca5a355b": "Elige una carpeta del entorno en el que se clona el repositorio.",
+  "f0c3f5563cc646dc": "Esta conexión no puede importar plugins de host.",
   "0fbbaa7b0765f8e7": "Esta conexión no puede importar plugins de VCS.",
   "d6bdb703a75da170": "Creando",
   "bbecac783d914b1d": "Crear",
@@ -11528,20 +11532,19 @@
   "44df3e89653558da": "Volver a comprobar {plugin}",
   "f02ae55322366ddb": "Usar {plugin}",
   "7fb18dbbbd0fc1a4": "/path/to/plugin",
-  "dc0187e50c99f34a": "Plugins de VCS",
-  "b5fb5281b58648c1": "Actualizar plugins de VCS",
   "298ff7a5cf4e2568": "No disponible",
   "f9d3262e4af5fe37": "Manifiesto no válido",
   "2f534072153fe558": "Desactivado",
-  "1429bcf7bb4afc35": [
-    "Puntos de control: ",
+  "4421add30153d1af": "Plugin de host. Sus pull requests se abren en el navegador.",
+  "85eb1b4527ad2c19": [
+    "Plugin de VCS. Puntos de control: ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "96fac19b641f3ecd": "Sin puntos de control: los turnos en sus repositorios no se pueden comparar ni revertir.",
+  "b058b0a693959368": "Plugin de VCS. Sin puntos de control: los turnos en sus repositorios no se pueden comparar ni revertir.",
   "8a488bb98b2d5da2": [
     "Último error en ",
     {
@@ -11565,13 +11568,14 @@
       "v": "v"
     }
   ],
+  "263396f3f6b954de": "Se elimina su copia instalada. Hasta que vuelvas a importar el plugin, los repositorios que atendía no tienen host, así que allí no se pueden crear ni encontrar pull requests, y sus enlaces se abren como cualquier otro enlace.",
   "a731cd5884db1089": "Se elimina su copia instalada y sus repositorios dejan de detectarse hasta que vuelvas a importar el plugin. Hasta entonces son carpetas normales, así que la búsqueda de archivos y el árbol de archivos pueden leer todos sus archivos, lo que en un repositorio grande o montado puede ser lento. Desactívalo en su lugar para mantenerlo instalado y sus repositorios sin leer.",
-  "3ddf3f96e052bfab": "Importar una carpeta de plugin desde esta máquina",
-  "2d05b6a0c436fae4": "Importar una carpeta de plugin del servidor",
+  "7e2f12e1289c27f4": "Importar una carpeta de plugin de VCS desde esta máquina",
+  "a64ade5445ccefde": "Importar una carpeta de plugin de host desde esta máquina",
+  "53dcde095caaa460": "Importar una carpeta de plugin de VCS del servidor",
+  "0b01f0b933bdfd48": "Importar una carpeta de plugin de host del servidor",
   "1f190833cb8cefd1": "Elegir carpeta…",
   "e30b840393c5dc4c": "Importar",
-  "3c29d619c9072db5": "Volver a cargar la lista",
-  "954573ade31e4d7d": "Los plugins añaden un sistema de control de versiones que T3 Code no incluye. Consulta la guía de plugins para el formato del manifiesto.",
   "0424112d5a0ecd71": "Automático",
   "3f0e1b77e45d53a9": "Toca para alternar, mantén para hablar",
   "45928549c050a1b4": "Mantener",

@@ -5430,8 +5430,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             updatedAt: command.type === "thread.pull-request.watch" ? now : thread.updatedAt,
           };
         }
-        case "thread.pull-request.sync":
-          return {
+        case "thread.pull-request.sync": {
+          const synced = {
             ...thread,
             branchPullRequest: command.branchPullRequest,
             ...(command.linkedPullRequest === undefined
@@ -5463,6 +5463,27 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 }),
             updatedAt: thread.updatedAt,
           };
+          // Atelier fork: a host plugin's pull request is shown from its link, added under the
+          // same guard as the branch's. One the thread has, or removed from a stack, stays.
+          if (command.link === undefined) return synced;
+          const key = normalizeThreadPullRequestKey(command.link);
+          const links = threadPullRequestsOf(synced);
+          if (links.some((link) => threadPullRequestKeysEqual(link, key))) return synced;
+          return {
+            ...synced,
+            pullRequests: [
+              ...links,
+              {
+                ...key,
+                url: command.link.url,
+                source: "created" as const,
+                linkedAt: DateTime.formatIso(now),
+                snapshot: null,
+                stack: null,
+              },
+            ],
+          };
+        }
         case "thread.title.regeneration.complete":
           return thread.titleRegeneration?.requestId === command.requestId
             ? {

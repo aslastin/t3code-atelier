@@ -26,6 +26,9 @@ import {
 import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 
 import * as ServerConfig from "../config.ts";
+import { HostPluginDrivers } from "../plugins/HostPluginDrivers.ts";
+import { recognizeRemoteForVcs } from "../plugins/recognizeRemoteForVcs.ts";
+import { VcsPluginDrivers } from "../plugins/VcsPluginDrivers.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 
@@ -58,6 +61,8 @@ export class SourceControlProviderRegistry extends Context.Service<
     readonly resolveHandle: (input: {
       readonly cwd: string;
       readonly context?: SourceControlProvider.SourceControlProviderContext;
+      /** Reads the folder's remotes again instead of the answer kept for a few seconds. */
+      readonly refresh?: boolean;
     }) => Effect.Effect<SourceControlProviderHandle, SourceControlProviderError>;
     readonly resolve: (input: {
       readonly cwd: string;
@@ -140,10 +145,13 @@ function selectProviderContext(
     readonly name: string;
     readonly url: string;
   }>,
+  // Atelier fork: a host plugin serves only the VCS kinds it lists, and a VCS plugin's
+  // repository only has the hosts that list it.
+  vcs: { readonly kind: string; readonly plugin: boolean },
 ): SourceControlProvider.SourceControlProviderContext | null {
   const candidates: Array<SourceControlProvider.SourceControlProviderContext> = [];
   for (const remote of remotes) {
-    const provider = sourceControlDefinitions.recognizeRemote(remote.url);
+    const provider = recognizeRemoteForVcs(remote.url, vcs);
     if (provider) {
       candidates.push({
         provider,
@@ -258,14 +266,32 @@ export const makeWithProviders = Effect.fn("makeSourceControlProviderRegistryWit
     const serverSettings = yield* ServerSettings.ServerSettingsService;
     const { process } = yield* SourceControlHost.SourceControlHost;
     const vcsRegistry = yield* VcsDriverRegistry.VcsDriverRegistry;
-    const providers = new Map<
+    const builtInProviders = new Map<
       SourceControlProviderKind,
       SourceControlProvider.SourceControlProvider["Service"]
     >(registrations.map((registration) => [registration.kind, registration.provider]));
     const discoverySpecs = registrations.map((registration) => registration.discovery);
+    // Atelier fork: host plugins come and go while the server runs, so they are read per lookup,
+    // after the built-in hosts.
+    const hostPlugins = Option.getOrUndefined(yield* Effect.serviceOption(HostPluginDrivers));
+    const vcsPlugins = Option.getOrUndefined(yield* Effect.serviceOption(VcsPluginDrivers));
+    const providers = {
+      get: (kind: SourceControlProviderKind) =>
+        builtInProviders.get(kind) ??
+        hostPlugins?.entries().find((entry) => entry.kind === kind)?.instance?.sourceControl,
+    };
+    // A plugin's driver exists once its check passed; the first lookups wait for the startup ones.
+    const awaitHostPlugin = (kind: SourceControlProviderKind) =>
+      hostPlugins !== undefined &&
+      !builtInProviders.has(kind) &&
+      hostPlugins.entries().some((entry) => entry.kind === kind && entry.instance === null)
+        ? hostPlugins.ready
+        : Effect.void;
 
     const get: SourceControlProviderRegistry["Service"]["get"] = (kind) =>
-      Effect.succeed(providers.get(kind) ?? unsupportedProvider(kind));
+      awaitHostPlugin(kind).pipe(
+        Effect.map(() => providers.get(kind) ?? unsupportedProvider(kind)),
+      );
 
     const unknownRemoteCache = yield* Cache.makeWith(
       (request: UnknownRemoteLookup) => request.lookup,
@@ -322,7 +348,13 @@ export const makeWithProviders = Effect.fn("makeSourceControlProviderRegistryWit
               }),
           ),
         );
-        return yield* refineContext(cwd, selectProviderContext(remotes.remotes));
+        return yield* refineContext(
+          cwd,
+          selectProviderContext(remotes.remotes, {
+            kind: handle.kind,
+            plugin: vcsPlugins?.describe(handle.kind) !== undefined,
+          }),
+        );
       },
     );
 
@@ -335,18 +367,31 @@ export const makeWithProviders = Effect.fn("makeSourceControlProviderRegistryWit
       timeToLive: (exit) => (Exit.isSuccess(exit) ? PROVIDER_DETECTION_CACHE_TTL : Duration.zero),
     });
 
+    // Atelier fork: a host plugin imported, removed or turned off changes which host a remote is on.
+    if (hostPlugins !== undefined)
+      yield* Stream.runForEach(hostPlugins.changes, () =>
+        Cache.invalidateAll(providerContextCache),
+      ).pipe(Effect.forkScoped);
+
     const resolveHandle: SourceControlProviderRegistry["Service"]["resolveHandle"] = (input) =>
       (input.context === undefined
-        ? Cache.get(providerContextCache, input.cwd)
+        ? (input.refresh === true
+            ? Cache.invalidate(providerContextCache, input.cwd)
+            : Effect.void
+          ).pipe(Effect.andThen(Cache.get(providerContextCache, input.cwd)))
         : refineContext(input.cwd, input.context)
       ).pipe(
-        Effect.map((context) => {
+        Effect.flatMap((context) => {
           const kind = context?.provider.kind ?? SourceControlProviderKind.make("unknown");
-          const provider = providers.get(kind) ?? unsupportedProvider(kind);
-          return {
-            provider: bindProviderContext(provider, context),
-            context,
-          } satisfies SourceControlProviderHandle;
+          return awaitHostPlugin(kind).pipe(
+            Effect.map(() => {
+              const provider = providers.get(kind) ?? unsupportedProvider(kind);
+              return {
+                provider: bindProviderContext(provider, context),
+                context,
+              } satisfies SourceControlProviderHandle;
+            }),
+          );
         }),
       );
 

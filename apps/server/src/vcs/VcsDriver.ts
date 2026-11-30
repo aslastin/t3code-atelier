@@ -123,11 +123,28 @@ export interface VcsCheckpointOps {
 
 type WorkflowOperation<Input, Output> = (input: Input) => Effect.Effect<Output, GitCommandError>;
 
+/** What cleanup found in a checkout, for a driver to find again right before it removes it. */
+export interface UnchangedCheckout {
+  /** The branch it is on. */
+  readonly refName: string | null;
+  /** Every file its status listed: one listed since, such as a repository moved in, stays. */
+  readonly files?: ReadonlyArray<string>;
+}
+
+/**
+ * Atelier fork: with `onlyIfUnchanged`, a VCS plugin's driver looks at the checkout once more
+ * right before it removes it, and refuses when it is on another branch, has a commit that is not
+ * pushed, or has a changed file that is not untracked. `force` then lets only untracked files go.
+ */
+export type RemoveWorktreeRequest = VcsRemoveWorktreeInput & {
+  readonly onlyIfUnchanged?: UnchangedCheckout;
+};
+
 export interface VcsWorkflowOps {
   readonly status?: WorkflowOperation<VcsStatusInput, VcsStatusResult>;
   readonly listRefs?: WorkflowOperation<VcsListRefsInput, VcsListRefsResult>;
   readonly createWorktree?: WorkflowOperation<VcsCreateWorktreeInput, VcsCreateWorktreeResult>;
-  readonly removeWorktree?: WorkflowOperation<VcsRemoveWorktreeInput, void>;
+  readonly removeWorktree?: WorkflowOperation<RemoveWorktreeRequest, void>;
   readonly listWorktrees?: WorkflowOperation<VcsStatusInput, ReadonlyArray<string>>;
   /** Uncommitted changes as a Git-format patch, to write a commit message from. */
   readonly workingDiff?: WorkflowOperation<

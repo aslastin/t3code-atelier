@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildThreadTitlePrompt } from "./textGenerationPrompts.ts";
+import { buildPrContentPrompt, buildThreadTitlePrompt } from "./textGenerationPrompts.ts";
 import { normalizeCliError } from "./textGenerationUtils.ts";
 
 describe("normalizeCliError", () => {
@@ -33,5 +33,29 @@ describe("buildThreadTitlePrompt", () => {
     expect(buildThreadTitlePrompt({ message: "Fix login", instructions: " " }).prompt).toContain(
       "3-8 words, fewer than 40 characters.",
     );
+  });
+});
+
+describe("buildPrContentPrompt", () => {
+  it("puts a host's writing guidance beside the repository's template", () => {
+    const changes = {
+      baseBranch: "main",
+      headBranch: "feature",
+      commitSummary: "abc Add feature",
+      diffSummary: "a.txt | 1 +",
+      diffPatch: "+one",
+    };
+    const { prompt } = buildPrContentPrompt({
+      ...changes,
+      changeRequestTemplate: "## What changed",
+      changeRequestAuthoringHint: "  Write a note as {% note info %}.  ",
+    });
+    expect(prompt).toContain("Repository change request template:\n## What changed");
+    expect(prompt).toContain(
+      "Host writing guidance (how this host formats change request text):\nWrite a note as {% note info %}.",
+    );
+    expect(prompt).toContain("write the body in the host's format");
+    // Without a hint the prompt does not mention a host format at all.
+    expect(buildPrContentPrompt(changes).prompt).not.toContain("Host writing guidance");
   });
 });
