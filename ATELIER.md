@@ -236,12 +236,13 @@ Every issue carries one priority label, proposed in its draft and confirmed with
 - `priority: medium` is noticeable, but there is a workaround.
 - `priority: low` is a rare scenario or a cosmetic problem.
 
-An issue without one has not been assessed yet. An issue that only tracks a plan, like
-[#19](https://github.com/aslastin/t3code-atelier/issues/19), carries none; its list gives the
-order of the work it tracks.
+An issue that only tracks a plan, like
+[#19](https://github.com/aslastin/t3code-atelier/issues/19), carries `epic` instead: its list
+gives the order of the work it tracks. An issue with neither label has not been assessed yet.
 
 `label:atelier-feature` lists every fork feature, `label:upstream-candidate` lists what is
-waiting to go upstream, and `label:"priority: high"` lists what to do first.
+waiting to go upstream, `label:"priority: high"` lists what to do first, and `label:epic` lists
+the plans.
 
 ## Known limitations
 

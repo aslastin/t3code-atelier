@@ -28,7 +28,8 @@ in `ATELIER.md` describes the path.
 
    Every issue you draft for this repository, for a feature or not, names the priority label you
    propose (`priority: high`, `priority: medium` or `priority: low`) and one line of why, so the
-   user confirms it with the text. "Working on the fork" in `ATELIER.md` defines the levels.
+   user confirms it with the text. An issue that only tracks a plan gets `epic` instead. "Working on
+   the fork" in `ATELIER.md` defines the levels.
 
 2. Branch `atelier/<short-name>` from a fresh `origin/main`.
 3. Open the pull request against `aslastin/t3code-atelier` `main`, never upstream: pass
