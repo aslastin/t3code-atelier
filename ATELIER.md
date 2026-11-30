@@ -47,6 +47,9 @@ appears in the app version as `+atelier.<N>`.
 9. **[Diff panel views for VCS plugins](./docs/user/vcs-plugins.md#operations).** A plugin
    that declares the commands gets the diff panel's Uncommitted, Changes (against a base you pick)
    and Commits views, and the unchanged lines around a change expand as with Git.
+10. **Files panel entries.** Create, rename, and delete files and folders from the Files panel's
+    menu, its header, or F2, typing names in the tree. Git and VCS plugins with `renamePath` record
+    renames, so tracked files stay tracked, and open files and their unsaved edits follow them.
 
 ### Plan mode
 
