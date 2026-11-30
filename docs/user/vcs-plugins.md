@@ -215,7 +215,9 @@ apply. A worktree stays when:
   decides there.
 - Its thread is still live and the plugin cannot bring it back. A thread's next turn checks its
   branch out again with `worktreeAttach`, so the repository's `refList` must still list that
-  branch. Without both commands, cleanup removes only a deleted thread's worktree.
+  branch. Without both commands, cleanup removes only a deleted thread's worktree. If your VCS
+  keeps a worktree's branch inside the worktree, have `refList` list every checkout's branches
+  and have `worktreeRemove` keep the branch where `worktreeAttach` finds it.
 
 ### Checkpoints
 
