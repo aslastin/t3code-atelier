@@ -62,6 +62,7 @@ import {
   pullRequestChecksStatePresentation,
 } from "./pullRequestPresentation";
 import { PullRequestGlyph } from "./pullRequestIcons";
+import { HostPluginChangeRequestMark } from "../HostPluginIcon";
 import { pullRequestQuickActions } from "./pullRequestList.logic";
 import { PullRequestSpeedActions, PullRequestSpeedModeContext } from "./PullRequestSpeedActions";
 
@@ -295,6 +296,7 @@ function LinkRowImpl({
                   labelClassName="max-w-28"
                 />
               ) : null}
+              <HostPluginChangeRequestMark host={linkHost} />
               {snapshot !== null ? (
                 <>
                   <Tooltip>

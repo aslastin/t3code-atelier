@@ -9,6 +9,7 @@ import { ChangeBreakdownGrid } from "../pullRequest/ChangeBreakdownGrid";
 import { PullRequestChangeBreakdownRows } from "../pullRequest/PullRequestChangeBreakdownStat";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
+import { HostPluginChangeRequestMark } from "../HostPluginIcon";
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type {
@@ -665,6 +666,7 @@ export function ThreadDetailsPrRow({
             <span aria-hidden className="me-1 shrink-0 tabular-nums">
               #{number}
             </span>
+            {pluginHost ? <HostPluginChangeRequestMark host={pluginHost} className="me-1" /> : null}
             {watchControl("icon")}
           </div>
         </div>
