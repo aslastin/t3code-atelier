@@ -89,13 +89,17 @@ interface ChangedFile {
 
 type RevisionFile = VcsPluginRevisionFilesOutput["files"][number];
 
-/** Whether `paths` holds `file` or a folder around it. */
-const listedIn = (paths: ReadonlySet<string>, file: string) => {
-  if (paths.has(file)) return true;
+/** The folders around `file`, nearest first. */
+const ancestors = (file: string) => {
+  const found: string[] = [];
   for (let end = file.lastIndexOf("/"); end > 0; end = file.lastIndexOf("/", end - 1))
-    if (paths.has(file.slice(0, end))) return true;
-  return false;
+    found.push(file.slice(0, end));
+  return found;
 };
+
+/** Whether `paths` holds `file` or a folder around it. */
+const listedIn = (paths: ReadonlySet<string>, file: string) =>
+  paths.has(file) || ancestors(file).some((folder) => paths.has(folder));
 
 interface CheckpointRecord {
   readonly strategy: VcsPluginCheckpointStrategy;
@@ -772,7 +776,7 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     between: ReadonlyArray<RevisionFile>,
   ) {
     const own = new Set((record.files ?? []).map((file) => file.path));
-    const otherOwn = new Set((other.files ?? []).map((file) => file.path));
+    const otherStatuses = new Map((other.files ?? []).map((file) => [file.path, file.status]));
     const moved = new Map(between.map((file) => [file.path, file]));
     const candidates = new Map<string, ChangedFile>(others.map((file) => [file.path, file]));
     for (const file of between)
@@ -800,13 +804,15 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       if (file.symlink === undefined && file.executable === undefined) return undefined;
       return file.symlink === true ? "120000" : file.executable === true ? "100755" : "100644";
     };
-    // Without a mode from the plugin, a file keeps the one the other snapshot saved it with: a
-    // guess there would show a mode change nobody made.
+    // A file the other snapshot added has no base mode to report; without one from the plugin it
+    // keeps the mode that snapshot saved, as a guess would show a mode change nobody made.
     const otherModes = yield* savedFiles(
       location,
       other.revision,
       reads
-        .filter((file) => reportedMode(file) === undefined && listedIn(otherOwn, file.path))
+        .filter(
+          (file) => reportedMode(file) === undefined && otherStatuses.get(file.path) === "added",
+        )
         .map((file) => file.path),
     );
     const entries = yield* Effect.forEach(
@@ -889,20 +895,26 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
   });
 
   /**
-   * Whether a snapshot saved `file`: it lists the path, or a new folder around it that holds it.
-   * A listed file never holds a path below it, whatever came there since.
+   * The files among `files` a snapshot saved: it lists the path, or a new folder around it that
+   * holds it. A listed file never holds a path below it, whatever came there since.
    */
-  const savedBy = (location: Location, record: CheckpointRecord) => {
+  const savedAmong = Effect.fnUntraced(function* (
+    location: Location,
+    record: CheckpointRecord,
+    files: ReadonlyArray<string>,
+  ) {
     const statuses = new Map((record.files ?? []).map((entry) => [entry.path, entry.status]));
-    return Effect.fnUntraced(function* (file: string) {
-      if (statuses.has(file)) return true;
-      for (let end = file.lastIndexOf("/"); end > 0; end = file.lastIndexOf("/", end - 1)) {
-        if (statuses.get(file.slice(0, end)) !== "added") continue;
-        return (yield* savedFiles(location, record.revision, [file])).has(file);
-      }
-      return false;
-    });
-  };
+    const saved = new Set<string>();
+    const inNewFolder: string[] = [];
+    for (const file of files) {
+      if (statuses.has(file)) saved.add(file);
+      else if (ancestors(file).some((folder) => statuses.get(folder) === "added"))
+        inNewFolder.push(file);
+    }
+    for (const file of (yield* savedFiles(location, record.revision, inNewFolder)).keys())
+      saved.add(file);
+    return saved;
+  });
 
   const comparisons = new Map<
     string,
@@ -966,18 +978,17 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
         return yield* unsupported("diffCheckpoints", `${moved}, so they cannot be compared.`);
       }
       // What came from elsewhere is not the turn's work, unless a snapshot also saved it.
-      const [savedByFrom, savedByTo] = [savedBy(location, from), savedBy(location, to)];
-      const kept: RevisionFile[] = [];
-      for (const file of listed.success) {
-        if (!inScope(file.path, location.scope, excludes)) continue;
-        if (
-          file.external !== true ||
-          (yield* savedByFrom(file.path)) ||
-          (yield* savedByTo(file.path))
-        )
-          kept.push(file);
-      }
-      between = kept;
+      const listedInScope = listed.success.filter((file) =>
+        inScope(file.path, location.scope, excludes),
+      );
+      const external = listedInScope.filter((file) => file.external === true).map((f) => f.path);
+      const [savedByFrom, savedByTo] = [
+        yield* savedAmong(location, from, external),
+        yield* savedAmong(location, to, external),
+      ];
+      between = listedInScope.filter(
+        (file) => file.external !== true || savedByFrom.has(file.path) || savedByTo.has(file.path),
+      );
       if (between.length > REVISION_FILES_MAX)
         return yield* unsupported(
           "diffCheckpoints",
