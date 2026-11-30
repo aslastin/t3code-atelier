@@ -1047,7 +1047,8 @@ export default function FileBrowserPanel({
         ready && !isPending && !pathSearch.isPending && !error && !pathSearch.error ? (
           <div
             role="status"
-            className="px-3 py-4 text-xs text-muted-foreground"
+            // Fills the panel, so the whole blank area below the message opens the root menu.
+            className="min-h-0 flex-1 px-3 py-4 text-xs text-muted-foreground"
             onContextMenu={showBlankAreaContextMenu}
           >
             {pathSearch.unavailable ? (
