@@ -300,3 +300,34 @@ it("reloads a removed folder when it reappears under the same name", async () =>
   expect(state.view.entries).toEqual([folder, { path: "src/new.ts", kind: "file" }]);
   expect(state.view.isPending).toBe(false);
 });
+
+it("does not read a renamed folder under its new name until the rename lands", async () => {
+  const state = setup();
+  // The hook probe does not navigate.
+  await using _screen = await render(<state.Probe />, { router: false });
+  await state.settle(0, [{ path: "docs", kind: "directory" }]);
+  await act(async () => {
+    void state.view.load("docs");
+  });
+  await state.settle(1, [{ path: "docs/guide.md", kind: "file" }]);
+
+  await act(async () => state.view.moveLocally("docs", "manual"));
+  // The tree expands the moved row while disk still says `docs`.
+  await act(async () => {
+    void state.view.load("manual");
+  });
+  expect(state.calls).toHaveLength(2);
+  expect(state.view.entries).toEqual([
+    { path: "manual", kind: "directory" },
+    { path: "manual/guide.md", kind: "file" },
+  ]);
+
+  await act(async () => state.view.refreshWithin("manual"));
+  expect(state.calls.map((call) => call.path)).toEqual(["", "docs", "manual"]);
+  await state.settle(2, [{ path: "manual/notes.md", kind: "file" }]);
+  expect(state.view.entries).toEqual([
+    { path: "manual", kind: "directory" },
+    { path: "manual/notes.md", kind: "file" },
+  ]);
+  expect(state.view.error).toBeNull();
+});

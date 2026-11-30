@@ -195,9 +195,22 @@ export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
     const within = (path: string, folder: string) =>
       path === folder || path.startsWith(`${folder}/`);
     const move = (path: string) => (within(path, from) ? `${to}${path.slice(from.length)}` : path);
-    // Neither spelling counts as read any more, so whichever one disk keeps is listed again.
-    for (const set of [loaded.current, requested.current])
-      for (const path of set) if (within(path, from) || within(path, to)) set.delete(path);
+    const touched = (path: string) => within(path, from) || within(path, to);
+    // The moved listings stand in for the new name until the rename lands, so expanding a moved
+    // row does not read a folder disk does not have yet. A failed rename's parent listing drops them.
+    const moved = [...listings.current.keys()].filter((path) => within(path, from)).map(move);
+    for (const set of [loaded.current, requested.current]) {
+      for (const path of set) if (touched(path)) set.delete(path);
+      for (const path of moved) set.add(path);
+    }
+    for (const [path, request] of requests.current) {
+      if (!touched(path)) continue;
+      detachedRequests.current.set(path, request);
+      requests.current.delete(path);
+      followUpRefreshes.current.delete(path);
+    }
+    setLoadingDirectories((previous) => new Set([...previous].filter((path) => !touched(path))));
+    setErrors((previous) => new Map([...previous].filter(([path]) => !touched(path))));
     replaceListings(
       new Map(
         [...listings.current].map(([directory, children]) => [
@@ -206,6 +219,10 @@ export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
         ]),
       ),
     );
+  };
+  const refreshWithin = (folder: string) => {
+    for (const path of requested.current)
+      if (path === folder || path.startsWith(`${folder}/`)) void load(path, true);
   };
   const addLocally = (entry: ProjectEntry) => {
     const parent = entry.path.slice(0, Math.max(0, entry.path.lastIndexOf("/")));
@@ -219,6 +236,7 @@ export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
     load,
     refresh,
     moveLocally,
+    refreshWithin,
     addLocally,
     isListed: (directoryPath: string) => listings.current.has(directoryPath),
     isPending: pending > 0,

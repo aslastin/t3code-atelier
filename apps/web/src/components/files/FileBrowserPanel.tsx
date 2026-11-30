@@ -235,6 +235,7 @@ export default function FileBrowserPanel({
     load,
     refresh,
     moveLocally,
+    refreshWithin,
     addLocally,
     isListed,
     ready,
@@ -418,8 +419,7 @@ export default function FileBrowserPanel({
           if (outcome._tag === "failed")
             showEntryError(gt("Couldn't rename {name}", { name: sourceName }), outcome.message);
           if (outcome._tag === "done") {
-            // Its expanded rows listed the new names before they existed on disk.
-            if (isFolder) refresh();
+            if (isFolder) refreshWithin(destinationPath);
             if (outcome.value.vcsRenameUnrecorded)
               toastManager.add({
                 type: "warning",
