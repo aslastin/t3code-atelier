@@ -10,6 +10,7 @@ import { vcsEnvironment } from "../state/vcs";
 import { BranchPicker, BranchPickerRefItem } from "./BranchPicker";
 import { FetchRefsPickerItem, useFetchRefsByPrefix } from "./FetchRefsPickerItem";
 import { resolveBranchTriggerLabel, sanitizeNewRefName } from "./BranchToolbar.logic";
+import { sharedRefFolder } from "./RefName.logic";
 import { MiddleTruncate } from "./ui/middle-truncate";
 import { Button } from "./ui/button";
 import { ComboboxTrigger } from "./ui/combobox";
@@ -89,6 +90,7 @@ export function WorktreeBaseBranchPicker({
       .filter((branch) => !excludedRefs?.includes(branch.name))
       .map((branch) => [branch.name, branch]),
   );
+  const sharedFolder = sharedRefFolder([...branchByName.keys()]);
   const items = [...branchByName.keys(), ...(fetchRefsItemValue ? [fetchRefsItemValue] : [])];
   const hasNextPage = branches.data?.nextCursor != null;
   const statusText =
@@ -153,6 +155,7 @@ export function WorktreeBaseBranchPicker({
             projectCwd={cwd}
             index={index}
             query={query}
+            shared={sharedFolder}
             onClick={() => {
               onValueChange(branch.name);
               handleOpenChange(false);

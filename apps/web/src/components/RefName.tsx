@@ -2,7 +2,7 @@ import { type ComponentProps, useLayoutEffect, useRef } from "react";
 
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
-import { findRefNameMatch, splitRefName } from "./RefName.logic";
+import { findShownRefNameMatch, splitRefName } from "./RefName.logic";
 import { MiddleTruncate } from "./ui/middle-truncate";
 
 const MATCH_HIGHLIGHT = "t3-ref-name-match";
@@ -10,7 +10,7 @@ let matchHighlight: Highlight | null = null;
 
 // A highlight paints the match without splitting the text nodes the cuts measure, and without
 // layout work as the virtualized rows mount.
-function highlightMatch(root: HTMLElement, name: string, start: number, end: number) {
+function highlightMatch(root: HTMLElement, shown: string, start: number, end: number) {
   if (typeof Highlight === "undefined" || !CSS.highlights) return null;
   const nodes: Text[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, (node) =>
@@ -21,7 +21,7 @@ function highlightMatch(root: HTMLElement, name: string, start: number, end: num
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
     nodes.push(node as Text);
   }
-  if (nodes.map((node) => node.data).join("") !== name) return null;
+  if (nodes.map((node) => node.data).join("") !== shown) return null;
   const range = new Range();
   let offset = 0;
   for (const node of nodes) {
@@ -55,7 +55,9 @@ function fitPendingFolders() {
     const cut = cuts[index] ?? null;
     const text = folder.lastElementChild as HTMLElement;
     const leaf = folder.nextElementSibling as HTMLElement | null;
-    folder.toggleAttribute("data-overflow", cut !== null);
+    folder.toggleAttribute("data-cut", cut !== null);
+    // A collapsed prefix cuts the name too, so the full-name tooltip still applies.
+    folder.toggleAttribute("data-overflow", cut !== null || folder.hasAttribute("data-collapsed"));
     text.style.clipPath = cut ? `inset(-0.25em 0 -0.25em ${cut.hidden}px)` : "";
     const translate = cut && cut.gap > 0 ? `-${cut.gap}px 0` : "";
     text.style.translate = translate;
@@ -104,13 +106,20 @@ function measureCut(folder: HTMLElement): { hidden: number; gap: number } | null
 export function RefName({
   name,
   query = "",
+  shared = "",
   className,
   ...props
-}: Omit<ComponentProps<"span">, "children"> & { name: string; query?: string }) {
+}: Omit<ComponentProps<"span">, "children"> & {
+  name: string;
+  query?: string;
+  /** The folders every row in the list shares, from `sharedRefFolder`. */
+  shared?: string;
+}) {
   const leafRef = useRef<HTMLSpanElement>(null);
   const folderRef = useRef<HTMLSpanElement>(null);
-  const { folder, leaf } = splitRefName(name);
-  const match = findRefNameMatch(name, query);
+  const { folder, leaf } = splitRefName(name, shared);
+  const shown = folder + leaf;
+  const match = findShownRefNameMatch(name, query, shared);
   const start = match?.start;
   const end = match?.end;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fits the folder's DOM text and refits it through a ResizeObserver
@@ -126,11 +135,11 @@ export function RefName({
     // The root's own ref belongs to the caller, such as a tooltip trigger.
     const root = leafRef.current?.parentElement ?? null;
     if (root === null || start === undefined || end === undefined) return;
-    const range = highlightMatch(root, name, start, end);
+    const range = highlightMatch(root, shown, start, end);
     return () => {
       if (range !== null) matchHighlight?.delete(range);
     };
-  }, [name, start, end]);
+  }, [shown, start, end]);
   return (
     <span {...props} className={cn("flex min-w-0 overflow-hidden whitespace-pre", className)}>
       {folder ? (
@@ -138,11 +147,12 @@ export function RefName({
         <span
           ref={folderRef}
           key={folder}
+          data-collapsed={shown === name ? undefined : true}
           className="group/folder relative flex min-w-4 justify-end overflow-hidden text-muted-foreground"
         >
           <span
             aria-hidden
-            className="invisible absolute inset-y-0 left-0 group-data-overflow/folder:visible"
+            className="invisible absolute inset-y-0 left-0 group-data-cut/folder:visible"
           >
             …
           </span>

@@ -9,10 +9,15 @@ import "~/index.css";
 
 const LONG = "origin/users/alice/feature-search-improvements";
 
-const rows = (names: readonly string[], query?: string) => (
+const rows = (names: readonly string[], query?: string, shared?: string) => (
   <div style={{ width: 240 }}>
     {names.map((name) => (
-      <RefName key={name} name={name} {...(query !== undefined ? { query } : {})} />
+      <RefName
+        key={name}
+        name={name}
+        {...(query !== undefined ? { query } : {})}
+        {...(shared !== undefined ? { shared } : {})}
+      />
     ))}
   </div>
 );
@@ -54,6 +59,26 @@ describe("RefName", () => {
         0,
       );
     }
+  });
+
+  it("lines up rows that share a folder prefix", async () => {
+    const shared = "origin/users/alice/";
+    const names = [`${shared}fix`, `${shared}feature-search-improvements`, `${shared}a/b`];
+    await using screen = await render(rows(names, "alice/f", shared));
+    const roots = [...screen.container.firstElementChild!.children] as HTMLElement[];
+    const lefts = roots.map((root) => root.children[0]!.getBoundingClientRect().left);
+
+    const shown = (root: HTMLElement) =>
+      root.children[0]!.lastElementChild!.textContent! + root.children[1]!.textContent!;
+    expect(roots.map(shown)).toEqual(["…/fix", "…/feature-search-improvements", "…/a/b"]);
+    expect(new Set(lefts).size).toBe(1);
+    expect(roots[0]!.children[1]!.getBoundingClientRect().left).toBeCloseTo(
+      roots[1]!.children[1]!.getBoundingClientRect().left,
+      1,
+    );
+    // The shown match is the slash and the "f" after the collapsed "alice".
+    const ranges = [...(CSS.highlights.get("t3-ref-name-match") ?? [])];
+    expect(ranges.map((range) => range.toString())).toEqual(["/f", "/f"]);
   });
 
   it("highlights the search match across the folder and the leaf", async () => {

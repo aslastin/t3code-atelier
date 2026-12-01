@@ -119,6 +119,7 @@ import { observeIntersection } from "~/lib/observeIntersection";
 import { useReviewFilePatches } from "./diffs/useReviewFilePatches";
 import { BranchNameTooltip } from "./BranchNameTooltip";
 import { RefName } from "./RefName";
+import { sharedRefFolder } from "./RefName.logic";
 import { FetchRefsPickerItem, useFetchRefsByPrefix } from "./FetchRefsPickerItem";
 import { DiffFileLoadingBoundary } from "./diffs/DiffFileLoadingBoundary";
 import { DiffFileStatus } from "./diffs/DiffFileStatus";
@@ -729,6 +730,7 @@ export default function DiffPanel({
     remoteBranchRefs.data?.refs ?? [],
   );
   const matchingBaseRefChoices = filterBaseRefChoices(baseRefChoices, baseRefQuery);
+  const sharedBaseRefFolder = sharedRefFolder(matchingBaseRefChoices.map((choice) => choice.label));
   const valueForBaseRefChoice = (choice: (typeof baseRefChoices)[number]) =>
     selectedBaseRef && selectedBaseRef === choice.remote?.name
       ? selectedBaseRef
@@ -1436,7 +1438,12 @@ export default function DiffPanel({
                       >
                         <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_2rem] items-center overflow-hidden">
                           <BranchNameTooltip name={choice.label}>
-                            <RefName name={choice.label} query={baseRefQuery} className="pe-2" />
+                            <RefName
+                              name={choice.label}
+                              query={baseRefQuery}
+                              shared={sharedBaseRefFolder}
+                              className="pe-2"
+                            />
                           </BranchNameTooltip>
                           {hasBoth ? (
                             <div
