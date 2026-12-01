@@ -400,7 +400,11 @@ it, a thread's pull request shows how many files and lines it changes, split int
 docs and the rest. Leave it out when counting is slow; a list of more than 5,000 files is not
 counted. The optional `updatedAt`, `mergedAt` and `closedAt` are ISO 8601 times, or `null` for
 none: when the pull request last changed, merged and closed. With `findByNumber`, T3 Code reads a linked pull
-request by its number and follows it after its branch is gone. Without it, a linked pull request
+request by its number and follows it after its branch is gone, so print the same fields as
+`findByBranch`, times included: a thread settles by them then. `findByNumber` gets the named
+groups of the project folder's remote the host claims, `origin` or else the first one it
+matches, so it reads that repository's pull requests: one in another remote's repository, such
+as `upstream` in a fork, is not followed by number. Without `findByNumber`, a linked pull request
 is read through the branch of a thread that links it, and one whose branch is gone, or has lost
 its branch on the remote, keeps the state T3 Code last saw. Both
 `createChangeRequest` and `findByBranch` get a branch name and nothing that says where it was pushed, so on Git a branch pushed to another repository
