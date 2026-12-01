@@ -4,6 +4,7 @@ import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { T, useGT } from "gt-react";
 
+import { BranchNameTooltip } from "./BranchNameTooltip";
 import { MiddleTruncate } from "./ui/middle-truncate";
 import { cn } from "../lib/utils";
 import { RefreshIcon } from "./ui/refresh-icon";
@@ -245,7 +246,9 @@ export function BranchPickerRefItem({
       onContextMenu={onContextMenu}
     >
       <div className="flex w-full min-w-0 items-center justify-between gap-2">
-        <MiddleTruncate value={itemValue} className="flex-1" />
+        <BranchNameTooltip name={itemValue}>
+          <MiddleTruncate value={itemValue} showTitle={false} className="flex-1" />
+        </BranchNameTooltip>
         {badge && <span className="shrink-0 text-3xs text-muted-foreground/45">{badge}</span>}
       </div>
     </ComboboxItem>

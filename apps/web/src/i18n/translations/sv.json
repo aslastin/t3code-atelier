@@ -6851,6 +6851,31 @@
   "b787aa9ced655c64": "Bärbar dator",
   "1dee05196915a0c0": "Mini-PC",
   "e72aa4c8d6e56a06": "Arbetsstation",
+  "3e087edec0384974": ["Det gick inte att hämta grenar som börjar med ”", ["prefix"], "”"],
+  "5fac20f8b008b3bc": [
+    "Hämtar grenar som börjar med ”",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”…"
+  ],
+  "63d05fb2a335dd57": [
+    "Hämta grenar som börjar med ”",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”"
+  ],
+  "63610304761641ed": [
+    "Det gick inte att hämta ”",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”"
+  ],
   "02f954df6654aca8": "Pullar de senaste ändringarna...",
   "d200c02e56cb9211": "Startar versionshanteringsåtgärd...",
   "ee305820609daa52": [
@@ -21732,6 +21757,8 @@
   "c0e287e4508ed785": "Växla sidofält",
   "f1e337dc6545b197": "Urklipps-API:t är inte tillgängligt vid kopiering av felmeddelandet.",
   "5405ebf5286bcdb1": "Kunde inte kopiera felmeddelandet till urklipp.",
+  "bcf3c948d32fd15c": "Hela felet kopierat",
+  "0fe448e0ac90d76c": "Kopiera hela felet",
   "413f7381578f8980": "Felet kopierades",
   "97040363f1f62ee7": "Visa detaljer",
   "69c48a5d233ba2e0": "Aviseringar",

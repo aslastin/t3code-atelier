@@ -6902,6 +6902,31 @@
   "b787aa9ced655c64": "Notebook",
   "1dee05196915a0c0": "Mini PC",
   "e72aa4c8d6e56a06": "Estação de trabalho",
+  "3e087edec0384974": ["Não foi possível buscar as branches que começam com \"", ["prefix"], "\""],
+  "5fac20f8b008b3bc": [
+    "Buscando branches que começam com \"",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "\"…"
+  ],
+  "63d05fb2a335dd57": [
+    "Buscar branches que começam com \"",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "\""
+  ],
+  "63610304761641ed": [
+    "Falha ao buscar \"",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "\""
+  ],
   "02f954df6654aca8": "Fazendo pull das alterações mais recentes...",
   "d200c02e56cb9211": "Iniciando ação de controle de versão...",
   "ee305820609daa52": [
@@ -21867,6 +21892,8 @@
   "c0e287e4508ed785": "Alternar barra lateral",
   "f1e337dc6545b197": "A API da área de transferência não está disponível ao copiar a mensagem de erro.",
   "5405ebf5286bcdb1": "Falha ao copiar a mensagem de erro para a área de transferência.",
+  "bcf3c948d32fd15c": "Erro completo copiado",
+  "0fe448e0ac90d76c": "Copiar erro completo",
   "413f7381578f8980": "Erro copiado",
   "97040363f1f62ee7": "Mostrar detalhes",
   "69c48a5d233ba2e0": "Notificações",

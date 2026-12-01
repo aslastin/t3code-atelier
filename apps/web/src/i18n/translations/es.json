@@ -6912,6 +6912,31 @@
   "b787aa9ced655c64": "Portátil",
   "1dee05196915a0c0": "Mini PC",
   "e72aa4c8d6e56a06": "Estación de trabajo",
+  "3e087edec0384974": ["No se pudieron obtener las ramas que empiezan por \"", ["prefix"], "\""],
+  "5fac20f8b008b3bc": [
+    "Obteniendo ramas que empiezan por \"",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "\"…"
+  ],
+  "63d05fb2a335dd57": [
+    "Obtener ramas que empiezan por \"",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "\""
+  ],
+  "63610304761641ed": [
+    "No se pudo obtener «",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "»"
+  ],
   "02f954df6654aca8": "Obteniendo los últimos cambios...",
   "d200c02e56cb9211": "Iniciando la acción de control de versiones...",
   "ee305820609daa52": [
@@ -21852,6 +21877,8 @@
   "c0e287e4508ed785": "Alternar barra lateral",
   "f1e337dc6545b197": "La API del portapapeles no está disponible al copiar el mensaje de error.",
   "5405ebf5286bcdb1": "No se pudo copiar el mensaje de error al portapapeles.",
+  "bcf3c948d32fd15c": "Error completo copiado",
+  "0fe448e0ac90d76c": "Copiar error completo",
   "413f7381578f8980": "Error copiado",
   "97040363f1f62ee7": "Mostrar detalles",
   "69c48a5d233ba2e0": "Notificaciones",

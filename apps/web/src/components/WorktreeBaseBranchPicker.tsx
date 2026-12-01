@@ -10,6 +10,7 @@ import { useEnvironmentQuery, useEnvironmentQuerySelector } from "../state/query
 import { useAtomCommand } from "../state/use-atom-command";
 import { vcsEnvironment } from "../state/vcs";
 import { BranchPicker, BranchPickerRefItem } from "./BranchPicker";
+import { FetchRefsPickerItem, useFetchRefsByPrefix } from "./FetchRefsPickerItem";
 import {
   resolveBranchTriggerLabel,
   sanitizeNewRefName,
@@ -84,11 +85,19 @@ export function WorktreeBaseBranchPicker({
         })
       : null,
   );
+  // The open list needs it too: only a plugin that can fetch by prefix offers the fetch row.
   const statusQuery = useEnvironmentQuery(
-    cwd && onStartFromOriginChange
+    cwd && (onStartFromOriginChange || open)
       ? vcsEnvironment.status({ environmentId, input: { cwd } })
       : null,
   );
+  const fetchRefsByPrefix = useFetchRefsByPrefix({
+    environmentId,
+    cwd,
+    status: statusQuery.data,
+    query,
+  });
+  const fetchRefsItemValue = fetchRefsByPrefix.itemValue;
   const canStartFromRemote = vcsAllows(statusQuery.data, "startFromRemote");
   const selectedRef =
     branches.refs.find((branch) => branch.name === value) ??
@@ -108,7 +117,7 @@ export function WorktreeBaseBranchPicker({
       .filter((branch) => !excludedRefs?.includes(branch.name))
       .map((branch) => [branch.name, branch]),
   );
-  const items = [...branchByName.keys()];
+  const items = [...branchByName.keys(), ...(fetchRefsItemValue ? [fetchRefsItemValue] : [])];
   const normalizedQuery = trimAsciiWhitespace(query).toLowerCase();
   const filteredItems = items.filter((itemValue) =>
     shouldIncludeBranchPickerItem({
@@ -116,6 +125,7 @@ export function WorktreeBaseBranchPicker({
       normalizedQuery,
       createBranchItemValue: null,
       checkoutPullRequestItemValue: null,
+      fetchRefsItemValue,
     }),
   );
   const hasNextPage = branches.data?.nextCursor != null;
@@ -150,6 +160,7 @@ export function WorktreeBaseBranchPicker({
       open={open}
       onOpenChange={handleOpenChange}
       onSelectItem={(name) => {
+        if (name === fetchRefsItemValue) return fetchRefsByPrefix.fetch();
         onValueChange(name);
         handleOpenChange(false);
       }}
@@ -165,6 +176,17 @@ export function WorktreeBaseBranchPicker({
       }
       popupProps={{ align: "start", side: "bottom", className: "flex w-80 flex-col" }}
       renderItem={(name, index) => {
+        if (name === fetchRefsItemValue && fetchRefsByPrefix.prefix)
+          return (
+            <FetchRefsPickerItem
+              value={name}
+              index={index}
+              prefix={fetchRefsByPrefix.prefix}
+              pendingPrefix={fetchRefsByPrefix.pendingPrefix}
+              failureMessage={fetchRefsByPrefix.failureMessage}
+              onFetch={fetchRefsByPrefix.fetch}
+            />
+          );
         const branch = branchByName.get(name);
         return branch ? (
           <BranchPickerRefItem

@@ -6987,6 +6987,35 @@
   "b787aa9ced655c64": "Laptop",
   "1dee05196915a0c0": "Mini-PC",
   "e72aa4c8d6e56a06": "Workstation",
+  "3e087edec0384974": [
+    "Zweige, die mit „",
+    ["prefix"],
+    "“ beginnen, konnten nicht abgerufen werden"
+  ],
+  "5fac20f8b008b3bc": [
+    "Zweige, die mit „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "“ beginnen, werden abgerufen…"
+  ],
+  "63d05fb2a335dd57": [
+    "Zweige abrufen, die mit „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "“ beginnen"
+  ],
+  "63610304761641ed": [
+    "Abrufen von „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "“ fehlgeschlagen"
+  ],
   "02f954df6654aca8": "Neueste Änderungen werden gepullt...",
   "d200c02e56cb9211": "Versionskontrollaktion wird gestartet...",
   "ee305820609daa52": [
@@ -21933,6 +21962,8 @@
   "c0e287e4508ed785": "Seitenleiste umschalten",
   "f1e337dc6545b197": "Die Zwischenablage-API ist beim Kopieren der Fehlermeldung nicht verfügbar.",
   "5405ebf5286bcdb1": "Die Fehlermeldung konnte nicht in die Zwischenablage kopiert werden.",
+  "bcf3c948d32fd15c": "Vollständigen Fehler kopiert",
+  "0fe448e0ac90d76c": "Vollständigen Fehler kopieren",
   "413f7381578f8980": "Fehler kopiert",
   "97040363f1f62ee7": "Details anzeigen",
   "69c48a5d233ba2e0": "Benachrichtigungen",

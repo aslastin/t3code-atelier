@@ -418,9 +418,14 @@ export function shouldIncludeBranchPickerItem(input: {
   normalizedQuery: string;
   createBranchItemValue: string | null;
   checkoutPullRequestItemValue: string | null;
+  fetchRefsItemValue?: string | null;
 }): boolean {
   const { itemValue, createBranchItemValue, checkoutPullRequestItemValue } = input;
   const normalizedQuery = foldRefSearchText(input.normalizedQuery);
+
+  if (input.fetchRefsItemValue && itemValue === input.fetchRefsItemValue) {
+    return true;
+  }
 
   if (normalizedQuery.length === 0) {
     return true;

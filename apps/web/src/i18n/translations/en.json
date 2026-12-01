@@ -6778,6 +6778,31 @@
   "b787aa9ced655c64": "Laptop",
   "1dee05196915a0c0": "Mini PC",
   "e72aa4c8d6e56a06": "Workstation",
+  "3e087edec0384974": ["Could not fetch branches starting with \"", ["prefix"], "\""],
+  "5fac20f8b008b3bc": [
+    "Fetching branches starting with \"",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "\"…"
+  ],
+  "63d05fb2a335dd57": [
+    "Fetch branches starting with \"",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "\""
+  ],
+  "63610304761641ed": [
+    "Failed to fetch \"",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "\""
+  ],
   "02f954df6654aca8": "Pulling latest changes...",
   "d200c02e56cb9211": "Starting source control action...",
   "ee305820609daa52": [
@@ -21576,6 +21601,8 @@
   "c0e287e4508ed785": "Toggle Sidebar",
   "f1e337dc6545b197": "Clipboard API is unavailable while copying error-message.",
   "5405ebf5286bcdb1": "Failed to copy error-message to the clipboard.",
+  "bcf3c948d32fd15c": "Copied full error",
+  "0fe448e0ac90d76c": "Copy full error",
   "413f7381578f8980": "Copied error",
   "97040363f1f62ee7": "Show details",
   "69c48a5d233ba2e0": "Notifications",

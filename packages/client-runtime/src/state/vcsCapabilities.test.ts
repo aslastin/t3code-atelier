@@ -6,6 +6,7 @@ import {
   limitGitQuickAction,
   vcsAllows,
   vcsExpandsDiffContext,
+  vcsFetchRefsPrefix,
 } from "./vcsCapabilities.ts";
 
 const plugin = (overrides: Partial<VcsDriverCapabilities> = {}) => ({
@@ -104,6 +105,15 @@ describe("vcsCapabilities", () => {
     expect(vcsAllows(plugin({ supportsPull: true }), "startFromRemote")).toBe(false);
     expect(vcsAllows(plugin({ supportsFetchBase: true }), "startFromRemote")).toBe(true);
     expect(vcsAllows(git, "startFromRemote")).toBe(true);
+    // Git fetches every remote branch, so only a plugin with `fetchRefs` fetches by prefix.
+    const fetching = plugin({ supportsFetchRefs: true });
+    expect(vcsFetchRefsPrefix(fetching, "  users/alice/ ")).toBe("users/alice/");
+    expect(vcsFetchRefsPrefix(fetching, " ")).toBeNull();
+    expect(vcsFetchRefsPrefix(fetching, "-v")).toBeNull();
+    expect(vcsFetchRefsPrefix(fetching, "a".repeat(257))).toBeNull();
+    expect(vcsFetchRefsPrefix(plugin(), "users/")).toBeNull();
+    expect(vcsFetchRefsPrefix(git, "users/")).toBeNull();
+    expect(vcsFetchRefsPrefix({}, "users/")).toBeNull();
   });
 
   it("offers each diff panel view only where the plugin declared it", () => {

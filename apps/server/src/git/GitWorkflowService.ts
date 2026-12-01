@@ -17,6 +17,7 @@ import {
   type VcsCreateRefResult,
   type VcsCreateWorktreeInput,
   type VcsCreateWorktreeResult,
+  type VcsFetchRefsInput,
   type VcsListRefsInput,
   type VcsListRefsResult,
   type GitManagerServiceError,
@@ -42,8 +43,14 @@ import {
   toLocalStatusPart,
   toRemoteStatusPart,
 } from "@t3tools/shared/git";
-import { pluginMarksBeforeGit, VcsPluginDrivers } from "../plugins/VcsPluginDrivers.ts";
+import { makePluginBackgroundFetch } from "../plugins/pluginBackgroundFetch.ts";
+import {
+  pluginMarksBeforeGit,
+  VcsPluginDrivers,
+  withoutFirmlink,
+} from "../plugins/VcsPluginDrivers.ts";
 import type { RemoveWorktreeRequest, VcsWorkflowOps } from "../vcs/VcsDriver.ts";
+import { VcsAutomaticFetchInterval } from "../vcs/VcsAutomaticFetchInterval.ts";
 import * as GitManager from "./GitManager.ts";
 import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
@@ -126,6 +133,8 @@ export class GitWorkflowService extends Context.Service<
       readonly cwd: string;
       readonly worktreePath: string;
     }) => Effect.Effect<void, VcsWorkflowCommandError>;
+    /** Atelier fork: brings a VCS plugin's remote branches starting with `refPrefix` into its refs. */
+    readonly fetchRefs: (input: VcsFetchRefsInput) => Effect.Effect<void, VcsWorkflowCommandError>;
     readonly listLocalBranchNames: (
       cwd: string,
     ) => Effect.Effect<string[], VcsWorkflowCommandError>;
@@ -722,6 +731,22 @@ export const make = Effect.gen(function* () {
     driverStatus(handle, input).pipe(
       Effect.flatMap((status) => withChangeRequest(input.cwd, status)),
     );
+  const automaticFetchInterval = yield* VcsAutomaticFetchInterval;
+  const pluginBackgroundFetch = yield* makePluginBackgroundFetch;
+  // As Git's status fetches its upstream, on the same interval and with the same opt-out.
+  const fetchPluginRemote = Effect.fnUntraced(function* (handle: DriverHandle, cwd: string) {
+    const fetchRemote = handle.driver.workflow?.fetchRemote;
+    if (fetchRemote === undefined) return;
+    yield* pluginBackgroundFetch(
+      // One key per checkout, however its path is spelled.
+      yield* fileSystem.realPath(handle.repository.rootPath).pipe(
+        Effect.orElseSucceed(() => handle.repository.rootPath),
+        Effect.flatMap((root) => withoutFirmlink(fileSystem, root)),
+      ),
+      yield* automaticFetchInterval,
+      fetchRemote({ cwd }),
+    );
+  });
 
   // Nested projects and path aliases must share the checkout's branch-mutation lease.
   const withCheckoutLease = <A, E, R>(rootPath: string, effect: Effect.Effect<A, E, R>) =>
@@ -953,9 +978,9 @@ export const make = Effect.gen(function* () {
     remoteStatus: Effect.fn("GitWorkflowService.remoteStatus")(function* (input, options) {
       const handle = yield* detectWorkflow("GitWorkflowService.remoteStatus", input.cwd);
       if (!handle) return null;
-      return yield* handle.kind === GIT_VCS_KIND
-        ? gitManager.remoteStatus(input, options)
-        : Effect.map(pluginStatus(handle, input), toRemoteStatusPart);
+      if (handle.kind === GIT_VCS_KIND) return yield* gitManager.remoteStatus(input, options);
+      if (options?.refreshUpstream !== false) yield* fetchPluginRemote(handle, input.cwd);
+      return yield* Effect.map(pluginStatus(handle, input), toRemoteStatusPart);
     }),
     invalidateLocalStatus: gitManager.invalidateLocalStatus,
     invalidateRemoteStatus: gitManager.invalidateRemoteStatus,
@@ -964,7 +989,16 @@ export const make = Effect.gen(function* () {
       return yield* git.readStatusRefreshRefs(cwd);
     }),
     readStatusPoll: Effect.fn("GitWorkflowService.readStatusPoll")(function* (...args) {
-      if (registry.hasAdditionalDrivers && !(yield* isGitCheckout(args[0]))) return null;
+      if (registry.hasAdditionalDrivers) {
+        const [cwd, , refreshUpstream] = args;
+        const handle = yield* registry.detect({ cwd }).pipe(Effect.orElseSucceed(() => null));
+        if (handle?.kind !== GIT_VCS_KIND) {
+          // Atelier fork: the scheduled poll fetches Git's upstream here and then reads status
+          // with the fetch opted out, so a plugin's remote is fetched here too. It has no digest.
+          if (handle != null && refreshUpstream) yield* fetchPluginRemote(handle, cwd);
+          return null;
+        }
+      }
       return yield* git.readStatusPoll(...args);
     }),
     readRefSnapshot: Effect.fn("GitWorkflowService.readRefSnapshot")(function* (cwd, refs) {
@@ -1031,6 +1065,23 @@ export const make = Effect.gen(function* () {
         operation,
         () => git.listRefs(input),
         (ops) => ops.listRefs?.(input),
+      );
+    }),
+    fetchRefs: Effect.fn("GitWorkflowService.fetchRefs")(function (input) {
+      // Git fetches its whole remote in the background, so it has no fetch by prefix.
+      return routeCommand(
+        "GitWorkflowService.fetchRefs",
+        input.cwd,
+        () =>
+          Effect.fail(
+            new GitCommandError({
+              operation: "GitWorkflowService.fetchRefs",
+              command: "fetchRefs",
+              cwd: input.cwd,
+              detail: "Git fetches every remote branch in the background.",
+            }),
+          ),
+        (ops) => ops.fetchRefs?.(input),
       );
     }),
     createWorktree: Effect.fn("GitWorkflowService.createWorktree")(function* (input, options) {

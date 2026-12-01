@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import {
+  DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL,
   GIT_VCS_KIND,
   ProjectId,
   SourceControlProviderError,
@@ -11,6 +12,7 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -110,6 +112,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       const branches: string[] = [];
       const diffPaths: Array<ReadonlyArray<string> | undefined> = [];
       const projects: Array<string | undefined> = [];
+      let remoteFetches = 0;
+      const fetchedPrefixes: string[] = [];
       const driver = testVcsDriver({
         capabilities,
         workflow: {
@@ -136,6 +140,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           createBranch: (input) =>
             Effect.sync(() => {
               branches.push(input.refName);
+            }),
+          fetchRemote: () =>
+            Effect.sync(() => {
+              remoteFetches++;
+            }),
+          fetchRefs: (input) =>
+            Effect.sync(() => {
+              fetchedPrefixes.push(input.refPrefix);
             }),
         },
       });
@@ -183,7 +195,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       );
       assert.deepEqual(yield* workflow.status({ cwd }), { ...status, capabilities });
       assert.deepEqual((yield* workflow.localStatus({ cwd })).capabilities, capabilities);
+      // The remote is fetched as Git's is: unless the caller opts out, once per interval.
+      yield* workflow.remoteStatus({ cwd }, { refreshUpstream: false });
+      assert.equal(remoteFetches, 0);
       assert.equal((yield* workflow.remoteStatus({ cwd }))?.aheadCount, 1);
+      yield* workflow.remoteStatus({ cwd });
+      assert.equal(remoteFetches, 1);
+      yield* workflow.fetchRefs({ cwd, refPrefix: "users/alice/" });
+      assert.deepEqual(fetchedPrefixes, ["users/alice/"]);
       assert.equal(yield* workflow.currentBranch(cwd), "trunk");
       assert.deepEqual(yield* workflow.upstreamDivergence(cwd), {
         refName: "trunk",
@@ -193,6 +212,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       assert.isNull(yield* workflow.readRefSnapshot(cwd));
       assert.isNull(yield* workflow.readStatusRefreshRefs(cwd));
       assert.isNull(yield* workflow.readStatusPoll(cwd, "trunk", false));
+      // The scheduled poll fetches a plugin's remote where it fetches Git's upstream, and its
+      // status read then opts out. A plugin has no digest, and none inside the interval.
+      assert.isNull(yield* workflow.readStatusPoll(cwd, "trunk", true));
+      assert.equal(remoteFetches, 1);
+      yield* TestClock.adjust(DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL);
+      assert.isNull(yield* workflow.readStatusPoll(cwd, "trunk", false));
+      assert.equal(remoteFetches, 1);
+      assert.isNull(yield* workflow.readStatusPoll(cwd, "trunk", true));
+      assert.equal(remoteFetches, 2);
       assert.isNull(yield* workflow.resolvePublishedBranchRef(cwd, "topic"));
       assert.equal(yield* workflow.repositoryRoot(cwd), cwd);
       assert.deepEqual(yield* workflow.switchRef({ cwd, refName: "topic" }), { refName: "topic" });

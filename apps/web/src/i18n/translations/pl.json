@@ -7649,6 +7649,31 @@
   "b787aa9ced655c64": "Laptop",
   "1dee05196915a0c0": "Mini PC",
   "e72aa4c8d6e56a06": "Stacja robocza",
+  "3e087edec0384974": ["Nie udało się pobrać gałęzi zaczynających się od „", ["prefix"], "”"],
+  "5fac20f8b008b3bc": [
+    "Pobieranie gałęzi zaczynających się od „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”…"
+  ],
+  "63d05fb2a335dd57": [
+    "Pobierz gałęzie zaczynające się od „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”"
+  ],
+  "63610304761641ed": [
+    "Nie udało się pobrać „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”"
+  ],
   "02f954df6654aca8": "Pobieranie najnowszych zmian...",
   "d200c02e56cb9211": "Rozpoczynanie działania kontroli wersji...",
   "ee305820609daa52": [
@@ -23510,6 +23535,8 @@
   "c0e287e4508ed785": "Przełącz panel boczny",
   "f1e337dc6545b197": "Clipboard API jest niedostępne podczas kopiowania komunikatu błędu.",
   "5405ebf5286bcdb1": "Nie udało się skopiować komunikatu błędu do schowka.",
+  "bcf3c948d32fd15c": "Skopiowano pełny błąd",
+  "0fe448e0ac90d76c": "Kopiuj pełny błąd",
   "413f7381578f8980": "Skopiowano błąd",
   "97040363f1f62ee7": "Pokaż szczegóły",
   "69c48a5d233ba2e0": "Powiadomienia",

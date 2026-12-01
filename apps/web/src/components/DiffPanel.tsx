@@ -137,6 +137,8 @@ import { createGitDiffFileContentsLoader } from "../lib/diffFileContents";
 
 import { observeIntersection } from "~/lib/observeIntersection";
 import { useReviewFilePatches } from "./diffs/useReviewFilePatches";
+import { BranchNameTooltip } from "./BranchNameTooltip";
+import { FetchRefsPickerItem, useFetchRefsByPrefix } from "./FetchRefsPickerItem";
 import { DiffFileLoadingBoundary } from "./diffs/DiffFileLoadingBoundary";
 import { DiffFileStatus } from "./diffs/DiffFileStatus";
 import { useThreadRouteRef } from "../hooks/useThreadRouteTarget";
@@ -279,6 +281,7 @@ export default function DiffPanel({
   );
   const [hideTestFiles, setHideTestFiles] = useHideTestFiles();
   const [baseRefQuery, setBaseRefQuery] = useState("");
+  const highlightedBaseRefRef = useRef<string | null>(null);
   // The open commit menu keeps the list it opened with, so rows do not move under the pointer.
   const [openCommitMenu, setOpenCommitMenu] = useState<ReviewBranchCommitsResult | null>(null);
 
@@ -795,10 +798,19 @@ export default function DiffPanel({
   const baseRefChoiceByItem = new Map(
     baseRefChoices.map((choice) => [valueForBaseRefChoice(choice), choice]),
   );
-  const baseRefItems = [AUTOMATIC_BASE_REF, ...baseRefChoiceByItem.keys()];
+  const fetchRefsByPrefix = useFetchRefsByPrefix({
+    environmentId: canSelectBranchBase && activeThread ? activeThread.environmentId : null,
+    cwd: branchRefsCwd ?? null,
+    status: scopeStatus,
+    query: baseRefQuery,
+  });
+  const fetchRefsItemValue = fetchRefsByPrefix.itemValue;
+  const fetchRefsItems = fetchRefsItemValue ? [fetchRefsItemValue] : [];
+  const baseRefItems = [AUTOMATIC_BASE_REF, ...baseRefChoiceByItem.keys(), ...fetchRefsItems];
   const filteredBaseRefItems = [
     ...(baseRefQuery.trim().length === 0 ? [AUTOMATIC_BASE_REF] : []),
     ...matchingBaseRefChoices.map(valueForBaseRefChoice),
+    ...fetchRefsItems,
   ];
   const {
     isPending: areFilePatchesPending,
@@ -1496,20 +1508,25 @@ export default function DiffPanel({
               onOpenChange={(open) => {
                 if (!open) setBaseRefQuery("");
               }}
+              onItemHighlighted={(value) => {
+                highlightedBaseRefRef.current = typeof value === "string" ? value : null;
+              }}
               onValueChange={(value) => {
-                if (!value) return;
+                if (!value || value === fetchRefsItemValue) return;
                 selectBranchBaseRef(value === AUTOMATIC_BASE_REF ? null : value);
               }}
               autoHighlight
             >
-              <ComboboxTrigger
-                render={<Button variant="ghost-muted" size="xs" />}
-                className="min-w-9 max-w-48 shrink-0"
-                aria-label={gt`Change comparison target. Currently ${{ base: comparisonBaseRef }}`}
-              >
-                <span className="min-w-0 truncate">{comparisonBaseRef}</span>
-                <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
-              </ComboboxTrigger>
+              <BranchNameTooltip name={comparisonBaseRef}>
+                <ComboboxTrigger
+                  render={<Button variant="ghost-muted" size="xs" />}
+                  className="min-w-9 max-w-48 shrink-0"
+                  aria-label={gt`Change comparison target. Currently ${{ base: comparisonBaseRef }}`}
+                >
+                  <span className="min-w-0 truncate">{comparisonBaseRef}</span>
+                  <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
+                </ComboboxTrigger>
+              </BranchNameTooltip>
               <ComboboxPopup
                 align="start"
                 className="w-72 min-w-0 max-w-[calc(100vw-1rem)] overflow-hidden"
@@ -1518,6 +1535,22 @@ export default function DiffPanel({
                   placeholder={gt`Search refs...`}
                   value={baseRefQuery}
                   onChange={(event) => setBaseRefQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    // Enter on the fetch row fetches and keeps the list open with its search.
+                    if (
+                      event.key !== "Enter" ||
+                      event.nativeEvent.isComposing ||
+                      event.keyCode === 229 ||
+                      fetchRefsItemValue === null ||
+                      highlightedBaseRefRef.current !== fetchRefsItemValue
+                    )
+                      return;
+                    (
+                      event as typeof event & { preventBaseUIHandler?: () => void }
+                    ).preventBaseUIHandler?.();
+                    event.preventDefault();
+                    fetchRefsByPrefix.fetch();
+                  }}
                 />
                 <div className="grid shrink-0 grid-cols-[1rem_minmax(0,1fr)] items-center gap-2 border-b border-border/70 ps-3 pe-6.5 pt-2 pb-1.5 font-medium text-3xs text-muted-foreground uppercase tracking-wide">
                   <span aria-hidden="true" />
@@ -1548,6 +1581,20 @@ export default function DiffPanel({
                         </ComboboxItem>
                       );
                     }
+                    // Atelier fork: a VCS plugin's row that fetches branches by the typed prefix.
+                    if (item === fetchRefsItemValue) {
+                      return fetchRefsByPrefix.prefix ? (
+                        <FetchRefsPickerItem
+                          key={item}
+                          value={item}
+                          prefix={fetchRefsByPrefix.prefix}
+                          pendingPrefix={fetchRefsByPrefix.pendingPrefix}
+                          failureMessage={fetchRefsByPrefix.failureMessage}
+                          onFetch={fetchRefsByPrefix.fetch}
+                          className="w-full min-w-0"
+                        />
+                      ) : null;
+                    }
                     const choice = baseRefChoiceByItem.get(item);
                     if (!choice) return null;
                     const hasBoth = choice.local !== null && choice.remote !== null;
@@ -1559,7 +1606,9 @@ export default function DiffPanel({
                         value={item}
                       >
                         <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_2rem] items-center overflow-hidden">
-                          <span className="block min-w-0 truncate pe-2">{choice.label}</span>
+                          <BranchNameTooltip name={choice.label}>
+                            <span className="block min-w-0 truncate pe-2">{choice.label}</span>
+                          </BranchNameTooltip>
                           {hasBoth ? (
                             <div
                               className="flex justify-end"

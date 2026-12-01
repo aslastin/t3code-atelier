@@ -6960,6 +6960,31 @@
   "b787aa9ced655c64": "Ordinateur portable",
   "1dee05196915a0c0": "Mini PC",
   "e72aa4c8d6e56a06": "Station de travail",
+  "3e087edec0384974": ["Impossible de récupérer les branches commençant par « ", ["prefix"], " »"],
+  "5fac20f8b008b3bc": [
+    "Récupération des branches commençant par « ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " »…"
+  ],
+  "63d05fb2a335dd57": [
+    "Récupérer les branches commençant par « ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " »"
+  ],
+  "63610304761641ed": [
+    "Échec de la récupération de « ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " »"
+  ],
   "02f954df6654aca8": "Récupération des dernières modifications...",
   "d200c02e56cb9211": "Lancement de l’action de gestion de versions...",
   "ee305820609daa52": [
@@ -21981,6 +22006,8 @@
   "c0e287e4508ed785": "Afficher ou masquer la barre latérale",
   "f1e337dc6545b197": "L’API Presse-papiers n’est pas disponible pour copier le message d’erreur.",
   "5405ebf5286bcdb1": "Impossible de copier le message d’erreur dans le presse-papiers.",
+  "bcf3c948d32fd15c": "Erreur complète copiée",
+  "0fe448e0ac90d76c": "Copier l’erreur complète",
   "413f7381578f8980": "Erreur copiée",
   "97040363f1f62ee7": "Afficher les détails",
   "69c48a5d233ba2e0": "Notifications",
