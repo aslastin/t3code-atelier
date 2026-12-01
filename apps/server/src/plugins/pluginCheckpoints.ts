@@ -868,26 +868,25 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
   });
 
   /** As Git's rewind resets the index, a VCS with a staging area returns it for `paths`. */
+  // Run from the root: the rewind may have removed the folder the project was opened in.
   const unstage = Effect.fn("pluginCheckpoints.unstage")(function* (
     location: Location,
-    cwd: string,
     paths: ReadonlyArray<string>,
   ) {
     if (paths.length === 0 || !runner.has("unstage")) return;
     yield* Effect.acquireUseRelease(
-      Effect.sync(() => path.join(location.shadow, `t3-paths-${NodeCrypto.randomUUID()}`)).pipe(
-        Effect.tap((file) =>
-          fs
-            .writeFileString(file, [...new Set(paths)].join("\n"))
-            .pipe(Effect.mapError(storageError("pluginCheckpoints.unstage", location.root))),
-        ),
-      ),
+      Effect.sync(() => path.join(location.shadow, `t3-paths-${NodeCrypto.randomUUID()}`)),
       (pathsFile) =>
-        runner.run("unstage", {
-          cwd,
-          values: { repositoryRoot: location.root, pathsFile },
-          timeoutMs: CHECKPOINT_TIMEOUT_MS,
-        }),
+        fs.writeFileString(pathsFile, [...new Set(paths)].join("\n")).pipe(
+          Effect.mapError(storageError("pluginCheckpoints.unstage", location.root)),
+          Effect.andThen(
+            runner.run("unstage", {
+              cwd: location.root,
+              values: { repositoryRoot: location.root, pathsFile },
+              timeoutMs: CHECKPOINT_TIMEOUT_MS,
+            }),
+          ),
+        ),
       (file) => fs.remove(file, { force: true }).pipe(Effect.ignore),
     );
   });
@@ -1350,6 +1349,8 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       readonly remove: ReadonlyArray<string>;
       /** Repositories of their own now where the checkpoint has a file. */
       readonly replaced?: ReadonlyArray<string>;
+      /** What `unstage` is given, when not every path written or removed. */
+      readonly reset?: ReadonlyArray<string>;
     },
     excludes: ReadonlyArray<string>,
   ) {
@@ -1357,7 +1358,9 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     if (replaced !== undefined)
       return `${replaced} is now a repository of its own, so the checkpoint's file there cannot be restored.`;
     if (runner.has("unstage")) {
-      const broken = [...change.write, ...change.remove].find((file) => /[\r\n]/.test(file));
+      const broken = (change.reset ?? [...change.write, ...change.remove]).find((file) =>
+        /[\r\n]/.test(file),
+      );
       if (broken !== undefined)
         return `${runner.label} takes one path per line, so ${broken}, whose name has a line break, cannot be restored.`;
     }
@@ -1398,7 +1401,8 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     const nested = yield* nestedRepositories(location, file);
     if (nested === null || nested.includes(file)) return;
     const kept = [...excludes, ...nested];
-    if (!kept.some((exclude) => exclude.startsWith(`${file}/`)))
+    // The project's own folder stays: the agent and the VCS run in it.
+    if (file !== location.scope && !kept.some((exclude) => exclude.startsWith(`${file}/`)))
       return yield* removePath(location, file);
     for (const entry of yield* listFiles(location, file)) {
       if (inScope(entry, "", kept)) yield* removePath(location, entry);
@@ -1596,7 +1600,13 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       ...targetFiles.filter((file) => file.status === "deleted").map((file) => file.path),
       ...remove,
     ];
-    const problem = yield* restoreProblem(location, { write, remove: removed }, excludes);
+    // A folder reset whole would reach a nested scope's staged files: its own go one by one.
+    const reset: string[] = [];
+    for (const file of new Set([...targetPaths, ...write, ...removed])) {
+      if (!excludes.some((exclude) => exclude.startsWith(`${file}/`))) reset.push(file);
+      else reset.push(...(yield* listFiles(location, file)).filter(kept));
+    }
+    const problem = yield* restoreProblem(location, { write, remove: removed, reset }, excludes);
     return {
       problem,
       current,
@@ -1606,7 +1616,7 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       targetPaths,
       remove,
       baseFiles,
-      touched: [...targetPaths, ...write, ...removed],
+      reset,
     } as const;
   });
 
@@ -1738,7 +1748,7 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       );
     }
     yield* checkoutFrom(location, target.revision, plan.overlay);
-    yield* unstage(location, cwd, plan.touched);
+    yield* unstage(location, plan.reset);
     return true;
   });
 
@@ -1774,7 +1784,7 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       if (problem !== undefined) return yield* unsupported("restoreCheckpoint", problem);
       for (const file of plan.remove) yield* removePath(location, file);
       yield* checkoutFrom(location, target.revision, plan.write);
-      yield* unstage(location, input.cwd, [...plan.write, ...plan.remove]);
+      yield* unstage(location, [...plan.write, ...plan.remove]);
       return true;
     }
     return yield* Effect.acquireUseRelease(

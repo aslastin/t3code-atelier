@@ -2145,6 +2145,9 @@ describe("ManifestVcsDriver", () => {
       NodeFS.mkdirSync(`${repository}/generated/nested`, { recursive: true });
       NodeFS.writeFileSync(`${repository}/generated/own.txt`, "own\n");
       NodeFS.writeFileSync(`${repository}/generated/nested/keep.txt`, "keep\n");
+      // Its staged files go back too, the nested scope's stay staged.
+      const staged = `${repository}/.kite/staged`;
+      NodeFS.writeFileSync(staged, "generated/own.txt\ngenerated/nested/keep.txt\n");
       yield* checkpoints.restoreCheckpoint({
         cwd: repository,
         checkpointRef: ref("0"),
@@ -2152,6 +2155,16 @@ describe("ManifestVcsDriver", () => {
       });
       assert.isFalse(NodeFS.existsSync(`${repository}/generated/own.txt`));
       assert.isTrue(NodeFS.existsSync(`${repository}/generated/nested/keep.txt`));
+      assert.strictEqual(NodeFS.readFileSync(staged, "utf8"), "generated/nested/keep.txt\n");
+      // A project folder the rewind empties stays, and the staging area is still reset.
+      NodeFS.mkdirSync(`${repository}/fresh`);
+      const fresh = { cwd: `${repository}/fresh`, checkpointRef: ref("fresh") };
+      yield* checkpoints.captureCheckpoint(fresh);
+      NodeFS.writeFileSync(`${repository}/fresh/new.txt`, "new\n");
+      NodeFS.writeFileSync(staged, "fresh/new.txt\n");
+      yield* checkpoints.restoreCheckpoint(fresh);
+      assert.deepStrictEqual(NodeFS.readdirSync(`${repository}/fresh`), []);
+      assert.strictEqual(NodeFS.readFileSync(staged, "utf8"), "");
       // A repository made in an added folder keeps its files and history: Git's, a bare one, or
       // another installed plugin's.
       yield* plugins.importFolder(
