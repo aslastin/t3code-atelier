@@ -402,10 +402,11 @@ counted. The optional `updatedAt`, `mergedAt` and `closedAt` are ISO 8601 times,
 none: when the pull request last changed, merged and closed. With `findByNumber`, T3 Code reads a linked pull
 request by its number and follows it after its branch is gone, so print the same fields as
 `findByBranch`, times included: a thread settles by them then. T3 Code takes one of the project
-folder's remotes for its host: `origin` when some host claims it, or else the first remote any
-host claims. `findByNumber` runs only when your host claims that remote, gets its named groups,
-and so reads that repository's pull requests: one in another remote's repository, such as
-`upstream` in a fork, is not followed by number. Without `findByNumber`, a linked pull request
+folder's remotes for its host: `origin` when it names a repository on any host, even on Git one
+T3 Code does not know, or else the first remote a host claims. `findByNumber` runs only when
+your host claims that remote, gets its named groups, and so reads that repository's pull
+requests: one in another remote's repository, such as `upstream` in a fork, is not followed by
+number. Without `findByNumber`, a linked pull request
 is read through the branch of a thread that links it, and one whose branch is gone, or has lost
 its branch on the remote, keeps the state T3 Code last saw. Both
 `createChangeRequest` and `findByBranch` get a branch name and nothing that says where it was pushed, so on Git a branch pushed to another repository

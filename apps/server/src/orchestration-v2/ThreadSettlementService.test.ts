@@ -584,7 +584,6 @@ interface HarnessOptions {
   readonly settings?: ContractServerSettings;
   readonly branchPullRequest?: GitManager.GitManager["Service"]["branchPullRequest"];
   readonly projectPluginPullRequest?: GitManager.GitManager["Service"]["projectPluginPullRequest"];
-  readonly threadBranchPullRequest?: GitManager.GitManager["Service"]["threadBranchPullRequest"];
   /** Folders a VCS plugin claims: its worktrees have no .git. */
   readonly pluginWorktrees?: ReadonlyArray<string>;
   readonly pullRequestSummary?: PullRequestService.PullRequestService["Service"]["summary"];
@@ -741,7 +740,6 @@ const makeHarness = Effect.fn("makeThreadSettlementHarness")(function* (options:
     Layer.mock(GitManager.GitManager)({
       branchPullRequest,
       projectPluginPullRequest: options.projectPluginPullRequest ?? (() => Effect.succeed(null)),
-      threadBranchPullRequest: options.threadBranchPullRequest ?? (() => Effect.succeed(null)),
       invalidateStatus: (cwd) => Ref.update(invalidatedCwds, (cwds) => [...cwds, cwd]),
     }),
     Layer.mock(PullRequestService.PullRequestService)({
@@ -2089,14 +2087,6 @@ describe("ThreadSettlementServiceV2 worker", () => {
       otherWorktree: true,
       settles: true,
     },
-    // A Git worktree holding the project as a subfolder has no .git there: its own checkout
-    // is asked, not the project folder.
-    {
-      name: "while the thread's Git worktree subfolder has another one open",
-      byNumber: { mergedAt: NOW },
-      gitSubfolder: true,
-      settles: false,
-    },
     // Without one remembered, each worktree's branch is asked about itself.
     {
       name: "unremembered, while another thread's worktree has another one open",
@@ -2137,15 +2127,12 @@ describe("ThreadSettlementServiceV2 worker", () => {
       const repository = testCase.merge === true ? "owner/repository" : "nest";
       const url = `https://perch.example/${repository}/review/42`;
       let byNumberReads = 0;
-      const worktree =
-        testCase.gitSubfolder === true ? "/worktrees/git/packages/api" : "/worktrees/kite";
       // What a branch lookup answers in each checkout: the project folder's branch is not a
       // worktree's.
       const answerAt = (checkout: string) =>
         Effect.succeed(
           (testCase.replacement === true && checkout === "/worktrees/kite") ||
-            checkout === "/worktrees/kite-2" ||
-            checkout === "/worktrees/git/packages/api"
+            checkout === "/worktrees/kite-2"
             ? {
                 ...makeBranchPullRequest("open"),
                 number: 43,
@@ -2177,7 +2164,7 @@ describe("ThreadSettlementServiceV2 worker", () => {
               : []),
             makeThread("plugin-branch", {
               branch: "feature",
-              worktreePath: worktree,
+              worktreePath: "/worktrees/kite",
               ...(testCase.unremembered === true
                 ? {}
                 : { branchPullRequest: { projectId: PROJECT_ID, repository, number: 42, url } }),
@@ -2199,16 +2186,10 @@ describe("ThreadSettlementServiceV2 worker", () => {
           // As the project store gives it: with no repository identity.
           [{ ...makeProject(), repositoryIdentity: null }],
         ),
-        existingWorktreePaths: [
-          "/worktrees/kite",
-          "/worktrees/kite-2",
-          "/worktrees/git/packages/api",
-        ],
+        existingWorktreePaths: ["/worktrees/kite", "/worktrees/kite-2"],
         pluginWorktrees: ["/worktrees/kite", "/worktrees/kite-2"],
         settings: { ...DEFAULT_SERVER_SETTINGS, sidebarAutoSettleAfterDays: null },
         branchPullRequest: ({ cwd }) => answerAt(cwd),
-        threadBranchPullRequest: (threadId) =>
-          answerAt(threadId === "plugin-other" ? "/worktrees/kite-2" : worktree),
         projectPluginPullRequest: () =>
           Effect.sync(() => byNumberReads++).pipe(
             Effect.as(
