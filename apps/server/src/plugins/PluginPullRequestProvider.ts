@@ -17,7 +17,15 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
+import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import type { HostPluginDriverInstance } from "./ManifestSourceControlDriver.ts";
+
+// As `PullRequestService.isHeadSha`: an abbreviated head of seven or more hex digits matches.
+const sameHead = (head: string | undefined, expected: string) => {
+  if (head === undefined) return false;
+  const wanted = expected.toLowerCase();
+  return /^[0-9a-f]{7,}$/.test(wanted) ? head.toLowerCase().startsWith(wanted) : head === expected;
+};
 
 /**
  * Atelier fork: a host plugin's change requests behind the interface built-in hosts serve pull
@@ -71,7 +79,7 @@ export function makePluginPullRequestProvider(input: {
 
   const read = Effect.fn("PluginPullRequestProvider.read")(function* (
     operation: string,
-    ref: { readonly cwd: string; readonly number: number },
+    ref: { readonly cwd: string; readonly repository: string; readonly number: number },
   ) {
     const findByNumber = instance.findByNumber;
     if (findByNumber === null)
@@ -87,6 +95,17 @@ export function makePluginPullRequestProvider(input: {
         operation,
         `${label} has no change request #${ref.number}.`,
         "not-found",
+      );
+    // The checkout that routed the request may be another repository on the host, where the
+    // same number is another change request.
+    const asked = ref.repository.trim().toLowerCase();
+    const answered = sourceControlDefinitions
+      .parseChangeRequestUrl(found.url)
+      ?.link.repository.toLowerCase();
+    if (answered !== asked)
+      return yield* failure(
+        operation,
+        `#${ref.number} in this checkout is ${answered ?? "another repository"}'s, not ${ref.repository}'s. Open the project of ${ref.repository}.`,
       );
     return { found, context };
   });
@@ -189,7 +208,11 @@ export function makePluginPullRequestProvider(input: {
               ? "It is a draft. Mark it ready for review first."
               : found.mergeable !== true
                 ? (found.mergeBlockedReason ?? `${label} does not report it as mergeable now.`)
-                : null;
+                : // The head an agent checked may have moved since: this read is the last one.
+                  request.expectedHeadSha !== undefined &&
+                    !sameHead(found.headSha, request.expectedHeadSha)
+                  ? `The head is now ${found.headSha ?? "unknown"}, not ${request.expectedHeadSha}. Review the new commits first.`
+                  : null;
         if (refusal !== null) return yield* failure("runAction", refusal);
         return yield* instance
           .runAction({

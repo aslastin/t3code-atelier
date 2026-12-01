@@ -45,13 +45,14 @@ export function pluginPullRequestSnapshotFields(
   nowIso: string,
   seenOpen: boolean,
 ): Omit<ThreadPullRequestSnapshot, "syncedAt"> {
+  const isDraft = found.state === "open" && found.isDraft === true;
   const unchanged =
     previous !== null &&
     previous.state === found.state &&
     previous.title === found.title &&
     previous.baseBranch === found.baseRef &&
     previous.headBranch === found.headRef &&
-    previous.isDraft === (found.isDraft === true);
+    previous.isDraft === isDraft;
   const seenAt = unchanged ? (previous.updatedAt ?? nowIso) : nowIso;
   const terminalAt = (printed: string | null | undefined, kept: string | null | undefined) =>
     printed ??
@@ -68,7 +69,7 @@ export function pluginPullRequestSnapshotFields(
     title: found.title,
     headBranch: found.headRef,
     baseBranch: found.baseRef,
-    isDraft: found.state === "open" && found.isDraft === true,
+    isDraft,
     // Only the host's yes offers a merge; a no keeps its reason for the row.
     ...(found.state !== "open" || found.mergeable === undefined
       ? {}

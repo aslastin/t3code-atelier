@@ -38,6 +38,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
+import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
 import { ProjectStoreV2 } from "../orchestration-v2/ProjectStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
@@ -155,9 +156,10 @@ const hostActionsData = (
     ...(manifest.commands?.markReady === undefined ? [] : (["ready"] as const)),
     ...(merges ? (["merge"] as const) : []),
   ];
+  // `messageFromBody` matters to a host that only creates, too.
   return {
     ...(actions.length === 0 ? {} : { actions }),
-    ...(merges && manifest.merge !== undefined ? { merge: manifest.merge } : {}),
+    ...(manifest.merge === undefined ? {} : { merge: manifest.merge }),
   };
 };
 
@@ -301,22 +303,35 @@ const make = Effect.gen(function* () {
     );
   });
 
-  // As Git's flow reads it: a project override applies to the project's own folder.
+  // A project's override applies in its folder and in its threads' worktrees.
   const removesAgentCredits = Effect.fn("PluginService.removesAgentCredits")(function* (
     cwd: string,
   ) {
     const current = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
     if (current === null) return false;
     if (!hasProjectSettingsOverrides(current)) return current.removeAgentCreditsOnMerge;
-    const store = yield* Effect.serviceOption(ProjectStoreV2);
-    const project = Option.isNone(store)
-      ? null
-      : yield* store.value.findActiveByWorkspaceRoot(cwd).pipe(
-          Effect.map(Option.getOrNull),
-          Effect.orElseSucceed(() => null),
-        );
-    return resolveProjectSettings(current, project?.projectId ?? null).settings
-      .removeAgentCreditsOnMerge;
+    const projects = Option.getOrUndefined(yield* Effect.serviceOption(ProjectStoreV2));
+    const threads = Option.getOrUndefined(yield* Effect.serviceOption(ProjectionStoreV2));
+    const own =
+      projects === undefined
+        ? null
+        : yield* projects.findActiveByWorkspaceRoot(cwd).pipe(
+            Effect.map((project) => Option.getOrNull(project)?.projectId ?? null),
+            Effect.orElseSucceed(() => null),
+          );
+    const projectId =
+      own ??
+      (threads === undefined
+        ? null
+        : yield* threads.getThreadWorktreePaths().pipe(
+            Effect.flatMap((paths) => {
+              const threadId = paths.find((entry) => entry.worktreePath === cwd)?.threadId;
+              return threadId === undefined ? Effect.succeed(null) : threads.findThread(threadId);
+            }),
+            Effect.map((thread) => thread?.projectId ?? null),
+            Effect.orElseSucceed(() => null),
+          ));
+    return resolveProjectSettings(current, projectId).settings.removeAgentCreditsOnMerge;
   });
 
   const nowIso = DateTime.now.pipe(Effect.map(DateTime.formatIso));

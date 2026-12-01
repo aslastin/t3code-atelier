@@ -622,7 +622,34 @@ describe("host plugins", () => {
           mergeBlockedReason: undefined,
         });
         assert.include(yield* refused("merge", "rebase"), "rebase");
-        yield* provider.runAction({ ...ref, action: "merge", mergeMethod: "squash" });
+        // The last read before merging checks the head an agent named, and the repository: the
+        // same number in another repository's checkout is another change request.
+        const detail = <A, E extends { readonly detail: string }>(effect: Effect.Effect<A, E>) =>
+          effect.pipe(
+            Effect.flip,
+            Effect.map((error) => error.detail),
+          );
+        assert.include(
+          yield* detail(
+            provider.runAction({
+              ...ref,
+              action: "merge",
+              mergeMethod: "squash",
+              expectedHeadSha: "deadbeef",
+            }),
+          ),
+          "The head is now c0ffee41",
+        );
+        assert.include(
+          yield* detail(provider.runAction({ ...ref, repository: "other", action: "merge" })),
+          "not other's",
+        );
+        yield* provider.runAction({
+          ...ref,
+          action: "merge",
+          mergeMethod: "squash",
+          expectedHeadSha: "C0FFEE4",
+        });
         assert.deepStrictEqual(calls(), ['["ready","41"]', '["merge","41","squash"]']);
         assert.strictEqual((yield* provider.getChangeRequestSummary!(ref)).state, "merged");
       }),

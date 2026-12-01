@@ -433,9 +433,10 @@ only tracks is not linked, whether T3 Code found it or created it there. A pull 
 first finds already merged or closed is not linked. When the host prints no time for a merge or
 a close, T3 Code takes the moment it first saw one on a linked pull request. Then a pull
 request you link that T3 Code first reads already merged or closed does not settle its thread,
-as one merged before it was linked does not; one T3 Code found open or created settles it. **Delete merged worktrees** does not read
-`headSha` yet, so on a Git repository it removes a worktree only when its branch is in the
-default branch: a squash or rebase merge is not recognized there.
+as one merged before it was linked does not; one T3 Code found open or created settles it. On a Git repository, **Delete merged worktrees**
+removes a worktree whose branch is in the default branch, or whose merged pull request's
+`headSha` is the worktree's commit: print `headSha` for a merged pull request too, or a squash
+or rebase merge is not recognized there.
 
 `markReady` and `mergeChangeRequest` give the thread's pull request row the **Ready** and
 **Merge** buttons built-in hosts have there, and the same actions among the quick actions shown
