@@ -1484,7 +1484,7 @@ export default function DiffPanel({
                       value={fetchRefsItemValue}
                       prefix={fetchRefsByPrefix.prefix}
                       pendingPrefix={fetchRefsByPrefix.pendingPrefix}
-                      failure={fetchRefsByPrefix.failure}
+                      failureMessage={fetchRefsByPrefix.failureMessage}
                       onFetch={fetchRefsByPrefix.fetch}
                       className="w-full min-w-0"
                     />

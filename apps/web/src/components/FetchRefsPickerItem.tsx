@@ -18,14 +18,10 @@ import { vcsEnvironment } from "../state/vcs";
 import { toBranchActionErrorMessage } from "./BranchToolbar.logic";
 import { ComboboxItem } from "./ui/combobox";
 import { Spinner } from "./ui/spinner";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 import { toastManager } from "./ui/toast";
 
 const FETCH_REFS_ITEM = "__fetch_refs__:";
-
-interface FetchRefsFailure {
-  readonly title: string;
-  readonly message: string;
-}
 
 /**
  * Atelier fork: a VCS plugin's "Fetch branches starting with…" row for a ref picker's search
@@ -46,7 +42,7 @@ export function useFetchRefsByPrefix(input: {
   // The last failure per checkout, shown in the row while the search still names its prefix:
   // the picker stays open over the toast.
   const [failures, setFailures] = useState<
-    ReadonlyMap<string, { readonly prefix: string; readonly failure: FetchRefsFailure }>
+    ReadonlyMap<string, { readonly prefix: string; readonly message: string }>
   >(() => new Map());
   const checkout = environmentId === null || cwd === null ? null : `${environmentId}\0${cwd}`;
   const prefix =
@@ -68,13 +64,10 @@ export function useFetchRefsByPrefix(input: {
       if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
       const error = squashAtomCommandFailure(result);
       const message = toBranchActionErrorMessage(error);
-      const title = gt('Could not fetch branches starting with "{prefix}"', { prefix });
-      setFailures((current) =>
-        new Map(current).set(checkout, { prefix, failure: { title, message } }),
-      );
+      setFailures((current) => new Map(current).set(checkout, { prefix, message }));
       toastManager.add({
         type: "error",
-        title,
+        title: gt('Could not fetch branches starting with "{prefix}"', { prefix }),
         description: message,
         data: {
           copyErrorText: error instanceof Error && error.message !== "" ? error.message : message,
@@ -89,7 +82,7 @@ export function useFetchRefsByPrefix(input: {
     /** The fetch running in this checkout, whatever the search says now. */
     pendingPrefix,
     /** Why the last fetch of this prefix failed; selecting the row again retries it. */
-    failure: failure !== undefined && failure.prefix === prefix ? failure.failure : null,
+    failureMessage: failure !== undefined && failure.prefix === prefix ? failure.message : null,
     fetch,
   };
 }
@@ -103,7 +96,7 @@ export function FetchRefsPickerItem({
   index,
   prefix,
   pendingPrefix,
-  failure,
+  failureMessage,
   onFetch,
   className,
 }: {
@@ -111,7 +104,7 @@ export function FetchRefsPickerItem({
   index?: number;
   prefix: string;
   pendingPrefix: string | null;
-  failure: FetchRefsFailure | null;
+  failureMessage: string | null;
   onFetch: () => void;
   className?: string;
 }) {
@@ -138,20 +131,25 @@ export function FetchRefsPickerItem({
             </T>
           </span>
         </>
-      ) : failure !== null ? (
-        // Laid out as the error toast: the icon and the hint sit on the title's first line.
-        <span className="flex min-w-0 flex-1 items-start gap-2 whitespace-normal">
-          <span className="flex h-lh shrink-0 items-center">
-            <CircleAlertIcon aria-hidden className="size-4 text-destructive" />
-          </span>
-          <span className="min-w-0 flex-1 wrap-break-word">
-            <span className="block font-medium">{failure.title}</span>
-            <span className="block text-muted-foreground">{failure.message}</span>
-          </span>
-          <span className="flex h-lh shrink-0 items-center text-muted-foreground text-xs">
-            <T>Retry</T>
-          </span>
-        </span>
+      ) : failureMessage !== null ? (
+        // One line, as the toast beside the picker carries the reason; hovering shows it too,
+        // since the picker can cover the toast.
+        <Tooltip>
+          <TooltipTrigger render={<span className="flex min-w-0 flex-1 items-center gap-2" />}>
+            <CircleAlertIcon aria-hidden className="size-3.5 text-destructive" />
+            <span className="min-w-0 flex-1 truncate">
+              <T>
+                Failed to fetch &quot;<Var>{prefix}</Var>&quot;
+              </T>
+            </span>
+            <span className="shrink-0 text-muted-foreground text-xs">
+              <T>Retry</T>
+            </span>
+          </TooltipTrigger>
+          <TooltipPopup side="top" className="max-w-80 whitespace-normal">
+            {failureMessage}
+          </TooltipPopup>
+        </Tooltip>
       ) : (
         <>
           <CloudDownloadIcon aria-hidden className="size-3.5 text-muted-foreground" />

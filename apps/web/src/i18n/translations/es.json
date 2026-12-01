@@ -2080,6 +2080,15 @@
     },
     "\"…"
   ],
+  "371d7d3cf978301c": [
+    "No se pudo obtener «",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "»"
+  ],
   "9bbecec926c3b695": "Reintentar",
   "56e6fbe10a08dead": [
     "Obtener ramas que empiezan por \"",

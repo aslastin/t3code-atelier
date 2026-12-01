@@ -2080,6 +2080,15 @@
     },
     " »…"
   ],
+  "371d7d3cf978301c": [
+    "Échec de la récupération de « ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " »"
+  ],
   "9bbecec926c3b695": "Réessayer",
   "56e6fbe10a08dead": [
     "Récupérer les branches commençant par « ",
