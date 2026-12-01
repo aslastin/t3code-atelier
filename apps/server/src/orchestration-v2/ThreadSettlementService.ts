@@ -20,6 +20,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
@@ -35,6 +36,7 @@ import * as TerminalManager from "../terminal/Manager.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
+import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
 import { makeNoPullRequestRechecks } from "./noPullRequestRechecks.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -337,6 +339,9 @@ export const make = Effect.gen(function* () {
   const projectStore = yield* ProjectStore.ProjectStoreV2;
   const settingsService = yield* ServerSettings.ServerSettingsService;
   const git = yield* GitManager.GitManager;
+  const pluginChangeRequests = Option.getOrUndefined(
+    yield* Effect.serviceOption(PluginChangeRequests),
+  );
   const pullRequests = yield* PullRequestService.PullRequestService;
   const random = yield* SecureRandom.SecureRandom;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -482,13 +487,20 @@ export const make = Effect.gen(function* () {
           if (project === undefined || thread.branch === null) return;
           // A worktree folder can outlive its .git, and git there fails with not_a_repository.
           // An unreadable .git keeps the worktree, so git fails there and the thread is skipped.
+          // Atelier fork: a VCS plugin's worktree has no .git, and is asked about itself too.
+          const worktreePath = thread.worktreePath;
           lookupCwdByThreadId.set(
             thread.id,
-            thread.worktreePath !== null &&
-              (yield* fileSystem
-                .exists(path.join(thread.worktreePath, ".git"))
-                .pipe(Effect.orElseSucceed(() => true)))
-              ? thread.worktreePath
+            worktreePath !== null &&
+              ((yield* fileSystem
+                .exists(path.join(worktreePath, ".git"))
+                .pipe(Effect.orElseSucceed(() => true))) ||
+                (pluginChangeRequests !== undefined &&
+                  (yield* fileSystem
+                    .exists(worktreePath)
+                    .pipe(Effect.orElseSucceed(() => false))) &&
+                  (yield* pluginChangeRequests.handles(worktreePath))))
+              ? worktreePath
               : project.workspaceRoot,
           );
         }),
@@ -513,8 +525,6 @@ export const make = Effect.gen(function* () {
           reference.number,
           lookupCwdByThreadId.get(thread.id),
           thread.branch,
-          // A VCS plugin's worktree has no .git; its replacement is asked there, one per worktree.
-          isHostPluginPullRequest(reference) ? thread.worktreePath : null,
         ]);
       }
       if (thread.branch === null) return JSON.stringify(["none", thread.id]);
@@ -634,10 +644,10 @@ export const make = Effect.gen(function* () {
         const cwd = lookupCwdByThreadId.get(thread.id);
         if (summary.state !== "open" && thread.branch !== null && cwd !== undefined) {
           if (!(yield* wouldSettle(group, terminal))) return undefined;
-          // A VCS plugin's worktree has no .git, so `cwd` may be the project folder.
-          const current = pluginHost
-            ? yield* git.threadBranchPullRequest(thread.id, { refresh: true })
-            : yield* git.branchPullRequest({ cwd, branch: thread.branch }, { refresh: true });
+          const current = yield* git.branchPullRequest(
+            { cwd, branch: thread.branch },
+            { refresh: true },
+          );
           const project = projects.get(thread.projectId);
           if (
             current?.state === "open" &&

@@ -3591,23 +3591,26 @@ export const make = Effect.gen(function* () {
       Effect.map(Option.getOrNull),
       Effect.orElseSucceed(() => null),
     );
-    // A worktree folder can outlive its .git, and a VCS plugin's has none. That plugin's
-    // detection walks up from a missing folder too, so the folder must be there.
     const worktree =
       thread.worktreePath !== null &&
-      ((yield* fileSystem
-        .exists(path.join(thread.worktreePath, ".git"))
-        .pipe(Effect.orElseSucceed(() => true))) ||
-        (pluginChangeRequests !== undefined &&
-          (yield* fileSystem.exists(thread.worktreePath).pipe(Effect.orElseSucceed(() => false))) &&
-          (yield* pluginChangeRequests.handles(thread.worktreePath))))
+      (yield* fileSystem.exists(thread.worktreePath).pipe(Effect.orElseSucceed(() => false)))
         ? thread.worktreePath
         : null;
-    const cwd = worktree ?? project?.workspaceRoot ?? null;
-    if (cwd === null) return null;
-    return yield* branchPullRequest(
-      { cwd, branch },
-      { refresh: options?.refresh === true, confirmTerminal: false },
+    const root = project?.workspaceRoot ?? null;
+    const read = (cwd: string) =>
+      branchPullRequest(
+        { cwd, branch },
+        { refresh: options?.refresh === true, confirmTerminal: false },
+      );
+    if (worktree === null) return root === null ? null : yield* read(root);
+    // A worktree folder can outlive its .git, and git fails there; the project folder knows the
+    // branch. A live one may also be a subfolder of its checkout, without a .git of its own.
+    if (root === null || root === worktree) return yield* read(worktree);
+    return yield* read(worktree).pipe(
+      Effect.catchIf(
+        (error) => error._tag === "GitCommandError" && error.reason === "not_a_repository",
+        () => read(root),
+      ),
     );
   });
 

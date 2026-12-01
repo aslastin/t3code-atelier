@@ -38,6 +38,7 @@ import * as Stream from "effect/Stream";
 import { TestClock } from "effect/testing";
 
 import * as GitManager from "../git/GitManager.ts";
+import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
@@ -583,7 +584,8 @@ interface HarnessOptions {
   readonly settings?: ContractServerSettings;
   readonly branchPullRequest?: GitManager.GitManager["Service"]["branchPullRequest"];
   readonly projectPluginPullRequest?: GitManager.GitManager["Service"]["projectPluginPullRequest"];
-  readonly threadBranchPullRequest?: GitManager.GitManager["Service"]["threadBranchPullRequest"];
+  /** Folders a VCS plugin claims: its worktrees have no .git. */
+  readonly pluginWorktrees?: ReadonlyArray<string>;
   readonly pullRequestSummary?: PullRequestService.PullRequestService["Service"]["summary"];
   readonly existingWorktreePaths?: ReadonlyArray<string>;
   readonly unreadablePaths?: ReadonlyArray<string>;
@@ -738,7 +740,6 @@ const makeHarness = Effect.fn("makeThreadSettlementHarness")(function* (options:
     Layer.mock(GitManager.GitManager)({
       branchPullRequest,
       projectPluginPullRequest: options.projectPluginPullRequest ?? (() => Effect.succeed(null)),
-      threadBranchPullRequest: options.threadBranchPullRequest ?? (() => Effect.succeed(null)),
       invalidateStatus: (cwd) => Ref.update(invalidatedCwds, (cwds) => [...cwds, cwd]),
     }),
     Layer.mock(PullRequestService.PullRequestService)({
@@ -748,6 +749,13 @@ const makeHarness = Effect.fn("makeThreadSettlementHarness")(function* (options:
       ),
       subscribeRefreshes: Stream.fromPubSub(pullRequestRefreshes),
     }),
+    options.pluginWorktrees === undefined
+      ? Layer.empty
+      : Layer.mock(PluginChangeRequests)({
+          readsByNumber: () => true,
+          hostCreates: () => false,
+          handles: (cwd) => Effect.succeed(options.pluginWorktrees?.includes(cwd) === true),
+        }),
     Layer.succeed(ServerSettings.ServerSettingsService, serverSettings),
     Layer.succeed(ServerActivation.ServerActivation, Deferred.await(activation)),
     Layer.succeed(SecureRandom.SecureRandom, testCrypto),
@@ -2079,6 +2087,14 @@ describe("ThreadSettlementServiceV2 worker", () => {
       otherWorktree: true,
       settles: true,
     },
+    // Without one remembered, each worktree's branch is asked about itself.
+    {
+      name: "unremembered, while another thread's worktree has another one open",
+      byNumber: null,
+      otherWorktree: true,
+      unremembered: true,
+      settles: true,
+    },
     // A built-in host's merge of the same repository and number is another pull request, also
     // for a thread on the same branch that remembers the built-in host's.
     { name: "after a built-in host's merge", byNumber: null, merge: true, settles: false },
@@ -2131,14 +2147,20 @@ describe("ThreadSettlementServiceV2 worker", () => {
             makeThread("plugin-branch", {
               branch: "feature",
               worktreePath: "/worktrees/kite",
-              branchPullRequest: { projectId: PROJECT_ID, repository, number: 42, url },
+              ...(testCase.unremembered === true
+                ? {}
+                : { branchPullRequest: { projectId: PROJECT_ID, repository, number: 42, url } }),
             }),
             ...(testCase.otherWorktree === true
               ? [
                   makeThread("plugin-other", {
                     branch: "feature",
                     worktreePath: "/worktrees/kite-2",
-                    branchPullRequest: { projectId: PROJECT_ID, repository, number: 42, url },
+                    ...(testCase.unremembered === true
+                      ? {}
+                      : {
+                          branchPullRequest: { projectId: PROJECT_ID, repository, number: 42, url },
+                        }),
                   }),
                 ]
               : []),
@@ -2147,20 +2169,24 @@ describe("ThreadSettlementServiceV2 worker", () => {
           [{ ...makeProject(), repositoryIdentity: null }],
         ),
         existingWorktreePaths: ["/worktrees/kite", "/worktrees/kite-2"],
+        pluginWorktrees: ["/worktrees/kite", "/worktrees/kite-2"],
         settings: { ...DEFAULT_SERVER_SETTINGS, sidebarAutoSettleAfterDays: null },
-        // From the project folder: the branch there is not the worktree's.
-        branchPullRequest: () =>
-          Effect.succeed({ ...makeBranchPullRequest("merged"), url, mergedAt: null }),
-        threadBranchPullRequest: (threadId) =>
+        // The project folder's branch is not a worktree's.
+        branchPullRequest: ({ cwd }) =>
           Effect.succeed(
-            testCase.replacement === true || threadId === "plugin-other"
+            (testCase.replacement === true && cwd === "/worktrees/kite") ||
+              cwd === "/worktrees/kite-2"
               ? {
                   ...makeBranchPullRequest("open"),
                   number: 43,
                   url: "https://perch.example/nest/review/43",
                   repositoryKey: "perch.example/nest",
                 }
-              : { ...makeBranchPullRequest("merged"), url, mergedAt: null },
+              : {
+                  ...makeBranchPullRequest("merged"),
+                  url,
+                  mergedAt: testCase.unremembered === true ? NOW : null,
+                },
           ),
         projectPluginPullRequest: () =>
           Effect.sync(() => byNumberReads++).pipe(

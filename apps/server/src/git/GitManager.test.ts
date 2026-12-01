@@ -659,22 +659,13 @@ function makeManager(input?: {
   >;
   /** Makes the repository's host a host plugin whose manifest carries this writing guidance. */
   hostAuthoringHint?: string;
-  /** Folders a VCS plugin claims, as its detection does by walking up from a folder. */
-  pluginHandles?: (cwd: string) => boolean;
 }) {
   const { service: fakeProvider, calls: providerCalls } = createFakeSourceControlProvider(
     input?.providerScenario,
   );
-  const pluginHandles = input?.pluginHandles;
   const layerHostPlugins =
     input?.hostAuthoringHint === undefined
-      ? pluginHandles === undefined
-        ? Layer.empty
-        : Layer.mock(PluginChangeRequests)({
-            readsByNumber: () => false,
-            handles: (cwd) => Effect.succeed(pluginHandles(cwd)),
-            hostCreates: () => false,
-          })
+      ? Layer.empty
       : Layer.merge(
           // A Git repository: its change requests are not read through a VCS plugin.
           Layer.mock(PluginChangeRequests)({
@@ -1221,7 +1212,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
     }),
   );
 
-  // A worktree folder can outlive its .git, or be gone under a folder a VCS plugin claims.
+  // A worktree folder can outlive its .git, or be gone.
   it.effect.each([{ folder: "without .git" }, { folder: "gone" }])(
     "a thread's branch PR is read in the project folder once its worktree is $folder",
     ({ folder }) =>
@@ -1239,7 +1230,6 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         const providerInstanceId = ProviderInstanceId.make("codex");
         const createdAt = DateTime.makeUnsafe("2026-09-27T00:00:00.000Z");
         const { manager } = yield* makeManager({
-          ...(folder === "gone" ? { pluginHandles: (cwd: string) => cwd !== repoDir } : {}),
           providerScenario: {
             prListSequence: [
               [
