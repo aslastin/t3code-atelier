@@ -36,6 +36,8 @@ import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import { UNKNOWN_BASE_BRANCH } from "@t3tools/source-control-core/shared/hostPlugin";
+
 import * as GitManager from "../git/GitManager.ts";
 import { pluginPullRequestSnapshotFields } from "../plugins/pluginPullRequestSnapshot.ts";
 import { PullRequestProviderError } from "@t3tools/source-control-core/server/PullRequestProvider";
@@ -428,10 +430,24 @@ function snapshotFieldsEqual(left: SnapshotFields, right: SnapshotFields): boole
     left.additions === right.additions &&
     left.deletions === right.deletions &&
     left.changedFiles === right.changedFiles &&
+    // Atelier fork: a host plugin's split can change while its totals and times stay.
+    sameBreakdown(left.changeBreakdown, right.changeBreakdown) &&
     (left.reviewDecision ?? null) === (right.reviewDecision ?? null) &&
     (left.checksState ?? null) === (right.checksState ?? null) &&
     left.mergeability === right.mergeability &&
     left.rebaseRequired === right.rebaseRequired
+  );
+}
+
+function sameBreakdown(
+  left: ThreadPullRequestSnapshot["changeBreakdown"],
+  right: ThreadPullRequestSnapshot["changeBreakdown"],
+): boolean {
+  if (left == null || right == null) return (left ?? null) === (right ?? null);
+  return (["code", "tests", "mocks", "generated", "docs"] as const).every(
+    (kind) =>
+      left[kind].additions === right[kind].additions &&
+      left[kind].deletions === right[kind].deletions,
   );
 }
 
@@ -657,19 +673,26 @@ export const make = Effect.gen(function* () {
       }
     }, Effect.withSpan("PullRequestSyncReactor.syncEntry"));
 
-    // Atelier fork: a host plugin reads a change request only by its branch, so the first
-    // thread whose branch still has it answers for every thread that links it.
+    // Atelier fork: a host plugin reads a change request by the branch of a thread that links
+    // it: the first thread whose branch still has it answers for every thread. When none does,
+    // `findByNumber` reads it once in the project's folder. A branch is asked first, since a
+    // plugin may count the changed files only where the branch is checked out.
     const syncPluginGroup = Effect.fnUntraced(function* (
       key: string,
       entries: ReadonlyArray<LinkEntry>,
       provider: PullRequestSummary["provider"],
     ) {
+      const first = entries[0]!;
+      // The same change request on the same host, not merely the same number elsewhere.
+      const isLinked = (url: string) =>
+        sourceControlDefinitions.findByChangeRequestUrl(url)?.kind === provider &&
+        sourceControlDefinitions.isSameChangeRequest(first.link.url, url);
       let found: GitManager.GitBranchPullRequest | null = null;
       let answered = false;
       let failure: Cause.Cause<
         Effect.Error<ReturnType<typeof git.threadBranchPullRequest>>
       > | null = null;
-      for (const { thread, link } of entries) {
+      for (const { thread } of entries) {
         // One thread's folder may be gone or its plugin off; the next one may still answer.
         const exit = yield* Effect.exit(git.threadBranchPullRequest(thread.id, { refresh: true }));
         if (Exit.isFailure(exit)) {
@@ -679,38 +702,72 @@ export const make = Effect.gen(function* () {
         }
         answered = true;
         const pullRequest = exit.value;
-        // The same change request on the same host, not merely the same number elsewhere.
-        if (
-          pullRequest === null ||
-          sourceControlDefinitions.findByChangeRequestUrl(pullRequest.url)?.kind !== provider ||
-          !sourceControlDefinitions.isSameChangeRequest(link.url, pullRequest.url)
-        )
-          continue;
+        if (pullRequest === null || !isLinked(pullRequest.url)) continue;
         found = pullRequest;
         break;
       }
+      if (found !== null) {
+        const { headRef } = found;
+        return yield* applyPluginRead(key, entries, provider, found, () => ({ headRef }));
+      }
+      const byNumber = yield* git.projectPluginPullRequest({
+        projectId: first.thread.projectId,
+        url: first.link.url,
+      });
+      const read = byNumber?.found ?? null;
+      // The answer names no branch, and may leave the title and base out: each link keeps
+      // what it was last seen with.
+      const ownFields = ({ link }: LinkEntry) => ({
+        headRef: link.snapshot?.headBranch ?? UNKNOWN_BASE_BRANCH,
+        ...(read?.titled === false && link.snapshot != null ? { title: link.snapshot.title } : {}),
+        ...(read?.baseRef === UNKNOWN_BASE_BRANCH && link.snapshot != null
+          ? { baseRef: link.snapshot.baseBranch }
+          : {}),
+      });
+      // A project folder naming another repository cannot read it either.
+      if (byNumber !== null && (read === null || isLinked(read.url)))
+        return yield* applyPluginRead(key, entries, provider, read, ownFields);
       if (!answered && failure !== null) return yield* Effect.failCause(failure);
+      yield* applyPluginRead(key, entries, provider, null, ownFields);
+    }, Effect.withSpan("PullRequestSyncReactor.syncPluginGroup"));
+
+    const applyPluginRead = Effect.fnUntraced(function* (
+      key: string,
+      entries: ReadonlyArray<LinkEntry>,
+      provider: PullRequestSummary["provider"],
+      found: Omit<GitManager.GitBranchPullRequest, "headRef"> | null,
+      fieldsOf: (
+        entry: LinkEntry,
+      ) => Pick<GitManager.GitBranchPullRequest, "headRef"> &
+        Partial<Pick<GitManager.GitBranchPullRequest, "title" | "baseRef">>,
+    ) {
       lastSyncedAt.set(key, nowMs);
       failedReads.delete(key);
       requested.delete(key);
-      // A branch that moved on to another change request leaves this one as it was last seen.
+      // Not found, or a branch that moved on to another change request, leaves this one as it
+      // was last seen.
       if (found === null) {
         missing.add(key);
         return;
       }
       missing.delete(key);
-      const pullRequest = found;
       // A status read compares with the state last noted: one closed here and reopened later
       // must read as a change then, though no status read saw it closed.
-      yield* git.notePullRequestState(pullRequest);
+      yield* git.notePullRequestState(found);
       yield* Effect.forEach(
         entries,
         (entry) =>
           syncEntry(
             entry,
-            pluginPullRequestSnapshotFields(entry.link.snapshot, pullRequest, nowIso),
+            pluginPullRequestSnapshotFields(
+              entry.link.snapshot,
+              { ...found, ...fieldsOf(entry) },
+              nowIso,
+              // Linked as it was found open or opened by T3 Code: merging since is a change seen.
+              entry.link.source === "created",
+            ),
             { stack: null },
-            { provider, url: pullRequest.url },
+            { provider, url: found.url },
           ).pipe(
             persistence.withPermits(1),
             Effect.catchCause(
@@ -719,7 +776,7 @@ export const make = Effect.gen(function* () {
           ),
         { discard: true },
       );
-    }, Effect.withSpan("PullRequestSyncReactor.syncPluginGroup"));
+    });
 
     const syncGroup = Effect.fnUntraced(function* (key: string, entries: ReadonlyArray<LinkEntry>) {
       const first = entries[0]!;

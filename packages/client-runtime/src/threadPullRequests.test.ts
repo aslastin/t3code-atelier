@@ -127,6 +127,15 @@ describe("resolveThreadPullRequestChains", () => {
       ["derived", [1, 2, 3]],
       ["derived", [9]],
     ]);
+    // Atelier fork: a host plugin's change request read by its number has no branch it could
+    // name ("?"), which chains nothing.
+    const unknown = [
+      link(4, { snapshot: snapshot({ headBranch: "?" }) }),
+      link(5, { snapshot: snapshot({ headBranch: "top", baseBranch: "?" }) }),
+    ];
+    expect(resolveThreadPullRequestChains(unknown).map((chain) => chain.layers)).toEqual(
+      unknown.map((entry) => [entry]),
+    );
   });
 
   it("uses the native stack order when the host provides one", () => {

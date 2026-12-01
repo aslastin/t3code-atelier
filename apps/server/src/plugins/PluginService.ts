@@ -14,7 +14,6 @@ import {
   type PluginSummary,
   type VcsDriverKind,
 } from "@t3tools/contracts";
-import type { SourceControlDriverInstance } from "@t3tools/source-control-core/server/driver";
 import { hostPluginWebUrl } from "@t3tools/source-control-core/shared/hostPlugin";
 import { isCommandAvailable } from "@t3tools/shared/shell";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -43,7 +42,10 @@ import { VcsDriverRegistry } from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { resolveWorktreesDirectory } from "../worktreesDirectory.ts";
 import { HostPluginDrivers, type HostPluginEntry } from "./HostPluginDrivers.ts";
-import { makeManifestSourceControlDriver } from "./ManifestSourceControlDriver.ts";
+import {
+  makeManifestSourceControlDriver,
+  type HostPluginDriverInstance,
+} from "./ManifestSourceControlDriver.ts";
 import { makeManifestVcsDriver } from "./ManifestVcsDriver.ts";
 import { ensurePluginCheckpointTable } from "./pluginCheckpoints.ts";
 import { makePluginCommandRunner } from "./pluginCommandRunner.ts";
@@ -115,7 +117,7 @@ interface PluginEntry {
   readonly checkedAt: string | null;
   readonly driver: VcsDriver.VcsDriver["Service"] | null;
   /** A host plugin's driver, once its check passed. */
-  readonly host: SourceControlDriverInstance | null;
+  readonly host: HostPluginDriverInstance | null;
 }
 
 const vcsManifest = (entry: Pick<PluginEntry, "manifest">) =>

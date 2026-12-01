@@ -387,6 +387,7 @@ describe("ThreadPullRequestServiceV2 reads", () => {
             getShell: () => Effect.succeedSome(project),
           }),
           Layer.mock(PluginChangeRequests)({
+            readsByNumber: () => false,
             hostCreates: () => undefined,
             handles: () => Effect.succeed(plugin),
           }),

@@ -139,6 +139,14 @@ export type GitBranchPullRequest = NonNullable<VcsStatusResult["pr"]> & {
   readonly changes?: ChangeRequestChanges | undefined;
 };
 
+/**
+ * Atelier fork: a host plugin's change request read by its number. The host names no branch;
+ * `titled` is false when it printed no title, and `title` is a placeholder then.
+ */
+export type PluginPullRequestRead = Omit<GitBranchPullRequest, "headRef"> & {
+  readonly titled: boolean;
+};
+
 interface SourceControlTextGenerationSettings {
   readonly modelSelection: ModelSelection;
   readonly projectId: ProjectId | null;
@@ -246,6 +254,18 @@ export class GitManager extends Context.Service<
       threadId: ThreadId,
       options?: { readonly refresh?: boolean },
     ) => Effect.Effect<GitBranchPullRequest | null, GitManagerServiceError>;
+    /**
+     * Atelier fork: a host plugin's change request read by its number in its project's folder,
+     * as `found`. Null when it cannot be read so: the host has no `findByNumber`, or the folder
+     * is gone or is another host's repository.
+     */
+    readonly projectPluginPullRequest: (input: {
+      readonly projectId: ProjectId;
+      readonly url: string;
+    }) => Effect.Effect<
+      { readonly found: PluginPullRequestRead | null } | null,
+      GitManagerServiceError
+    >;
     /** Whether T3 checked this pull request out onto the branch, which ties it to later threads. */
     readonly checkedOutPullRequest: (input: {
       readonly cwd: string;
@@ -4312,12 +4332,45 @@ export const make = Effect.gen(function* () {
       (yield* fileSystem.exists(thread.worktreePath).pipe(Effect.orElseSucceed(() => false)))
         ? thread.worktreePath
         : null;
-    const cwd = worktree ?? project?.workspaceRoot ?? null;
-    if (cwd === null) return null;
-    return yield* branchPullRequest(
-      { cwd, branch },
-      { refresh: options?.refresh === true, confirmTerminal: false },
+    const root = project?.workspaceRoot ?? null;
+    const read = (cwd: string) =>
+      branchPullRequest(
+        { cwd, branch },
+        { refresh: options?.refresh === true, confirmTerminal: false },
+      );
+    if (worktree === null) return root === null ? null : yield* read(root);
+    // A worktree folder can outlive its .git, and git fails there; the project folder knows the
+    // branch. A live one may also be a subfolder of its checkout, without a .git of its own.
+    if (root === null || root === worktree) return yield* read(worktree);
+    return yield* read(worktree).pipe(
+      Effect.catchIf(
+        (error) => error._tag === "GitCommandError" && error.reason === "not_a_repository",
+        () => read(root),
+      ),
     );
+  });
+
+  const projectPluginPullRequest: GitManager["Service"]["projectPluginPullRequest"] = Effect.fn(
+    "GitManager.projectPluginPullRequest",
+  )(function* ({ projectId, url }) {
+    const parsed = sourceControlDefinitions.parseChangeRequestUrl(url);
+    if (pluginChangeRequests === undefined || parsed === null) return null;
+    const kind = parsed.definition.kind;
+    if (!pluginChangeRequests.readsByNumber(kind)) return null;
+    const project = yield* projects.getShell(projectId).pipe(
+      Effect.map(Option.getOrNull),
+      Effect.orElseSucceed(() => null),
+    );
+    if (
+      project === null ||
+      !(yield* fileSystem.exists(project.workspaceRoot).pipe(Effect.orElseSucceed(() => false)))
+    )
+      return null;
+    return yield* pluginChangeRequests.findByNumber({
+      cwd: project.workspaceRoot,
+      kind,
+      number: parsed.link.number,
+    });
   });
 
   const checkedOutPullRequest: GitManager["Service"]["checkedOutPullRequest"] = Effect.fn(
@@ -5280,6 +5333,7 @@ export const make = Effect.gen(function* () {
     status,
     branchPullRequest,
     threadBranchPullRequest,
+    projectPluginPullRequest,
     checkedOutPullRequest,
     pullRequestDetail,
     invalidateLocalStatus,

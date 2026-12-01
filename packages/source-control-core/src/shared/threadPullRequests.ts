@@ -8,6 +8,7 @@ import { canonicalRepositoryPath } from "@t3tools/shared/git";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 
 import type { SourceControlDefinitionRegistry } from "./definition.ts";
+import { UNKNOWN_BASE_BRANCH } from "./hostPlugin.ts";
 
 type ThreadPullRequestKeySource = ThreadPullRequestKey & {
   readonly authority?: string;
@@ -299,7 +300,8 @@ export function makeThreadPullRequests(
     };
     const byHead = new Map<string, ThreadPullRequestLink | null>();
     for (const link of remaining) {
-      if (link.snapshot === null) continue;
+      // Atelier fork: a host plugin's unknown branch is no branch another builds on.
+      if (link.snapshot === null || link.snapshot.headBranch === UNKNOWN_BASE_BRANCH) continue;
       const key = branchKey(link, link.snapshot.headBranch);
       byHead.set(key, byHead.has(key) ? null : link);
     }

@@ -1,9 +1,10 @@
 import type { HostPluginDefinitionData, SourceControlProviderKind } from "@t3tools/contracts";
-import type { SourceControlDriverInstance } from "@t3tools/source-control-core/server/driver";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
+
+import type { HostPluginDriverInstance } from "./ManifestSourceControlDriver.ts";
 
 export interface HostPluginEntry {
   readonly kind: SourceControlProviderKind;
@@ -14,7 +15,7 @@ export interface HostPluginEntry {
   /** The commands the manifest has, which say what the host can do. */
   readonly commands: ReadonlyArray<string>;
   /** Null until the plugin's check passes. */
-  readonly instance: SourceControlDriverInstance | null;
+  readonly instance: HostPluginDriverInstance | null;
 }
 
 /** Atelier fork: the hosts enabled host plugins add, for the source control registries. */

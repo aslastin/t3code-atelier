@@ -21,14 +21,19 @@ function sameChanges(previous: ThreadPullRequestSnapshot, changes: ChangeRequest
 }
 
 /**
- * Atelier fork: a thread link's snapshot for a host plugin's change request, which the host
- * reports by branch without timestamps: when T3 Code first saw a state stands in for when it
- * changed. A lookup may leave the counts out: the last ones stay, and never move those times.
+ * Atelier fork: a thread link's snapshot for a host plugin's change request. A host may print
+ * no times: then when T3 Code first saw a state stands in for when it changed. One first read
+ * already merged or closed gets no time, so, as on GitHub, it does not settle its thread, unless
+ * T3 Code linked it open (`seenOpen`). A lookup may leave the counts out: the last ones stay.
  */
 export function pluginPullRequestSnapshotFields(
   previous: ThreadPullRequestSnapshot | null,
-  found: Pick<GitBranchPullRequest, "state" | "title" | "baseRef" | "headRef" | "changes">,
+  found: Pick<
+    GitBranchPullRequest,
+    "state" | "title" | "baseRef" | "headRef" | "changes" | "updatedAt" | "mergedAt" | "closedAt"
+  >,
   nowIso: string,
+  seenOpen: boolean,
 ): Omit<ThreadPullRequestSnapshot, "syncedAt"> {
   const unchanged =
     previous !== null &&
@@ -37,7 +42,15 @@ export function pluginPullRequestSnapshotFields(
     previous.baseBranch === found.baseRef &&
     previous.headBranch === found.headRef;
   const seenAt = unchanged ? (previous.updatedAt ?? nowIso) : nowIso;
-  const terminalAt = (kept: string | null | undefined) => (unchanged ? (kept ?? seenAt) : seenAt);
+  const terminalAt = (printed: string | null | undefined, kept: string | null | undefined) =>
+    printed ??
+    (previous === null
+      ? seenOpen
+        ? nowIso
+        : null
+      : previous.state === found.state
+        ? (kept ?? null)
+        : nowIso);
   const changes = found.changes;
   return {
     state: found.state,
@@ -47,11 +60,12 @@ export function pluginPullRequestSnapshotFields(
     isDraft: false,
     // A push shows as other counts: the change request was updated then.
     updatedAt:
-      changes !== undefined && previous !== null && !sameChanges(previous, changes)
+      found.updatedAt ??
+      (changes !== undefined && previous !== null && !sameChanges(previous, changes)
         ? nowIso
-        : seenAt,
-    closedAt: found.state === "closed" ? terminalAt(previous?.closedAt) : null,
-    mergedAt: found.state === "merged" ? terminalAt(previous?.mergedAt) : null,
+        : seenAt),
+    closedAt: found.state === "closed" ? terminalAt(found.closedAt, previous?.closedAt) : null,
+    mergedAt: found.state === "merged" ? terminalAt(found.mergedAt, previous?.mergedAt) : null,
     ...(changes !== undefined
       ? {
           changedFiles: changes.changedFiles,
