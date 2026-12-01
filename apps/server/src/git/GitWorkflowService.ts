@@ -839,6 +839,7 @@ export const make = Effect.gen(function* () {
   }
 
   /** A fetch by prefix, alone in its checkout so its batch holds only what it brought. */
+  // Untraced: its only caller, GitWorkflowService.fetchRefs, already spans it.
   const fetchRefsByPrefix = Effect.fnUntraced(function* (
     handle: DriverHandle,
     input: VcsFetchRefsInput,

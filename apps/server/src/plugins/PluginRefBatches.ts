@@ -161,6 +161,7 @@ export const make = Effect.gen(function* () {
     SELECT ref_name AS "refName" FROM atelier_plugin_ref_picks
   `.pipe(Effect.map((rows) => new Set(rows.map((row) => row.refName))));
 
+  // Untraced: it runs inside the pick and expire spans.
   const close = Effect.fnUntraced(function* (
     batches: ReadonlyArray<RefBatch>,
     closing: ReadonlyArray<RefBatch>,
