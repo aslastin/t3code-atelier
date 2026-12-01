@@ -64,15 +64,17 @@ const titleOf = (printed: string | undefined) => {
 export interface HostPluginDriverInstance extends SourceControlDriverInstance {
   /**
    * Null without `findByNumber`. The answer's `headRefName` is unknown: the host prints none.
-   * `known` is what T3 Code last saw, kept where the host prints no title or base.
+   * `titled` is false when the host printed no title and `title` is a placeholder.
    */
   readonly findByNumber:
     | ((input: {
         readonly cwd: string;
         readonly context: SourceControlProvider.SourceControlProviderContext;
         readonly number: number;
-        readonly known?: KnownChangeRequest;
-      }) => Effect.Effect<ChangeRequest | null, SourceControlProviderError>)
+      }) => Effect.Effect<
+        (ChangeRequest & { readonly titled: boolean }) | null,
+        SourceControlProviderError
+      >)
     | null;
 }
 
@@ -82,11 +84,6 @@ export interface ManifestSourceControlDriverInput {
   /** The manifest as clients get it, which the host's links are built from. */
   readonly data: HostPluginDefinitionData;
   readonly reportError: (operation: string, message: string) => Effect.Effect<void>;
-}
-
-export interface KnownChangeRequest {
-  readonly title: string;
-  readonly base: string;
 }
 
 interface CreatedChangeRequest {
@@ -139,7 +136,7 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
       found: FoundChangeRequest,
       url: string,
       head: string,
-      remembered: (KnownChangeRequest & { readonly number: number }) | undefined,
+      remembered: CreatedChangeRequest | undefined,
     ): ChangeRequest => ({
       provider: kind,
       number: found.number,
@@ -352,12 +349,10 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
             });
           const url = linkOf(found.number, request.context);
           if (url === null) return yield* noLink("findByNumber", request.cwd);
-          return changeRequestOf(
-            found,
-            url,
-            UNKNOWN_BASE_BRANCH,
-            request.known === undefined ? undefined : { ...request.known, number: request.number },
-          );
+          return {
+            ...changeRequestOf(found, url, UNKNOWN_BASE_BRANCH, undefined),
+            titled: titleOf(found.title) !== "",
+          };
         })
       : null;
 

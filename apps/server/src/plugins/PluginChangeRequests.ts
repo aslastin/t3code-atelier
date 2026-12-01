@@ -22,12 +22,15 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 
-import type { GitBranchPullRequest, GitCreatePullRequestResult } from "../git/GitManager.ts";
+import type {
+  GitBranchPullRequest,
+  GitCreatePullRequestResult,
+  PluginPullRequestRead,
+} from "../git/GitManager.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import { HostPluginDrivers } from "./HostPluginDrivers.ts";
-import type { KnownChangeRequest } from "./ManifestSourceControlDriver.ts";
 import { VcsPluginDrivers } from "./VcsPluginDrivers.ts";
 
 const LOOKUP_TTL = Duration.seconds(60);
@@ -87,9 +90,8 @@ export class PluginChangeRequests extends Context.Service<
       readonly cwd: string;
       readonly kind: string;
       readonly number: number;
-      readonly known?: KnownChangeRequest;
     }) => Effect.Effect<
-      { readonly found: Omit<GitBranchPullRequest, "headRef"> | null } | null,
+      { readonly found: PluginPullRequestRead | null } | null,
       SourceControlProviderError
     >;
     /**
@@ -268,17 +270,12 @@ const make = Effect.gen(function* () {
     if (read == null) return null;
     const handle = yield* providers.resolveHandle({ cwd: input.cwd, refresh: true });
     if (handle.provider.kind !== input.kind || handle.context === null) return null;
-    const found = yield* read({
-      cwd: input.cwd,
-      context: handle.context,
-      number: input.number,
-      ...(input.known === undefined ? {} : { known: input.known }),
-    });
+    const found = yield* read({ cwd: input.cwd, context: handle.context, number: input.number });
     // The link names the repository asked; a remote changed meanwhile may have answered.
     if (!(yield* stillServes(handle, input.cwd))) return null;
     if (found === null) return { found: null };
     const { headRef: _unknown, ...rest } = branchPullRequestOf(found);
-    return { found: rest };
+    return { found: { ...rest, titled: found.titled } };
   });
 
   const defaultBranch: PluginChangeRequests["Service"]["defaultBranch"] = Effect.fn(

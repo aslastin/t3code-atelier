@@ -127,6 +127,14 @@ export type GitBranchPullRequest = NonNullable<VcsStatusResult["pr"]> & {
   readonly changes?: ChangeRequestChanges | undefined;
 };
 
+/**
+ * Atelier fork: a host plugin's change request read by its number. The host names no branch;
+ * `titled` is false when it printed no title, and `title` is a placeholder then.
+ */
+export type PluginPullRequestRead = Omit<GitBranchPullRequest, "headRef"> & {
+  readonly titled: boolean;
+};
+
 interface SourceControlTextGenerationSettings {
   readonly modelSelection: ModelSelection;
   readonly projectId: ProjectId | null;
@@ -192,10 +200,8 @@ export class GitManager extends Context.Service<
     readonly projectPluginPullRequest: (input: {
       readonly projectId: ProjectId;
       readonly url: string;
-      /** What the link last showed, kept where the host prints no title or base. */
-      readonly known?: { readonly title: string; readonly base: string };
     }) => Effect.Effect<
-      { readonly found: Omit<GitBranchPullRequest, "headRef"> | null } | null,
+      { readonly found: PluginPullRequestRead | null } | null,
       GitManagerServiceError
     >;
     /** Whether T3 checked this pull request out onto the branch, which ties it to later threads. */
@@ -3585,13 +3591,15 @@ export const make = Effect.gen(function* () {
       Effect.map(Option.getOrNull),
       Effect.orElseSucceed(() => null),
     );
-    // As discovery picks it: a worktree folder can outlive its .git, and a VCS plugin's has none.
+    // A worktree folder can outlive its .git, and a VCS plugin's has none. That plugin's
+    // detection walks up from a missing folder too, so the folder must be there.
     const worktree =
       thread.worktreePath !== null &&
       ((yield* fileSystem
         .exists(path.join(thread.worktreePath, ".git"))
         .pipe(Effect.orElseSucceed(() => true))) ||
         (pluginChangeRequests !== undefined &&
+          (yield* fileSystem.exists(thread.worktreePath).pipe(Effect.orElseSucceed(() => false))) &&
           (yield* pluginChangeRequests.handles(thread.worktreePath))))
         ? thread.worktreePath
         : null;
@@ -3605,7 +3613,7 @@ export const make = Effect.gen(function* () {
 
   const projectPluginPullRequest: GitManager["Service"]["projectPluginPullRequest"] = Effect.fn(
     "GitManager.projectPluginPullRequest",
-  )(function* ({ projectId, url, known }) {
+  )(function* ({ projectId, url }) {
     const parsed = sourceControlDefinitions.parseChangeRequestUrl(url);
     if (pluginChangeRequests === undefined || parsed === null) return null;
     const kind = parsed.definition.kind;
@@ -3623,7 +3631,6 @@ export const make = Effect.gen(function* () {
       cwd: project.workspaceRoot,
       kind,
       number: parsed.link.number,
-      ...(known === undefined ? {} : { known }),
     });
   });
 

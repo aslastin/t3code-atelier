@@ -414,9 +414,9 @@ the thread, unless the host numbers pull requests across repositories. T3 Code l
 finds it open, and follows the thread's own branch: a pull request in a repository the project
 only tracks is not linked, whether T3 Code found it or created it there. A pull request it
 first finds already merged or closed is not linked. When the host prints no time for a merge or
-a close, T3 Code takes the moment it first saw one on a linked pull request. A pull request
-you link that T3 Code first reads already merged or closed does not settle its thread, as one
-merged before it was linked does not; one T3 Code found open or created settles it. A host also reports no commit for a pull request, so on a Git repository
+a close, T3 Code takes the moment it first saw one on a linked pull request. Then a pull
+request you link that T3 Code first reads already merged or closed does not settle its thread,
+as one merged before it was linked does not; one T3 Code found open or created settles it. A host also reports no commit for a pull request, so on a Git repository
 **Delete merged worktrees** removes a worktree only when its branch is in the default branch:
 a squash or rebase merge is not recognized there.
 

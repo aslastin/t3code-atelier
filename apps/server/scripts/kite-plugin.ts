@@ -29,7 +29,7 @@ for (const path of [plugin, hostPlugin, repo]) {
     process.exit(1);
   }
 }
-writeFakeVcsPlugin(plugin);
+writeFakeVcsPlugin(plugin, { remotes: true });
 writeFakeHostPlugin(hostPlugin, { findByNumber: true });
 makeFakeRepository(repo, {
   "README.md": "# Kite demo\n",

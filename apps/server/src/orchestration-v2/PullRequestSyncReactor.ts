@@ -548,23 +548,29 @@ export const make = Effect.gen(function* () {
         found = pullRequest;
         break;
       }
-      // The answer names no branch, so each link keeps the one it was last seen with.
-      const headOf = ({ link }: LinkEntry) => link.snapshot?.headBranch ?? UNKNOWN_BASE_BRANCH;
       if (found !== null) {
-        const headRef = found.headRef;
-        return yield* applyPluginRead(key, entries, provider, found, () => headRef);
+        const { headRef } = found;
+        return yield* applyPluginRead(key, entries, provider, found, () => ({ headRef }));
       }
-      const seen = entries.find(({ link }) => link.snapshot !== null)?.link.snapshot;
       const byNumber = yield* git.projectPluginPullRequest({
         projectId: first.thread.projectId,
         url: first.link.url,
-        ...(seen == null ? {} : { known: { title: seen.title, base: seen.baseBranch } }),
+      });
+      const read = byNumber?.found ?? null;
+      // The answer names no branch, and may leave the title and base out: each link keeps
+      // what it was last seen with.
+      const ownFields = ({ link }: LinkEntry) => ({
+        headRef: link.snapshot?.headBranch ?? UNKNOWN_BASE_BRANCH,
+        ...(read?.titled === false && link.snapshot != null ? { title: link.snapshot.title } : {}),
+        ...(read?.baseRef === UNKNOWN_BASE_BRANCH && link.snapshot != null
+          ? { baseRef: link.snapshot.baseBranch }
+          : {}),
       });
       // A project folder naming another repository cannot read it either.
-      if (byNumber !== null && (byNumber.found === null || isLinked(byNumber.found.url)))
-        return yield* applyPluginRead(key, entries, provider, byNumber.found, headOf);
+      if (byNumber !== null && (read === null || isLinked(read.url)))
+        return yield* applyPluginRead(key, entries, provider, read, ownFields);
       if (!answered && failure !== null) return yield* Effect.failCause(failure);
-      yield* applyPluginRead(key, entries, provider, null, headOf);
+      yield* applyPluginRead(key, entries, provider, null, ownFields);
     }, Effect.withSpan("PullRequestSyncReactor.syncPluginGroup"));
 
     const applyPluginRead = Effect.fnUntraced(function* (
@@ -572,7 +578,10 @@ export const make = Effect.gen(function* () {
       entries: ReadonlyArray<LinkEntry>,
       provider: PullRequestSummary["provider"],
       found: Omit<GitManager.GitBranchPullRequest, "headRef"> | null,
-      headOf: (entry: LinkEntry) => string,
+      fieldsOf: (
+        entry: LinkEntry,
+      ) => Pick<GitManager.GitBranchPullRequest, "headRef"> &
+        Partial<Pick<GitManager.GitBranchPullRequest, "title" | "baseRef">>,
     ) {
       lastSyncedAt.set(key, nowMs);
       failedReads.delete(key);
@@ -594,7 +603,7 @@ export const make = Effect.gen(function* () {
             entry,
             pluginPullRequestSnapshotFields(
               entry.link.snapshot,
-              { ...found, headRef: headOf(entry) },
+              { ...found, ...fieldsOf(entry) },
               nowIso,
               // Linked as it was found open or opened by T3 Code: merging since is a change seen.
               entry.link.source === "created",

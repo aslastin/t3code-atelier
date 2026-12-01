@@ -195,7 +195,7 @@ interface HarnessOptions {
   readonly threadBranchPullRequest?: (threadId: ThreadId) => GitManager.GitBranchPullRequest | null;
   /** What a host plugin's `findByNumber` says in the project's folder; null without it. */
   readonly projectPluginPullRequest?: (url: string) => Effect.Effect<{
-    readonly found: Omit<GitManager.GitBranchPullRequest, "headRef"> | null;
+    readonly found: GitManager.PluginPullRequestRead | null;
   } | null>;
 }
 
@@ -912,6 +912,7 @@ describe("PullRequestSyncReactor", () => {
         updatedAt: "2026-08-28T10:00:00.000Z",
         mergedAt: "2026-08-28T10:00:00.000Z",
         repositoryKey: "perch.example/nest",
+        titled: true,
       };
       let byNumber: { readonly found: typeof read | null } | null = { found: read };
       let byBranch: GitManager.GitBranchPullRequest | null = null;
@@ -969,6 +970,32 @@ describe("PullRequestSyncReactor", () => {
           assert.deepStrictEqual(yield* resync(), []);
           assert.deepStrictEqual(reads, ["branch", "number"]);
         }
+
+        // A host that prints no title or base by number leaves each link what it last showed.
+        byNumber = { found: { ...read, title: "RV #41", baseRef: "?", titled: false } };
+        const titled = makeLink(
+          41,
+          { title: "Kites land", baseBranch: "trunk" },
+          { host: "perch.example", repository: "nest", url },
+        );
+        yield* Ref.set(
+          fixture.snapshots,
+          makeSnapshot([
+            makeThread("first", { pullRequests: [titled] }),
+            makeThread("second", { pullRequests: [link] }),
+          ]),
+        );
+        yield* Ref.set(fixture.syncCommands, []);
+        yield* sweepFor(fixture, reactor, 15);
+        assert.deepStrictEqual(
+          (yield* Ref.get(fixture.syncCommands))
+            .slice(0, 2)
+            .map(({ threadId, snapshot }) => [threadId, snapshot.title, snapshot.baseBranch]),
+          [
+            ["first", "Kites land", "trunk"],
+            ["second", link.snapshot!.title, link.snapshot!.baseBranch],
+          ],
+        );
 
         // While a branch has it, the number is not asked.
         byBranch = { ...read, state: "open", headRef: "feature" };

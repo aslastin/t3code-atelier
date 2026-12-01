@@ -96,6 +96,20 @@ const isHostPluginPullRequest = (reference: { readonly url: string }) =>
 const hostKindOf = (reference: { readonly url: string }) =>
   sourceControlDefinitions.findByChangeRequestUrl(reference.url)?.kind ?? null;
 
+// A project shell carries no repository identity here, so a host plugin's replacement is told by
+// the remembered pull request's repository.
+function sameRepository(left: string, right: string): boolean {
+  const a = sourceControlDefinitions.parseChangeRequestUrl(left)?.link;
+  const b = sourceControlDefinitions.parseChangeRequestUrl(right)?.link;
+  return (
+    a !== undefined &&
+    b !== undefined &&
+    a.host === b.host &&
+    a.repository === b.repository &&
+    a.authority === b.authority
+  );
+}
+
 type SettlementPullRequestLink = NonNullable<
   ProjectionStore.ProjectionSettlementCandidate["pullRequests"]
 >[number];
@@ -499,6 +513,8 @@ export const make = Effect.gen(function* () {
           reference.number,
           lookupCwdByThreadId.get(thread.id),
           thread.branch,
+          // A VCS plugin's worktree has no .git; its replacement is asked there, one per worktree.
+          isHostPluginPullRequest(reference) ? thread.worktreePath : null,
         ]);
       }
       if (thread.branch === null) return JSON.stringify(["none", thread.id]);
@@ -570,6 +586,7 @@ export const make = Effect.gen(function* () {
         if (
           pluginRead !== null &&
           (pluginFound === null ||
+            pluginFound.state === "open" ||
             (pluginFound.state === "merged" ? pluginFound.mergedAt : pluginFound.closedAt) ==
               null) &&
           nowMs - quietPausedAtMs >= QUIET_SYNC_INTERVAL_MS
@@ -624,8 +641,9 @@ export const make = Effect.gen(function* () {
           const project = projects.get(thread.projectId);
           if (
             current?.state === "open" &&
-            project !== undefined &&
-            pullRequestMatchesProject(current, project)
+            (pluginHost
+              ? sameRepository(current.url, reference.url)
+              : project !== undefined && pullRequestMatchesProject(current, project))
           ) {
             return current;
           }

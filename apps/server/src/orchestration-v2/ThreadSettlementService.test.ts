@@ -2058,13 +2058,26 @@ describe("ThreadSettlementServiceV2 worker", () => {
     { name: "without findByNumber", byNumber: null, settles: false },
     // Read again only on the quiet cadence: a plugin's command is a process.
     { name: "with no time printed", byNumber: { mergedAt: null }, settles: false, quiet: true },
+    {
+      name: "reopened after a close",
+      byNumber: { state: "open" as const, mergedAt: null, closedAt: NOW },
+      settles: false,
+      quiet: true,
+    },
     { name: "with the time printed", byNumber: { mergedAt: NOW }, settles: true },
-    // The worktree of a VCS plugin's thread has no .git, and its branch is known only there.
+    // The worktree of a VCS plugin's thread has no .git, and its branch is known only there:
+    // each thread's own worktree is asked.
     {
       name: "while the thread's worktree has another one open",
       byNumber: { mergedAt: NOW },
       replacement: true,
       settles: false,
+    },
+    {
+      name: "while another thread's worktree has another one open",
+      byNumber: { mergedAt: NOW },
+      otherWorktree: true,
+      settles: true,
     },
     // A built-in host's merge of the same repository and number is another pull request, also
     // for a thread on the same branch that remembers the built-in host's.
@@ -2120,27 +2133,27 @@ describe("ThreadSettlementServiceV2 worker", () => {
               worktreePath: "/worktrees/kite",
               branchPullRequest: { projectId: PROJECT_ID, repository, number: 42, url },
             }),
+            ...(testCase.otherWorktree === true
+              ? [
+                  makeThread("plugin-other", {
+                    branch: "feature",
+                    worktreePath: "/worktrees/kite-2",
+                    branchPullRequest: { projectId: PROJECT_ID, repository, number: 42, url },
+                  }),
+                ]
+              : []),
           ],
-          [
-            {
-              ...makeProject(),
-              repositoryIdentity: {
-                canonicalKey: "perch.example/nest",
-                locator: { source: "git-remote", remoteName: "origin", remoteUrl: "kite://nest" },
-                provider: SourceControlProviderKind.make("perch"),
-                name: "nest",
-              },
-            },
-          ],
+          // As the project store gives it: with no repository identity.
+          [{ ...makeProject(), repositoryIdentity: null }],
         ),
-        existingWorktreePaths: ["/worktrees/kite"],
+        existingWorktreePaths: ["/worktrees/kite", "/worktrees/kite-2"],
         settings: { ...DEFAULT_SERVER_SETTINGS, sidebarAutoSettleAfterDays: null },
         // From the project folder: the branch there is not the worktree's.
         branchPullRequest: () =>
           Effect.succeed({ ...makeBranchPullRequest("merged"), url, mergedAt: null }),
-        threadBranchPullRequest: () =>
+        threadBranchPullRequest: (threadId) =>
           Effect.succeed(
-            testCase.replacement === true
+            testCase.replacement === true || threadId === "plugin-other"
               ? {
                   ...makeBranchPullRequest("open"),
                   number: 43,
@@ -2156,9 +2169,15 @@ describe("ThreadSettlementServiceV2 worker", () => {
                 ? null
                 : {
                     found: {
-                      ...makeBranchPullRequest("merged"),
+                      ...makeBranchPullRequest(
+                        "state" in testCase.byNumber ? testCase.byNumber.state : "merged",
+                      ),
                       url,
                       mergedAt: testCase.byNumber.mergedAt,
+                      ...("closedAt" in testCase.byNumber
+                        ? { closedAt: testCase.byNumber.closedAt }
+                        : {}),
+                      titled: true,
                     },
                   },
             ),

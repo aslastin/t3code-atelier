@@ -503,26 +503,21 @@ describe("host plugins", () => {
           mergedAt: "2026-08-28T12:00:00.500Z",
           closedAt: null,
           repositoryKey: "perch.example/nest",
+          titled: true,
         });
         assert.deepStrictEqual(
           yield* changeRequests.findByNumber({ cwd: repository, kind: PERCH, number: 99 }),
           { found: null },
         );
-        // A host that prints no title or base by number keeps what the link last showed.
+        // A host that prints no title or base by number says so: the link keeps its own.
         const store = `${installed}/changes.json`;
         const changes = JSON.parse(NodeFS.readFileSync(store, "utf8"));
         delete changes.feature.title;
         delete changes.feature.base;
         NodeFS.writeFileSync(store, JSON.stringify(changes));
-        const known = { title: "Land", base: "main" };
-        assert.deepInclude(
-          (yield* changeRequests.findByNumber({ cwd: repository, kind: PERCH, number: 41, known }))
-            ?.found,
-          { title: "Land", baseRef: "main" },
-        );
         assert.deepInclude(
           (yield* changeRequests.findByNumber({ cwd: repository, kind: PERCH, number: 41 }))?.found,
-          { title: "RV #41", baseRef: "?" },
+          { title: "RV #41", baseRef: "?", titled: false },
         );
         // A remote changed while the host answered may have named another repository's.
         NodeFS.writeFileSync(`${installed}/remote-on-find`, "kite://other\n");
