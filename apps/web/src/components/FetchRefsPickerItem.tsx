@@ -88,9 +88,9 @@ export function useFetchRefsByPrefix(input: {
     if (input.status != null && !vcsAllows(input.status, "refForget")) return;
     void refPicked({ environmentId, input: { cwd, refName: ref.name } }).then((result) => {
       if (result._tag === "Success") return;
-      // Only the plugin's own failure: a server without this method has nothing to forget.
+      // Only the plugin's own failure, not one finding the checkout or an older server's.
       const error = squashAtomCommandFailure(result);
-      if (!isGitCommandError(error)) return;
+      if (!isGitCommandError(error) || error.command !== "refForget") return;
       toastManager.add({
         type: "error",
         title: gt("Could not forget fetched branches"),

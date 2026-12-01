@@ -493,6 +493,75 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
     ),
   );
 
+  it.effect("shows a pick the first forget failure while another checkout still waits", () =>
+    Effect.gen(function* () {
+      const kind = VcsDriverKind.make("test-vcs");
+      const observedAt = yield* DateTime.now;
+      const handleFor = (cwd: string) => ({
+        kind,
+        driver: testVcsDriver({
+          capabilities: {
+            kind,
+            supportsWorktrees: false,
+            supportsBookmarks: false,
+            supportsAtomicSnapshot: false,
+            supportsCommit: false,
+            supportsPush: false,
+            supportsPushDefaultRemote: false,
+            supportsReviewDiff: false,
+            supportsSparseCheckout: false,
+            ignoreClassifier: "native",
+            supportsFetchRefs: true,
+            supportsRefForget: true,
+          },
+          workflow: {
+            fetchRefs: () => Effect.succeed({ brought: ["u/x1", "u/x2"] }),
+            // Checkout B's forget never ends, as one behind a hung fetch.
+            forgetRefs: () =>
+              cwd === "/repo-b"
+                ? Effect.never
+                : Effect.fail(
+                    new GitCommandError({
+                      operation: "test.forgetRefs",
+                      command: "refForget",
+                      cwd,
+                      detail: "The plugin's ref-forget command failed.",
+                    }),
+                  ),
+          },
+        }),
+        repository: {
+          rootPath: cwd,
+          metadataPath: null,
+          kind,
+          freshness: { source: "live-local" as const, observedAt, expiresAt: Option.none() },
+        },
+      });
+      const workflow = yield* GitWorkflowService.make.pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({
+              hasAdditionalDrivers: true,
+              detect: (input) => Effect.succeed(handleFor(input.cwd)),
+              resolve: (input) => Effect.succeed(handleFor(input.cwd)),
+            }),
+            Layer.mock(GitVcsDriver.GitVcsDriver)({}),
+            Layer.mock(GitManager.GitManager)({}),
+          ),
+        ),
+      );
+      yield* workflow.fetchRefs({ cwd: "/repo-a", refPrefix: "u/x" });
+      yield* workflow.fetchRefs({ cwd: "/repo-b", refPrefix: "u/x" });
+      const failed = yield* workflow
+        .refPicked({ cwd: "/repo-a", refName: "u/x1" })
+        .pipe(Effect.flip);
+      assert.include(failed.message, "ref-forget command failed");
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(PluginRefBatches.layer.pipe(Layer.provide(SqlitePersistence.layerMemory))),
+    ),
+  );
+
   it.effect("opens a change request through the host plugin serving a driver's repository", () =>
     Effect.gen(function* () {
       const cwd = "/kite-repo";
