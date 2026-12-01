@@ -2070,6 +2070,35 @@
   "a5bfe044d751bffe": "Portátil",
   "d91537cb9c815d62": "Mini PC",
   "102025507f853a25": "Estación de trabajo",
+  "1c8a272c9f3de870": "No se pudieron obtener las ramas que empiezan por \"{prefix}\"",
+  "e15665af1eca8d8f": [
+    "Obteniendo ramas que empiezan por \"",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "\"…"
+  ],
+  "56e6fbe10a08dead": [
+    "Obtener ramas que empiezan por \"",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "\""
+  ],
+  "371d7d3cf978301c": [
+    "No se pudo obtener «",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "»"
+  ],
+  "9bbecec926c3b695": "Reintentar",
   "3826acf499042b3b": "Obteniendo los últimos cambios...",
   "4d104843b652df2c": "Iniciando la acción de control de versiones...",
   "a5c3147accb79692": "Crear {term, select, mr {MR} cr {solicitud de cambios} other {PR}}",
@@ -3810,7 +3839,6 @@
       "v": "v"
     }
   ],
-  "9bbecec926c3b695": "Reintentar",
   "4fd8927b7afc2a92": "Copiar mensaje",
   "6f8651e48261911a": "Razonamiento",
   "ac511f991a3c1fab": "Búsqueda web",
@@ -12307,6 +12335,8 @@
   "c0e287e4508ed785": "Alternar barra lateral",
   "2a3ca8b87905bb05": "La API del portapapeles no está disponible al copiar el mensaje de error.",
   "a9b66b244a71f217": "No se pudo copiar el mensaje de error al portapapeles.",
+  "0a29eabd90ceb994": "Error completo copiado",
+  "ee9ede298c25a831": "Copiar error completo",
   "35062fc45c2b1216": "Error copiado",
   "63790659557f315e": "Mostrar detalles",
   "7423eb22b2f1768f": "Notificaciones",

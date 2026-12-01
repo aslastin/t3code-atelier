@@ -109,6 +109,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       const branches: string[] = [];
       const diffPaths: Array<ReadonlyArray<string> | undefined> = [];
       const projects: Array<string | undefined> = [];
+      let remoteFetches = 0;
+      const fetchedPrefixes: string[] = [];
       const driver = testVcsDriver({
         capabilities,
         workflow: {
@@ -135,6 +137,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           createBranch: (input) =>
             Effect.sync(() => {
               branches.push(input.refName);
+            }),
+          fetchRemote: () =>
+            Effect.sync(() => {
+              remoteFetches++;
+            }),
+          fetchRefs: (input) =>
+            Effect.sync(() => {
+              fetchedPrefixes.push(input.refPrefix);
             }),
         },
       });
@@ -182,7 +192,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       );
       assert.deepEqual(yield* workflow.status({ cwd }), { ...status, capabilities });
       assert.deepEqual((yield* workflow.localStatus({ cwd })).capabilities, capabilities);
+      // The remote is fetched as Git's is: unless the caller opts out, once per interval.
+      yield* workflow.remoteStatus({ cwd }, { refreshUpstream: false });
+      assert.equal(remoteFetches, 0);
       assert.equal((yield* workflow.remoteStatus({ cwd }))?.aheadCount, 1);
+      yield* workflow.remoteStatus({ cwd });
+      assert.equal(remoteFetches, 1);
+      yield* workflow.fetchRefs({ cwd, refPrefix: "users/alice/" });
+      assert.deepEqual(fetchedPrefixes, ["users/alice/"]);
       assert.equal(yield* workflow.currentBranch(cwd), "trunk");
       assert.deepEqual(yield* workflow.upstreamDivergence(cwd), {
         refName: "trunk",

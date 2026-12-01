@@ -1,4 +1,9 @@
-import { GIT_VCS_KIND, type GitStackedAction, type VcsStatusLocalResult } from "@t3tools/contracts";
+import {
+  GIT_VCS_KIND,
+  VCS_FETCH_REFS_PREFIX_MAX_LENGTH,
+  type GitStackedAction,
+  type VcsStatusLocalResult,
+} from "@t3tools/contracts";
 
 // Atelier fork: a VCS plugin's driver reports what it can do in `status.capabilities`. Clients
 // hide what it cannot. Servers that omit capabilities keep the Git UI unchanged.
@@ -18,7 +23,8 @@ export type VcsCapability =
   | "pull"
   | "switchRef"
   | "partialCommit"
-  | "startFromRemote";
+  | "startFromRemote"
+  | "fetchRefs";
 
 type CapabilityStatus = Pick<VcsStatusLocalResult, "capabilities"> | null | undefined;
 type Capabilities = NonNullable<VcsStatusLocalResult["capabilities"]>;
@@ -30,7 +36,8 @@ const offersReviewSource = (
 
 export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): boolean {
   const capabilities = status?.capabilities;
-  if (capabilities === undefined) return true;
+  // Git fetches every remote branch in the background, so only a plugin fetches by prefix.
+  if (capabilities === undefined) return capability !== "fetchRefs";
   switch (capability) {
     case "commit":
       return capabilities.supportsCommit;
@@ -69,10 +76,26 @@ export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): 
     // Starting a worktree from the remote fetches its base first.
     case "startFromRemote":
       return capabilities.kind === GIT_VCS_KIND || capabilities.supportsFetchBase === true;
+    case "fetchRefs":
+      return capabilities.supportsFetchRefs === true;
     // A plugin whose commit takes no file list commits every change.
     case "partialCommit":
       return capabilities.supportsPartialCommit !== false;
   }
+}
+
+/**
+ * The prefix a ref picker offers to fetch branches by, from its search text: none when the VCS
+ * cannot, when a CLI could take the text for an option, or when the server would refuse it.
+ */
+export function vcsFetchRefsPrefix(status: CapabilityStatus, query: string): string | null {
+  const prefix = query.trim();
+  return vcsAllows(status, "fetchRefs") &&
+    prefix.length > 0 &&
+    prefix.length <= VCS_FETCH_REFS_PREFIX_MAX_LENGTH &&
+    !prefix.startsWith("-")
+    ? prefix
+    : null;
 }
 
 /** Whether the diff panel can show the unchanged lines around a change in this view. */

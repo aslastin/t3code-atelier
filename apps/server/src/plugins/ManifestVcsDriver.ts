@@ -58,6 +58,8 @@ export interface ManifestVcsDriverInput {
 }
 
 const PATCH_TIMEOUT_MS = 120_000;
+// As Git's background fetch: a hung transport must not hold a process slot for good.
+const BACKGROUND_FETCH_TIMEOUT_MS = 5 * 60_000;
 // A rename holds its workspace's other entry actions; a working one, even of a large folder, ends
 // well before this, so it stops only a hung one.
 const RENAME_TIMEOUT_MS = 600_000;
@@ -102,7 +104,12 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
         operation: `${kind}.${operation}`,
         command: operation,
         cwd,
-        detail: error._tag === "VcsUnsupportedOperationError" ? error.detail : error.message,
+        // A failed command's reason is its last stderr line, as the plugin guide promises; the
+        // script path and exit code stay in the cause.
+        detail:
+          error._tag === "VcsUnsupportedOperationError" || error._tag === "VcsProcessExitError"
+            ? error.detail
+            : error.message,
         cause: error,
       });
 
@@ -489,6 +496,27 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
             detail: "fetchBase printed no ref to start the worktree from.",
           });
         return { baseRef };
+      }),
+    }),
+    ...(commands.fetchRemote && {
+      fetchRemote: Effect.fn("ManifestVcsDriver.fetchRemote")(function* (request) {
+        yield* text("fetchRemote", request.cwd, {}, BACKGROUND_FETCH_TIMEOUT_MS);
+      }),
+    }),
+    ...(commands.fetchRefs && {
+      fetchRefs: Effect.fn("ManifestVcsDriver.fetchRefs")(function* (request) {
+        const { refPrefix } = request;
+        // A CLI could take a leading `-` for an option.
+        if (refPrefix === "" || refPrefix.startsWith("-"))
+          return yield* new GitCommandError({
+            vcs: kind,
+            operation: `${kind}.fetchRefs`,
+            command: "fetchRefs",
+            cwd: request.cwd,
+            detail: `"${refPrefix}" cannot start branch names to fetch.`,
+          });
+        // Network work: no deadline, as `git fetch` has none.
+        yield* text("fetchRefs", request.cwd, { refPrefix }, null);
       }),
     }),
     ...(commands.renamePath && {
@@ -898,6 +926,8 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
       supportsPartialCommit: usesPlaceholder(commands.commit, "pathsFile"),
       supportsPull: commands.pull !== undefined,
       supportsFetchBase: commands.fetchBase !== undefined,
+      // What it fetches shows only through refList.
+      supportsFetchRefs: commands.fetchRefs !== undefined && commands.refList !== undefined,
       reviewSources: pluginReviewSources(manifest),
       expandableReviewSources: pluginExpandableReviewSources(manifest),
     },

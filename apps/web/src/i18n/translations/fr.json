@@ -2070,6 +2070,35 @@
   "a5bfe044d751bffe": "Ordinateur portable",
   "d91537cb9c815d62": "Mini PC",
   "102025507f853a25": "Station de travail",
+  "1c8a272c9f3de870": "Impossible de récupérer les branches commençant par « {prefix} »",
+  "e15665af1eca8d8f": [
+    "Récupération des branches commençant par « ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " »…"
+  ],
+  "56e6fbe10a08dead": [
+    "Récupérer les branches commençant par « ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " »"
+  ],
+  "371d7d3cf978301c": [
+    "Échec de la récupération de « ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " »"
+  ],
+  "9bbecec926c3b695": "Réessayer",
   "3826acf499042b3b": "Récupération des dernières modifications...",
   "4d104843b652df2c": "Lancement de l’action de gestion de versions...",
   "a5c3147accb79692": "Créer une {term, select, mr {MR} cr {demande de modification} other {PR}}",
@@ -3811,7 +3840,6 @@
       "v": "v"
     }
   ],
-  "9bbecec926c3b695": "Réessayer",
   "4fd8927b7afc2a92": "Copier le message",
   "6f8651e48261911a": "Réflexion",
   "ac511f991a3c1fab": "Recherche web",
@@ -12312,6 +12340,8 @@
   "c0e287e4508ed785": "Afficher ou masquer la barre latérale",
   "2a3ca8b87905bb05": "L’API Presse-papiers n’est pas disponible pour copier le message d’erreur.",
   "a9b66b244a71f217": "Impossible de copier le message d’erreur dans le presse-papiers.",
+  "0a29eabd90ceb994": "Erreur complète copiée",
+  "ee9ede298c25a831": "Copier l’erreur complète",
   "35062fc45c2b1216": "Erreur copiée",
   "63790659557f315e": "Afficher les détails",
   "7423eb22b2f1768f": "Notifications",

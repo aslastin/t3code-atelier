@@ -133,6 +133,17 @@ export const VcsPullInput = Schema.Struct({
 });
 export type VcsPullInput = typeof VcsPullInput.Type;
 
+export const VCS_FETCH_REFS_PREFIX_MAX_LENGTH = 256;
+
+/** Atelier fork: fetches a VCS plugin's remote branches whose names start with `refPrefix`. */
+export const VcsFetchRefsInput = Schema.Struct({
+  cwd: TrimmedNonEmptyStringSchema,
+  refPrefix: TrimmedNonEmptyStringSchema.check(
+    Schema.isMaxLength(VCS_FETCH_REFS_PREFIX_MAX_LENGTH),
+  ),
+});
+export type VcsFetchRefsInput = typeof VcsFetchRefsInput.Type;
+
 export const GitRunStackedActionInput = Schema.Struct({
   actionId: TrimmedNonEmptyStringSchema,
   cwd: TrimmedNonEmptyStringSchema,

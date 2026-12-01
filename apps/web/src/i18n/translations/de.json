@@ -2069,6 +2069,35 @@
   "a5bfe044d751bffe": "Laptop",
   "d91537cb9c815d62": "Mini-PC",
   "102025507f853a25": "Workstation",
+  "1c8a272c9f3de870": "Zweige, die mit „{prefix}“ beginnen, konnten nicht abgerufen werden",
+  "e15665af1eca8d8f": [
+    "Zweige, die mit „",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "“ beginnen, werden abgerufen…"
+  ],
+  "56e6fbe10a08dead": [
+    "Zweige abrufen, die mit „",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "“ beginnen"
+  ],
+  "371d7d3cf978301c": [
+    "Abrufen von „",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "“ fehlgeschlagen"
+  ],
+  "9bbecec926c3b695": "Wiederholen",
   "3826acf499042b3b": "Neueste Änderungen werden gepullt...",
   "4d104843b652df2c": "Versionskontrollaktion wird gestartet...",
   "a5c3147accb79692": "{term, select, mr {MR erstellen} cr {Änderungsanfrage erstellen} other {PR erstellen}}",
@@ -3813,7 +3842,6 @@
       "v": "v"
     }
   ],
-  "9bbecec926c3b695": "Wiederholen",
   "4fd8927b7afc2a92": "Nachricht kopieren",
   "6f8651e48261911a": "Gedanke",
   "ac511f991a3c1fab": "Websuche",
@@ -12314,6 +12342,8 @@
   "c0e287e4508ed785": "Seitenleiste umschalten",
   "2a3ca8b87905bb05": "Die Zwischenablage-API ist beim Kopieren der Fehlermeldung nicht verfügbar.",
   "a9b66b244a71f217": "Die Fehlermeldung konnte nicht in die Zwischenablage kopiert werden.",
+  "0a29eabd90ceb994": "Vollständigen Fehler kopiert",
+  "ee9ede298c25a831": "Vollständigen Fehler kopieren",
   "35062fc45c2b1216": "Fehler kopiert",
   "63790659557f315e": "Details anzeigen",
   "7423eb22b2f1768f": "Benachrichtigungen",
