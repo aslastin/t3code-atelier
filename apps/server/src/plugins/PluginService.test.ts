@@ -844,15 +844,27 @@ describe("ManifestVcsDriver", () => {
 
         NodeFS.writeFileSync(
           `${repository}/.kite/server.json`,
-          JSON.stringify(["users/alice/fix", "users/bob/docs", "release/1.0"]),
+          JSON.stringify(["users/alice/fix", "users/alice/old", "users/bob/docs", "release/1.0"]),
         );
         const remoteRefs = Effect.map(
           workflow.listRefs!({ cwd: repository, refKind: "remote" }),
           (result) => result.refs.map((ref) => ref.name),
         );
         assert.isTrue(driver!.capabilities?.supportsFetchRefs);
-        yield* workflow.fetchRefs!({ cwd: `${repository}/sub`, refPrefix: "users/alice/f" });
+        assert.isTrue(driver!.capabilities?.supportsRefForget);
+        // A fetch reports the branches it brought, so they can be forgotten again.
+        assert.deepStrictEqual(
+          yield* workflow.fetchRefs!({ cwd: `${repository}/sub`, refPrefix: "users/alice/f" }),
+          ["users/alice/fix", "users/alice/old"],
+        );
+        yield* workflow.forgetRefs!({ cwd: repository, refNames: ["users/alice/old"] });
         assert.deepStrictEqual(yield* remoteRefs, ["users/alice/fix"]);
+        // What the checkout already had is not the fetch's.
+        assert.deepStrictEqual(
+          yield* workflow.fetchRefs!({ cwd: repository, refPrefix: "users/alice/" }),
+          ["users/alice/old"],
+        );
+        yield* workflow.forgetRefs!({ cwd: repository, refNames: ["users/alice/old"] });
         yield* workflow.fetchRemote!({ cwd: repository });
         assert.deepStrictEqual(yield* remoteRefs, ["users/alice/fix", "release/1.0"]);
         // A CLI could take these for an option, or for no prefix at all.
@@ -872,7 +884,12 @@ describe("ManifestVcsDriver", () => {
         NodeFS.rmSync(`${repository}/.kite/offline`);
         assert.deepStrictEqual(
           fakeCalls(repository).filter((call) => call.startsWith("fetch-re")),
-          ["fetch-refs users/alice/f", "fetch-remote", "fetch-refs users/bob/"],
+          [
+            "fetch-refs users/alice/f",
+            "fetch-refs users/alice/",
+            "fetch-remote",
+            "fetch-refs users/bob/",
+          ],
         );
       }).pipe(Effect.provide(layer), Effect.scoped),
   );

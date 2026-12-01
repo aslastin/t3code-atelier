@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Option from "effect/Option";
 import {
   GIT_VCS_KIND,
@@ -24,6 +25,8 @@ import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import { testVcsDriver } from "../vcs/testing/testVcsDriver.ts";
 import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
+import * as PluginRefBatches from "../plugins/PluginRefBatches.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowService", (it) => {
   it.effect("finds a name among the refs of every namespace", () =>
@@ -145,6 +148,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           fetchRefs: (input) =>
             Effect.sync(() => {
               fetchedPrefixes.push(input.refPrefix);
+              return [];
             }),
         },
       });
@@ -381,6 +385,68 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       const kept = yield* missingFolder!.discard("trunk").pipe(Effect.flip);
       assert.include(kept.message, "keeps the branch trunk");
     }),
+  );
+
+  it.effect("forgets what a prefix fetch brought once one of its branches is used", () =>
+    Effect.gen(function* () {
+      const cwd = "/test-repo";
+      const kind = VcsDriverKind.make("test-vcs");
+      const server: Record<string, ReadonlyArray<string>> = {
+        "u/a": ["u/a1", "u/a2", "u/a3"],
+        "u/b": ["u/b1", "u/b2"],
+      };
+      const forgotten: Array<ReadonlyArray<string>> = [];
+      const forgotTwice = yield* Deferred.make<void>();
+      const driver = testVcsDriver({
+        workflow: {
+          switchRef: (input) => Effect.succeed({ refName: input.refName }),
+          fetchRefs: (input) => Effect.succeed(server[input.refPrefix] ?? []),
+          forgetRefs: (input) =>
+            Effect.sync(() => {
+              forgotten.push(input.refNames);
+              if (forgotten.length === 2) Deferred.doneUnsafe(forgotTwice, Effect.void);
+            }),
+        },
+      });
+      const handle = {
+        kind,
+        driver,
+        repository: {
+          rootPath: cwd,
+          metadataPath: null,
+          kind,
+          freshness: {
+            source: "live-local" as const,
+            observedAt: yield* DateTime.now,
+            expiresAt: Option.none(),
+          },
+        },
+      };
+      const workflow = yield* GitWorkflowService.make.pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({
+              hasAdditionalDrivers: true,
+              detect: () => Effect.succeed(handle),
+              resolve: () => Effect.succeed(handle),
+            }),
+            Layer.mock(GitVcsDriver.GitVcsDriver)({}),
+            Layer.mock(GitManager.GitManager)({}),
+          ),
+        ),
+      );
+      yield* workflow.fetchRefs({ cwd, refPrefix: "u/a" });
+      yield* workflow.fetchRefs({ cwd, refPrefix: "u/b" });
+      yield* workflow.refPicked({ cwd, refName: "u/a1" });
+      assert.deepEqual(forgotten, [["u/a2", "u/a3"]]);
+      // A branch used for work without a picker, such as a switch, counts as picked too.
+      yield* workflow.switchRef({ cwd, refName: "u/b2" });
+      yield* Deferred.await(forgotTwice);
+      assert.deepEqual(forgotten, [["u/a2", "u/a3"], ["u/b1"]]);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(PluginRefBatches.layer.pipe(Layer.provide(SqlitePersistence.layerMemory))),
+    ),
   );
 
   it.effect("opens a change request through the host plugin serving a driver's repository", () =>

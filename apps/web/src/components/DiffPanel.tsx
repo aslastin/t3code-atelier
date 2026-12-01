@@ -1357,6 +1357,8 @@ export default function DiffPanel({
               }}
               onValueChange={(value) => {
                 if (!value || value === fetchRefsItemValue) return;
+                if (baseRefChoices.some((choice) => choice.remote?.name === value))
+                  fetchRefsByPrefix.reportPick({ name: value, isRemote: true });
                 selectBranchBaseRef(value === AUTOMATIC_BASE_REF ? null : value);
               }}
             >

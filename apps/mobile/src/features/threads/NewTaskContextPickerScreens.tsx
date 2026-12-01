@@ -239,6 +239,7 @@ export function NewTaskBranchPickerRouteScreen() {
   const navigation = useNavigation();
   const readRefs = useAtomCommand(vcsEnvironment.readRefs, { reportFailure: false });
   const switchRef = useAtomCommand(vcsEnvironment.switchRef, { reportFailure: false });
+  const refPicked = useAtomCommand(vcsEnvironment.refPicked, { reportFailure: false });
   const [switchingBranchName, setSwitchingBranchName] = useState<string | null>(null);
   const selectingBranchNameRef = useRef<string | null>(null);
   const [branchQuery, setBranchQuery] = useState("");
@@ -303,6 +304,13 @@ export function NewTaskBranchPickerRouteScreen() {
 
     // Checkout already changed Git; persist the draft selection even if the sheet dismissed mid-command.
     flow.selectBranch(result.value);
+    // A worktree's base waits in the draft; the server keeps it and forgets what else its fetch
+    // brought. A switch reports itself on the server.
+    if (flow.reportsRefPicks && canWriteSourceControl && branch.isRemote === true && !needsCheckout)
+      void refPicked({
+        environmentId: project.environmentId,
+        input: { cwd: project.workspaceRoot, refName: branch.name },
+      });
     if (!navigation.isFocused()) {
       selectingBranchNameRef.current = null;
       return;

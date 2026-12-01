@@ -502,6 +502,8 @@ export function BranchToolbarBranchSelector({
     let latest = readLatestThreadState();
     if (isSelectingWorktreeBase) {
       if (latest.worktreePath) return;
+      // A switch reports itself on the server; a base waits in the draft until the launch.
+      fetchRefsByPrefix.reportPick(listedRef);
       setThreadBranch(listedRef.name, null);
       setIsBranchMenuOpen(false);
       onComposerFocusRequest?.();

@@ -515,8 +515,27 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
             cwd: request.cwd,
             detail: `"${refPrefix}" cannot start branch names to fetch.`,
           });
+        // Only a plugin that can forget them needs to know which branches this fetch brought.
+        const remoteNames = commands.refForget
+          ? listRefNames(request.cwd).pipe(
+              Effect.map((refs) => new Set(refs.flatMap((ref) => (ref.remote ? [ref.name] : [])))),
+            )
+          : Effect.succeed(new Set<string>());
+        const before = yield* remoteNames;
         // Network work: no deadline, as `git fetch` has none.
         yield* text("fetchRefs", request.cwd, { refPrefix }, null);
+        if (!commands.refForget) return [];
+        return [...(yield* remoteNames)].filter((name) => !before.has(name));
+      }),
+    }),
+    ...(commands.refForget && {
+      forgetRefs: Effect.fn("ManifestVcsDriver.forgetRefs")(function* (request) {
+        // One name per line, so a name with a line break cannot be listed unambiguously.
+        const names = request.refNames.filter((name) => !/[\r\n]/.test(name));
+        if (names.length === 0) return;
+        yield* withTextFile(names.join("\n"), (refsFile) =>
+          text("refForget", request.cwd, { refsFile }, PATCH_TIMEOUT_MS),
+        );
       }),
     }),
     ...(commands.renamePath && {
@@ -928,6 +947,10 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
       supportsFetchBase: commands.fetchBase !== undefined,
       // What it fetches shows only through refList.
       supportsFetchRefs: commands.fetchRefs !== undefined && commands.refList !== undefined,
+      supportsRefForget:
+        commands.fetchRefs !== undefined &&
+        commands.refList !== undefined &&
+        commands.refForget !== undefined,
       reviewSources: pluginReviewSources(manifest),
       expandableReviewSources: pluginExpandableReviewSources(manifest),
     },

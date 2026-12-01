@@ -1,4 +1,5 @@
 import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as FileSystem from "effect/FileSystem";
@@ -18,6 +19,7 @@ import {
   type VcsCreateWorktreeInput,
   type VcsCreateWorktreeResult,
   type VcsFetchRefsInput,
+  type VcsRefPickedInput,
   type VcsListRefsInput,
   type VcsListRefsResult,
   type GitManagerServiceError,
@@ -42,6 +44,7 @@ import {
   toRemoteStatusPart,
 } from "@t3tools/shared/git";
 import { makePluginBackgroundFetch } from "../plugins/pluginBackgroundFetch.ts";
+import { type ForgetGroup, PluginRefBatches } from "../plugins/PluginRefBatches.ts";
 import { withoutFirmlink } from "../plugins/VcsPluginDrivers.ts";
 import type { RemoveWorktreeRequest, VcsWorkflowOps } from "../vcs/VcsDriver.ts";
 import { VcsAutomaticFetchInterval } from "../vcs/VcsAutomaticFetchInterval.ts";
@@ -120,6 +123,11 @@ export class GitWorkflowService extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<string>, VcsWorkflowCommandError>;
     /** Atelier fork: brings a VCS plugin's remote branches starting with `refPrefix` into its refs. */
     readonly fetchRefs: (input: VcsFetchRefsInput) => Effect.Effect<void, VcsWorkflowCommandError>;
+    /**
+     * Atelier fork: the user picked a remote branch, so a VCS plugin forgets the other branches
+     * the fetches by prefix that brought it in.
+     */
+    readonly refPicked: (input: VcsRefPickedInput) => Effect.Effect<void, VcsWorkflowCommandError>;
     readonly listLocalBranchNames: (
       cwd: string,
     ) => Effect.Effect<string[], VcsWorkflowCommandError>;
@@ -734,6 +742,89 @@ export const make = Effect.gen(function* () {
     );
   const automaticFetchInterval = yield* VcsAutomaticFetchInterval;
   const pluginBackgroundFetch = yield* makePluginBackgroundFetch;
+  const refBatches = Option.getOrUndefined(yield* Effect.serviceOption(PluginRefBatches));
+  // One key per checkout, however its path is spelled.
+  const checkoutKey = (handle: DriverHandle) =>
+    fileSystem.realPath(handle.repository.rootPath).pipe(
+      Effect.orElseSucceed(() => handle.repository.rootPath),
+      Effect.flatMap((root) => withoutFirmlink(fileSystem, root)),
+    );
+
+  /** Forgets each group in the checkout its fetch ran in; a failure keeps the branches. */
+  const forgetGroups = (groups: ReadonlyArray<ForgetGroup>) =>
+    Effect.forEach(
+      groups,
+      (group) =>
+        Effect.gen(function* () {
+          const handle = yield* registry.resolve({ cwd: group.cwd });
+          const forgetRefs = handle.driver.workflow?.forgetRefs;
+          if (handle.kind === GIT_VCS_KIND || forgetRefs === undefined) return;
+          yield* pluginBackgroundFetch.exclusive(
+            group.root,
+            forgetRefs({ cwd: group.cwd, refNames: group.refNames }),
+          );
+        }).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("VCS plugin could not forget fetched branches", {
+              cwd: group.cwd,
+              cause,
+            }),
+          ),
+        ),
+      { discard: true },
+    );
+
+  /** A remote branch used for work: the batches that brought it forget their other branches. */
+  const notePick = (handle: DriverHandle, refName: string) =>
+    refBatches === undefined ||
+    handle.kind === GIT_VCS_KIND ||
+    handle.driver.workflow?.forgetRefs === undefined
+      ? Effect.void
+      : refBatches.pick(refName).pipe(
+          Effect.flatMap(forgetGroups),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Could not record a picked VCS plugin branch", { cause }),
+          ),
+        );
+
+  const scope = yield* Effect.scope;
+  // A pick that comes with other work, such as a worktree's base, does not hold that work up.
+  const notePickInBackground = (handle: DriverHandle, refName: string) =>
+    Effect.asVoid(Effect.forkIn(notePick(handle, refName), scope));
+
+  // A batch nobody picked from is forgotten once it expires, checked a few times an hour.
+  if (refBatches !== undefined) {
+    const expire = refBatches.expire().pipe(
+      Effect.flatMap(forgetGroups),
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Could not expire fetched VCS plugin branches", { cause }),
+      ),
+    );
+    yield* Effect.forkIn(
+      Effect.forever(Effect.andThen(Effect.sleep(Duration.minutes(10)), expire)),
+      scope,
+    );
+  }
+
+  /** A fetch by prefix, alone in its checkout so its batch holds only what it brought. */
+  const fetchRefsByPrefix = Effect.fnUntraced(function* (
+    handle: DriverHandle,
+    input: VcsFetchRefsInput,
+  ) {
+    const { fetchRefs, forgetRefs } = handle.driver.workflow ?? {};
+    if (fetchRefs === undefined) return yield* unsupported(handle, "GitWorkflowService.fetchRefs");
+    if (refBatches === undefined || forgetRefs === undefined) return yield* fetchRefs(input);
+    const root = yield* checkoutKey(handle);
+    const refNames = yield* pluginBackgroundFetch.exclusive(root, fetchRefs(input));
+    yield* refBatches
+      .record({ root, cwd: input.cwd, refNames })
+      .pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Could not record fetched VCS plugin branches", { cause }),
+        ),
+      );
+    return refNames;
+  });
 
   // Nested projects and path aliases must share the checkout's branch-mutation lease.
   const withCheckoutLease = <A, E, R>(rootPath: string, effect: Effect.Effect<A, E, R>) =>
@@ -962,12 +1053,8 @@ export const make = Effect.gen(function* () {
       // As Git's status fetches its upstream, on the same interval and with the same opt-out.
       const fetchRemote = handle.driver.workflow?.fetchRemote;
       if (options?.refreshUpstream !== false && fetchRemote !== undefined)
-        yield* pluginBackgroundFetch(
-          // One key per checkout, however its path is spelled.
-          yield* fileSystem.realPath(handle.repository.rootPath).pipe(
-            Effect.orElseSucceed(() => handle.repository.rootPath),
-            Effect.flatMap((root) => withoutFirmlink(fileSystem, root)),
-          ),
+        yield* pluginBackgroundFetch.run(
+          yield* checkoutKey(handle),
           yield* automaticFetchInterval,
           fetchRemote({ cwd: input.cwd }),
         );
@@ -1041,22 +1128,22 @@ export const make = Effect.gen(function* () {
         (ops) => ops.listRefs?.(input),
       );
     }),
-    fetchRefs: Effect.fn("GitWorkflowService.fetchRefs")(function (input) {
+    fetchRefs: Effect.fn("GitWorkflowService.fetchRefs")(function* (input) {
+      const operation = "GitWorkflowService.fetchRefs";
+      const handle = yield* resolveCommand(operation, input.cwd);
       // Git fetches its whole remote in the background, so it has no fetch by prefix.
-      return routeCommand(
-        "GitWorkflowService.fetchRefs",
-        input.cwd,
-        () =>
-          Effect.fail(
-            new GitCommandError({
-              operation: "GitWorkflowService.fetchRefs",
-              command: "fetchRefs",
-              cwd: input.cwd,
-              detail: "Git fetches every remote branch in the background.",
-            }),
-          ),
-        (ops) => ops.fetchRefs?.(input),
-      );
+      if (handle.kind === GIT_VCS_KIND)
+        return yield* new GitCommandError({
+          operation,
+          command: "fetchRefs",
+          cwd: input.cwd,
+          detail: "Git fetches every remote branch in the background.",
+        });
+      yield* fetchRefsByPrefix(handle, input);
+    }),
+    refPicked: Effect.fn("GitWorkflowService.refPicked")(function* (input) {
+      const handle = yield* detectCommand("GitWorkflowService.refPicked", input.cwd);
+      if (handle) yield* notePick(handle, input.refName);
     }),
     createWorktree: Effect.fn("GitWorkflowService.createWorktree")(function* (input, options) {
       const operation = "GitWorkflowService.createWorktree";
@@ -1119,6 +1206,9 @@ export const make = Effect.gen(function* () {
             }),
           );
         },
+      ).pipe(
+        // A worktree's base is a branch used for work, however it was chosen.
+        Effect.tap(() => notePickInBackground(handle, input.refName)),
       );
     }),
     listWorktrees: Effect.fn("GitWorkflowService.listWorktrees")(function (cwd) {
@@ -1264,7 +1354,7 @@ export const make = Effect.gen(function* () {
           () => Effect.scoped(git.switchRef(input)),
           (ops) => ops.switchRef?.(input),
         ),
-      );
+      ).pipe(Effect.tap(() => notePickInBackground(handle, input.refName)));
     }),
     renameBranch: Effect.fn("GitWorkflowService.renameBranch")(function* (input) {
       const operation = "GitWorkflowService.renameBranch";

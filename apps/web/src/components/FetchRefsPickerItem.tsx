@@ -2,10 +2,11 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { vcsFetchRefsPrefix } from "@t3tools/client-runtime/state/vcs-capabilities";
+import { vcsAllows, vcsFetchRefsPrefix } from "@t3tools/client-runtime/state/vcs-capabilities";
 import {
   AuthSourceControlWriteScope,
   type EnvironmentId,
+  type VcsRef,
   type VcsStatusLocalResult,
 } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
@@ -38,6 +39,7 @@ export function useFetchRefsByPrefix(input: {
   const { environmentId, cwd } = input;
   const canFetch = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
   const fetchRefs = useAtomCommand(vcsEnvironment.fetchRefs, { reportFailure: false });
+  const refPicked = useAtomCommand(vcsEnvironment.refPicked, { reportFailure: false });
   // One fetch per checkout: a picker that moves to another one can fetch there meanwhile.
   const [pending, setPending] = useState<ReadonlyMap<string, string>>(() => new Map());
   // The last failure per checkout, shown in the row while the search still names its prefix:
@@ -77,6 +79,13 @@ export function useFetchRefsByPrefix(input: {
       });
     });
   };
+  // The server keeps a picked branch and forgets the others its fetch brought; a lost report only
+  // leaves branches in the list.
+  const reportPick = (ref: Pick<VcsRef, "name" | "isRemote"> | undefined) => {
+    if (environmentId === null || cwd === null || !canFetch || ref?.isRemote !== true) return;
+    if (!vcsAllows(input.status, "refForget")) return;
+    void refPicked({ environmentId, input: { cwd, refName: ref.name } });
+  };
   return {
     /** The row's item value, or null when the picker offers no fetch. */
     itemValue: prefix === null ? null : `${FETCH_REFS_ITEM}${prefix}`,
@@ -86,6 +95,8 @@ export function useFetchRefsByPrefix(input: {
     /** Why the last fetch of this prefix failed; selecting the row again retries it. */
     failureMessage: failure !== undefined && failure.prefix === prefix ? failure.message : null,
     fetch,
+    /** Tells the server the user picked this branch, so the fetch that brought it is settled. */
+    reportPick,
   };
 }
 

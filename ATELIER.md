@@ -53,7 +53,8 @@ appears in the app version as `+atelier.<N>`.
 11. **[Remote branches for VCS plugins](./docs/user/vcs-plugins.md#operations).** A plugin with
     `fetchRemote` keeps its remote branches current in the background, on the Git fetch interval.
     One with `fetchRefs` adds **Fetch branches starting with "…"** to the ref pickers, so a branch
-    the checkout never fetched can still be picked as a base.
+    the checkout never fetched can still be picked as a base. One with `refForget` then forgets the
+    branches such a fetch brought that nobody picked.
 
 ### Plan mode
 
