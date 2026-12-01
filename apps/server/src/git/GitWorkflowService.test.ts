@@ -498,6 +498,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
                 }),
             }),
             Layer.mock(PluginChangeRequests)({
+              readsByNumber: () => false,
               handles: () => Effect.succeed(true),
               hostCreates: () => creates,
               host: () => Effect.sync(() => ({ provider, repository, creates })),

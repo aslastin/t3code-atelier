@@ -101,6 +101,7 @@ const PluginSvgFile = TrimmedNonEmptyString;
 export const HostPluginCommands = Schema.Struct({
   createChangeRequest: Schema.optionalKey(PluginArgv),
   findByBranch: Schema.optionalKey(PluginArgv),
+  findByNumber: Schema.optionalKey(PluginArgv),
 });
 export type HostPluginCommands = typeof HostPluginCommands.Type;
 export type HostPluginCommandName = keyof HostPluginCommands;
@@ -261,6 +262,22 @@ export const HostPluginCreateChangeRequestOutput = Schema.Struct({
 });
 export type HostPluginCreateChangeRequestOutput = typeof HostPluginCreateChangeRequestOutput.Type;
 
+const ISO_DATE_TIME =
+  /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+// `Date.parse` alone takes "0", and rolls February 30 over to March.
+const isIsoDateTime = (time: string) => {
+  const match = ISO_DATE_TIME.exec(time);
+  if (match === null || Number.isNaN(Date.parse(time))) return false;
+  const [year, month, day] = match.slice(1, 4).map(Number) as [number, number, number];
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return days !== undefined && day >= 1 && day <= days;
+};
+
+const PluginTime = Schema.String.check(Schema.makeFilter(isIsoDateTime));
+
+/** What `findByBranch` and `findByNumber` print. */
 export const HostPluginFindByBranchOutput = Schema.NullOr(
   Schema.Struct({
     number: PositiveInt,
@@ -279,22 +296,13 @@ export const HostPluginFindByBranchOutput = Schema.NullOr(
         }),
       ),
     ),
+    /** ISO 8601, null as absent. Without them, T3 Code takes the moment it first saw a state. */
+    updatedAt: Schema.optionalKey(Schema.NullOr(PluginTime)),
+    mergedAt: Schema.optionalKey(Schema.NullOr(PluginTime)),
+    closedAt: Schema.optionalKey(Schema.NullOr(PluginTime)),
   }),
 );
 export type HostPluginFindByBranchOutput = typeof HostPluginFindByBranchOutput.Type;
-
-const ISO_DATE_TIME =
-  /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
-
-// `Date.parse` alone takes "0", and rolls February 30 over to March.
-const isIsoDateTime = (time: string) => {
-  const match = ISO_DATE_TIME.exec(time);
-  if (match === null || Number.isNaN(Date.parse(time))) return false;
-  const [year, month, day] = match.slice(1, 4).map(Number) as [number, number, number];
-  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return days !== undefined && day >= 1 && day <= days;
-};
 
 export const VcsPluginCommitListOutput = Schema.Struct({
   commits: Schema.Array(
@@ -304,7 +312,7 @@ export const VcsPluginCommitListOutput = Schema.Struct({
       parent: Schema.optionalKey(TrimmedNonEmptyString),
       subject: Schema.String,
       /** ISO 8601, so the commit menu can say how long ago. */
-      time: Schema.String.check(Schema.makeFilter(isIsoDateTime)),
+      time: PluginTime,
     }),
   ),
 });

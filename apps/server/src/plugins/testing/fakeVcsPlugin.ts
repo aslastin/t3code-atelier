@@ -608,6 +608,8 @@ const dir = process.env.T3_PLUGIN_DIR ?? "";
 const store = path.join(dir, "changes.json");
 const read = () => (fs.existsSync(store) ? JSON.parse(fs.readFileSync(store, "utf8")) : {});
 const out = (value) => process.stdout.write(JSON.stringify(value));
+const printed = ({ number, url, state, title, base, files, updatedAt, mergedAt, closedAt }) =>
+  ({ number, url, state, title, base, files, updatedAt, mergedAt, closedAt });
 fs.appendFileSync(path.join(dir, "calls.log"), JSON.stringify([command, ...args]) + "\n");
 
 switch (command) {
@@ -639,9 +641,19 @@ switch (command) {
       const next = path.join(dir, name.toLowerCase() + "-on-find");
       if (fs.existsSync(next)) fs.renameSync(next, path.join(process.cwd(), ".kite", name));
     }
-    const own = read()[args[0]];
+    const record = read()[args[0]];
+    // A change request whose branch is gone is not found by it any more.
+    const own = record?.branchGone ? undefined : record;
     const found = own && fs.existsSync(lagging) ? JSON.parse(fs.readFileSync(lagging, "utf8")) : own;
-    out(found ? { number: found.number, url: found.url, state: found.state, title: found.title, base: found.base, files: found.files } : null);
+    out(found ? printed(found) : null);
+    break;
+  }
+  case "find-number": {
+    // A file named remote-on-find changes the repository's remote while the lookup runs.
+    const next = path.join(dir, "remote-on-find");
+    if (fs.existsSync(next)) fs.renameSync(next, path.join(process.cwd(), ".kite", "remote"));
+    const found = Object.values(read()).find((change) => change.number === Number(args[0]));
+    out(found ? printed(found) : null);
     break;
   }
   default:
@@ -658,6 +670,8 @@ export interface FakeHostPluginOptions {
   readonly changeRequestUrl?: string;
   /** Leaves `findByBranch` out, for a host that only creates. */
   readonly createOnly?: boolean;
+  /** Adds `findByNumber`. */
+  readonly findByNumber?: boolean;
   readonly extraManifest?: Record<string, unknown>;
 }
 
@@ -706,6 +720,7 @@ export function writeFakeHostPlugin(directory: string, options: FakeHostPluginOp
             "{repository}",
           ],
           ...(options.createOnly ? {} : { findByBranch: [perch, "find", "{remoteBranch}"] }),
+          ...(options.findByNumber ? { findByNumber: [perch, "find-number", "{number}"] } : {}),
         },
         ...options.extraManifest,
       },
@@ -741,10 +756,21 @@ export function setFakeChangeRequestState(
   state: "open" | "merged" | "closed",
   /** What the host then lists as changed. */
   files?: ReadonlyArray<{ path: string; additions: number; deletions: number }>,
+  /** The times the host then prints, as ISO 8601. */
+  times?: { updatedAt?: string; mergedAt?: string; closedAt?: string },
 ) {
   const store = NodePath.join(pluginDirectory, "changes.json");
   const changes = JSON.parse(NodeFS.readFileSync(store, "utf8"));
   changes[branch].state = state;
   if (files) changes[branch].files = files;
+  Object.assign(changes[branch], times);
+  NodeFS.writeFileSync(store, JSON.stringify(changes));
+}
+
+/** Makes `findByBranch` stop finding the change request of `branch`, as a removed branch does. */
+export function removeFakeChangeRequestBranch(pluginDirectory: string, branch: string) {
+  const store = NodePath.join(pluginDirectory, "changes.json");
+  const changes = JSON.parse(NodeFS.readFileSync(store, "utf8"));
+  changes[branch].branchGone = true;
   NodeFS.writeFileSync(store, JSON.stringify(changes));
 }

@@ -20,6 +20,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
@@ -35,6 +36,7 @@ import * as TerminalManager from "../terminal/Manager.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
+import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
 import { makeNoPullRequestRechecks } from "./noPullRequestRechecks.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -87,17 +89,26 @@ function pullRequestMatchesProject(
   );
 }
 
-// Atelier fork: a host plugin reports a pull request by its branch and without times, so no
-// lookup can settle its thread. A thread link's snapshot does, with the times T3 Code saw.
-function remembersHostPluginPullRequest(thread: {
-  readonly linkedPullRequest?: { readonly url: string } | null | undefined;
-  readonly branchPullRequest?: { readonly url: string } | null | undefined;
-}): boolean {
-  const reference = thread.linkedPullRequest ?? thread.branchPullRequest;
+// Atelier fork: a host plugin's pull request, which only its `findByNumber` reads by number.
+const isHostPluginPullRequest = (reference: { readonly url: string }) =>
+  sourceControlDefinitions.findByChangeRequestUrl(reference.url)?.changeRequestsOpenInBrowser ===
+  true;
+
+// One repository and number on two hosts are two pull requests, read by different commands.
+const hostKindOf = (reference: { readonly url: string }) =>
+  sourceControlDefinitions.findByChangeRequestUrl(reference.url)?.kind ?? null;
+
+// A project shell carries no repository identity here, so a host plugin's replacement is told by
+// the remembered pull request's repository.
+function sameRepository(left: string, right: string): boolean {
+  const a = sourceControlDefinitions.parseChangeRequestUrl(left)?.link;
+  const b = sourceControlDefinitions.parseChangeRequestUrl(right)?.link;
   return (
-    reference != null &&
-    sourceControlDefinitions.findByChangeRequestUrl(reference.url)?.changeRequestsOpenInBrowser ===
-      true
+    a !== undefined &&
+    b !== undefined &&
+    a.host === b.host &&
+    a.repository === b.repository &&
+    a.authority === b.authority
   );
 }
 
@@ -328,6 +339,9 @@ export const make = Effect.gen(function* () {
   const projectStore = yield* ProjectStore.ProjectStoreV2;
   const settingsService = yield* ServerSettings.ServerSettingsService;
   const git = yield* GitManager.GitManager;
+  const pluginChangeRequests = Option.getOrUndefined(
+    yield* Effect.serviceOption(PluginChangeRequests),
+  );
   const pullRequests = yield* PullRequestService.PullRequestService;
   const random = yield* SecureRandom.SecureRandom;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -342,7 +356,9 @@ export const make = Effect.gen(function* () {
     readonly projectId: string;
     readonly repository: string;
     readonly number: number;
-  }) => `${reference.projectId}\0${reference.repository.toLowerCase()}\0${reference.number}`;
+    readonly url: string;
+  }) =>
+    `${reference.projectId}\0${hostKindOf(reference)}\0${reference.repository.toLowerCase()}\0${reference.number}`;
   // A host can finish a merge minutes after the app's merge action and its refresh, and Azure's
   // updatedAt never moves while open, so pull requests stay on the fast cadence for a while after.
   // Sweeps that started before the pause fail the same check, so their reads record nothing.
@@ -456,7 +472,6 @@ export const make = Effect.gen(function* () {
     ))
       .filter((thread) => thread !== null)
       .filter((thread) => visibleThreadPullRequests(thread.pullRequests ?? []).length === 0)
-      .filter((thread) => !remembersHostPluginPullRequest(thread))
       .filter(
         (thread) =>
           thread.branch !== null ||
@@ -472,13 +487,20 @@ export const make = Effect.gen(function* () {
           if (project === undefined || thread.branch === null) return;
           // A worktree folder can outlive its .git, and git there fails with not_a_repository.
           // An unreadable .git keeps the worktree, so git fails there and the thread is skipped.
+          // Atelier fork: a VCS plugin's worktree has no .git, and is asked about itself too.
+          const worktreePath = thread.worktreePath;
           lookupCwdByThreadId.set(
             thread.id,
-            thread.worktreePath !== null &&
-              (yield* fileSystem
-                .exists(path.join(thread.worktreePath, ".git"))
-                .pipe(Effect.orElseSucceed(() => true)))
-              ? thread.worktreePath
+            worktreePath !== null &&
+              ((yield* fileSystem
+                .exists(path.join(worktreePath, ".git"))
+                .pipe(Effect.orElseSucceed(() => true))) ||
+                (pluginChangeRequests !== undefined &&
+                  (yield* fileSystem
+                    .exists(worktreePath)
+                    .pipe(Effect.orElseSucceed(() => false))) &&
+                  (yield* pluginChangeRequests.handles(worktreePath))))
+              ? worktreePath
               : project.workspaceRoot,
           );
         }),
@@ -498,6 +520,7 @@ export const make = Effect.gen(function* () {
         return JSON.stringify([
           "linked",
           reference.projectId,
+          hostKindOf(reference),
           reference.repository,
           reference.number,
           lookupCwdByThreadId.get(thread.id),
@@ -540,8 +563,11 @@ export const make = Effect.gen(function* () {
       const thread = group[0]!;
       const reference = thread.linkedPullRequest ?? thread.branchPullRequest;
       if (reference != null) {
+        const pluginHost = isHostPluginPullRequest(reference);
         // Only matching PR links settle from this merge event; unrelated links require fresh lookup.
+        // A built-in host's merge never names a plugin host's pull request.
         const matchesMerge =
+          !pluginHost &&
           mergedPullRequest !== null &&
           reference.projectId === mergedPullRequest.projectId &&
           reference.repository.toLowerCase() === mergedPullRequest.repository.toLowerCase() &&
@@ -556,20 +582,45 @@ export const make = Effect.gen(function* () {
         else if (!matchesMerge && quietOpenReadAt.has(readKey)) {
           return { state: "open", closedAt: null, mergedAt: null } satisfies SettlementPullRequest;
         }
+        // A plugin without `findByNumber`, or a project folder naming another repository,
+        // cannot read it: the thread's link snapshot settles it instead.
+        const pluginRead = pluginHost
+          ? yield* git.projectPluginPullRequest({
+              projectId: reference.projectId,
+              url: reference.url,
+            })
+          : null;
+        const pluginFound = pluginRead?.found ?? null;
+        // A plugin's command is a process, and a host may print no updatedAt to tell a quiet
+        // pull request by: one that does not settle its thread now is read quietly.
+        if (pluginHost && nowMs - quietPausedAtMs >= QUIET_SYNC_INTERVAL_MS)
+          quietOpenReadAt.set(readKey, nowMs);
+        if (
+          pluginHost &&
+          (pluginFound === null ||
+            !sourceControlDefinitions.isSameChangeRequest(reference.url, pluginFound.url))
+        )
+          return undefined;
         const summary = matchesMerge
           ? ({
               state: "merged",
               closedAt: null,
               mergedAt: mergedPullRequest.mergedAt,
             } satisfies SettlementPullRequest)
-          : yield* pullRequests.summary(
-              {
-                projectId: reference.projectId,
-                repository: reference.repository,
-                number: reference.number,
-              },
-              { recoverTransientFailure: false, bypassCache: shellClosed },
-            );
+          : pluginFound !== null
+            ? ({
+                state: pluginFound.state,
+                closedAt: pluginFound.closedAt ?? null,
+                mergedAt: pluginFound.mergedAt ?? null,
+              } satisfies SettlementPullRequest)
+            : yield* pullRequests.summary(
+                {
+                  projectId: reference.projectId,
+                  repository: reference.repository,
+                  number: reference.number,
+                },
+                { recoverTransientFailure: false, bypassCache: shellClosed },
+              );
         if (
           "updatedAt" in summary &&
           summary.state === "open" &&
@@ -593,8 +644,9 @@ export const make = Effect.gen(function* () {
           const project = projects.get(thread.projectId);
           if (
             current?.state === "open" &&
-            project !== undefined &&
-            pullRequestMatchesProject(current, project)
+            (pluginHost
+              ? sameRepository(current.url, reference.url)
+              : project !== undefined && pullRequestMatchesProject(current, project))
           ) {
             return current;
           }

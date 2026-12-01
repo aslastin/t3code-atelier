@@ -452,6 +452,14 @@ describe("chain selection and badge state", () => {
     expect(resolveThreadPullRequestChains(links).map((chain) => chain.layers)).toEqual(
       links.map((entry) => [entry]),
     );
+    // A host plugin's change request read by its number has no branch it could name: "?".
+    const unknown = [
+      link(4, { snapshot: snapshot({ headBranch: "?" }) }),
+      link(5, { snapshot: snapshot({ headBranch: "top", baseBranch: "?" }) }),
+    ];
+    expect(resolveThreadPullRequestChains(unknown).map((chain) => chain.layers)).toEqual(
+      unknown.map((entry) => [entry]),
+    );
   });
 });
 
