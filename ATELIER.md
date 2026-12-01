@@ -50,6 +50,10 @@ appears in the app version as `+atelier.<N>`.
 10. **Files panel entries.** Create, rename, and delete files and folders from the Files panel's
     menu, its header, or F2, typing names in the tree. Git and VCS plugins with `renamePath` record
     renames, so tracked files stay tracked, and open files and their unsaved edits follow them.
+11. **[Remote branches for VCS plugins](./docs/user/vcs-plugins.md#operations).** A plugin with
+    `fetchRemote` keeps its remote branches current in the background, on the Git fetch interval.
+    One with `fetchRefs` adds **Fetch branches starting with "…"** to the ref pickers, so a branch
+    the checkout never fetched can still be picked as a base.
 
 ### Plan mode
 
