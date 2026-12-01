@@ -109,6 +109,23 @@ describe("RefName", () => {
     expect(tail().style.translate).toBe("");
   });
 
+  it("drops the kept fit's slide when the search no longer keeps a path", async () => {
+    const name = "origin/users/averyverylongfoldername/NOVA-566-ConfigCleaningA";
+    const row = (query: string) => (
+      <div style={{ width: 240 }}>
+        <RefName name={name} remoteName="origin" query={query} />
+      </div>
+    );
+    await using screen = await render(row("averyverylongfoldername"));
+    const wrapper = () =>
+      screen.container.querySelector<HTMLElement>("[data-ref-name] > span:last-child")!;
+    await vi.waitFor(() => expect(wrapper().style.translate).not.toBe(""));
+
+    await screen.rerender(row("nova"));
+    expect(screen.container.querySelector("[data-kept]")).toBeNull();
+    expect(wrapper().style.translate).toBe("");
+  });
+
   it("collapses the folders the search typed, so the rows line up", async () => {
     const names = ["origin/users/alice/fix", "origin/users/alice/feature-search-improvements"];
     await using screen = await render(rows(names, "users/alice/f", true));

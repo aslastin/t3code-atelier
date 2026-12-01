@@ -130,7 +130,8 @@ function measureSlack(folder: HTMLElement): number | null {
   return Math.max(0, width - widthTo(fits));
 }
 
-// A kept path leaves the leaf "/…" and its middle-cut tail, or "/" and all of a short leaf.
+// A kept path leaves the leaf "/…" and its middle-cut tail, or "/" and all of a short leaf,
+// after any cut folder's "…".
 // Measuring it would cost a layout per row, so caps and digits count wide.
 function estimateWidthEm(text: string) {
   let em = 0;
@@ -177,7 +178,7 @@ export function RefName({
   const folderHead = folder.slice(0, -1);
   const shown = kept + folder + leaf;
   const tail = splitForMiddleTruncate(leaf)?.tail;
-  const leafRoom = tail === undefined ? `/${leaf}` : `/…${tail}`;
+  const leafRoom = `${folderHead ? "…" : ""}${tail === undefined ? `/${leaf}` : `/…${tail}`}`;
   const start = match?.start;
   const end = match?.end;
   useFit(keptRef, kept);
@@ -222,7 +223,11 @@ export function RefName({
         </span>
       ) : null}
       {kept || folderHead ? (
-        <span className="flex min-w-0 flex-1">
+        <span
+          // Keyed so a row that loses its kept path drops the kept fit's slide.
+          key={kept ? "kept" : "plain"}
+          className="flex min-w-0 flex-1"
+        >
           {folderHead ? (
             // Cut like MiddleTruncate's head: the next span carries the ellipsis, so it sits flush.
             <span
