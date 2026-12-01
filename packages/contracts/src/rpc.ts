@@ -455,6 +455,14 @@ import {
   ThreadTopicsSubscribeInput,
 } from "./threadTopics.ts";
 import {
+  ProjectCreateEntryInput,
+  ProjectDeleteEntryInput,
+  ProjectEntryError,
+  ProjectEntryResult,
+  ProjectRenameEntryInput,
+  ProjectRenameEntryResult,
+} from "./projectEntries.ts";
+import {
   PluginError,
   PluginIdInput,
   PluginImportInput,
@@ -729,6 +737,11 @@ export const WS_METHODS = {
   pluginsRemove: "plugins.remove",
   pluginsSetEnabled: "plugins.setEnabled",
   pluginsRecheck: "plugins.recheck",
+
+  // Atelier fork: Files panel entry actions.
+  projectsCreateEntry: "projects.createEntry",
+  projectsRenameEntry: "projects.renameEntry",
+  projectsDeleteEntry: "projects.deleteEntry",
 
   subscribeVcsStatus: "subscribeVcsStatus",
   subscribeVcsBranch: "subscribeVcsBranch",
@@ -1708,6 +1721,24 @@ const WsProjectsWriteFileRpc = Rpc.make(WS_METHODS.projectsWriteFile, {
   error: Schema.Union([ProjectWriteFileError, EnvironmentAuthorizationError]),
 });
 
+const WsProjectsCreateEntryRpc = Rpc.make(WS_METHODS.projectsCreateEntry, {
+  payload: ProjectCreateEntryInput,
+  success: ProjectEntryResult,
+  error: Schema.Union([ProjectEntryError, EnvironmentAuthorizationError]),
+});
+
+const WsProjectsRenameEntryRpc = Rpc.make(WS_METHODS.projectsRenameEntry, {
+  payload: ProjectRenameEntryInput,
+  success: ProjectRenameEntryResult,
+  error: Schema.Union([ProjectEntryError, EnvironmentAuthorizationError]),
+});
+
+const WsProjectsDeleteEntryRpc = Rpc.make(WS_METHODS.projectsDeleteEntry, {
+  payload: ProjectDeleteEntryInput,
+  success: ProjectEntryResult,
+  error: Schema.Union([ProjectEntryError, EnvironmentAuthorizationError]),
+});
+
 const WsProjectsRemovalPreviewRpc = Rpc.make(WS_METHODS.projectsRemovalPreview, {
   payload: Schema.Struct({}),
   success: Schema.Array(ProjectRemovalPreviewEntry),
@@ -2626,6 +2657,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsCreateNewRpc,
   WsProjectsCreateFromThreadRpc,
   WsProjectsWriteFileRpc,
+  WsProjectsCreateEntryRpc,
+  WsProjectsRenameEntryRpc,
+  WsProjectsDeleteEntryRpc,
   WsProjectsRemovalPreviewRpc,
   WsProjectsMutateRpc,
   WsShellOpenInEditorRpc,

@@ -258,4 +258,85 @@ describe("file save sessions", () => {
     await vi.runAllTimersAsync();
     expect(h.persist).not.toHaveBeenCalled();
   });
+  it("holds writes to a moving path until released, after the write already on its way", async () => {
+    using h = setup();
+    let finishWrite = () => {};
+    h.persist.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishWrite = () => resolve(AsyncResult.success(undefined));
+        }),
+    );
+    h.sessions.acquire(target, h.onPendingChange);
+    h.sessions.change(target, "first");
+    await vi.advanceTimersByTimeAsync(500);
+    let held = false;
+    const holding = h.sessions
+      .hold((saved) => saved.relativePath === "file.txt")
+      .then((release) => {
+        held = true;
+        return release;
+      });
+    h.sessions.change(target, "second");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(held).toBe(false);
+    finishWrite();
+    const release = await holding;
+    await vi.runAllTimersAsync();
+    expect(h.writes()).toEqual([[target, "first"]]);
+
+    h.state.unsaved = "second";
+    release();
+    await vi.runAllTimersAsync();
+    expect(h.writes()).toEqual([
+      [target, "first"],
+      [target, "second"],
+    ]);
+  });
+
+  it("writes a pending draft before a rename holds its file", async () => {
+    using h = setup();
+    h.sessions.acquire(target, h.onPendingChange);
+    h.sessions.change(target, "typed just before the rename");
+    const release = await h.sessions.hold((saved) => saved.relativePath === "file.txt", {
+      flush: true,
+    });
+    expect(h.writes()).toEqual([[target, "typed just before the rename"]]);
+    release();
+  });
+
+  it("writes an edit queued behind a write already on its way before a rename holds", async () => {
+    using h = setup();
+    let finishWrite = () => {};
+    h.persist.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishWrite = () => resolve(AsyncResult.success(undefined));
+        }),
+    );
+    h.sessions.acquire(target, h.onPendingChange);
+    h.sessions.change(target, "A");
+    await vi.advanceTimersByTimeAsync(500);
+    h.sessions.change(target, "AB");
+    const holding = h.sessions.hold((saved) => saved.relativePath === "file.txt", { flush: true });
+    finishWrite();
+    const release = await holding;
+    expect(h.writes()).toEqual([
+      [target, "A"],
+      [target, "AB"],
+    ]);
+    release();
+  });
+
+  it("discards a moved or deleted file's draft so no editor can write it back", async () => {
+    using h = setup();
+    const release = h.sessions.acquire(target, h.onPendingChange);
+    h.sessions.change(target, "draft");
+    h.sessions.discard((saved) => saved.relativePath === "file.txt");
+    expect(h.onPendingChange).toHaveBeenLastCalledWith("file.txt", false);
+    h.sessions.change(target, "typed into the old editor");
+    release();
+    await vi.runAllTimersAsync();
+    expect(h.persist).not.toHaveBeenCalled();
+  });
 });

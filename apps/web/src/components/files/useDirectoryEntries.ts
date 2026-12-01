@@ -186,10 +186,80 @@ export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
     }
   };
 
+  // Atelier fork: a Files panel action shows at once; the next listing of the folder confirms it.
+  const replaceListings = (next: Map<string, readonly ProjectEntry[]>) => {
+    listings.current = next;
+    setDirectories(next);
+  };
+  const moveLocally = (from: string, to: string, isFolder: boolean) => {
+    const within = (path: string, folder: string) =>
+      path === folder || path.startsWith(`${folder}/`);
+    const move = (path: string) => (within(path, from) ? `${to}${path.slice(from.length)}` : path);
+    const touched = (path: string) => within(path, from) || within(path, to);
+    // Moved folders, the renamed one included even if never read, count as read under the new
+    // name until the rename lands, so expanding one does not read a folder disk does not have yet.
+    // `refreshWithin` reads them once it has.
+    const moved = [
+      ...new Set([...listings.current.keys(), ...requested.current, ...(isFolder ? [from] : [])]),
+    ]
+      .filter((path) => within(path, from))
+      .map(move);
+    for (const set of [loaded.current, requested.current]) {
+      for (const path of set) if (touched(path)) set.delete(path);
+      for (const path of moved) set.add(path);
+    }
+    for (const [path, request] of requests.current) {
+      if (!touched(path)) continue;
+      detachedRequests.current.set(path, request);
+      requests.current.delete(path);
+      followUpRefreshes.current.delete(path);
+    }
+    setLoadingDirectories((previous) => new Set([...previous].filter((path) => !touched(path))));
+    setErrors((previous) => new Map([...previous].filter(([path]) => !touched(path))));
+    replaceListings(
+      new Map(
+        [...listings.current].map(([directory, children]) => [
+          move(directory),
+          children.map((entry) => ({ ...entry, path: move(entry.path) })),
+        ]),
+      ),
+    );
+  };
+  const refreshWithin = (folder: string) => {
+    for (const path of requested.current)
+      if (path === folder || path.startsWith(`${folder}/`)) void load(path, true);
+  };
+  const removeLocally = (path: string) => {
+    const parent = path.slice(0, Math.max(0, path.lastIndexOf("/")));
+    const children = listings.current.get(parent);
+    if (!children?.some((child) => child.path === path)) return;
+    replaceListings(
+      new Map(listings.current).set(
+        parent,
+        children.filter((child) => child.path !== path),
+      ),
+    );
+  };
+  const addLocally = (entry: ProjectEntry) => {
+    const parent = entry.path.slice(0, Math.max(0, entry.path.lastIndexOf("/")));
+    const children = listings.current.get(parent);
+    if (!children || children.some((child) => child.path === entry.path)) return;
+    replaceListings(new Map(listings.current).set(parent, [...children, entry]));
+  };
+
   return {
     entries,
     load,
     refresh,
+    moveLocally,
+    refreshWithin,
+    addLocally,
+    removeLocally,
+    isListed: (directoryPath: string) => listings.current.has(directoryPath),
+    isInListing: (path: string) =>
+      (listings.current.get(path.slice(0, Math.max(0, path.lastIndexOf("/")))) ?? []).some(
+        (entry) => entry.path === path,
+      ),
     isPending: pending > 0,
     loadingDirectories,
     treeWalkUnavailable,

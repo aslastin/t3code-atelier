@@ -52,6 +52,8 @@ export const VcsPluginCommands = Schema.Struct({
   commitDiff: Schema.optionalKey(PluginArgv),
   /** The revision the branch left `{baseRef}` at, for the unchanged lines around a change. */
   mergeBase: Schema.optionalKey(PluginArgv),
+  /** Renames a file or folder in the checkout, from the Files panel. */
+  renamePath: Schema.optionalKey(PluginArgv),
   /** Checks an existing ref out into a new worktree, to bring back one that was removed. */
   worktreeAttach: Schema.optionalKey(PluginArgv),
   worktreeList: Schema.optionalKey(PluginArgv),

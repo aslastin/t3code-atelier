@@ -3,6 +3,7 @@ import { GitPreparePullRequestThreadInput, GitRunStackedActionInput } from "./gi
 import {
   AuthAccessWriteScope,
   AuthEnvironmentMaintainScope,
+  AuthFilesystemWriteScope,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthPreviewOperateScope,
@@ -71,6 +72,10 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.pluginsRemove]: AuthEnvironmentMaintainScope,
   [WS_METHODS.pluginsSetEnabled]: AuthEnvironmentMaintainScope,
   [WS_METHODS.pluginsRecheck]: AuthEnvironmentMaintainScope,
+  // Atelier fork: Files panel entry actions write the workspace, as saving a file does.
+  [WS_METHODS.projectsCreateEntry]: AuthFilesystemWriteScope,
+  [WS_METHODS.projectsRenameEntry]: AuthFilesystemWriteScope,
+  [WS_METHODS.projectsDeleteEntry]: AuthFilesystemWriteScope,
   [WS_METHODS.worktreeSetupChooseFolder]: AuthOrchestrationOperateScope,
   [WS_METHODS.vcsPull]: AuthSourceControlWriteScope,
   [WS_METHODS.gitRunStackedAction]: AuthSourceControlWriteScope,

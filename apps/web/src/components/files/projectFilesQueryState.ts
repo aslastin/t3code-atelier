@@ -36,12 +36,37 @@ export function optimisticFileAtom(
 }
 
 // Dirty contents must survive a closed preview, including failed or unauthorized saves.
-const unsavedFileMounts = new Map<ReturnType<typeof optimisticFileAtom>, () => void>();
+const unsavedFileMounts = new Map<
+  ReturnType<typeof optimisticFileAtom>,
+  {
+    readonly unmount: () => void;
+    readonly environmentId: EnvironmentId;
+    readonly cwd: string;
+    readonly relativePath: string;
+  }
+>();
 
 function releaseUnsavedFile(atom: ReturnType<typeof optimisticFileAtom>): void {
-  const unmount = unsavedFileMounts.get(atom);
+  const mount = unsavedFileMounts.get(atom);
   unsavedFileMounts.delete(atom);
-  unmount?.();
+  mount?.unmount();
+}
+
+/** Atelier fork: workspace files with unsaved edits that `matches` picks, by relative path. */
+export function listUnsavedProjectFiles(
+  environmentId: EnvironmentId,
+  cwd: string,
+  matches: (relativePath: string) => boolean,
+): string[] {
+  return [...unsavedFileMounts.values()]
+    .filter(
+      (mount) =>
+        mount.environmentId === environmentId &&
+        mount.cwd === cwd &&
+        matches(mount.relativePath) &&
+        getUnsavedProjectFileQueryData(environmentId, cwd, mount.relativePath) !== null,
+    )
+    .map((mount) => mount.relativePath);
 }
 
 interface ProjectQueryState<A> {
@@ -91,7 +116,12 @@ export function setProjectFileQueryData(
 ): void {
   const atom = optimisticFileAtom(environmentId, cwd, relativePath);
   if (!unsavedFileMounts.has(atom)) {
-    unsavedFileMounts.set(atom, appAtomRegistry.mount(atom));
+    unsavedFileMounts.set(atom, {
+      unmount: appAtomRegistry.mount(atom),
+      environmentId,
+      cwd,
+      relativePath,
+    });
   }
   appAtomRegistry.set(atom, {
     saved: false,
