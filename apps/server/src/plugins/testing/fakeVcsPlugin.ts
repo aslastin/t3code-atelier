@@ -676,6 +676,10 @@ switch (command) {
       process.stderr.write("perch: it cannot be merged\n");
       process.exit(1);
     }
+    if (args[2] !== undefined && args[2] !== found.headSha) {
+      process.stderr.write("perch: the head is now " + found.headSha + "\n");
+      process.exit(1);
+    }
     // A file named merge-queues has Perch queue the merge instead of merging at once.
     if (fs.existsSync(path.join(dir, "merge-queues")))
       Object.assign(found, { mergeable: false, mergeBlockedReason: "Waiting in the merge queue" });
@@ -757,7 +761,7 @@ export function writeFakeHostPlugin(directory: string, options: FakeHostPluginOp
           ...(options.actions
             ? {
                 markReady: [perch, "ready", "{number}"],
-                mergeChangeRequest: [perch, "merge", "{number}", "{method}"],
+                mergeChangeRequest: [perch, "merge", "{number}", "{method}", "{headSha}"],
               }
             : {}),
         },

@@ -221,10 +221,16 @@ export function makePluginPullRequestProvider(input: {
             number: request.number,
             action,
             method: request.mergeMethod,
+            // A command that takes {headSha} has the host refuse a head pushed after this read.
+            headSha: found.headSha,
           })
           .pipe(Effect.mapError(fromPlugin("runAction")));
       }
-      const context = yield* input.resolveContext(request.cwd);
+      // With findByNumber, Ready checks the repository too; a ready-only plugin has no read.
+      const context =
+        instance.findByNumber === null
+          ? yield* input.resolveContext(request.cwd)
+          : (yield* read("runAction", request)).context;
       if (context === null)
         return yield* failure("runAction", `This folder's repository is not on ${label}.`);
       yield* instance

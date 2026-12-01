@@ -397,7 +397,7 @@ such as `github`, or another installed plugin's.
 | `findByBranch`        | `{remoteBranch}`                                               | `{ "number", "url", "state": "open" \| "merged" \| "closed", "title"?, "base"?, "files"?, "updatedAt"?, "mergedAt"?, "closedAt"?, "draft"?, "mergeable"?, "mergeBlockedReason"?, "headSha"? }` for the branch, or `null`. |
 | `findByNumber`        | `{number}`                                                     | What `findByBranch` prints, for pull request `{number}` in any state, or `null` when the host has none by that number.                                                                                                    |
 | `markReady`           | `{number}`                                                     | Nothing. Marks a draft ready for review.                                                                                                                                                                                  |
-| `mergeChangeRequest`  | `{number}`, `{method}`                                         | Nothing. Merges with one of `merge.methods`, or has the host merge it once it can. Needs `merge` and `findByNumber`.                                                                                                      |
+| `mergeChangeRequest`  | `{number}`, `{method}`, `{headSha}`?                           | Nothing. Merges with one of `merge.methods`, or has the host merge it once it can. Needs `merge` and `findByNumber`.                                                                                                      |
 
 `createChangeRequest` and `findByBranch` run in the thread's worktree, or in the project folder
 when the thread has none, and `findByNumber` runs in the project folder. All three are optional:
@@ -434,9 +434,9 @@ first finds already merged or closed is not linked. When the host prints no time
 a close, T3 Code takes the moment it first saw one on a linked pull request. Then a pull
 request you link that T3 Code first reads already merged or closed does not settle its thread,
 as one merged before it was linked does not; one T3 Code found open or created settles it. On a Git repository, **Delete merged worktrees**
-removes a worktree whose branch is in the default branch, or whose merged pull request's
-`headSha` is the worktree's commit: print `headSha` for a merged pull request too, or a squash
-or rebase merge is not recognized there.
+removes a worktree whose branch is in the default branch, or whose pull request from the
+worktree's branch was merged into the default branch with `headSha` the worktree's commit: print
+`headSha` for a merged pull request too, or a squash or rebase merge is not recognized there.
 
 `markReady` and `mergeChangeRequest` give the thread's pull request row the **Ready** and
 **Merge** buttons built-in hosts have there, and the same actions among the quick actions shown
@@ -448,7 +448,9 @@ instead. Right before merging, T3 Code reads the pull request again with `findBy
 refuses to merge a draft or one no longer mergeable. A host that merges later rather than at
 once can keep printing `mergeable: false` with a reason such as "Waiting in the merge queue"
 until it has. An agent's merge names the head commit it expects, which T3 Code compares with
-`headSha`: without it, agents cannot merge on the host. After either action, T3 Code reads the
+`headSha`: without it, agents cannot merge on the host. Give the command `{headSha}`, the head
+that last read printed, if the host can refuse to merge another one: a commit pushed between
+that read and the merge is otherwise merged too. After either action, T3 Code reads the
 pull request again at once, so the row shows the new state.
 
 For a VCS plugin's repository, **Create PR** pushes the branch when it has unpushed work, then

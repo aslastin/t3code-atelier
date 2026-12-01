@@ -89,6 +89,8 @@ export interface HostPluginDriverInstance extends SourceControlDriverInstance {
     readonly number: number;
     readonly action: HostPluginAction;
     readonly method?: PullRequestMergeMethod | undefined;
+    /** The head the last read printed, for a merge command that takes `{headSha}`. */
+    readonly headSha?: string | undefined;
   }) => Effect.Effect<void, SourceControlProviderError>;
 }
 
@@ -431,6 +433,7 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
             ...groupsOf(request.context),
             number: String(request.number),
             ...(method === undefined ? {} : { method }),
+            ...(request.headSha === undefined ? {} : { headSha: request.headSha }),
           },
           timeoutMs: null,
         })

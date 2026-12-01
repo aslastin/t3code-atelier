@@ -640,17 +640,18 @@ describe("host plugins", () => {
           ),
           "The head is now c0ffee41",
         );
-        assert.include(
-          yield* detail(provider.runAction({ ...ref, repository: "other", action: "merge" })),
-          "not other's",
-        );
+        for (const action of ["merge", "ready"] as const)
+          assert.include(
+            yield* detail(provider.runAction({ ...ref, repository: "other", action })),
+            "not other's",
+          );
         yield* provider.runAction({
           ...ref,
           action: "merge",
           mergeMethod: "squash",
           expectedHeadSha: "C0FFEE4",
         });
-        assert.deepStrictEqual(calls(), ['["ready","41"]', '["merge","41","squash"]']);
+        assert.deepStrictEqual(calls(), ['["ready","41"]', '["merge","41","squash","c0ffee41"]']);
         assert.strictEqual((yield* provider.getChangeRequestSummary!(ref)).state, "merged");
       }),
     ),

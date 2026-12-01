@@ -63,7 +63,7 @@ export const COMMAND_PLACEHOLDERS: Readonly<Record<ManifestCommandName, Readonly
   findByBranch: ["remoteBranch"],
   findByNumber: ["number"],
   markReady: ["number"],
-  mergeChangeRequest: ["number", "method"],
+  mergeChangeRequest: ["number", "method", "headSha"],
 };
 
 const STRATEGY_COMMANDS: Readonly<
