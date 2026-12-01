@@ -1675,7 +1675,7 @@ describe("ManifestVcsDriver", () => {
 
         // A committed file the checkpoint deleted, where it saved a file, is the VCS's to bring back.
         {
-          const { checkpoints, repository, kite, restore } = yield* scenario();
+          const { checkpoints, repository, restore } = yield* scenario();
           NodeFS.rmSync(`${repository}/sub`, { recursive: true });
           NodeFS.writeFileSync(`${repository}/sub`, "file\n");
           yield* checkpoints.captureCheckpoint(restore("0"));
@@ -1686,7 +1686,6 @@ describe("ManifestVcsDriver", () => {
           assert.isTrue(yield* checkpoints.verifyRestorable!(restore("0")));
           assert.isTrue(yield* checkpoints.restoreCheckpoint(restore("0")));
           assert.strictEqual(NodeFS.readFileSync(`${repository}/sub`, "utf8"), "file\n");
-          void kite;
         }
 
         // Two spellings of one path on a case-insensitive disk are not guessed between.
@@ -1700,6 +1699,10 @@ describe("ManifestVcsDriver", () => {
           moveKiteRevision(repository, "base-2", {});
           bothRoots(kite, repository, (root) => NodeFS.renameSync(`${root}/App`, `${root}/app`));
           assert.include(yield* refusal("0"), "differ only in case");
+          // Unless the rewind restores neither, as in a nested scope.
+          assert.isTrue(
+            yield* checkpoints.verifyRestorable!({ ...restore("0"), excludePaths: ["App", "app"] }),
+          );
         }
 
         // A path the staging area cannot be told about, one per line, is never left staged.

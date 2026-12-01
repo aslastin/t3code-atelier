@@ -422,6 +422,22 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
   });
 
   /** Bytes of `file` at `revision`, or null when the plugin says it does not exist there. */
+  /** Whether `file` is at `revision`, read without keeping its bytes. */
+  const isCommitted = (location: Location, cwd: string, revision: string, file: string) =>
+    runner
+      .run("readFile", {
+        cwd,
+        values: { repositoryRoot: location.root, revision, path: file },
+        timeoutMs: CHECKPOINT_TIMEOUT_MS,
+        maxOutputBytes: 1,
+        reportFailures: false,
+        onStdoutChunk: () => {},
+      })
+      .pipe(
+        Effect.as(true),
+        Effect.orElseSucceed(() => false),
+      );
+
   const readBaseFile = Effect.fn("pluginCheckpoints.readBaseFile")(function* (
     location: Location,
     cwd: string,
@@ -867,8 +883,10 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     return output.files;
   });
 
-  /** As Git's rewind resets the index, a VCS with a staging area returns it for `paths`. */
-  // Run from the root: the rewind may have removed the folder the project was opened in.
+  /**
+   * As Git's rewind resets the index, a VCS with a staging area returns it for `paths`. From the
+   * root, as the paths are the repository's.
+   */
   const unstage = Effect.fn("pluginCheckpoints.unstage")(function* (
     location: Location,
     paths: ReadonlyArray<string>,
@@ -1486,19 +1504,14 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
         });
         return refused;
       }
-      // On a case-insensitive disk two such paths are one file, which scopes and nested scopes
-      // would each read differently.
-      const spellings = new Map<string, string>();
-      for (const file of listed.success) {
-        const folded = file.path.toLowerCase();
-        const other = spellings.get(folded);
-        if (other !== undefined && other !== file.path)
-          return {
-            problem: `${moved} in ${other} and ${file.path}, which differ only in case, so its files cannot be restored safely.`,
-          } as const;
-        spellings.set(folded, file.path);
-      }
       between = listed.success.filter((file) => kept(file.path));
+      // On a case-insensitive disk two such paths are one file.
+      const spellings = new Map(between.map((file) => [file.path.toLowerCase(), file.path]));
+      const twin = between.find((file) => spellings.get(file.path.toLowerCase()) !== file.path);
+      if (twin !== undefined)
+        return {
+          problem: `${moved} in ${twin.path} and ${spellings.get(twin.path.toLowerCase())}, which differ only in case, so its files cannot be restored safely.`,
+        } as const;
       if (between.length > REVISION_FILES_MAX)
         return {
           problem: `${moved} in ${between.length.toLocaleString("en-US")} files, more than the ${REVISION_FILES_MAX} a rewind restores, so its files cannot be restored.`,
@@ -1569,24 +1582,28 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       ...remove.filter((file) => moved.has(file)),
       ...overlay,
     ];
+    const unreported = (file: string) =>
+      ({
+        problem: `${file} is now a folder holding files ${runner.label} does not report, so it cannot be restored.`,
+      }) as const;
+    // In a folder the checkpoint deleted whole, a file the checkout still commits unchanged is
+    // the VCS's to bring back; an ignored one is not, and only reading it tells them apart.
+    const committedCheck: Array<{ readonly file: string; readonly inside: string }> = [];
     for (const file of overwritten) {
       for (const inside of yield* listFiles(location, file)) {
         if (inside === file || reported(inside) || !kept(inside)) continue;
-        // In a folder the checkpoint deleted whole, a file the checkout still commits unchanged
-        // is the VCS's to bring back.
-        if (
-          ancestors(inside).some((folder) => deletedByTarget.has(folder)) &&
-          !moved.has(inside) &&
-          (yield* readBaseFile(location, cwd, current.revision, inside).pipe(
-            Effect.orElseSucceed(() => null),
-          )) !== null
-        )
-          continue;
-        return {
-          problem: `${file} is now a folder holding files ${runner.label} does not report, so it cannot be restored.`,
-        } as const;
+        if (ancestors(inside).some((folder) => deletedByTarget.has(folder)) && !moved.has(inside))
+          committedCheck.push({ file, inside });
+        else return unreported(file);
       }
     }
+    const committed = yield* Effect.forEach(
+      committedCheck,
+      ({ inside }) => isCommitted(location, cwd, current.revision, inside),
+      { concurrency: BASE_READ_CONCURRENCY },
+    );
+    const uncommitted = committedCheck.find((_, index) => !committed[index]);
+    if (uncommitted !== undefined) return unreported(uncommitted.file);
     // Writing a file below a file now in the way takes that file: only one the VCS reports, or
     // one the restore removes anyway.
     const removals = new Set([...deletedByTarget, ...remove]);
