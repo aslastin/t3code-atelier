@@ -1,4 +1,10 @@
-import { type ComponentProps, type RefObject, useLayoutEffect, useRef } from "react";
+import {
+  type ComponentProps,
+  type CSSProperties,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+} from "react";
 
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
@@ -39,7 +45,8 @@ function highlightMatch(root: HTMLElement, shown: string, start: number, end: nu
 }
 
 // Folders queued in one commit or resize delivery fit together, as MiddleTruncate's heads do:
-// all reads, then all writes. The writes only clip and translate, so they cause no layout.
+// all reads, then all writes. The writes clip and translate, which cause no layout; only a row
+// whose leaf is cut either way relayouts, once, to widen its folder.
 const pendingFits = new Set<HTMLElement>();
 
 function scheduleFit(folder: HTMLElement) {
@@ -53,9 +60,13 @@ function fitPendingFolders() {
   const fits = folders.map((folder) =>
     folder.hasAttribute("data-kept") ? measureStartCut(folder) : measureSlack(folder),
   );
+  const wides = folders.map(
+    (folder) => !folder.hasAttribute("data-kept") && leafIsCutAnyway(folder),
+  );
   folders.forEach((folder, index) => {
     const fit = fits[index] ?? null;
     const kept = folder.hasAttribute("data-kept");
+    if (!kept) folder.nextElementSibling?.toggleAttribute("data-wide", wides[index]);
     const text = kept ? (folder.lastElementChild as HTMLElement) : folder;
     const hidden = typeof fit === "number" ? 0 : (fit?.hidden ?? 0);
     const slide = typeof fit === "number" ? fit : (fit?.gap ?? 0);
@@ -70,6 +81,23 @@ function fitPendingFolders() {
     const rest = folder.nextElementSibling;
     if (rest instanceof HTMLElement) rest.style.translate = translate;
   });
+}
+
+// A leaf too long for the row even beside the folder's 1rem is middle-cut either way, so the
+// folder gets a fair share instead. Text widths do not depend on the boxes, so this is stable.
+function leafIsCutAnyway(folder: HTMLElement) {
+  const rest = folder.nextElementSibling;
+  const box = folder.parentElement;
+  if (!(rest instanceof HTMLElement) || box === null) return false;
+  const range = document.createRange();
+  const walker = document.createTreeWalker(rest, NodeFilter.SHOW_TEXT);
+  let width = 0;
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    range.selectNodeContents(node);
+    width += range.getBoundingClientRect().width;
+  }
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  return width > box.clientWidth - rem;
 }
 
 // A kept path too wide for its room spills out of its start, behind a leading ellipsis. Its
@@ -241,13 +269,20 @@ export function RefName({
             </span>
           ) : null}
           <span
-            // Keyed so a leaf that loses its cut folder drops the fit's translate.
-            key={folderHead ? "cut" : "whole"}
+            // Keyed so a leaf that loses its cut folder drops the fit's translate, and so the leaf
+            // refits from scratch when a collapse ends: a cut leaf's own "…" would keep it cut.
+            key={folderHead ? (collapsed ? "collapsed" : "cut") : "whole"}
             className={cn(
               "flex min-w-0 shrink-0 peer-data-overflow:before:text-muted-foreground peer-data-overflow:before:content-['…']",
-              // A kept path already starts the row, so the rest of the folder may fold away.
-              kept ? "max-w-full" : "max-w-[calc(100%-(--spacing(4)))]",
+              // A kept path already starts the row, so the rest of the folder may fold away. A folder
+              // after a collapse, or beside a leaf cut either way, gets a fair share of the row.
+              kept
+                ? "max-w-full"
+                : collapsed
+                  ? "max-w-[calc(100%-max(1rem,min(40%,var(--folder-room))))]"
+                  : "max-w-[calc(100%-(--spacing(4)))] data-wide:max-w-[calc(100%-max(1rem,min(40%,var(--folder-room))))]",
             )}
+            style={{ "--folder-room": `${estimateWidthEm(`${folderHead}…`)}em` } as CSSProperties}
           >
             <span className="text-muted-foreground">/</span>
             <MiddleTruncate ref={leafRef} value={leaf} showTitle={false} />
