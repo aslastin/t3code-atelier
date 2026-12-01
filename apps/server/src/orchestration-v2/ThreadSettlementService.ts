@@ -644,10 +644,11 @@ export const make = Effect.gen(function* () {
         const cwd = lookupCwdByThreadId.get(thread.id);
         if (summary.state !== "open" && thread.branch !== null && cwd !== undefined) {
           if (!(yield* wouldSettle(group, terminal))) return undefined;
-          const current = yield* git.branchPullRequest(
-            { cwd, branch: thread.branch },
-            { refresh: true },
-          );
+          // A Git worktree may hold the project as a subfolder without a .git of its own, and
+          // only the thread's own checkout knows its branch's replacement.
+          const current = pluginHost
+            ? yield* git.threadBranchPullRequest(thread.id, { refresh: true })
+            : yield* git.branchPullRequest({ cwd, branch: thread.branch }, { refresh: true });
           const project = projects.get(thread.projectId);
           if (
             current?.state === "open" &&
