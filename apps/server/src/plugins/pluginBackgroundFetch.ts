@@ -1,8 +1,8 @@
 import * as Clock from "effect/Clock";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Fiber from "effect/Fiber";
 import * as Semaphore from "effect/Semaphore";
 
 import * as VcsProcess from "../vcs/VcsProcess.ts";
@@ -20,10 +20,11 @@ const MAX_REPOSITORIES = 2_048;
 const CONCURRENT_FETCHES = 2;
 
 // Monotonic, so a wall-clock change neither stretches a status read's wait nor skips an interval.
-const nowMillis = Effect.map(Clock.monotonicTimeNanos, (nanos) => Number(nanos / 1_000_000n));
+const nowMillis = Effect.map(Clock.monotonicTimeNanos, (nanos) => Number(nanos) / 1_000_000);
 
 interface RepositoryFetch {
-  running: Fiber.Fiber<void> | null;
+  /** Set before the fetch is forked and cleared after its end is recorded, so no poll races it. */
+  running: Deferred.Deferred<void> | null;
   /** Until when status reads wait for the running fetch, however many join it. */
   waitUntil: number;
   endedAt: number;
@@ -46,7 +47,7 @@ export const makePluginBackgroundFetch = Effect.gen(function* () {
       running: null,
       waitUntil: 0,
       endedAt: Number.NEGATIVE_INFINITY,
-      retryAt: 0,
+      retryAt: Number.NEGATIVE_INFINITY,
       failures: 0,
     };
     repositories.delete(root);
@@ -70,30 +71,34 @@ export const makePluginBackgroundFetch = Effect.gen(function* () {
     // at once.
     if (now < state.endedAt + Duration.toMillis(interval) || now < state.retryAt) return null;
     if (!(yield* fetching.takeIfAvailable(1))) return null;
+    const done = Deferred.makeUnsafe<void>();
+    state.running = done;
     state.waitUntil = now + Duration.toMillis(STATUS_WAIT);
-    state.running = yield* Effect.exit(
-      fetch.pipe(Effect.provideService(VcsProcess.Background, true)),
-    ).pipe(
+    yield* Effect.exit(fetch.pipe(Effect.provideService(VcsProcess.Background, true))).pipe(
       Effect.ensuring(fetching.release(1)),
       Effect.flatMap((exit) =>
         Effect.gen(function* () {
-          state.running = null;
           const ended = yield* nowMillis;
           state.endedAt = ended;
           if (Exit.isSuccess(exit)) {
             state.failures = 0;
-            state.retryAt = 0;
-            return;
+            state.retryAt = Number.NEGATIVE_INFINITY;
+          } else {
+            state.failures += 1;
+            state.retryAt =
+              ended +
+              Math.min(
+                FAILURE_BASE_COOLDOWN_MS * 2 ** (state.failures - 1),
+                FAILURE_MAX_COOLDOWN_MS,
+              );
           }
-          state.failures += 1;
-          state.retryAt =
-            ended +
-            Math.min(FAILURE_BASE_COOLDOWN_MS * 2 ** (state.failures - 1), FAILURE_MAX_COOLDOWN_MS);
-          yield* Effect.logWarning("Background VCS plugin fetch failed", exit.cause);
+          state.running = null;
+          Deferred.doneUnsafe(done, Exit.void);
+          if (Exit.isFailure(exit))
+            yield* Effect.logWarning("Background VCS plugin fetch failed", exit.cause);
         }),
       ),
-      // Not started until it is recorded, so a fetch that ends at once still clears its slot.
-      Effect.forkIn(scope, { startImmediately: false }),
+      Effect.forkIn(scope),
     );
     return state;
   });
@@ -108,9 +113,9 @@ export const makePluginBackgroundFetch = Effect.gen(function* () {
     const state = yield* starting.withPermits(1)(
       Effect.uninterruptible(start(root, interval, fetch)),
     );
-    const fiber = state?.running ?? null;
-    if (state === null || fiber === null) return;
+    const done = state?.running ?? null;
+    if (state === null || done === null) return;
     const wait = state.waitUntil - (yield* nowMillis);
-    if (wait > 0) yield* Fiber.await(fiber).pipe(Effect.timeoutOption(Duration.millis(wait)));
+    if (wait > 0) yield* Deferred.await(done).pipe(Effect.timeoutOption(Duration.millis(wait)));
   });
 });

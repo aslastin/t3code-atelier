@@ -1,4 +1,5 @@
 import { assert, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -117,6 +118,49 @@ it.effect("keeps a status read's five seconds when the wall clock goes back", ()
     yield* TestClock.adjust(Duration.seconds(2));
     assert.isDefined(second.pollUnsafe());
     yield* Deferred.succeed(release, undefined);
+  }),
+);
+
+it.effect("starts no second fetch while the first one records its end, and frees it after", () =>
+  Effect.gen(function* () {
+    const clock = yield* Clock.Clock;
+    const paused = yield* Deferred.make<void>();
+    const resume = yield* Deferred.make<void>();
+    let fetchFiber: Fiber.Fiber<unknown, unknown> | undefined;
+    // The fetch's own fiber reading the clock after it ran is it recording its end; it waits there.
+    const gated = new Proxy(clock, {
+      get: (target, key) =>
+        key === "monotonicTimeNanos"
+          ? Effect.suspend(() =>
+              fetchFiber !== undefined && Fiber.getCurrent() === fetchFiber
+                ? Deferred.succeed(paused, undefined).pipe(
+                    Effect.andThen(Deferred.await(resume)),
+                    Effect.andThen(target.monotonicTimeNanos),
+                  )
+                : target.monotonicTimeNanos,
+            )
+          : Reflect.get(target, key, target),
+    });
+    const run = yield* makePluginBackgroundFetch;
+    let calls = 0;
+    const fetch = Effect.sync(() => {
+      calls++;
+      fetchFiber = Fiber.getCurrent();
+    });
+    const poll = run("/repo", interval, fetch).pipe(Effect.provideService(Clock.Clock, gated));
+    const first = yield* Effect.forkChild(poll);
+    yield* Deferred.await(paused);
+    const second = yield* Effect.forkChild(poll);
+    // Lets the second poll run its start before the first fetch goes on.
+    yield* TestClock.adjust(Duration.zero);
+    yield* Deferred.succeed(resume, undefined);
+    yield* Fiber.join(first);
+    yield* Fiber.join(second);
+    assert.equal(calls, 1);
+    // Once it has ended, the next interval fetches again: the finished fetch is not left running.
+    yield* TestClock.adjust(interval);
+    yield* poll;
+    assert.equal(calls, 2);
   }),
 );
 
