@@ -54,6 +54,10 @@ appears in the app version as `+atelier.<N>`.
     `fetchRemote` keeps its remote branches current in the background, on the Git fetch interval.
     One with `fetchRefs` adds **Fetch branches starting with "…"** to the ref pickers, so a branch
     the checkout never fetched can still be picked as a base.
+12. **Readable long branch names.** Ref pickers start each name with its path and cut the end of
+    its folder first, so the last segment stays whole. A search underlines its match, keeps the
+    matched folder in view, and folds folders typed from the start of the name into `…`, so the
+    rest of each name lines up.
 
 ### Plan mode
 
