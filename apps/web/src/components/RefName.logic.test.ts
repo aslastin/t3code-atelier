@@ -18,6 +18,7 @@ describe("findRefNameMatch", () => {
     ["origin/users/alice/fix-login", " Alice/Fix ", { start: 13, end: 22 }],
     // The pickers also match the search sanitized as a new ref name.
     ["users/alice/fix-login", "fix login", { start: 12, end: 21 }],
+    ["fix/long-folder/fix-login", "fix", { start: 16, end: 19 }],
     ["main", "", null],
     ["main", "dev", null],
     // Lowercasing İ adds a code unit, so offsets would point past the match.
