@@ -84,6 +84,7 @@ import { MiddleTruncate } from "./ui/middle-truncate";
 import { closeOpenPopups } from "./ui/open-popups";
 import { PickerRowContent } from "./ui/picker-row-content";
 import { BranchPicker, BranchPickerRefItem } from "./BranchPicker";
+import { collapsesRefFolders } from "./RefName.logic";
 import { FetchRefsPickerItem, useFetchRefsByPrefix } from "./FetchRefsPickerItem";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 
@@ -374,6 +375,10 @@ export function BranchToolbarBranchSelector({
             fetchRefsItemValue,
           }),
         );
+  const collapseFolders = collapsesRefFolders(
+    filteredBranchPickerItems.flatMap((itemValue) => branchByName.get(itemValue) ?? []),
+    branchQuery,
+  );
   const hasNextPage =
     branchRefState.data?.nextCursor !== null && branchRefState.data?.nextCursor !== undefined;
   const isFetchingNextPage = branchRefState.isFetchingNextPage;
@@ -918,6 +923,8 @@ export function BranchToolbarBranchSelector({
         projectCwd={activeProjectCwd}
         index={index}
         value={itemValue}
+        query={branchQuery}
+        collapse={collapseFolders}
         disabled={
           !canUpdateThreadBranch ||
           (!canWriteSourceControl &&

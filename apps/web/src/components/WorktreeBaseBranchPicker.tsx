@@ -16,6 +16,7 @@ import {
   sanitizeNewRefName,
   shouldIncludeBranchPickerItem,
 } from "./BranchToolbar.logic";
+import { collapsesRefFolders } from "./RefName.logic";
 import { MiddleTruncate } from "./ui/middle-truncate";
 import { Button } from "./ui/button";
 import { ComboboxTrigger } from "./ui/combobox";
@@ -117,6 +118,7 @@ export function WorktreeBaseBranchPicker({
       .filter((branch) => !excludedRefs?.includes(branch.name))
       .map((branch) => [branch.name, branch]),
   );
+  const collapseFolders = collapsesRefFolders([...branchByName.values()], query);
   const items = [...branchByName.keys(), ...(fetchRefsItemValue ? [fetchRefsItemValue] : [])];
   const normalizedQuery = trimAsciiWhitespace(query).toLowerCase();
   const filteredItems = items.filter((itemValue) =>
@@ -193,6 +195,8 @@ export function WorktreeBaseBranchPicker({
             branch={branch}
             projectCwd={cwd}
             index={index}
+            query={query}
+            collapse={collapseFolders}
             onClick={() => {
               onValueChange(branch.name);
               handleOpenChange(false);

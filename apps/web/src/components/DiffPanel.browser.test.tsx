@@ -499,7 +499,8 @@ it("selects the first matching base ref on Enter after searching", async () => {
   await userEvent.click(screen.getByRole("combobox", { name: /Change comparison target/ }));
   const searchInput = page.getByPlaceholder("Search refs...");
   await userEvent.type(searchInput, "orphan");
-  await expect.element(page.getByRole("option", { name: /origin\/orphan/ })).toBeVisible();
+  // Atelier fork: a row draws its folder and last segment apart, so it is found by its text.
+  await expect.element(page.getByRole("option").filter({ hasText: "origin/orphan" })).toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect.element(searchInput).not.toBeInTheDocument();
   const key = scopedThreadKey(context.threadRef);
