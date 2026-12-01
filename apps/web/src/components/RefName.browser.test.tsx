@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../test/render";
+import { BranchNameTooltip } from "./BranchNameTooltip";
 import { RefName } from "./RefName";
 
 import "~/index.css";
@@ -62,5 +64,28 @@ describe("RefName", () => {
 
     await screen.rerender(rows([LONG], ""));
     expect(ranges()).toEqual([]);
+  });
+
+  it.each([
+    { name: LONG, opens: true },
+    { name: "users/alice/fix", opens: false },
+  ])("shows the full name of $name on hover: $opens", async ({ name, opens }) => {
+    await using screen = await render(
+      <div style={{ width: 240 }}>
+        <BranchNameTooltip name={<span data-testid="full">{name}</span>}>
+          <RefName name={name} data-testid="row" />
+        </BranchNameTooltip>
+      </div>,
+    );
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("row").element().querySelector("[data-overflow]") !== null).toBe(
+        opens,
+      ),
+    );
+
+    await userEvent.hover(screen.getByTestId("row"));
+
+    if (opens) await expect.element(page.getByTestId("full")).toBeVisible();
+    else expect(page.getByTestId("full").query()).toBeNull();
   });
 });

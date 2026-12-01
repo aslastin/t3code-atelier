@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { type ComponentProps, useLayoutEffect, useRef } from "react";
 
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
@@ -105,12 +105,9 @@ export function RefName({
   name,
   query = "",
   className,
-}: {
-  name: string;
-  query?: string;
-  className?: string;
-}) {
-  const rootRef = useRef<HTMLSpanElement>(null);
+  ...props
+}: Omit<ComponentProps<"span">, "children"> & { name: string; query?: string }) {
+  const leafRef = useRef<HTMLSpanElement>(null);
   const folderRef = useRef<HTMLSpanElement>(null);
   const { folder, leaf } = splitRefName(name);
   const match = findRefNameMatch(name, query);
@@ -126,7 +123,8 @@ export function RefName({
   }, [folder]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the match's range with the CSS highlight registry
   useLayoutEffect(() => {
-    const root = rootRef.current;
+    // The root's own ref belongs to the caller, such as a tooltip trigger.
+    const root = leafRef.current?.parentElement ?? null;
     if (root === null || start === undefined || end === undefined) return;
     const range = highlightMatch(root, name, start, end);
     return () => {
@@ -134,7 +132,7 @@ export function RefName({
     };
   }, [name, start, end]);
   return (
-    <span ref={rootRef} className={cn("flex min-w-0 overflow-hidden whitespace-pre", className)}>
+    <span {...props} className={cn("flex min-w-0 overflow-hidden whitespace-pre", className)}>
       {folder ? (
         // Justified to the end, an overflowing folder spills out of its start.
         <span
@@ -154,6 +152,7 @@ export function RefName({
       <MiddleTruncate
         // Keyed so a leaf that loses its folder drops the folder fit's translate.
         key={folder ? "leaf" : "whole"}
+        ref={leafRef}
         value={leaf}
         showTitle={false}
         className={cn("shrink-0", folder && "max-w-[calc(100%-(--spacing(4)))]")}
