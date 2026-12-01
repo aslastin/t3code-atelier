@@ -65,6 +65,8 @@ export const VcsPluginCommands = Schema.Struct({
   readFile: Schema.optionalKey(PluginArgv),
   /** Files that differ between two revisions, so `changed-files` snapshots on each compare. */
   revisionFiles: Schema.optionalKey(PluginArgv),
+  /** Returns the staging area to the revision for the listed paths, after a rewind. */
+  unstage: Schema.optionalKey(PluginArgv),
   /** The repository's remotes, which a host plugin's `remotes.match` claims it by. */
   remoteList: Schema.optionalKey(PluginArgv),
 });

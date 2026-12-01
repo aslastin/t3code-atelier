@@ -422,6 +422,22 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
   });
 
   /** Bytes of `file` at `revision`, or null when the plugin says it does not exist there. */
+  /** Whether `file` is at `revision`, read without keeping its bytes. */
+  const isCommitted = (location: Location, cwd: string, revision: string, file: string) =>
+    runner
+      .run("readFile", {
+        cwd,
+        values: { repositoryRoot: location.root, revision, path: file },
+        timeoutMs: CHECKPOINT_TIMEOUT_MS,
+        maxOutputBytes: 1,
+        reportFailures: false,
+        onStdoutChunk: () => {},
+      })
+      .pipe(
+        Effect.as(true),
+        Effect.orElseSucceed(() => false),
+      );
+
   const readBaseFile = Effect.fn("pluginCheckpoints.readBaseFile")(function* (
     location: Location,
     cwd: string,
@@ -867,6 +883,32 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     return output.files;
   });
 
+  /**
+   * As Git's rewind resets the index, a VCS with a staging area returns it for `paths`. From the
+   * root, as the paths are the repository's.
+   */
+  const unstage = Effect.fn("pluginCheckpoints.unstage")(function* (
+    location: Location,
+    paths: ReadonlyArray<string>,
+  ) {
+    if (paths.length === 0 || !runner.has("unstage")) return;
+    yield* Effect.acquireUseRelease(
+      Effect.sync(() => path.join(location.shadow, `t3-paths-${NodeCrypto.randomUUID()}`)),
+      (pathsFile) =>
+        fs.writeFileString(pathsFile, [...new Set(paths)].join("\n")).pipe(
+          Effect.mapError(storageError("pluginCheckpoints.unstage", location.root)),
+          Effect.andThen(
+            runner.run("unstage", {
+              cwd: location.root,
+              values: { repositoryRoot: location.root, pathsFile },
+              timeoutMs: CHECKPOINT_TIMEOUT_MS,
+            }),
+          ),
+        ),
+      (file) => fs.remove(file, { force: true }).pipe(Effect.ignore),
+    );
+  });
+
   /** Modes of the files among `paths` that a shadow commit holds; folders are not files. */
   const savedFiles = Effect.fnUntraced(function* (
     location: Location,
@@ -1107,12 +1149,31 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       ),
     );
 
+  /** Whether `file` is there, gone, or cannot be looked at. */
+  const lookup = Effect.fnUntraced(function* (location: Location, file: string) {
+    const absolute = path.join(location.root, file);
+    if (Option.isSome(yield* fs.readLink(absolute).pipe(Effect.option))) return "present" as const;
+    const info = yield* fs.stat(absolute).pipe(Effect.result);
+    if (info._tag === "Success") return "present" as const;
+    if (info.failure.reason._tag === "NotFound") return "absent" as const;
+    // Below a file, the path is gone too; below a folder, something else stopped the look.
+    for (const folder of ancestors(file)) {
+      const parent = yield* fs.stat(path.join(location.root, folder)).pipe(Effect.option);
+      if (Option.isSome(parent))
+        return parent.value.type === "Directory" ? ("unreadable" as const) : ("absent" as const);
+    }
+    return "unreadable" as const;
+  });
+
   const removePath = (location: Location, file: string) =>
     refuseLinkedParent(location, file).pipe(
-      Effect.andThen(
-        fs
-          .remove(path.join(location.root, file), { recursive: true, force: true })
-          .pipe(Effect.mapError(storageError("pluginCheckpoints.restore", location.root))),
+      Effect.andThen(lookup(location, file)),
+      Effect.flatMap((found) =>
+        found === "absent"
+          ? Effect.void
+          : fs
+              .remove(path.join(location.root, file), { recursive: true, force: true })
+              .pipe(Effect.mapError(storageError("pluginCheckpoints.restore", location.root))),
       ),
     );
 
@@ -1306,12 +1367,21 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       readonly remove: ReadonlyArray<string>;
       /** Repositories of their own now where the checkpoint has a file. */
       readonly replaced?: ReadonlyArray<string>;
+      /** What `unstage` is given, when not every path written or removed. */
+      readonly reset?: ReadonlyArray<string>;
     },
     excludes: ReadonlyArray<string>,
   ) {
     const replaced = change.replaced?.[0];
     if (replaced !== undefined)
       return `${replaced} is now a repository of its own, so the checkpoint's file there cannot be restored.`;
+    if (runner.has("unstage")) {
+      const broken = (change.reset ?? [...change.write, ...change.remove]).find((file) =>
+        /[\r\n]/.test(file),
+      );
+      if (broken !== undefined)
+        return `${runner.label} takes one path per line, so ${broken}, whose name has a line break, cannot be restored.`;
+    }
     const known = new Map<string, boolean>();
     const devices = new Map<string, bigint | null>();
     for (const file of [...change.write, ...change.remove]) {
@@ -1323,6 +1393,10 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       const repository = yield* enclosingRepository(location, file, known);
       if (repository !== undefined)
         return `${repository} is now a repository of its own, so ${file} cannot be restored inside it.`;
+    }
+    for (const file of [...change.write, ...change.remove]) {
+      if ((yield* lookup(location, file)) === "unreadable")
+        return `${file} cannot be looked at, so it cannot be restored.`;
     }
     for (const file of change.write) {
       if (excludes.some((exclude) => exclude.startsWith(`${file}/`)))
@@ -1345,8 +1419,15 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     const nested = yield* nestedRepositories(location, file);
     if (nested === null || nested.includes(file)) return;
     const kept = [...excludes, ...nested];
-    if (!kept.some((exclude) => exclude.startsWith(`${file}/`)))
-      return yield* removePath(location, file);
+    if (!kept.some((exclude) => exclude.startsWith(`${file}/`))) {
+      if (file !== location.scope) return yield* removePath(location, file);
+      // The project's own folder stays, emptied: the agent and the VCS run in it.
+      const entries = yield* fs
+        .readDirectory(path.join(location.root, file))
+        .pipe(Effect.mapError(storageError("pluginCheckpoints.restore", location.root)));
+      for (const entry of entries) yield* removePath(location, `${file}/${entry}`);
+      return;
+    }
     for (const entry of yield* listFiles(location, file)) {
       if (inScope(entry, "", kept)) yield* removePath(location, entry);
     }
@@ -1398,51 +1479,313 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     excludes: ReadonlyArray<string>,
   ) {
     const current = yield* changedFiles(location, cwd, excludes);
-    if (current.revision !== target.baseRevision)
-      return {
-        problem: `The ${runner.label} revision changed since this checkpoint, so its files cannot be restored.`,
-      } as const;
     const kept = (file: string) => inScope(file, location.scope, excludes);
+    // As Git restores a commit's files onto any HEAD: what the revision move changed goes back
+    // too, pulled files included, and the commits stay.
+    let between: ReadonlyArray<RevisionFile> = [];
+    if (current.revision !== target.baseRevision) {
+      const moved = `The ${runner.label} revision changed since this checkpoint`;
+      const refused = { problem: `${moved}, so its files cannot be restored.` } as const;
+      if (!runner.has("revisionFiles")) return refused;
+      const listed = yield* revisionFiles(
+        location,
+        cwd,
+        target.baseRevision!,
+        current.revision,
+      ).pipe(Effect.result);
+      if (listed._tag === "Failure") {
+        if (listed.failure._tag === "VcsProcessOutputLimitError")
+          return {
+            problem: `${moved} in more files than the ${REVISION_FILES_MAX} a rewind restores, so its files cannot be restored.`,
+          } as const;
+        yield* Effect.logWarning("VCS plugin revision files failed", {
+          plugin: runner.label,
+          error: listed.failure,
+        });
+        return refused;
+      }
+      between = listed.success.filter((file) => kept(file.path));
+      // On a case-insensitive disk two such paths are one file.
+      const spellings = new Map(between.map((file) => [file.path.toLowerCase(), file.path]));
+      const twin = between.find((file) => spellings.get(file.path.toLowerCase()) !== file.path);
+      if (twin !== undefined)
+        return {
+          problem: `${moved} in ${twin.path} and ${spellings.get(twin.path.toLowerCase())}, which differ only in case, so its files cannot be restored safely.`,
+        } as const;
+      if (between.length > REVISION_FILES_MAX)
+        return {
+          problem: `${moved} in ${between.length.toLocaleString("en-US")} files, more than the ${REVISION_FILES_MAX} a rewind restores, so its files cannot be restored.`,
+        } as const;
+    }
     const overlay = (yield* listTreeFiles(location, target.revision)).filter(kept);
+    const overlaySet = new Set(overlay);
     const targetFiles = (target.files ?? []).filter((file) => kept(file.path));
     const targetPaths = new Set(targetFiles.map((file) => file.path));
-    // Paths the checkpoint left at their base state that changed since.
-    const reverted = current.files.filter((file) => !targetPaths.has(file.path));
-    const baseFiles = reverted.filter((file) => file.status !== "added");
-    // A deleted file whose path is now a folder: only files the VCS reports may go with it.
+    const moved = new Map(between.map((file) => [file.path, file]));
+    // A file replaced by a new folder can be listed twice, deleted and added: it existed.
+    const changed = new Map<string, ChangedFile>();
+    for (const file of current.files)
+      if (file.status !== "added" || !changed.has(file.path)) changed.set(file.path, file);
+    // Paths the checkpoint left at their base state that changed since go back to it. One inside
+    // a path the checkpoint saved is the checkpoint's: kept only where its copy has it.
+    const remove: string[] = [];
+    const baseFiles: Array<{ readonly path: string; readonly mode: RevisionFile["fromMode"] }> = [];
+    for (const file of new Set([...changed.keys(), ...moved.keys()])) {
+      if (targetPaths.has(file)) continue;
+      if (ancestors(file).some((folder) => targetPaths.has(folder))) {
+        if (!overlaySet.has(file)) remove.push(file);
+        continue;
+      }
+      // The revision move says whether the path existed at the checkpoint's base; elsewhere both
+      // revisions agree, and the checkout's change tells.
+      const change = moved.get(file);
+      const local = changed.get(file);
+      if ((change?.status ?? local!.status) === "added") {
+        remove.push(file);
+        continue;
+      }
+      // Without a mode at the base, a link a pull deleted would come back as a file.
+      if (change !== undefined && change.fromMode === undefined)
+        return {
+          problem: `${runner.label} does not give the mode ${file} had at this checkpoint's revision, so it cannot be restored.`,
+        } as const;
+      const mode =
+        change !== undefined
+          ? change.fromMode
+          : local!.symlink === true
+            ? "120000"
+            : local!.executable === undefined
+              ? undefined
+              : local!.executable
+                ? "100755"
+                : "100644";
+      baseFiles.push({ path: file, mode });
+    }
+    // A deleted file whose path is now a folder: only files the VCS reports may go with it,
+    // the ones the revision move brought included. A file the checkpoint deleted existed at its
+    // base, and one the move left alone is still committed.
+    const deletedByTarget = new Set(
+      targetFiles.filter((file) => file.status === "deleted").map((file) => file.path),
+    );
     const reported = (file: string) =>
+      (moved.get(file)?.status ?? "deleted") !== "deleted" ||
+      (deletedByTarget.has(file) && !moved.has(file)) ||
       current.files.some(
-        (changed) =>
-          changed.status !== "deleted" &&
-          (file === changed.path || file.startsWith(`${changed.path}/`)),
+        (local) =>
+          local.status !== "deleted" && (file === local.path || file.startsWith(`${local.path}/`)),
       );
     // Removing a deleted file's path, or writing a file there, takes the folder now there with
     // it: only files the VCS reports may go, since no snapshot saved the others.
     const overwritten = [
       ...targetFiles.filter((file) => file.status === "deleted").map((file) => file.path),
       ...baseFiles.map((file) => file.path),
+      ...remove.filter((file) => moved.has(file)),
       ...overlay,
     ];
+    const unreported = (file: string) =>
+      ({
+        problem: `${file} is now a folder holding files ${runner.label} does not report, so it cannot be restored.`,
+      }) as const;
+    // In a folder the checkpoint deleted whole, a file the checkout still commits unchanged is
+    // the VCS's to bring back; an ignored one is not, and only reading it tells them apart.
+    const committedCheck: Array<{ readonly file: string; readonly inside: string }> = [];
     for (const file of overwritten) {
       for (const inside of yield* listFiles(location, file)) {
-        if (inside !== file && !reported(inside) && kept(inside))
+        if (inside === file || reported(inside) || !kept(inside)) continue;
+        if (ancestors(inside).some((folder) => deletedByTarget.has(folder)) && !moved.has(inside))
+          committedCheck.push({ file, inside });
+        else return unreported(file);
+      }
+    }
+    const committed = yield* Effect.forEach(
+      committedCheck,
+      ({ inside }) => isCommitted(location, cwd, current.revision, inside),
+      { concurrency: BASE_READ_CONCURRENCY },
+    );
+    const uncommitted = committedCheck.find((_, index) => !committed[index]);
+    if (uncommitted !== undefined) return unreported(uncommitted.file);
+    // Writing a file below a file now in the way takes that file: only one the VCS reports, or
+    // one the restore removes anyway.
+    const removals = new Set([...deletedByTarget, ...remove]);
+    for (const file of [...baseFiles.map((entry) => entry.path), ...overlay]) {
+      for (const folder of ancestors(file)) {
+        if (reported(folder) || [folder, ...ancestors(folder)].some((entry) => removals.has(entry)))
+          continue;
+        const info = yield* fs.stat(path.join(location.root, folder)).pipe(Effect.option);
+        if (Option.isSome(info) && info.value.type !== "Directory")
           return {
-            problem: `${file} is now a folder holding files ${runner.label} does not report, so it cannot be restored.`,
+            problem: `${folder} is now a file ${runner.label} does not report, so ${file} cannot be restored inside it.`,
           } as const;
       }
     }
-    const problem = yield* restoreProblem(
-      location,
-      {
-        write: [...baseFiles.map((file) => file.path), ...overlay],
-        remove: [
-          ...targetFiles.filter((file) => file.status === "deleted"),
-          ...reverted.filter((file) => file.status === "added"),
-        ].map((file) => file.path),
-      },
-      excludes,
+    const write = [...baseFiles.map((file) => file.path), ...overlay];
+    const removed = [
+      ...targetFiles.filter((file) => file.status === "deleted").map((file) => file.path),
+      ...remove,
+    ];
+    // A folder reset whole would reach a nested scope's staged files: its own go one by one.
+    const deletedWhole = new Set(
+      [...current.files, ...targetFiles]
+        .filter((file) => file.status === "deleted")
+        .map((file) => file.path),
     );
-    return { problem, current, overlay, targetFiles, targetPaths, reverted, baseFiles } as const;
+    const reset: string[] = [];
+    for (const file of new Set([...targetPaths, ...write, ...removed])) {
+      if (!excludes.some((exclude) => exclude.startsWith(`${file}/`))) {
+        reset.push(file);
+        continue;
+      }
+      // Its files gone from disk cannot be listed, so a deletion staged among them would stay.
+      if (runner.has("unstage") && deletedWhole.has(file))
+        return {
+          problem: `${runner.label} reports ${file} deleted as a whole around a nested folder with its own checkpoints, so what is staged in it cannot be reset.`,
+        } as const;
+      reset.push(...(yield* listFiles(location, file)).filter(kept));
+    }
+    const problem = yield* restoreProblem(location, { write, remove: removed, reset }, excludes);
+    return {
+      problem,
+      current,
+      overlay,
+      overlaySet,
+      targetFiles,
+      targetPaths,
+      remove,
+      baseFiles,
+      reset,
+    } as const;
+  });
+
+  /**
+   * Every base file of a plan, read before anything changes; a missing one refuses. A restore
+   * keeps each in a file of `into`, so the bytes are never all held at once; a check keeps none.
+   */
+  const readBaseFiles = Effect.fn("pluginCheckpoints.readBaseFiles")(function* (
+    location: Location,
+    cwd: string,
+    revision: string,
+    files: ReadonlyArray<{ readonly path: string; readonly mode: RevisionFile["fromMode"] }>,
+    into: string | undefined,
+  ) {
+    const kept = new Map<string, string>();
+    const linkTarget = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    yield* Effect.forEach(
+      files,
+      (file, index) =>
+        Effect.gen(function* () {
+          const bytes = yield* readBaseFile(location, cwd, revision, file.path);
+          // A path that existed at the base must read back.
+          if (bytes === null)
+            return yield* unsupported(
+              "restoreCheckpoint",
+              `${runner.label} could not read ${file.path} at its base revision.`,
+            );
+          // A link is made from text: a target that is not UTF-8 would point elsewhere.
+          if (file.mode === "120000")
+            yield* Effect.try({
+              try: () => linkTarget.decode(bytes),
+              catch: () =>
+                unsupported(
+                  "restoreCheckpoint",
+                  `The link ${file.path} points to a name that is not UTF-8, so it cannot be restored.`,
+                ),
+            });
+          if (into === undefined) return;
+          const copy = path.join(into, String(index));
+          yield* fs
+            .writeFile(copy, bytes)
+            .pipe(Effect.mapError(storageError("pluginCheckpoints.readBaseFiles", location.root)));
+          kept.set(file.path, copy);
+        }),
+      { concurrency: BASE_READ_CONCURRENCY, discard: true },
+    );
+    return kept;
+  });
+
+  const restoreChangedFiles = Effect.fnUntraced(function* (
+    location: Location,
+    cwd: string,
+    target: CheckpointRecord,
+    excludes: ReadonlyArray<string>,
+    staging: string,
+  ) {
+    const plan = yield* changedFilesPlan(location, cwd, target, excludes);
+    if (plan.problem !== undefined) return yield* unsupported("restoreCheckpoint", plan.problem);
+    const copies = yield* readBaseFiles(
+      location,
+      cwd,
+      target.baseRevision!,
+      plan.baseFiles,
+      staging,
+    );
+    for (const file of plan.targetFiles) {
+      if (file.status === "deleted") yield* removeKeeping(location, file.path, excludes);
+    }
+    const enclosure = new Map<string, boolean>();
+    for (const file of plan.current.files) {
+      // A folder the checkpoint added may have gained files since. One inside another
+      // repository or a mount is that one's, whatever an older checkpoint recorded.
+      if (
+        plan.targetPaths.has(file.path) &&
+        file.status === "added" &&
+        !(yield* enclosedByNested(location, file.path, enclosure))
+      ) {
+        const nested = (yield* nestedRepositories(location, file.path)) ?? [file.path];
+        for (const extra of yield* listFiles(location, file.path)) {
+          if (
+            !plan.overlaySet.has(extra) &&
+            inScope(extra, location.scope, [...excludes, ...nested])
+          )
+            yield* removePath(location, extra);
+        }
+      }
+    }
+    for (const file of plan.remove) yield* removeKeeping(location, file, excludes);
+    for (const file of plan.baseFiles) {
+      const destination = path.join(location.root, file.path);
+      const copy = copies.get(file.path)!;
+      // Replaced, not written through: the path may now be a link to another file. A regular
+      // file keeps its mode, such as the executable bit.
+      const previous = yield* fs.stat(destination).pipe(Effect.option);
+      const isLink = Option.isSome(yield* fs.readLink(destination).pipe(Effect.option));
+      yield* removePath(location, file.path);
+      yield* fs.makeDirectory(path.dirname(destination), { recursive: true }).pipe(
+        Effect.andThen(
+          file.mode === "120000"
+            ? fs
+                .readFile(copy)
+                .pipe(
+                  Effect.flatMap((bytes) =>
+                    fs.symlink(
+                      new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes),
+                      destination,
+                    ),
+                  ),
+                )
+            : fs.copyFile(copy, destination).pipe(
+                Effect.andThen(fs.stat(destination)),
+                Effect.flatMap((info) => {
+                  // The mode the VCS recorded wins; without one, the file keeps the mode it had.
+                  const kept =
+                    Option.isSome(previous) && !isLink && previous.value.type === "File"
+                      ? previous.value.mode
+                      : info.mode;
+                  const mode =
+                    file.mode === "100755"
+                      ? kept | 0o111
+                      : file.mode === "100644"
+                        ? kept & ~0o111
+                        : kept;
+                  return mode === info.mode ? Effect.void : fs.chmod(destination, mode);
+                }),
+              ),
+        ),
+        Effect.mapError(storageError("pluginCheckpoints.restore", location.root)),
+      );
+    }
+    yield* checkoutFrom(location, target.revision, plan.overlay);
+    yield* unstage(location, plan.reset);
+    return true;
   });
 
   const restoreCheckpoint: VcsCheckpointOps["restoreCheckpoint"] = Effect.fn(
@@ -1477,80 +1820,16 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       if (problem !== undefined) return yield* unsupported("restoreCheckpoint", problem);
       for (const file of plan.remove) yield* removePath(location, file);
       yield* checkoutFrom(location, target.revision, plan.write);
+      yield* unstage(location, [...plan.write, ...plan.remove]);
       return true;
     }
-    const plan = yield* changedFilesPlan(location, input.cwd, target, excludes);
-    if (plan.problem !== undefined) return yield* unsupported("restoreCheckpoint", plan.problem);
-    // Every base file reads back before anything is changed.
-    const baseBytes = new Map<string, Uint8Array>();
-    for (const file of plan.baseFiles) {
-      const bytes = yield* readBaseFile(location, input.cwd, target.baseRevision!, file.path);
-      // A modified or deleted path existed at its base, so no answer is a failed read.
-      if (bytes === null)
-        return yield* unsupported(
-          "restoreCheckpoint",
-          `${runner.label} could not read ${file.path} at its base revision.`,
-        );
-      baseBytes.set(file.path, bytes);
-    }
-    const overlaySet = new Set(plan.overlay);
-    for (const file of plan.targetFiles) {
-      if (file.status === "deleted") yield* removeKeeping(location, file.path, excludes);
-    }
-    const enclosure = new Map<string, boolean>();
-    for (const file of plan.current.files) {
-      // A folder the checkpoint added may have gained files since. One inside another
-      // repository or a mount is that one's, whatever an older checkpoint recorded.
-      if (
-        plan.targetPaths.has(file.path) &&
-        file.status === "added" &&
-        !(yield* enclosedByNested(location, file.path, enclosure))
-      ) {
-        const nested = (yield* nestedRepositories(location, file.path)) ?? [file.path];
-        for (const extra of yield* listFiles(location, file.path)) {
-          if (!overlaySet.has(extra) && inScope(extra, location.scope, [...excludes, ...nested]))
-            yield* removePath(location, extra);
-        }
-      }
-    }
-    for (const file of plan.reverted) {
-      if (file.status === "added") yield* removeKeeping(location, file.path, excludes);
-    }
-    for (const file of plan.baseFiles) {
-      const destination = path.join(location.root, file.path);
-      const bytes = baseBytes.get(file.path)!;
-      // Replaced, not written through: the path may now be a link to another file. A regular
-      // file keeps its mode, such as the executable bit.
-      const previous = yield* fs.stat(destination).pipe(Effect.option);
-      const isLink = Option.isSome(yield* fs.readLink(destination).pipe(Effect.option));
-      yield* removePath(location, file.path);
-      yield* fs.makeDirectory(path.dirname(destination), { recursive: true }).pipe(
-        Effect.andThen(
-          file.symlink === true
-            ? fs.symlink(new TextDecoder().decode(bytes), destination)
-            : fs.writeFile(destination, bytes).pipe(
-                Effect.andThen(fs.stat(destination)),
-                Effect.flatMap((info) => {
-                  // The mode the VCS recorded wins; without one, the file keeps the mode it had.
-                  const kept =
-                    Option.isSome(previous) && !isLink && previous.value.type === "File"
-                      ? previous.value.mode
-                      : info.mode;
-                  const mode =
-                    file.executable === true
-                      ? kept | 0o111
-                      : file.executable === false
-                        ? kept & ~0o111
-                        : kept;
-                  return mode === info.mode ? Effect.void : fs.chmod(destination, mode);
-                }),
-              ),
-        ),
-        Effect.mapError(storageError("pluginCheckpoints.restore", location.root)),
-      );
-    }
-    yield* checkoutFrom(location, target.revision, plan.overlay);
-    return true;
+    return yield* Effect.acquireUseRelease(
+      fs
+        .makeTempDirectory({ directory: location.shadow, prefix: "t3-restore-" })
+        .pipe(Effect.mapError(storageError("pluginCheckpoints.restore", location.root))),
+      (staging) => restoreChangedFiles(location, input.cwd, target, excludes, staging),
+      (staging) => fs.remove(staging, { recursive: true, force: true }).pipe(Effect.ignore),
+    );
   });
 
   /** Whether a folder of `entry`'s path below the root, not `entry` itself, is a link. */
@@ -1623,23 +1902,34 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       Effect.orElseSucceed(() => false),
     );
     if (!stored) return false;
-    // The same refusals as the restore, before the conversation is rewound.
+    // The same refusals as the restore, with their reasons, before the conversation is rewound.
     if (record.strategy === "full") {
       const plan = yield* fullPlan(location, record, excludes).pipe(Effect.option);
       if (Option.isNone(plan)) return false;
-      return (yield* restoreProblem(location, plan.value, excludes)) === undefined;
+      const problem = yield* restoreProblem(location, plan.value, excludes);
+      if (problem !== undefined) return yield* unsupported("restoreCheckpoint", problem);
+      return true;
     }
-    // Changed-files files restore only onto the base revision they were taken from, and the
-    // paths left at their base must still read back from the plugin.
-    const plan = yield* changedFilesPlan(location, input.cwd, record, excludes).pipe(Effect.option);
-    if (Option.isNone(plan) || plan.value.problem !== undefined) return false;
-    for (const file of plan.value.baseFiles) {
-      const bytes = yield* readBaseFile(location, input.cwd, record.baseRevision!, file.path).pipe(
-        Effect.orElseSucceed(() => null),
+    // The paths going back to their base must still read back from the plugin. A refusal keeps
+    // its reason; any other failure only says the checkpoint cannot be restored.
+    const refusal = <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) =>
+      effect.pipe(
+        Effect.catchIf(
+          (error) => error._tag !== "VcsUnsupportedOperationError",
+          () => Effect.succeed(false as const),
+        ),
       );
-      if (bytes === null) return false;
-    }
-    return true;
+    const plan = yield* changedFilesPlan(location, input.cwd, record, excludes).pipe(refusal);
+    if (plan === false) return false;
+    if (plan.problem !== undefined) return yield* unsupported("restoreCheckpoint", plan.problem);
+    const read = yield* readBaseFiles(
+      location,
+      input.cwd,
+      record.baseRevision!,
+      plan.baseFiles,
+      undefined,
+    ).pipe(refusal);
+    return read !== false;
   });
 
   const deleteCheckpointRefs: VcsCheckpointOps["deleteCheckpointRefs"] = Effect.fn(
