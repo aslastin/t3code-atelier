@@ -156,7 +156,10 @@ export interface VcsCheckpointOps {
   readonly restoreCheckpoint: (
     input: VcsRestoreCheckpointInput,
   ) => Effect.Effect<boolean, VcsError>;
-  /** Atelier fork: whether a restore would succeed now; `hasCheckpointRef` when absent. */
+  /**
+   * Atelier fork: whether a restore would succeed now; `hasCheckpointRef` when absent. A refusal
+   * with a reason for the user fails with `VcsUnsupportedOperationError`.
+   */
   readonly verifyRestorable?: (
     input: Omit<VcsRestoreCheckpointInput, "fallbackToHead">,
   ) => Effect.Effect<boolean, VcsError>;

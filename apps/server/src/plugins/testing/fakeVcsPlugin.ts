@@ -78,8 +78,18 @@ const changes = () => {
     } else if (!sameContents(path.join(root, file), path.join(base, file)))
       files.push({ path: file, status: "modified", ...executable(file) });
   }
+  // A test lists, in .kite/deleted-folders, folders Kite reports deleted as one entry.
+  const foldersFile = path.join(kite, "deleted-folders");
+  const folders = fs.existsSync(foldersFile)
+    ? fs.readFileSync(foldersFile, "utf8").split("\n").filter(Boolean)
+    : [];
+  for (const folder of folders) files.push({ path: folder, status: "deleted" });
   for (const file of baseFiles)
-    if (!work.has(file)) files.push({ path: file, status: "deleted", ...executable(file) });
+    if (!work.has(file) && !folders.some((folder) => file.startsWith(folder + "/")))
+      files.push({ path: file, status: "deleted", ...executable(file) });
+  // A test lists deletions first, as a VCS may.
+  if (fs.existsSync(path.join(kite, "deletions-first")))
+    files.sort((a, b) => Number(a.status !== "deleted") - Number(b.status !== "deleted"));
   return files;
 };
 const copyTree = (from, to) => {
@@ -422,7 +432,7 @@ switch (command) {
     // lstat: a link whose target is gone still exists.
     if (!target || !fs.lstatSync(target, { throwIfNoEntry: false })) fail("no such file");
     process.stdout.write(
-      fs.lstatSync(target).isSymbolicLink() ? fs.readlinkSync(target) : fs.readFileSync(target),
+      fs.lstatSync(target).isSymbolicLink() ? fs.readlinkSync(target, "buffer") : fs.readFileSync(target),
     );
     break;
   }
@@ -444,7 +454,7 @@ switch (command) {
     };
     const bytes = (dir, file) =>
       mode(dir, file) === "120000"
-        ? Buffer.from(fs.readlinkSync(path.join(dir, file)))
+        ? fs.readlinkSync(path.join(dir, file), "buffer")
         : fs.readFileSync(path.join(dir, file));
     const files = [];
     for (const file of [...new Set([...before, ...after])].sort()) {
@@ -452,17 +462,29 @@ switch (command) {
       const is = after.has(file);
       if (was && is && mode(from, file) === mode(to, file) && bytes(from, file).equals(bytes(to, file)))
         continue;
-      // Modes are optional; like a plugin saving lookups, Kite leaves them out for external files.
+      // A test leaves modes out of external files, as a plugin saving lookups on a long list may.
       const shown = !external.includes(file);
+      const modes = shown || !fs.existsSync(path.join(kite, "no-modes"));
       files.push({
         path: file,
         status: !was ? "added" : !is ? "deleted" : "modified",
-        ...(was && shown ? { fromMode: mode(from, file) } : {}),
-        ...(is && shown ? { toMode: mode(to, file) } : {}),
+        ...(was && modes ? { fromMode: mode(from, file) } : {}),
+        ...(is && modes ? { toMode: mode(to, file) } : {}),
         ...(shown ? {} : { external: true }),
       });
     }
     out({ files });
+    break;
+  }
+  // Kite's staging area is .kite/staged, one path per line.
+  case "unstage": {
+    const listed = fs.readFileSync(args[0], "utf8").split("\n").filter(Boolean);
+    const stagedFile = path.join(kite, "staged");
+    const staged = fs.existsSync(stagedFile)
+      ? fs.readFileSync(stagedFile, "utf8").split("\n").filter(Boolean)
+      : [];
+    const kept = staged.filter((file) => !listed.some((entry) => file === entry || file.startsWith(entry + "/")));
+    fs.writeFileSync(stagedFile, kept.map((file) => file + "\n").join(""));
     break;
   }
   default:
@@ -536,6 +558,7 @@ export function writeFakeVcsPlugin(directory: string, options: FakeVcsPluginOpti
             changedFiles: [kite, "changed"],
             readFile: [kite, "show", "{revision}", "{path}"],
             revisionFiles: [kite, "revision-files", "{fromRevision}", "{toRevision}"],
+            unstage: [kite, "unstage", "{pathsFile}"],
             ...(options.remotes ? { remoteList: [kite, "remotes"] } : {}),
             renamePath: [kite, "rename-path", "{oldPath}", "{newPath}"],
           }).filter(([name]) => !options.omitCommands?.includes(name)),
