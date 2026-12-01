@@ -226,13 +226,7 @@ export function makePluginPullRequestProvider(input: {
           })
           .pipe(Effect.mapError(fromPlugin("runAction")));
       }
-      // With findByNumber, Ready checks the repository too; a ready-only plugin has no read.
-      const context =
-        instance.findByNumber === null
-          ? yield* input.resolveContext(request.cwd)
-          : (yield* read("runAction", request)).context;
-      if (context === null)
-        return yield* failure("runAction", `This folder's repository is not on ${label}.`);
+      const { context } = yield* read("runAction", request);
       yield* instance
         .runAction({ cwd: request.cwd, context, number: request.number, action })
         .pipe(Effect.mapError(fromPlugin("runAction")));

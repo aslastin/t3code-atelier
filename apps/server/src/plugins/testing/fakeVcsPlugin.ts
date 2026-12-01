@@ -616,7 +616,12 @@ fs.appendFileSync(path.join(dir, "calls.log"), JSON.stringify([command, ...args]
 
 switch (command) {
   case "check":
-    out({ version: "0.4.0", problems: [], account: " wren " });
+    // A file named check-problem has the check report Perch signed out.
+    out({
+      version: "0.4.0",
+      problems: fs.existsSync(path.join(dir, "check-problem")) ? ["Perch is signed out."] : [],
+      account: " wren ",
+    });
     break;
   case "create": {
     const [base, title, bodyFile, branch, repository, draft] = args;

@@ -608,6 +608,17 @@ it.effect("lists no host whose provider only acts, but gives agents its actions"
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
           actionsOnly: true,
           getViewer: () => Effect.die("an actions-only host is not listed"),
+          runAction: ({ number }) =>
+            number === 42
+              ? Effect.fail(
+                  new PullRequestProviderError({
+                    provider: SourceControlProviderKind.make("github"),
+                    operation: "runAction",
+                    reason: "failed",
+                    detail: "Required checks have not started",
+                  }),
+                )
+              : Effect.void,
         }),
       ],
     });
@@ -619,9 +630,13 @@ it.effect("lists no host whose provider only acts, but gives agents its actions"
     );
     assert.strictEqual(yield* service.servesProject("p1" as ProjectId), "actions");
 
-    // Its thread links read the change request again at once after an action.
+    // Its thread links read the change request again at once after an action, and after a
+    // refused one, whose refusal is news to a row that offered it.
     const changes = yield* service.subscribeStateChanges;
     yield* service.runAction({ ...reference, host: "github.com", action: "ready" });
+    yield* Effect.flip(
+      service.runAction({ ...reference, host: "github.com", number: 42, action: "ready" }),
+    );
     yield* service.reportState({
       reference: { ...reference, host: "github.com", number: 2 },
       state: "open",
@@ -629,7 +644,10 @@ it.effect("lists no host whose provider only acts, but gives agents its actions"
     const events = yield* Stream.runCollect(
       changes.pipe(Stream.takeUntil((event) => event.number === 2, { excludeLast: true })),
     );
-    assert.deepStrictEqual(events, [{ host: "github.com", repository: "acme/web", number: 41 }]);
+    assert.deepStrictEqual(events, [
+      { host: "github.com", repository: "acme/web", number: 41 },
+      { host: "github.com", repository: "acme/web", number: 42 },
+    ]);
   }),
 );
 

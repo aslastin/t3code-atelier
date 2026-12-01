@@ -247,7 +247,7 @@ describe("host plugins", () => {
           }),
           ["commands.findByNumber: must take {number}."],
         );
-        // A merge is read right before it runs, with one of the methods the host lists.
+        // Ready and a merge read the change request first; a merge takes a method the host lists.
         assert.deepStrictEqual(
           yield* errors({
             extraManifest: {
@@ -261,6 +261,7 @@ describe("host plugins", () => {
             "commands.markReady: must take {number}.",
             "commands.mergeChangeRequest: must take {number} and {method}.",
             "commands.mergeChangeRequest: needs merge.methods, the methods the host takes.",
+            "commands.markReady: needs commands.findByNumber.",
             "commands.mergeChangeRequest: needs commands.findByNumber.",
           ],
         );
@@ -562,7 +563,7 @@ describe("host plugins", () => {
   it.live("marks a draft ready and merges it through the plugin's commands", () =>
     run(
       Effect.gen(function* () {
-        const { changeRequests, hosts, installed, providers, repository } = yield* setup(
+        const { changeRequests, hosts, installed, plugins, providers, repository } = yield* setup(
           { findByNumber: true, actions: true },
           { removeAgentCreditsOnMerge: true },
         );
@@ -653,6 +654,13 @@ describe("host plugins", () => {
         });
         assert.deepStrictEqual(calls(), ['["ready","41"]', '["merge","41","squash","c0ffee41"]']);
         assert.strictEqual((yield* provider.getChangeRequestSummary!(ref)).state, "merged");
+        // Only a checked plugin runs them, so a failed check takes them off clients' rows.
+        const perch = () => hosts.entries().find((candidate) => candidate.kind === PERCH)?.data;
+        assert.deepStrictEqual(perch()?.actions, ["ready", "merge"]);
+        NodeFS.writeFileSync(`${installed}/check-problem`, "");
+        yield* plugins.recheck("perch");
+        assert.isUndefined(perch()?.actions);
+        assert.deepStrictEqual(perch()?.merge?.methods, ["squash", "merge"]);
       }),
     ),
   );

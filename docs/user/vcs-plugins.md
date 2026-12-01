@@ -384,8 +384,9 @@ such as `github`, or another installed plugin's.
   title and body, next to the repository's own template. T3 Code knows no place to read a
   pull request template from for a plugin host, so describe the expected shape in the hint.
 - `merge.methods` lists the methods `mergeChangeRequest` takes, from `merge`, `squash`, `rebase`
-  and `fast-forward`; **Default merge method** picks among them, and the first is used
-  otherwise. Set `merge.messageFromBody` when the host writes the merge commit's message from
+  and `fast-forward`. In the app, **Merge** uses **Default merge method** when the host takes
+  it, else the method last chosen on that device, else the first listed; an agent's merge that
+  names no method uses the first. Set `merge.messageFromBody` when the host writes the merge commit's message from
   the pull request's description: then, with **Remove agent credits when merging** on, T3 Code
   leaves agent credits out of the description of a pull request it opens. Without it the
   setting does nothing for the host, and Settings says so.
@@ -396,7 +397,7 @@ such as `github`, or another installed plugin's.
 | `createChangeRequest` | `{base}`, `{title}`, `{bodyFile}`, `{remoteBranch}`, `{draft}` | `{ "number", "url" }`. `{bodyFile}` holds the body. `{draft}` is `true` or `false`; without it, drafts are refused.                                                                                                       |
 | `findByBranch`        | `{remoteBranch}`                                               | `{ "number", "url", "state": "open" \| "merged" \| "closed", "title"?, "base"?, "files"?, "updatedAt"?, "mergedAt"?, "closedAt"?, "draft"?, "mergeable"?, "mergeBlockedReason"?, "headSha"? }` for the branch, or `null`. |
 | `findByNumber`        | `{number}`                                                     | What `findByBranch` prints, for pull request `{number}` in any state, or `null` when the host has none by that number.                                                                                                    |
-| `markReady`           | `{number}`                                                     | Nothing. Marks a draft ready for review.                                                                                                                                                                                  |
+| `markReady`           | `{number}`                                                     | Nothing. Marks a draft ready for review. Needs `findByNumber`.                                                                                                                                                            |
 | `mergeChangeRequest`  | `{number}`, `{method}`, `{headSha}`?                           | Nothing. Merges with one of `merge.methods`, or has the host merge it once it can. Needs `merge` and `findByNumber`.                                                                                                      |
 
 `createChangeRequest` and `findByBranch` run in the thread's worktree, or in the project folder

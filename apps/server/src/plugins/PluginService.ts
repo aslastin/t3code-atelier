@@ -142,20 +142,26 @@ const hostData = (entry: PluginEntry): HostPluginDefinitionData | null => {
     ...(manifest.changeRequest === undefined ? {} : { changeRequest: manifest.changeRequest }),
     iconSvg: entry.iconSvg,
     changeRequestIconSvg: entry.changeRequestIconSvg,
-    ...hostActionsData(manifest),
+    ...hostActionsData(manifest, entry.host !== null),
   };
 };
 
-/** The actions the manifest's commands turn on, as `ManifestSourceControlDriver` runs them. */
+/**
+ * The actions the manifest's commands turn on, as `ManifestSourceControlDriver` runs them: none
+ * until the check passed, since only a checked plugin's driver runs them.
+ */
 const hostActionsData = (
   manifest: Extract<PluginManifest, { kind: "host" }>,
+  checked: boolean,
 ): Pick<HostPluginDefinitionData, "actions" | "merge"> => {
   const merges =
     manifest.commands?.mergeChangeRequest !== undefined && manifest.merge !== undefined;
-  const actions = [
-    ...(manifest.commands?.markReady === undefined ? [] : (["ready"] as const)),
-    ...(merges ? (["merge"] as const) : []),
-  ];
+  const actions = !checked
+    ? []
+    : [
+        ...(manifest.commands?.markReady === undefined ? [] : (["ready"] as const)),
+        ...(merges ? (["merge"] as const) : []),
+      ];
   // `messageFromBody` matters to a host that only creates, too.
   return {
     ...(actions.length === 0 ? {} : { actions }),

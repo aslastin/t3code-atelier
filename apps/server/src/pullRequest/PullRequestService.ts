@@ -2212,8 +2212,6 @@ export const make = Effect.gen(function* () {
   type ActionOutcome = {
     readonly repository: string;
     readonly summary: PullRequestSummary | undefined;
-    /** Atelier fork: thread links read a host plugin's change request themselves. */
-    readonly rereadLinks?: boolean;
   };
   const runAction = (
     input: PullRequestActionInput,
@@ -2382,7 +2380,6 @@ export const make = Effect.gen(function* () {
                     Effect.mapError(toPullRequestError("runAction")),
                     observeRead,
                     Effect.map(({ value, observedAt }) => ({
-                      ...(project.api.actionsOnly === true ? { rereadLinks: true } : {}),
                       repository:
                         project.repositoryKey !== null
                           ? input.repository.trim()
@@ -2411,7 +2408,19 @@ export const make = Effect.gen(function* () {
                 Effect.mapError(toPullRequestError("runAction")),
                 Effect.flatMap(Effect.fromResult),
               )
-          : operation;
+          : project.api.actionsOnly === true
+            ? // Atelier fork: thread links read a host plugin's change request themselves, and
+              // show what an action left or a refused one found, keyed as the link names it.
+              operation.pipe(
+                Effect.ensuring(
+                  PubSub.publish(stateChanges, {
+                    host: input.host ?? project.host,
+                    repository: input.repository.trim(),
+                    number: input.number,
+                  }),
+                ),
+              )
+            : operation;
       }),
     );
 
@@ -3997,17 +4006,9 @@ export const make = Effect.gen(function* () {
   )(function* (input) {
     const ref = yield* canonicalRef(input);
     yield* readCache.invalidate(refScope(ref));
-    const { repository, summary, rereadLinks } = yield* runAction(input).pipe(
+    const { repository, summary } = yield* runAction(input).pipe(
       Effect.ensuring(readCache.invalidate(refScope(ref))),
     );
-    // The thread's row shows the new state from this read, not from the next sweep.
-    // Keyed as the link names it: a plugin host's repository can differ from the project's.
-    if (rereadLinks === true)
-      yield* PubSub.publish(stateChanges, {
-        host: input.host ?? ref.host,
-        repository: input.repository.trim(),
-        number: input.number,
-      });
     bumpRefEpoch({ ...ref, repository });
     listingsEpoch = ++epochCounter;
     yield* SubscriptionRef.set(pullRequestRefreshes, listingsEpoch);
