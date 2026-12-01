@@ -57,7 +57,8 @@ export function useFetchRefsByPrefix(input: {
       next.delete(checkout);
       return next;
     };
-    setFailures(without);
+    // Another prefix's failure stays for when the search names it again.
+    if (failure?.prefix === prefix) setFailures(without);
     setPending((current) => new Map(current).set(checkout, prefix));
     void fetchRefs({ environmentId, input: { cwd, refPrefix: prefix } }).then((result) => {
       setPending(without);

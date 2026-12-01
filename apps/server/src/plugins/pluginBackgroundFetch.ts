@@ -19,6 +19,9 @@ const MAX_REPOSITORIES = 2_048;
 // finds both taken waits for the next poll rather than queueing, so nothing stale runs later.
 const CONCURRENT_FETCHES = 2;
 
+// Monotonic, so a wall-clock change neither stretches a status read's wait nor skips an interval.
+const nowMillis = Effect.map(Clock.monotonicTimeNanos, (nanos) => Number(nanos / 1_000_000n));
+
 interface RepositoryFetch {
   running: Fiber.Fiber<void> | null;
   /** Until when status reads wait for the running fetch, however many join it. */
@@ -62,7 +65,7 @@ export const makePluginBackgroundFetch = Effect.gen(function* () {
   ) {
     const state = remember(root);
     if (state.running !== null) return state;
-    const now = yield* Clock.currentTimeMillis;
+    const now = yield* nowMillis;
     // From when the last one ended, and the interval in effect now, so a shorter setting applies
     // at once.
     if (now < state.endedAt + Duration.toMillis(interval) || now < state.retryAt) return null;
@@ -75,7 +78,7 @@ export const makePluginBackgroundFetch = Effect.gen(function* () {
       Effect.flatMap((exit) =>
         Effect.gen(function* () {
           state.running = null;
-          const ended = yield* Clock.currentTimeMillis;
+          const ended = yield* nowMillis;
           state.endedAt = ended;
           if (Exit.isSuccess(exit)) {
             state.failures = 0;
@@ -101,10 +104,13 @@ export const makePluginBackgroundFetch = Effect.gen(function* () {
     fetch: Effect.Effect<void, E>,
   ) {
     if (Duration.isZero(interval)) return;
-    const state = yield* starting.withPermits(1)(start(root, interval, fetch));
+    // Uninterruptible: an interrupted poll must not keep a fetch permit no fiber will release.
+    const state = yield* starting.withPermits(1)(
+      Effect.uninterruptible(start(root, interval, fetch)),
+    );
     const fiber = state?.running ?? null;
     if (state === null || fiber === null) return;
-    const wait = state.waitUntil - (yield* Clock.currentTimeMillis);
+    const wait = state.waitUntil - (yield* nowMillis);
     if (wait > 0) yield* Fiber.await(fiber).pipe(Effect.timeoutOption(Duration.millis(wait)));
   });
 });

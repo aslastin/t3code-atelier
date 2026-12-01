@@ -106,6 +106,20 @@ it.effect(
     }),
 );
 
+it.effect("keeps a status read's five seconds when the wall clock goes back", () =>
+  Effect.gen(function* () {
+    const run = yield* makePluginBackgroundFetch;
+    const release = yield* Deferred.make<void>();
+    yield* Effect.forkChild(run("/repo", interval, Deferred.await(release)));
+    yield* TestClock.adjust(Duration.seconds(3));
+    yield* TestClock.setTime(Duration.toMillis(Duration.seconds(3)) - Duration.toMillis(interval));
+    const second = yield* Effect.forkChild(run("/repo", interval, Deferred.await(release)));
+    yield* TestClock.adjust(Duration.seconds(2));
+    assert.isDefined(second.pollUnsafe());
+    yield* Deferred.succeed(release, undefined);
+  }),
+);
+
 it.effect(
   "runs two fetches at a time, leaving the rest to the next poll, and counts from the end",
   () =>
