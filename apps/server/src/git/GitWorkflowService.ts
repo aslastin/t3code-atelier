@@ -758,10 +758,15 @@ export const make = Effect.gen(function* () {
         Effect.gen(function* () {
           const handle = yield* registry.resolve({ cwd: group.cwd });
           const forgetRefs = handle.driver.workflow?.forgetRefs;
-          if (handle.kind === GIT_VCS_KIND || forgetRefs === undefined) return;
+          if (refBatches === undefined || handle.kind === GIT_VCS_KIND || forgetRefs === undefined)
+            return;
           yield* pluginBackgroundFetch.exclusive(
             group.root,
-            forgetRefs({ cwd: group.cwd, refNames: group.refNames }),
+            Effect.gen(function* () {
+              // Read again in the checkout's turn: a branch picked while this waited stays.
+              const refNames = yield* refBatches.retained(group);
+              if (refNames.length > 0) yield* forgetRefs({ cwd: group.cwd, refNames });
+            }),
           );
         }).pipe(
           Effect.catchCause((cause) =>
@@ -774,23 +779,38 @@ export const make = Effect.gen(function* () {
       { discard: true },
     );
 
-  /** A remote branch used for work: the batches that brought it forget their other branches. */
-  const notePick = (handle: DriverHandle, refName: string) =>
-    refBatches === undefined ||
-    handle.kind === GIT_VCS_KIND ||
-    handle.driver.workflow?.forgetRefs === undefined
-      ? Effect.void
+  // Only a plugin that declares the whole feature takes part, so another one's picks close nothing.
+  const tracksFetchedRefs = (handle: DriverHandle) =>
+    refBatches !== undefined &&
+    handle.kind !== GIT_VCS_KIND &&
+    handle.driver.capabilities?.supportsRefForget === true &&
+    handle.driver.workflow?.forgetRefs !== undefined;
+
+  /**
+   * A remote branch used for work: recorded now, so an acknowledged action keeps it, and the
+   * batches that brought it forget their other branches through the returned effect.
+   */
+  const recordPick = (handle: DriverHandle, refName: string) =>
+    refBatches === undefined || !tracksFetchedRefs(handle)
+      ? Effect.succeed(Effect.void)
       : refBatches.pick(refName).pipe(
-          Effect.flatMap(forgetGroups),
+          Effect.map(forgetGroups),
           Effect.catchCause((cause) =>
-            Effect.logWarning("Could not record a picked VCS plugin branch", { cause }),
+            Effect.logWarning("Could not record a picked VCS plugin branch", { cause }).pipe(
+              Effect.as(Effect.void),
+            ),
           ),
         );
+  const notePick = (handle: DriverHandle, refName: string) =>
+    Effect.flatten(recordPick(handle, refName));
 
   const scope = yield* Effect.scope;
-  // A pick that comes with other work, such as a worktree's base, does not hold that work up.
+  // A pick that comes with other work, such as a worktree's base, does not wait for the forget.
   const notePickInBackground = (handle: DriverHandle, refName: string) =>
-    Effect.asVoid(Effect.forkIn(notePick(handle, refName), scope));
+    recordPick(handle, refName).pipe(
+      Effect.flatMap((forget) => Effect.forkIn(forget, scope)),
+      Effect.asVoid,
+    );
 
   // A batch nobody picked from is forgotten once it expires, checked a few times an hour.
   if (refBatches !== undefined) {
@@ -811,13 +831,15 @@ export const make = Effect.gen(function* () {
     handle: DriverHandle,
     input: VcsFetchRefsInput,
   ) {
-    const { fetchRefs, forgetRefs } = handle.driver.workflow ?? {};
+    const { fetchRefs } = handle.driver.workflow ?? {};
     if (fetchRefs === undefined) return yield* unsupported(handle, "GitWorkflowService.fetchRefs");
-    if (refBatches === undefined || forgetRefs === undefined) return yield* fetchRefs(input);
+    if (refBatches === undefined || !tracksFetchedRefs(handle)) return yield* fetchRefs(input);
     const root = yield* checkoutKey(handle);
     const refNames = yield* pluginBackgroundFetch.exclusive(root, fetchRefs(input));
+    // The real folder, so a link pointed elsewhere later does not move the forget with it.
+    const cwd = yield* fileSystem.realPath(input.cwd).pipe(Effect.orElseSucceed(() => input.cwd));
     yield* refBatches
-      .record({ root, cwd: input.cwd, refNames })
+      .record({ root, cwd, refNames })
       .pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("Could not record fetched VCS plugin branches", { cause }),
@@ -1208,7 +1230,8 @@ export const make = Effect.gen(function* () {
         },
       ).pipe(
         // A worktree's base is a branch used for work, however it was chosen.
-        Effect.tap(() => notePickInBackground(handle, input.refName)),
+        // The plugin starts the worktree from `baseRefName` when one is given.
+        Effect.tap(() => notePickInBackground(handle, input.baseRefName ?? input.refName)),
       );
     }),
     listWorktrees: Effect.fn("GitWorkflowService.listWorktrees")(function (cwd) {

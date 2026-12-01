@@ -29,9 +29,21 @@ export interface ForgetGroup {
   readonly refNames: ReadonlyArray<string>;
 }
 
+/** The branches open batches of each checkout hold, by checkout root. */
+const heldByRoot = (open: ReadonlyArray<RefBatch>) => {
+  const held = new Map<string, Set<string>>();
+  for (const batch of open) {
+    const names = held.get(batch.root) ?? new Set<string>();
+    held.set(batch.root, names);
+    for (const name of batch.refNames) names.add(name);
+  }
+  return held;
+};
+
 /**
  * What closing `closing` forgets: its branches, except one ever picked or one another open batch
- * still holds. Batches fetched in the same checkout forget together.
+ * of the same checkout still holds. A checkout with its own ref store forgets its own copy
+ * whatever another checkout holds. Batches fetched in the same checkout forget together.
  */
 export const forgettableRefs = (
   closing: ReadonlyArray<RefBatch>,
@@ -39,16 +51,14 @@ export const forgettableRefs = (
   picked: ReadonlySet<string>,
 ): ReadonlyArray<ForgetGroup> => {
   const closingIds = new Set(closing.map((batch) => batch.id));
-  const held = new Set(
-    open.filter((batch) => !closingIds.has(batch.id)).flatMap((batch) => batch.refNames),
-  );
+  const held = heldByRoot(open.filter((batch) => !closingIds.has(batch.id)));
   const groups = new Map<string, { root: string; cwd: string; refNames: Set<string> }>();
   for (const batch of closing) {
     const key = `${batch.root}\0${batch.cwd}`;
     const group = groups.get(key) ?? { root: batch.root, cwd: batch.cwd, refNames: new Set() };
     groups.set(key, group);
     for (const name of batch.refNames)
-      if (!picked.has(name) && !held.has(name)) group.refNames.add(name);
+      if (!picked.has(name) && !held.get(batch.root)?.has(name)) group.refNames.add(name);
   }
   return [...groups.values()].flatMap((group) =>
     group.refNames.size === 0 ? [] : [{ ...group, refNames: [...group.refNames] }],
@@ -82,7 +92,7 @@ const BatchRow = Schema.Struct({
   refNamesJson: Schema.fromJsonString(Schema.Array(Schema.String)),
   createdAt: Schema.String,
 });
-const decodeBatchRows = Schema.decodeUnknownEffect(Schema.Array(BatchRow));
+const decodeBatchRow = Schema.decodeUnknownEffect(BatchRow);
 const encodeRefNames = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
 
 /**
@@ -102,6 +112,13 @@ export class PluginRefBatches extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<ForgetGroup>, SqlError.SqlError>;
     /** Closes the batches older than the TTL, returning what they forget. */
     readonly expire: () => Effect.Effect<ReadonlyArray<ForgetGroup>, SqlError.SqlError>;
+    /**
+     * The group's branches still to forget now: one picked, or fetched again by an open batch of
+     * the checkout, since the group was closed stays.
+     */
+    readonly retained: (
+      group: ForgetGroup,
+    ) => Effect.Effect<ReadonlyArray<string>, SqlError.SqlError>;
   }
 >()("t3/plugins/PluginRefBatches") {}
 
@@ -120,31 +137,34 @@ export const make = Effect.gen(function* () {
       FROM atelier_plugin_ref_batches
       ORDER BY id
     `;
-    // A row this build cannot read is skipped; its branches stay.
-    const decoded = yield* decodeBatchRows(rows).pipe(Effect.orElseSucceed(() => []));
-    return decoded.map((row): RefBatch => ({
-      id: row.id,
-      root: row.root,
-      cwd: row.cwd,
-      refNames: row.refNamesJson,
-      createdAt: Date.parse(row.createdAt),
-    }));
+    const batches: RefBatch[] = [];
+    for (const row of rows) {
+      // A row this build cannot read is skipped; its branches stay.
+      const decoded = yield* decodeBatchRow(row).pipe(
+        Effect.tapError((cause) =>
+          Effect.logWarning("Skipping an unreadable ref batch", { cause }),
+        ),
+        Effect.option,
+      );
+      if (decoded._tag === "None") continue;
+      const { refNamesJson, createdAt, ...batch } = decoded.value;
+      batches.push({ ...batch, refNames: refNamesJson, createdAt: Date.parse(createdAt) });
+    }
+    return batches;
   });
 
-  const readPicks = (refNames: ReadonlyArray<string>) =>
-    refNames.length === 0
-      ? Effect.succeed(new Set<string>())
-      : sql<{ readonly refName: string }>`
-          SELECT ref_name AS "refName" FROM atelier_plugin_ref_picks
-          WHERE ${sql.in("ref_name", refNames)}
-        `.pipe(Effect.map((rows) => new Set(rows.map((row) => row.refName))));
+  // Bounded by MAX_PICKS, so one read serves any number of branches without an IN list that
+  // could pass SQLite's variable limit.
+  const readPicks = sql<{ readonly refName: string }>`
+    SELECT ref_name AS "refName" FROM atelier_plugin_ref_picks
+  `.pipe(Effect.map((rows) => new Set(rows.map((row) => row.refName))));
 
   const close = Effect.fnUntraced(function* (
     batches: ReadonlyArray<RefBatch>,
     closing: ReadonlyArray<RefBatch>,
   ) {
     if (closing.length === 0) return [];
-    const picked = yield* readPicks([...new Set(closing.flatMap((batch) => batch.refNames))]);
+    const picked = yield* readPicks;
     yield* sql`DELETE FROM atelier_plugin_ref_batches WHERE ${sql.in(
       "id",
       closing.map((batch) => batch.id),
@@ -204,6 +224,11 @@ export const make = Effect.gen(function* () {
           );
         }),
       );
+    }),
+    retained: Effect.fn("PluginRefBatches.retained")(function* (group) {
+      const picked = yield* readPicks;
+      const held = heldByRoot(yield* readBatches).get(group.root);
+      return group.refNames.filter((name) => !picked.has(name) && !held?.has(name));
     }),
   });
 });

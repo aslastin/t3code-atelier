@@ -515,17 +515,25 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
             cwd: request.cwd,
             detail: `"${refPrefix}" cannot start branch names to fetch.`,
           });
-        // Only a plugin that can forget them needs to know which branches this fetch brought.
+        // Only a plugin that can forget them needs to know which branches this fetch brought. A
+        // list that fails leaves the fetch alone and reports none, so they all stay.
         const remoteNames = commands.refForget
           ? listRefNames(request.cwd).pipe(
               Effect.map((refs) => new Set(refs.flatMap((ref) => (ref.remote ? [ref.name] : [])))),
+              Effect.tapError((cause) =>
+                Effect.logWarning("Could not list branches around a fetch by prefix", { cause }),
+              ),
+              Effect.option,
             )
-          : Effect.succeed(new Set<string>());
+          : Effect.succeedNone;
         const before = yield* remoteNames;
         // Network work: no deadline, as `git fetch` has none.
         yield* text("fetchRefs", request.cwd, { refPrefix }, null);
-        if (!commands.refForget) return [];
-        return [...(yield* remoteNames)].filter((name) => !before.has(name));
+        if (Option.isNone(before)) return [];
+        const after = yield* remoteNames;
+        return Option.isNone(after)
+          ? []
+          : [...after.value].filter((name) => !before.value.has(name));
       }),
     }),
     ...(commands.refForget && {

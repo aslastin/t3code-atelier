@@ -235,6 +235,7 @@ switch (command) {
     break;
   }
   case "refs": {
+    if (fs.existsSync(path.join(kite, "refs-broken"))) fail("Kite cannot list branches");
     const head = fs.readFileSync(path.join(kite, "HEAD"), "utf8").trim();
     const names = [...new Set(["main", ...readRefs()])];
     out({

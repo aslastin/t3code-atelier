@@ -859,6 +859,14 @@ describe("ManifestVcsDriver", () => {
         );
         yield* workflow.forgetRefs!({ cwd: repository, refNames: ["users/alice/old"] });
         assert.deepStrictEqual(yield* remoteRefs, ["users/alice/fix"]);
+        // A list that fails around the fetch leaves the fetch alone: it brought nothing to forget.
+        NodeFS.writeFileSync(`${repository}/.kite/refs-broken`, "");
+        assert.deepStrictEqual(
+          yield* workflow.fetchRefs!({ cwd: repository, refPrefix: "users/bob/" }),
+          [],
+        );
+        NodeFS.rmSync(`${repository}/.kite/refs-broken`);
+        yield* workflow.forgetRefs!({ cwd: repository, refNames: ["users/bob/docs"] });
         // What the checkout already had is not the fetch's.
         assert.deepStrictEqual(
           yield* workflow.fetchRefs!({ cwd: repository, refPrefix: "users/alice/" }),
@@ -886,6 +894,7 @@ describe("ManifestVcsDriver", () => {
           fakeCalls(repository).filter((call) => call.startsWith("fetch-re")),
           [
             "fetch-refs users/alice/f",
+            "fetch-refs users/bob/",
             "fetch-refs users/alice/",
             "fetch-remote",
             "fetch-refs users/bob/",

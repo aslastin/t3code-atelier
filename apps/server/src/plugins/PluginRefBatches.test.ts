@@ -27,6 +27,11 @@ it("forgets a closed batch's branches except picked ones and those another open 
     { root: "/repo/wt", cwd: "/repo/wt", refNames: ["u/c1"] },
   ]);
   assert.deepStrictEqual(forgettableRefs([c], [a, c], new Set(["u/c1"])), []);
+  // A checkout with its own refs forgets its copy whatever another checkout's batch holds.
+  const d = batch(4, "/other", ["u/d1", "u/shared"]);
+  assert.deepStrictEqual(forgettableRefs([a], [a, d], new Set()), [
+    { root: "/repo", cwd: "/repo", refNames: ["u/a1", "u/a2", "u/shared"] },
+  ]);
 });
 
 it.effect("closes the batches holding a pick, keeps picks for good, and expires the rest", () =>
@@ -39,8 +44,13 @@ it.effect("closes the batches holding a pick, keeps picks for good, and expires 
     assert.deepStrictEqual(yield* batches.pick("u/a1"), [
       { root: "/repo", cwd: "/repo", refNames: ["u/a2"] },
     ]);
-    // A closed batch is gone: picking its other branch later forgets nothing.
+    // A closed batch is gone: picking its other branch later forgets nothing, and a forget still
+    // waiting for its turn keeps it.
     assert.deepStrictEqual(yield* batches.pick("u/a2"), []);
+    assert.deepStrictEqual(
+      yield* batches.retained({ root: "/repo", cwd: "/repo", refNames: ["u/a2", "u/x"] }),
+      ["u/x"],
+    );
 
     yield* TestClock.adjust(Duration.subtract(REF_BATCH_TTL, Duration.seconds(1)));
     yield* batches.record({ root: "/repo", cwd: "/repo", refNames: ["u/c1", "u/c2"] });

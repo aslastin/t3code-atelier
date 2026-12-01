@@ -398,6 +398,20 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       const forgotten: Array<ReadonlyArray<string>> = [];
       const forgotTwice = yield* Deferred.make<void>();
       const driver = testVcsDriver({
+        capabilities: {
+          kind,
+          supportsWorktrees: false,
+          supportsBookmarks: false,
+          supportsAtomicSnapshot: false,
+          supportsCommit: false,
+          supportsPush: false,
+          supportsPushDefaultRemote: false,
+          supportsReviewDiff: false,
+          supportsSparseCheckout: false,
+          ignoreClassifier: "native",
+          supportsFetchRefs: true,
+          supportsRefForget: true,
+        },
         workflow: {
           switchRef: (input) => Effect.succeed({ refName: input.refName }),
           fetchRefs: (input) => Effect.succeed(server[input.refPrefix] ?? []),
