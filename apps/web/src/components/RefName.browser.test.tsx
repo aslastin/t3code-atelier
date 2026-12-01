@@ -59,6 +59,37 @@ describe("RefName", () => {
     expect(ranges.map((range) => range.toString())).toEqual(["use", "use"]);
   });
 
+  it("leaves a deep kept path's leaf room for its middle-cut tail", async () => {
+    const folder = "origin/users/averyverylongfoldername/";
+    const names = [`${folder}NOVA-566-ConfigCleaningA`, `${folder}NOVA-566-ConfigCleaningB`];
+    await using screen = await render(rows(names, "averyverylongfoldername"));
+    const roots = [...screen.container.firstElementChild!.children] as HTMLElement[];
+
+    for (const root of roots) {
+      const leafTail = root.lastElementChild!.querySelector(".peer + span")!;
+      expect(leafTail.getBoundingClientRect().right).toBeLessThanOrEqual(
+        root.getBoundingClientRect().right + 0.5,
+      );
+    }
+  });
+
+  it("drops the folder fit's slide when the kept path takes the whole folder", async () => {
+    const name = "origin/users/alice/feature-search-improvements";
+    const row = (query: string) => (
+      <div style={{ width: 220 }}>
+        <RefName name={name} remoteName="origin" query={query} collapse />
+      </div>
+    );
+    await using screen = await render(row("users/"));
+    const tail = () =>
+      screen.container.querySelector<HTMLElement>("[data-ref-name] > span > span:last-child")!;
+    await vi.waitFor(() => expect(tail().style.translate).not.toBe(""));
+
+    await screen.rerender(row("users/a"));
+    expect(screen.container.textContent).toBe("…/alice/feature-search-improvements");
+    expect(tail().style.translate).toBe("");
+  });
+
   it("collapses the folders the search typed, so the rows line up", async () => {
     const names = ["origin/users/alice/fix", "origin/users/alice/feature-search-improvements"];
     await using screen = await render(rows(names, "users/alice/f", true));

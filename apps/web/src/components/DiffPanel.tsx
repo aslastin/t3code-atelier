@@ -119,6 +119,7 @@ import { observeIntersection } from "~/lib/observeIntersection";
 import { useReviewFilePatches } from "./diffs/useReviewFilePatches";
 import { BranchNameTooltip } from "./BranchNameTooltip";
 import { RefName } from "./RefName";
+import { MiddleTruncate } from "./ui/middle-truncate";
 import { collapsesRefFolders } from "./RefName.logic";
 import { FetchRefsPickerItem, useFetchRefsByPrefix } from "./FetchRefsPickerItem";
 import { DiffFileLoadingBoundary } from "./diffs/DiffFileLoadingBoundary";
@@ -1378,7 +1379,7 @@ export default function DiffPanel({
                     base: comparisonBaseRef,
                   })}
                 >
-                  <RefName name={comparisonBaseRef} />
+                  <MiddleTruncate value={comparisonBaseRef} showTitle={false} />
                   <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
                 </ComboboxTrigger>
               </BranchNameTooltip>

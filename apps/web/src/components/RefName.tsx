@@ -3,7 +3,7 @@ import { type ComponentProps, useLayoutEffect, useRef } from "react";
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { type ListedRefName, refNameView } from "./RefName.logic";
-import { MiddleTruncate } from "./ui/middle-truncate";
+import { MiddleTruncate, splitForMiddleTruncate } from "./ui/middle-truncate";
 
 const MATCH_HIGHLIGHT = "t3-ref-name-match";
 let matchHighlight: Highlight | null = null;
@@ -83,6 +83,14 @@ function measureSlack(folder: HTMLElement): number | null {
   return Math.max(0, width - widthTo(fits));
 }
 
+// A kept path leaves the leaf "/…" and its middle-cut tail, or "/" and all of a short leaf.
+// Measuring it would cost a layout per row, so caps and digits count wide.
+function estimateWidthEm(text: string) {
+  let em = 0;
+  for (const char of text) em += char === "…" ? 1 : /[A-Z0-9_mwMW]/.test(char) ? 0.7 : 0.47;
+  return Math.ceil(em * 10) / 10;
+}
+
 /**
  * Atelier fork: a ref name for picker rows. It starts with its path and cuts the end of its
  * folder first, so the last segment stays whole; only a last segment that alone does not fit
@@ -108,6 +116,8 @@ export function RefName({
   const { kept, folder, leaf, collapsed, match } = view;
   const folderHead = folder.slice(0, -1);
   const shown = kept + folder + leaf;
+  const tail = splitForMiddleTruncate(leaf)?.tail;
+  const leafRoom = tail === undefined ? `/${leaf}` : `/…${tail}`;
   const start = match?.start;
   const end = match?.end;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fits the folder's DOM text and refits it through a ResizeObserver
@@ -139,7 +149,10 @@ export function RefName({
       {kept ? (
         // The path through the match's segment stays whole; only a very deep one is cut, from
         // the start, so the match still shows. The bdi keeps its slashes in place.
-        <span className="min-w-0 max-w-[calc(100%-(--spacing(20)))] shrink-0 truncate text-muted-foreground [direction:rtl]">
+        <span
+          className="min-w-0 shrink-0 truncate text-muted-foreground [direction:rtl]"
+          style={{ maxWidth: `calc(100% - ${estimateWidthEm(leafRoom)}em)` }}
+        >
           <bdi>{kept}</bdi>
         </span>
       ) : null}
@@ -158,6 +171,8 @@ export function RefName({
             </span>
           ) : null}
           <span
+            // Keyed so a leaf that loses its cut folder drops the fit's translate.
+            key={folderHead ? "cut" : "whole"}
             className={cn(
               "flex min-w-0 shrink-0 peer-data-overflow:before:text-muted-foreground peer-data-overflow:before:content-['…']",
               // A kept path already starts the row, so the rest of the folder may fold away.
