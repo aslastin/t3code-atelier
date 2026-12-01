@@ -1460,10 +1460,14 @@ describe("ManifestVcsDriver", () => {
 
   it.live("changed-files restores a checkpoint taken on another revision, as Git does", () =>
     Effect.gen(function* () {
-      const { driver, repository, sql } = yield* setup({ checkpoints: ["changed-files"] });
+      const { driver, repository, sql, home } = yield* setup({ checkpoints: ["changed-files"] });
       const checkpoints = driver!.checkpoints;
       const kite = `${repository}/.kite`;
       const read = (file: string) => NodeFS.readFileSync(`${repository}/${file}`, "utf8");
+      const leftovers = () =>
+        NodeFS.readdirSync(home, { recursive: true })
+          .map(String)
+          .filter((entry) => entry.includes("t3-restore-"));
       const exists = (file: string) => NodeFS.existsSync(`${repository}/${file}`);
       const refusal = (input: { readonly cwd: string; readonly checkpointRef: CheckpointRef }) =>
         checkpoints.verifyRestorable!(input).pipe(
@@ -1529,8 +1533,17 @@ describe("ManifestVcsDriver", () => {
       NodeFS.rmSync(`${repository}/doc/private.txt`);
       NodeFS.rmSync(`${kite}/ignored`);
 
+      // As Git's rewind resets the index, what is staged goes for each path the rewind touched.
+      NodeFS.writeFileSync(
+        `${kite}/staged`,
+        ["a.txt", "fresh/a.txt", "pulled.txt", "scratch.txt", "nested/f.txt", "c.txt", ""].join(
+          "\n",
+        ),
+      );
       assert.isTrue(yield* checkpoints.verifyRestorable!(restore));
       assert.isTrue(yield* checkpoints.restoreCheckpoint(restore));
+      assert.strictEqual(NodeFS.readFileSync(`${kite}/staged`, "utf8"), "nested/f.txt\nc.txt\n");
+      assert.deepStrictEqual(leftovers(), []);
       // The files are the checkpoint's, what the commits and the pull changed included.
       assert.strictEqual(read("a.txt"), "edited\n");
       assert.strictEqual(read("fresh/a.txt"), "fresh\n");
@@ -1561,6 +1574,7 @@ describe("ManifestVcsDriver", () => {
       const refused = yield* checkpoints.restoreCheckpoint(restore).pipe(Effect.flip);
       assert.include(refused.message, message);
       assert.isTrue(exists("bulk/0.txt"));
+      assert.deepStrictEqual(leftovers(), []);
     }).pipe(Effect.provide(layer), Effect.scoped),
   );
 
@@ -1640,26 +1654,23 @@ describe("ManifestVcsDriver", () => {
           assert.strictEqual(NodeFS.readFileSync(`${repository}/sub`, "utf8"), "ignored\n");
         }
 
-        // A link a pull changed, without its mode at the base, is not guessed into a file.
+        // A link a pull deleted, without its mode at the base, is not guessed into a file.
         {
           const { checkpoints, repository, kite, restore, refusal } = yield* scenario();
           bothRoots(kite, repository, (root) => NodeFS.symlinkSync("a.txt", `${root}/alias`));
           yield* checkpoints.captureCheckpoint(restore("0"));
           moveKiteRevision(repository, "base-2", {});
-          bothRoots(kite, repository, (root) => {
-            NodeFS.rmSync(`${root}/alias`);
-            NodeFS.symlinkSync("sub/b.txt", `${root}/alias`);
-          });
-          NodeFS.writeFileSync(`${kite}/external`, "alias\n");
-          assert.include(yield* refusal("0"), "whether alias was a symbolic link");
-          // With its mode, a link comes back with its target byte for byte.
-          NodeFS.rmSync(`${kite}/external`);
           bothRoots(kite, repository, (root) => NodeFS.rmSync(`${root}/alias`));
-          NodeFS.mkdirSync(`${kite}/revisions/base-1`, { recursive: true });
-          NodeFS.rmSync(`${kite}/revisions/base-1/alias`, { force: true });
-          NodeFS.symlinkSync("﻿target", `${kite}/revisions/base-1/alias`);
+          NodeFS.writeFileSync(`${kite}/external`, "alias\n");
+          NodeFS.writeFileSync(`${kite}/no-modes`, "");
+          assert.include(yield* refusal("0"), "does not give the mode alias had");
+          assert.isFalse(NodeFS.existsSync(`${repository}/alias`));
+          // With its mode, a link comes back with its target byte for byte.
+          NodeFS.rmSync(`${kite}/no-modes`);
+          NodeFS.rmSync(`${kite}/revisions/base-1/alias`);
+          NodeFS.symlinkSync("\uFEFFtarget", `${kite}/revisions/base-1/alias`);
           assert.isTrue(yield* checkpoints.restoreCheckpoint(restore("0")));
-          assert.strictEqual(NodeFS.readlinkSync(`${repository}/alias`), "﻿target");
+          assert.strictEqual(NodeFS.readlinkSync(`${repository}/alias`), "\uFEFFtarget");
         }
 
         // A committed file the checkpoint deleted, where it saved a file, is the VCS's to bring back.
@@ -1689,6 +1700,15 @@ describe("ManifestVcsDriver", () => {
           moveKiteRevision(repository, "base-2", {});
           bothRoots(kite, repository, (root) => NodeFS.renameSync(`${root}/App`, `${root}/app`));
           assert.include(yield* refusal("0"), "differ only in case");
+        }
+
+        // A path the staging area cannot be told about, one per line, is never left staged.
+        {
+          const { checkpoints, repository, restore, refusal } = yield* scenario();
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          NodeFS.writeFileSync(`${repository}/two\nlines.txt`, "new\n");
+          assert.include(yield* refusal("0"), "whose name has a line break");
+          assert.isTrue(NodeFS.existsSync(`${repository}/two\nlines.txt`));
         }
 
         // A new folder the checkpoint saved comes back over a reported file in its place.
@@ -2347,9 +2367,11 @@ describe("ManifestVcsDriver", () => {
       });
       assert.include(patch, "b/new.txt");
       assert.notInclude(patch, ".kite/");
+      NodeFS.writeFileSync(`${repository}/.kite/staged`, "a.txt\nnew.txt\nc.txt\n");
       yield* checkpoints.restoreCheckpoint({ cwd: repository, checkpointRef: ref("0") });
       assert.strictEqual(NodeFS.readFileSync(`${repository}/a.txt`, "utf8"), "one\n");
       assert.isFalse(NodeFS.existsSync(`${repository}/new.txt`));
+      assert.strictEqual(NodeFS.readFileSync(`${repository}/.kite/staged`, "utf8"), "c.txt\n");
 
       // Excluded names are literal: "[ab]" is not a pattern that also matches "a".
       NodeFS.mkdirSync(`${repository}/[ab]`);

@@ -455,17 +455,29 @@ switch (command) {
       const is = after.has(file);
       if (was && is && mode(from, file) === mode(to, file) && bytes(from, file).equals(bytes(to, file)))
         continue;
-      // Modes are optional; like a plugin saving lookups, Kite leaves them out for external files.
+      // A test leaves modes out of external files, as a plugin saving lookups on a long list may.
       const shown = !external.includes(file);
+      const modes = shown || !fs.existsSync(path.join(kite, "no-modes"));
       files.push({
         path: file,
         status: !was ? "added" : !is ? "deleted" : "modified",
-        ...(was && shown ? { fromMode: mode(from, file) } : {}),
-        ...(is && shown ? { toMode: mode(to, file) } : {}),
+        ...(was && modes ? { fromMode: mode(from, file) } : {}),
+        ...(is && modes ? { toMode: mode(to, file) } : {}),
         ...(shown ? {} : { external: true }),
       });
     }
     out({ files });
+    break;
+  }
+  // Kite's staging area is .kite/staged, one path per line.
+  case "unstage": {
+    const listed = fs.readFileSync(args[0], "utf8").split("\n").filter(Boolean);
+    const stagedFile = path.join(kite, "staged");
+    const staged = fs.existsSync(stagedFile)
+      ? fs.readFileSync(stagedFile, "utf8").split("\n").filter(Boolean)
+      : [];
+    const kept = staged.filter((file) => !listed.some((entry) => file === entry || file.startsWith(entry + "/")));
+    fs.writeFileSync(stagedFile, kept.map((file) => file + "\n").join(""));
     break;
   }
   default:
@@ -539,6 +551,7 @@ export function writeFakeVcsPlugin(directory: string, options: FakeVcsPluginOpti
             changedFiles: [kite, "changed"],
             readFile: [kite, "show", "{revision}", "{path}"],
             revisionFiles: [kite, "revision-files", "{fromRevision}", "{toRevision}"],
+            unstage: [kite, "unstage", "{pathsFile}"],
             ...(options.remotes ? { remoteList: [kite, "remotes"] } : {}),
             renamePath: [kite, "rename-path", "{oldPath}", "{newPath}"],
           }).filter(([name]) => !options.omitCommands?.includes(name)),

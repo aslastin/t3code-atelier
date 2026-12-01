@@ -867,6 +867,31 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     return output.files;
   });
 
+  /** As Git's rewind resets the index, a VCS with a staging area returns it for `paths`. */
+  const unstage = Effect.fn("pluginCheckpoints.unstage")(function* (
+    location: Location,
+    cwd: string,
+    paths: ReadonlyArray<string>,
+  ) {
+    if (paths.length === 0 || !runner.has("unstage")) return;
+    yield* Effect.acquireUseRelease(
+      Effect.sync(() => path.join(location.shadow, `t3-paths-${NodeCrypto.randomUUID()}`)).pipe(
+        Effect.tap((file) =>
+          fs
+            .writeFileString(file, [...new Set(paths)].join("\n"))
+            .pipe(Effect.mapError(storageError("pluginCheckpoints.unstage", location.root))),
+        ),
+      ),
+      (pathsFile) =>
+        runner.run("unstage", {
+          cwd,
+          values: { repositoryRoot: location.root, pathsFile },
+          timeoutMs: CHECKPOINT_TIMEOUT_MS,
+        }),
+      (file) => fs.remove(file, { force: true }).pipe(Effect.ignore),
+    );
+  });
+
   /** Modes of the files among `paths` that a shadow commit holds; folders are not files. */
   const savedFiles = Effect.fnUntraced(function* (
     location: Location,
@@ -1331,6 +1356,11 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     const replaced = change.replaced?.[0];
     if (replaced !== undefined)
       return `${replaced} is now a repository of its own, so the checkpoint's file there cannot be restored.`;
+    if (runner.has("unstage")) {
+      const broken = [...change.write, ...change.remove].find((file) => /[\r\n]/.test(file));
+      if (broken !== undefined)
+        return `${runner.label} takes one path per line, so ${broken}, whose name has a line break, cannot be restored.`;
+    }
     const known = new Map<string, boolean>();
     const devices = new Map<string, bigint | null>();
     for (const file of [...change.write, ...change.remove]) {
@@ -1491,15 +1521,10 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
         remove.push(file);
         continue;
       }
-      // Without a mode at the base, a file is written as one; a link would come back as a file.
-      if (
-        change !== undefined &&
-        change.fromMode === undefined &&
-        (change.toMode === "120000" ||
-          Option.isSome(yield* fs.readLink(path.join(location.root, file)).pipe(Effect.option)))
-      )
+      // Without a mode at the base, a link a pull deleted would come back as a file.
+      if (change !== undefined && change.fromMode === undefined)
         return {
-          problem: `${runner.label} does not say whether ${file} was a symbolic link at this checkpoint's revision, so it cannot be restored.`,
+          problem: `${runner.label} does not give the mode ${file} had at this checkpoint's revision, so it cannot be restored.`,
         } as const;
       const mode =
         change !== undefined
@@ -1566,17 +1591,12 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
           } as const;
       }
     }
-    const problem = yield* restoreProblem(
-      location,
-      {
-        write: [...baseFiles.map((file) => file.path), ...overlay],
-        remove: [
-          ...targetFiles.filter((file) => file.status === "deleted").map((file) => file.path),
-          ...remove,
-        ],
-      },
-      excludes,
-    );
+    const write = [...baseFiles.map((file) => file.path), ...overlay];
+    const removed = [
+      ...targetFiles.filter((file) => file.status === "deleted").map((file) => file.path),
+      ...remove,
+    ];
+    const problem = yield* restoreProblem(location, { write, remove: removed }, excludes);
     return {
       problem,
       current,
@@ -1586,55 +1606,140 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       targetPaths,
       remove,
       baseFiles,
+      touched: [...targetPaths, ...write, ...removed],
     } as const;
   });
 
   /**
-   * Every base file of a plan, read before anything changes; a missing one refuses. Bytes are
-   * kept only for the restore: a check holds none.
+   * Every base file of a plan, read before anything changes; a missing one refuses. A restore
+   * keeps each in a file of `into`, so the bytes are never all held at once; a check keeps none.
    */
   const readBaseFiles = Effect.fn("pluginCheckpoints.readBaseFiles")(function* (
     location: Location,
     cwd: string,
     revision: string,
     files: ReadonlyArray<{ readonly path: string; readonly mode: RevisionFile["fromMode"] }>,
-    keep: boolean,
+    into: string | undefined,
   ) {
-    const read = new Map<string, Uint8Array>();
+    const kept = new Map<string, string>();
     const linkTarget = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     yield* Effect.forEach(
       files,
-      (file) =>
-        readBaseFile(location, cwd, revision, file.path).pipe(
-          Effect.flatMap((bytes) => {
-            // A path that existed at the base must read back.
-            if (bytes === null)
-              return Effect.fail(
+      (file, index) =>
+        Effect.gen(function* () {
+          const bytes = yield* readBaseFile(location, cwd, revision, file.path);
+          // A path that existed at the base must read back.
+          if (bytes === null)
+            return yield* unsupported(
+              "restoreCheckpoint",
+              `${runner.label} could not read ${file.path} at its base revision.`,
+            );
+          // A link is made from text: a target that is not UTF-8 would point elsewhere.
+          if (file.mode === "120000")
+            yield* Effect.try({
+              try: () => linkTarget.decode(bytes),
+              catch: () =>
                 unsupported(
                   "restoreCheckpoint",
-                  `${runner.label} could not read ${file.path} at its base revision.`,
+                  `The link ${file.path} points to a name that is not UTF-8, so it cannot be restored.`,
                 ),
-              );
-            // A link is made from text: a target that is not UTF-8 would point elsewhere.
-            if (file.mode === "120000") {
-              try {
-                linkTarget.decode(bytes);
-              } catch {
-                return Effect.fail(
-                  unsupported(
-                    "restoreCheckpoint",
-                    `The link ${file.path} points to a name that is not UTF-8, so it cannot be restored.`,
-                  ),
-                );
-              }
-            }
-            if (keep) read.set(file.path, bytes);
-            return Effect.void;
-          }),
-        ),
+            });
+          if (into === undefined) return;
+          const copy = path.join(into, String(index));
+          yield* fs
+            .writeFile(copy, bytes)
+            .pipe(Effect.mapError(storageError("pluginCheckpoints.readBaseFiles", location.root)));
+          kept.set(file.path, copy);
+        }),
       { concurrency: BASE_READ_CONCURRENCY, discard: true },
     );
-    return read;
+    return kept;
+  });
+
+  const restoreChangedFiles = Effect.fnUntraced(function* (
+    location: Location,
+    cwd: string,
+    target: CheckpointRecord,
+    excludes: ReadonlyArray<string>,
+    staging: string,
+  ) {
+    const plan = yield* changedFilesPlan(location, cwd, target, excludes);
+    if (plan.problem !== undefined) return yield* unsupported("restoreCheckpoint", plan.problem);
+    const copies = yield* readBaseFiles(
+      location,
+      cwd,
+      target.baseRevision!,
+      plan.baseFiles,
+      staging,
+    );
+    for (const file of plan.targetFiles) {
+      if (file.status === "deleted") yield* removeKeeping(location, file.path, excludes);
+    }
+    const enclosure = new Map<string, boolean>();
+    for (const file of plan.current.files) {
+      // A folder the checkpoint added may have gained files since. One inside another
+      // repository or a mount is that one's, whatever an older checkpoint recorded.
+      if (
+        plan.targetPaths.has(file.path) &&
+        file.status === "added" &&
+        !(yield* enclosedByNested(location, file.path, enclosure))
+      ) {
+        const nested = (yield* nestedRepositories(location, file.path)) ?? [file.path];
+        for (const extra of yield* listFiles(location, file.path)) {
+          if (
+            !plan.overlaySet.has(extra) &&
+            inScope(extra, location.scope, [...excludes, ...nested])
+          )
+            yield* removePath(location, extra);
+        }
+      }
+    }
+    for (const file of plan.remove) yield* removeKeeping(location, file, excludes);
+    for (const file of plan.baseFiles) {
+      const destination = path.join(location.root, file.path);
+      const copy = copies.get(file.path)!;
+      // Replaced, not written through: the path may now be a link to another file. A regular
+      // file keeps its mode, such as the executable bit.
+      const previous = yield* fs.stat(destination).pipe(Effect.option);
+      const isLink = Option.isSome(yield* fs.readLink(destination).pipe(Effect.option));
+      yield* removePath(location, file.path);
+      yield* fs.makeDirectory(path.dirname(destination), { recursive: true }).pipe(
+        Effect.andThen(
+          file.mode === "120000"
+            ? fs
+                .readFile(copy)
+                .pipe(
+                  Effect.flatMap((bytes) =>
+                    fs.symlink(
+                      new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes),
+                      destination,
+                    ),
+                  ),
+                )
+            : fs.copyFile(copy, destination).pipe(
+                Effect.andThen(fs.stat(destination)),
+                Effect.flatMap((info) => {
+                  // The mode the VCS recorded wins; without one, the file keeps the mode it had.
+                  const kept =
+                    Option.isSome(previous) && !isLink && previous.value.type === "File"
+                      ? previous.value.mode
+                      : info.mode;
+                  const mode =
+                    file.mode === "100755"
+                      ? kept | 0o111
+                      : file.mode === "100644"
+                        ? kept & ~0o111
+                        : kept;
+                  return mode === info.mode ? Effect.void : fs.chmod(destination, mode);
+                }),
+              ),
+        ),
+        Effect.mapError(storageError("pluginCheckpoints.restore", location.root)),
+      );
+    }
+    yield* checkoutFrom(location, target.revision, plan.overlay);
+    yield* unstage(location, cwd, plan.touched);
+    return true;
   });
 
   const restoreCheckpoint: VcsCheckpointOps["restoreCheckpoint"] = Effect.fn(
@@ -1669,75 +1774,16 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       if (problem !== undefined) return yield* unsupported("restoreCheckpoint", problem);
       for (const file of plan.remove) yield* removePath(location, file);
       yield* checkoutFrom(location, target.revision, plan.write);
+      yield* unstage(location, input.cwd, [...plan.write, ...plan.remove]);
       return true;
     }
-    const plan = yield* changedFilesPlan(location, input.cwd, target, excludes);
-    if (plan.problem !== undefined) return yield* unsupported("restoreCheckpoint", plan.problem);
-    const baseBytes = yield* readBaseFiles(
-      location,
-      input.cwd,
-      target.baseRevision!,
-      plan.baseFiles,
-      true,
+    return yield* Effect.acquireUseRelease(
+      fs
+        .makeTempDirectory({ directory: location.shadow, prefix: "t3-restore-" })
+        .pipe(Effect.mapError(storageError("pluginCheckpoints.restore", location.root))),
+      (staging) => restoreChangedFiles(location, input.cwd, target, excludes, staging),
+      (staging) => fs.remove(staging, { recursive: true, force: true }).pipe(Effect.ignore),
     );
-    for (const file of plan.targetFiles) {
-      if (file.status === "deleted") yield* removeKeeping(location, file.path, excludes);
-    }
-    const enclosure = new Map<string, boolean>();
-    for (const file of plan.current.files) {
-      // A folder the checkpoint added may have gained files since. One inside another
-      // repository or a mount is that one's, whatever an older checkpoint recorded.
-      if (
-        plan.targetPaths.has(file.path) &&
-        file.status === "added" &&
-        !(yield* enclosedByNested(location, file.path, enclosure))
-      ) {
-        const nested = (yield* nestedRepositories(location, file.path)) ?? [file.path];
-        for (const extra of yield* listFiles(location, file.path)) {
-          if (
-            !plan.overlaySet.has(extra) &&
-            inScope(extra, location.scope, [...excludes, ...nested])
-          )
-            yield* removePath(location, extra);
-        }
-      }
-    }
-    for (const file of plan.remove) yield* removeKeeping(location, file, excludes);
-    for (const file of plan.baseFiles) {
-      const destination = path.join(location.root, file.path);
-      const bytes = baseBytes.get(file.path)!;
-      // Replaced, not written through: the path may now be a link to another file. A regular
-      // file keeps its mode, such as the executable bit.
-      const previous = yield* fs.stat(destination).pipe(Effect.option);
-      const isLink = Option.isSome(yield* fs.readLink(destination).pipe(Effect.option));
-      yield* removePath(location, file.path);
-      yield* fs.makeDirectory(path.dirname(destination), { recursive: true }).pipe(
-        Effect.andThen(
-          file.mode === "120000"
-            ? fs.symlink(new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes), destination)
-            : fs.writeFile(destination, bytes).pipe(
-                Effect.andThen(fs.stat(destination)),
-                Effect.flatMap((info) => {
-                  // The mode the VCS recorded wins; without one, the file keeps the mode it had.
-                  const kept =
-                    Option.isSome(previous) && !isLink && previous.value.type === "File"
-                      ? previous.value.mode
-                      : info.mode;
-                  const mode =
-                    file.mode === "100755"
-                      ? kept | 0o111
-                      : file.mode === "100644"
-                        ? kept & ~0o111
-                        : kept;
-                  return mode === info.mode ? Effect.void : fs.chmod(destination, mode);
-                }),
-              ),
-        ),
-        Effect.mapError(storageError("pluginCheckpoints.restore", location.root)),
-      );
-    }
-    yield* checkoutFrom(location, target.revision, plan.overlay);
-    return true;
   });
 
   /** Whether a folder of `entry`'s path below the root, not `entry` itself, is a link. */
@@ -1835,7 +1881,7 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       input.cwd,
       record.baseRevision!,
       plan.baseFiles,
-      false,
+      undefined,
     ).pipe(refusal);
     return read !== false;
   });

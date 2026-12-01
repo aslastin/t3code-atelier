@@ -56,6 +56,7 @@ export const COMMAND_PLACEHOLDERS: Readonly<Record<ManifestCommandName, Readonly
   changedFiles: ["repositoryRoot"],
   readFile: ["repositoryRoot", "revision", "path"],
   revisionFiles: ["repositoryRoot", "fromRevision", "toRevision"],
+  unstage: ["repositoryRoot", "pathsFile"],
   remoteList: ["repositoryRoot"],
   // A host's commands also take the named groups of its `remotes.match`.
   createChangeRequest: ["remoteBranch", "base", "title", "bodyFile", "draft"],
