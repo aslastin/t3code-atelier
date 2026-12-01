@@ -841,6 +841,7 @@ export function BranchToolbarBranchSelector({
         projectCwd={activeProjectCwd}
         index={index}
         value={itemValue}
+        query={branchQuery}
         disabled={
           !canUpdateThreadBranch ||
           (!canWriteSourceControl &&

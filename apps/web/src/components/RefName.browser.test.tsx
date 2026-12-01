@@ -1,0 +1,66 @@
+import { describe, expect, it, vi } from "vite-plus/test";
+
+import { render } from "../../test/render";
+import { RefName } from "./RefName";
+
+import "~/index.css";
+
+const LONG = "origin/users/alice/feature-search-improvements";
+
+const rows = (names: readonly string[], query?: string) => (
+  <div style={{ width: 240 }}>
+    {names.map((name) => (
+      <RefName key={name} name={name} {...(query !== undefined ? { query } : {})} />
+    ))}
+  </div>
+);
+
+// The left edge of the first character drawn after the folder's ellipsis.
+function firstVisibleCharLeft(folder: HTMLElement) {
+  const ellipsisRight = folder.firstElementChild!.getBoundingClientRect().right;
+  const text = folder.lastElementChild!.firstChild as Text;
+  const range = document.createRange();
+  for (let index = 0; index < text.length; index++) {
+    range.setStart(text, index);
+    range.setEnd(text, index + 1);
+    const left = range.getBoundingClientRect().left;
+    if (left >= ellipsisRight - 0.5) return { left, ellipsisRight };
+  }
+  return null;
+}
+
+describe("RefName", () => {
+  it("cuts the folder from the left, flush after its ellipsis, before the last segment", async () => {
+    const names = [
+      LONG,
+      "upstream/t3bot/streaming-projection-perf",
+      "upstream/team-t3/fix-provider-update-flicker",
+    ];
+    await using screen = await render(rows(names));
+    const roots = [...screen.container.firstElementChild!.children] as HTMLElement[];
+    const parts = roots.map((root) => [...root.children] as HTMLElement[]);
+
+    await vi.waitFor(() =>
+      expect(parts.filter(([folder]) => folder!.hasAttribute("data-overflow"))).toHaveLength(3),
+    );
+    for (const [folder, leaf] of parts) {
+      expect(leaf!.querySelector("[data-overflow]")).toBeNull();
+      const visible = firstVisibleCharLeft(folder!);
+      expect(visible?.left).toBeCloseTo(visible!.ellipsisRight, 0);
+      expect(folder!.firstElementChild!.getBoundingClientRect().left).toBeCloseTo(
+        folder!.getBoundingClientRect().left,
+        0,
+      );
+    }
+  });
+
+  it("highlights the search match across the folder and the leaf", async () => {
+    await using screen = await render(rows([LONG], "alice/feature"));
+    const ranges = () => [...(CSS.highlights.get("t3-ref-name-match") ?? [])];
+
+    expect(ranges().map((range) => range.toString())).toEqual(["alice/feature"]);
+
+    await screen.rerender(rows([LONG], ""));
+    expect(ranges()).toEqual([]);
+  });
+});

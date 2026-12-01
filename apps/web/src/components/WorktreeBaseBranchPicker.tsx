@@ -152,6 +152,7 @@ export function WorktreeBaseBranchPicker({
             branch={branch}
             projectCwd={cwd}
             index={index}
+            query={query}
             onClick={() => {
               onValueChange(branch.name);
               handleOpenChange(false);
