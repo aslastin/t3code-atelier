@@ -2056,7 +2056,8 @@ describe("ThreadSettlementServiceV2 worker", () => {
   // its thread settles only by a time the host printed.
   it.effect.each([
     { name: "without findByNumber", byNumber: null, settles: false },
-    { name: "with no time printed", byNumber: { mergedAt: null }, settles: false },
+    // Read again only on the quiet cadence: a plugin's command is a process.
+    { name: "with no time printed", byNumber: { mergedAt: null }, settles: false, quiet: true },
     { name: "with the time printed", byNumber: { mergedAt: NOW }, settles: true },
     // The worktree of a VCS plugin's thread has no .git, and its branch is known only there.
     {
@@ -2065,8 +2066,16 @@ describe("ThreadSettlementServiceV2 worker", () => {
       replacement: true,
       settles: false,
     },
-    // A built-in host's merge of the same repository and number is another pull request.
+    // A built-in host's merge of the same repository and number is another pull request, also
+    // for a thread on the same branch that remembers the built-in host's.
     { name: "after a built-in host's merge", byNumber: null, merge: true, settles: false },
+    {
+      name: "beside a built-in host's thread after its merge",
+      byNumber: null,
+      merge: true,
+      sibling: true,
+      settles: false,
+    },
   ])("reads a thread's unlinked host plugin pull request by number $name", (testCase) =>
     Effect.gen(function* () {
       yield* TestClock.setTime(Date.parse(NOW));
@@ -2088,9 +2097,24 @@ describe("ThreadSettlementServiceV2 worker", () => {
       // The repository and number the harness's merge event names.
       const repository = testCase.merge === true ? "owner/repository" : "nest";
       const url = `https://perch.example/${repository}/review/42`;
+      let byNumberReads = 0;
       const fixture = yield* makeHarness({
         snapshot: makeSnapshot(
           [
+            ...(testCase.sibling === true
+              ? [
+                  makeThread("built-in-branch", {
+                    branch: "feature",
+                    worktreePath: "/worktrees/kite",
+                    branchPullRequest: {
+                      projectId: PROJECT_ID,
+                      repository,
+                      number: 42,
+                      url: `https://github.com/${repository}/pull/42`,
+                    },
+                  }),
+                ]
+              : []),
             makeThread("plugin-branch", {
               branch: "feature",
               worktreePath: "/worktrees/kite",
@@ -2126,16 +2150,18 @@ describe("ThreadSettlementServiceV2 worker", () => {
               : { ...makeBranchPullRequest("merged"), url, mergedAt: null },
           ),
         projectPluginPullRequest: () =>
-          Effect.succeed(
-            testCase.byNumber === null
-              ? null
-              : {
-                  found: {
-                    ...makeBranchPullRequest("merged"),
-                    url,
-                    mergedAt: testCase.byNumber.mergedAt,
+          Effect.sync(() => byNumberReads++).pipe(
+            Effect.as(
+              testCase.byNumber === null
+                ? null
+                : {
+                    found: {
+                      ...makeBranchPullRequest("merged"),
+                      url,
+                      mergedAt: testCase.byNumber.mergedAt,
+                    },
                   },
-                },
+            ),
           ),
         pullRequestSummary: () =>
           Effect.fail(new PullRequestUnavailableError({ reason: "provider-unsupported" })),
@@ -2149,8 +2175,21 @@ describe("ThreadSettlementServiceV2 worker", () => {
           yield* Queue.take(fixture.snapshotReads);
           yield* reactor.drain;
         }
-        expect(yield* Ref.get(fixture.summaryCalls)).toEqual([]);
-        expect((yield* Ref.get(fixture.commands)).length).toBe(testCase.settles ? 1 : 0);
+        // Only the built-in host's own pull request is read through its summary.
+        expect((yield* Ref.get(fixture.summaryCalls)).length).toBe(
+          testCase.sibling === true ? 1 : 0,
+        );
+        expect((yield* Ref.get(fixture.commands)).map((command) => command.threadId)).toEqual([
+          ...(testCase.sibling === true ? ["built-in-branch"] : []),
+          ...(testCase.settles ? ["plugin-branch"] : []),
+        ]);
+        if (testCase.quiet === true) {
+          const reads = byNumberReads;
+          yield* TestClock.adjust("1 minute");
+          yield* Queue.take(fixture.snapshotReads);
+          yield* reactor.drain;
+          expect(byNumberReads).toBe(reads);
+        }
       }).pipe(Effect.provide(fixture.layer));
     }),
   );

@@ -27,6 +27,7 @@ import { sourceControlDefinitions } from "../sourceControl/sourceControlDefiniti
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import { HostPluginDrivers } from "./HostPluginDrivers.ts";
+import type { KnownChangeRequest } from "./ManifestSourceControlDriver.ts";
 import { VcsPluginDrivers } from "./VcsPluginDrivers.ts";
 
 const LOOKUP_TTL = Duration.seconds(60);
@@ -86,6 +87,7 @@ export class PluginChangeRequests extends Context.Service<
       readonly cwd: string;
       readonly kind: string;
       readonly number: number;
+      readonly known?: KnownChangeRequest;
     }) => Effect.Effect<
       { readonly found: Omit<GitBranchPullRequest, "headRef"> | null } | null,
       SourceControlProviderError
@@ -266,7 +268,12 @@ const make = Effect.gen(function* () {
     if (read == null) return null;
     const handle = yield* providers.resolveHandle({ cwd: input.cwd, refresh: true });
     if (handle.provider.kind !== input.kind || handle.context === null) return null;
-    const found = yield* read({ cwd: input.cwd, context: handle.context, number: input.number });
+    const found = yield* read({
+      cwd: input.cwd,
+      context: handle.context,
+      number: input.number,
+      ...(input.known === undefined ? {} : { known: input.known }),
+    });
     // The link names the repository asked; a remote changed meanwhile may have answered.
     if (!(yield* stillServes(handle, input.cwd))) return null;
     if (found === null) return { found: null };

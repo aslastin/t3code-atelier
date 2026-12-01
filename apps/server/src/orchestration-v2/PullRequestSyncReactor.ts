@@ -554,9 +554,11 @@ export const make = Effect.gen(function* () {
         const headRef = found.headRef;
         return yield* applyPluginRead(key, entries, provider, found, () => headRef);
       }
+      const seen = entries.find(({ link }) => link.snapshot !== null)?.link.snapshot;
       const byNumber = yield* git.projectPluginPullRequest({
         projectId: first.thread.projectId,
         url: first.link.url,
+        ...(seen == null ? {} : { known: { title: seen.title, base: seen.baseBranch } }),
       });
       // A project folder naming another repository cannot read it either.
       if (byNumber !== null && (byNumber.found === null || isLinked(byNumber.found.url)))

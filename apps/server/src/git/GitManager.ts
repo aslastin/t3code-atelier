@@ -192,6 +192,8 @@ export class GitManager extends Context.Service<
     readonly projectPluginPullRequest: (input: {
       readonly projectId: ProjectId;
       readonly url: string;
+      /** What the link last showed, kept where the host prints no title or base. */
+      readonly known?: { readonly title: string; readonly base: string };
     }) => Effect.Effect<
       { readonly found: Omit<GitBranchPullRequest, "headRef"> | null } | null,
       GitManagerServiceError
@@ -3583,9 +3585,14 @@ export const make = Effect.gen(function* () {
       Effect.map(Option.getOrNull),
       Effect.orElseSucceed(() => null),
     );
+    // As discovery picks it: a worktree folder can outlive its .git, and a VCS plugin's has none.
     const worktree =
       thread.worktreePath !== null &&
-      (yield* fileSystem.exists(thread.worktreePath).pipe(Effect.orElseSucceed(() => false)))
+      ((yield* fileSystem
+        .exists(path.join(thread.worktreePath, ".git"))
+        .pipe(Effect.orElseSucceed(() => true))) ||
+        (pluginChangeRequests !== undefined &&
+          (yield* pluginChangeRequests.handles(thread.worktreePath))))
         ? thread.worktreePath
         : null;
     const cwd = worktree ?? project?.workspaceRoot ?? null;
@@ -3598,7 +3605,7 @@ export const make = Effect.gen(function* () {
 
   const projectPluginPullRequest: GitManager["Service"]["projectPluginPullRequest"] = Effect.fn(
     "GitManager.projectPluginPullRequest",
-  )(function* ({ projectId, url }) {
+  )(function* ({ projectId, url, known }) {
     const parsed = sourceControlDefinitions.parseChangeRequestUrl(url);
     if (pluginChangeRequests === undefined || parsed === null) return null;
     const kind = parsed.definition.kind;
@@ -3616,6 +3623,7 @@ export const make = Effect.gen(function* () {
       cwd: project.workspaceRoot,
       kind,
       number: parsed.link.number,
+      ...(known === undefined ? {} : { known }),
     });
   });
 

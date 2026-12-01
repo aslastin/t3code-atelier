@@ -508,6 +508,22 @@ describe("host plugins", () => {
           yield* changeRequests.findByNumber({ cwd: repository, kind: PERCH, number: 99 }),
           { found: null },
         );
+        // A host that prints no title or base by number keeps what the link last showed.
+        const store = `${installed}/changes.json`;
+        const changes = JSON.parse(NodeFS.readFileSync(store, "utf8"));
+        delete changes.feature.title;
+        delete changes.feature.base;
+        NodeFS.writeFileSync(store, JSON.stringify(changes));
+        const known = { title: "Land", base: "main" };
+        assert.deepInclude(
+          (yield* changeRequests.findByNumber({ cwd: repository, kind: PERCH, number: 41, known }))
+            ?.found,
+          { title: "Land", baseRef: "main" },
+        );
+        assert.deepInclude(
+          (yield* changeRequests.findByNumber({ cwd: repository, kind: PERCH, number: 41 }))?.found,
+          { title: "RV #41", baseRef: "?" },
+        );
         // A remote changed while the host answered may have named another repository's.
         NodeFS.writeFileSync(`${installed}/remote-on-find`, "kite://other\n");
         assert.isNull(

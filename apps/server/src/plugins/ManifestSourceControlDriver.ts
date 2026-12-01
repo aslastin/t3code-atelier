@@ -62,12 +62,16 @@ const titleOf = (printed: string | undefined) => {
 
 /** A host plugin's driver, with what only a plugin host can do. */
 export interface HostPluginDriverInstance extends SourceControlDriverInstance {
-  /** Null without `findByNumber`. The answer's `headRefName` is unknown: the host prints none. */
+  /**
+   * Null without `findByNumber`. The answer's `headRefName` is unknown: the host prints none.
+   * `known` is what T3 Code last saw, kept where the host prints no title or base.
+   */
   readonly findByNumber:
     | ((input: {
         readonly cwd: string;
         readonly context: SourceControlProvider.SourceControlProviderContext;
         readonly number: number;
+        readonly known?: KnownChangeRequest;
       }) => Effect.Effect<ChangeRequest | null, SourceControlProviderError>)
     | null;
 }
@@ -78,6 +82,11 @@ export interface ManifestSourceControlDriverInput {
   /** The manifest as clients get it, which the host's links are built from. */
   readonly data: HostPluginDefinitionData;
   readonly reportError: (operation: string, message: string) => Effect.Effect<void>;
+}
+
+export interface KnownChangeRequest {
+  readonly title: string;
+  readonly base: string;
 }
 
 interface CreatedChangeRequest {
@@ -130,7 +139,7 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
       found: FoundChangeRequest,
       url: string,
       head: string,
-      remembered: CreatedChangeRequest | undefined,
+      remembered: (KnownChangeRequest & { readonly number: number }) | undefined,
     ): ChangeRequest => ({
       provider: kind,
       number: found.number,
@@ -343,7 +352,12 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
             });
           const url = linkOf(found.number, request.context);
           if (url === null) return yield* noLink("findByNumber", request.cwd);
-          return changeRequestOf(found, url, UNKNOWN_BASE_BRANCH, undefined);
+          return changeRequestOf(
+            found,
+            url,
+            UNKNOWN_BASE_BRANCH,
+            request.known === undefined ? undefined : { ...request.known, number: request.number },
+          );
         })
       : null;
 

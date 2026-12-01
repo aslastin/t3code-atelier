@@ -92,6 +92,10 @@ const isHostPluginPullRequest = (reference: { readonly url: string }) =>
   sourceControlDefinitions.findByChangeRequestUrl(reference.url)?.changeRequestsOpenInBrowser ===
   true;
 
+// One repository and number on two hosts are two pull requests, read by different commands.
+const hostKindOf = (reference: { readonly url: string }) =>
+  sourceControlDefinitions.findByChangeRequestUrl(reference.url)?.kind ?? null;
+
 type SettlementPullRequestLink = NonNullable<
   ProjectionStore.ProjectionSettlementCandidate["pullRequests"]
 >[number];
@@ -333,7 +337,9 @@ export const make = Effect.gen(function* () {
     readonly projectId: string;
     readonly repository: string;
     readonly number: number;
-  }) => `${reference.projectId}\0${reference.repository.toLowerCase()}\0${reference.number}`;
+    readonly url: string;
+  }) =>
+    `${reference.projectId}\0${hostKindOf(reference)}\0${reference.repository.toLowerCase()}\0${reference.number}`;
   // A host can finish a merge minutes after the app's merge action and its refresh, and Azure's
   // updatedAt never moves while open, so pull requests stay on the fast cadence for a while after.
   // Sweeps that started before the pause fail the same check, so their reads record nothing.
@@ -488,6 +494,7 @@ export const make = Effect.gen(function* () {
         return JSON.stringify([
           "linked",
           reference.projectId,
+          hostKindOf(reference),
           reference.repository,
           reference.number,
           lookupCwdByThreadId.get(thread.id),
@@ -559,10 +566,12 @@ export const make = Effect.gen(function* () {
           : null;
         const pluginFound = pluginRead?.found ?? null;
         // A plugin's command is a process, and a host may print no updatedAt to tell a quiet
-        // pull request by: an open one, or one it does not know, is read on the quiet cadence.
+        // pull request by: one open, unknown, or finished without a time is read quietly.
         if (
           pluginRead !== null &&
-          (pluginFound === null || pluginFound.state === "open") &&
+          (pluginFound === null ||
+            (pluginFound.state === "merged" ? pluginFound.mergedAt : pluginFound.closedAt) ==
+              null) &&
           nowMs - quietPausedAtMs >= QUIET_SYNC_INTERVAL_MS
         )
           quietOpenReadAt.set(readKey, nowMs);
