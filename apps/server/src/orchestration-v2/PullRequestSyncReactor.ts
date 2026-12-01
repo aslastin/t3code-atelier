@@ -288,12 +288,23 @@ function snapshotFieldsEqual(left: SnapshotFields, right: SnapshotFields): boole
     left.deletions === right.deletions &&
     left.changedFiles === right.changedFiles &&
     // Atelier fork: a host plugin's split can change while its totals and times stay.
-    JSON.stringify(left.changeBreakdown ?? null) ===
-      JSON.stringify(right.changeBreakdown ?? null) &&
+    sameBreakdown(left.changeBreakdown, right.changeBreakdown) &&
     (left.reviewDecision ?? null) === (right.reviewDecision ?? null) &&
     (left.checksState ?? null) === (right.checksState ?? null) &&
     left.mergeability === right.mergeability &&
     left.rebaseRequired === right.rebaseRequired
+  );
+}
+
+function sameBreakdown(
+  left: ThreadPullRequestSnapshot["changeBreakdown"],
+  right: ThreadPullRequestSnapshot["changeBreakdown"],
+): boolean {
+  if (left == null || right == null) return (left ?? null) === (right ?? null);
+  return (["code", "tests", "mocks", "generated", "docs"] as const).every(
+    (kind) =>
+      left[kind].additions === right[kind].additions &&
+      left[kind].deletions === right[kind].deletions,
   );
 }
 

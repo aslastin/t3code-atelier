@@ -592,15 +592,8 @@ export const make = Effect.gen(function* () {
           : null;
         const pluginFound = pluginRead?.found ?? null;
         // A plugin's command is a process, and a host may print no updatedAt to tell a quiet
-        // pull request by: one open, unknown, or finished without a time is read quietly.
-        if (
-          pluginRead !== null &&
-          (pluginFound === null ||
-            pluginFound.state === "open" ||
-            (pluginFound.state === "merged" ? pluginFound.mergedAt : pluginFound.closedAt) ==
-              null) &&
-          nowMs - quietPausedAtMs >= QUIET_SYNC_INTERVAL_MS
-        )
+        // pull request by: one that does not settle its thread now is read quietly.
+        if (pluginHost && nowMs - quietPausedAtMs >= QUIET_SYNC_INTERVAL_MS)
           quietOpenReadAt.set(readKey, nowMs);
         if (
           pluginHost &&

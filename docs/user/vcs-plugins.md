@@ -402,8 +402,8 @@ counted. The optional `updatedAt`, `mergedAt` and `closedAt` are ISO 8601 times,
 none: when the pull request last changed, merged and closed. With `findByNumber`, T3 Code reads a linked pull
 request by its number and follows it after its branch is gone, so print the same fields as
 `findByBranch`, times included: a thread settles by them then. T3 Code takes one of the project
-folder's remotes for its host: `origin` when it names a repository on any host, even on Git one
-T3 Code does not know, or else the first remote a host claims. `findByNumber` runs only when
+folder's remotes for its host: `origin` when it names a repository, even on a host T3 Code does
+not know; otherwise the first remote a host claims. `findByNumber` runs only when
 your host claims that remote, gets its named groups, and so reads that repository's pull
 requests: one in another remote's repository, such as `upstream` in a fork, is not followed by
 number. Without `findByNumber`, a linked pull request

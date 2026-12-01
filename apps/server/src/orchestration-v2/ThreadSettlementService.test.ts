@@ -2073,6 +2073,13 @@ describe("ThreadSettlementServiceV2 worker", () => {
       quiet: true,
     },
     { name: "with the time printed", byNumber: { mergedAt: NOW }, settles: true },
+    {
+      name: "with the time printed, while merges settle nothing",
+      byNumber: { mergedAt: NOW },
+      mergesSettleNothing: true,
+      settles: false,
+      quiet: true,
+    },
     // The worktree of a VCS plugin's thread has no .git, and its branch is known only there:
     // each thread's own worktree is asked.
     {
@@ -2188,7 +2195,14 @@ describe("ThreadSettlementServiceV2 worker", () => {
         ),
         existingWorktreePaths: ["/worktrees/kite", "/worktrees/kite-2"],
         pluginWorktrees: ["/worktrees/kite", "/worktrees/kite-2"],
-        settings: { ...DEFAULT_SERVER_SETTINGS, sidebarAutoSettleAfterDays: null },
+        settings: {
+          ...DEFAULT_SERVER_SETTINGS,
+          sidebarAutoSettleAfterDays: null,
+          // Settling stays on, by inactivity long after this.
+          ...(testCase.mergesSettleNothing === true
+            ? { sidebarAutoSettleOnMerge: false, sidebarAutoSettleAfterDays: 30 }
+            : {}),
+        },
         branchPullRequest: ({ cwd }) => answerAt(cwd),
         projectPluginPullRequest: () =>
           Effect.sync(() => byNumberReads++).pipe(
