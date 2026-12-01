@@ -16,7 +16,7 @@ import { useState, type SyntheticEvent } from "react";
 import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "../state/use-atom-command";
 import { vcsEnvironment } from "../state/vcs";
-import { toBranchActionErrorMessage } from "./BranchToolbar.logic";
+import { isGitCommandError, toBranchActionErrorMessage } from "./BranchToolbar.logic";
 import { ComboboxItem } from "./ui/combobox";
 import { BranchNameTooltip } from "./BranchNameTooltip";
 import { Spinner } from "./ui/spinner";
@@ -86,7 +86,18 @@ export function useFetchRefsByPrefix(input: {
     // A pick made before the status arrives is reported too: the server ignores one it has no
     // use for, and a lost one would let the branch be forgotten.
     if (input.status != null && !vcsAllows(input.status, "refForget")) return;
-    void refPicked({ environmentId, input: { cwd, refName: ref.name } });
+    void refPicked({ environmentId, input: { cwd, refName: ref.name } }).then((result) => {
+      if (result._tag === "Success") return;
+      // Only the plugin's own failure: a server without this method has nothing to forget.
+      const error = squashAtomCommandFailure(result);
+      if (!isGitCommandError(error)) return;
+      toastManager.add({
+        type: "error",
+        title: gt("Could not forget fetched branches"),
+        description: toBranchActionErrorMessage(error),
+        data: { copyErrorText: error.message },
+      });
+    });
   };
   return {
     /** The row's item value, or null when the picker offers no fetch. */

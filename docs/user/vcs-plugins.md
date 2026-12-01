@@ -190,7 +190,9 @@ With `refForget` too, the lists keep only what was used. Once you pick one of th
 fetch brought in, in any of these pickers or in the mobile app's base branch, or base a worktree
 on it, T3 Code forgets the others that fetch brought. A fetch nobody picked from is forgotten whole
 after 24 hours. Branches the checkout had before the fetch, the ones `fetchRemote` brings, and
-any branch picked once stay.
+any branch picked once stay. When `refForget` fails after a pick in a picker, T3 Code shows its
+error, and the branches it left stay. Settings → Source control shows the plugin's last error,
+also for a forget that ran in the background.
 
 Renaming a file or folder in the Files panel runs `renamePath` once for it. When the command
 fails, T3 Code shows its error and reads the folder again without retrying, since the command may

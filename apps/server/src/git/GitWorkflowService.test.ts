@@ -432,9 +432,16 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
                 : {}),
             }),
           forgetRefs: (input) =>
-            Effect.sync(() => {
+            Effect.gen(function* () {
               forgotten.push(input.refNames);
               if (forgotten.length === 2) Deferred.doneUnsafe(forgotTwice, Effect.void);
+              if (input.refNames.includes("u/c2"))
+                return yield* new GitCommandError({
+                  operation: "test.forgetRefs",
+                  command: "refForget",
+                  cwd,
+                  detail: "The plugin's ref-forget command timed out.",
+                });
             }),
         },
       });
@@ -476,7 +483,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       // The failure reaches the picker, and what the fetch brought is still forgotten later.
       const failed = yield* workflow.fetchRefs({ cwd, refPrefix: "u/c" }).pipe(Effect.flip);
       assert.include(failed.message, "No branches start with u/c");
-      yield* workflow.refPicked({ cwd, refName: "u/c1" });
+      // A forget that fails reaches the picker that waits on it.
+      const unforgotten = yield* workflow.refPicked({ cwd, refName: "u/c1" }).pipe(Effect.flip);
+      assert.include(unforgotten.message, "ref-forget command timed out");
       assert.deepEqual(forgotten.at(-1), ["u/c2"]);
     }).pipe(
       Effect.scoped,

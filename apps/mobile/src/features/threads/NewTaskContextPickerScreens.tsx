@@ -9,9 +9,11 @@ import { shouldCheckoutNewTaskBranch } from "./new-task-context-presentation";
 import type { VcsRef } from "@t3tools/client-runtime/state/vcs";
 import {
   AuthSourceControlWriteScope,
+  GitCommandError,
   resolveEnvironmentMachineKind,
   type EnvironmentId,
 } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import { LegendList } from "@legendapp/list/react-native";
 import {
   isAtomCommandInterrupted,
@@ -52,6 +54,8 @@ import {
   useConnectionDiagnosis,
 } from "../connection/ConnectionDiagnosisDetails";
 import { environmentStatusText } from "../connection/environmentStatusText";
+
+const isGitCommandError = Schema.is(GitCommandError);
 
 const BRANCH_SEARCH_DEBOUNCE_MS = 150;
 
@@ -310,6 +314,15 @@ export function NewTaskBranchPickerRouteScreen() {
       void refPicked({
         environmentId: project.environmentId,
         input: { cwd: project.workspaceRoot, refName: branch.name },
+      }).then((picked) => {
+        if (picked._tag === "Success") return;
+        // Only the plugin's own failure: a server without this method has nothing to forget.
+        const error = squashAtomCommandFailure(picked);
+        if (!isGitCommandError(error)) return;
+        Dialog.alert(
+          gt("Could not forget fetched branches"),
+          errorDisplayMessage(error, m) ?? error.detail,
+        );
       });
     if (!navigation.isFocused()) {
       selectingBranchNameRef.current = null;

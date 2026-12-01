@@ -507,7 +507,7 @@ export function BranchToolbarBranchSelector({
     let latest = readLatestThreadState();
     if (isSelectingWorktreeBase) {
       if (latest.worktreePath) return;
-      // A switch reports itself on the server; a base waits in the draft until the launch.
+      // A base waits in the draft until the launch, so the server hears of it only from here.
       fetchRefsByPrefix.reportPick(listedRef);
       setThreadBranch(listedRef.name, null);
       setIsBranchMenuOpen(false);
@@ -556,6 +556,9 @@ export function BranchToolbarBranchSelector({
     runBranchAction(async () => {
       const previousBranch = resolvedActiveBranch;
       setOptimisticBranch(selectedBranchName);
+      // The switch notes the pick on the server too, without waiting for the forget; the report
+      // lands first and shows a forget that fails.
+      fetchRefsByPrefix.reportPick(refName);
       const checkoutResult = await switchRef({
         environmentId,
         input: {

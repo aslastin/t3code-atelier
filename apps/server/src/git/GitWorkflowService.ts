@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 
 import {
   GIT_VCS_KIND,
@@ -760,7 +761,8 @@ export const make = Effect.gen(function* () {
 
   /**
    * Forgets each group in the checkout its fetch ran in; a failure keeps the branches. Checkouts
-   * go side by side, so one that waits on a hung fetch holds up no other.
+   * go side by side, so one that waits on a hung fetch holds up no other. Fails with the first
+   * plugin failure, for a pick someone waits on to show; the rest only reach the log.
    */
   const forgetGroups = (groups: ReadonlyArray<ForgetGroup>) =>
     Effect.forEach(
@@ -770,27 +772,39 @@ export const make = Effect.gen(function* () {
           const handle = yield* registry.resolve({ cwd: group.cwd });
           const forgetRefs = handle.driver.workflow?.forgetRefs;
           if (refBatches === undefined || forgetRefs === undefined || !tracksFetchedRefs(handle))
-            return;
+            return undefined;
           // A folder that now answers to another checkout, such as a nested one, is not where
           // these branches were fetched.
-          if ((yield* checkoutKey(handle)) !== group.root) return;
-          yield* pluginBackgroundFetch.exclusive(
+          if ((yield* checkoutKey(handle)) !== group.root) return undefined;
+          return yield* pluginBackgroundFetch.exclusive(
             group.root,
             Effect.gen(function* () {
               // Read again in the checkout's turn: a branch picked while this waited stays.
               const refNames = yield* refBatches.retained(group);
-              if (refNames.length > 0) yield* forgetRefs({ cwd: group.cwd, refNames });
+              if (refNames.length === 0) return undefined;
+              return yield* forgetRefs({ cwd: group.cwd, refNames }).pipe(
+                Effect.as(undefined),
+                Effect.catch((error) => Effect.succeed(error)),
+              );
             }),
           );
         }).pipe(
-          Effect.catchCause((cause) =>
-            Effect.logWarning("VCS plugin could not forget fetched branches", {
-              cwd: group.cwd,
-              cause,
-            }),
+          Effect.catchCause((cause) => Effect.succeed(cause)),
+          Effect.tap((failure) =>
+            failure === undefined
+              ? Effect.void
+              : Effect.logWarning("VCS plugin could not forget fetched branches", {
+                  cwd: group.cwd,
+                  cause: failure,
+                }),
           ),
         ),
-      { discard: true, concurrency: "unbounded" },
+      { concurrency: "unbounded" },
+    ).pipe(
+      Effect.flatMap((failures) => {
+        const failure = failures.find(Schema.is(GitCommandError));
+        return failure === undefined ? Effect.void : Effect.fail(failure);
+      }),
     );
 
   /**
@@ -813,13 +827,14 @@ export const make = Effect.gen(function* () {
   // checkout must not leave closed batches with branches nobody will forget.
   const notePick = (handle: DriverHandle, refName: string) =>
     recordPick(handle, refName).pipe(
-      Effect.flatMap((forget) => Effect.forkIn(forget, scope)),
+      Effect.flatMap((forget) => Effect.forkIn(Effect.exit(forget), scope)),
       Effect.flatMap(Fiber.join),
+      Effect.flatten,
     );
   // A pick that comes with other work, such as a worktree's base, does not wait for the forget.
   const notePickInBackground = (handle: DriverHandle, refName: string) =>
     recordPick(handle, refName).pipe(
-      Effect.flatMap((forget) => Effect.forkIn(forget, scope)),
+      Effect.flatMap((forget) => Effect.forkIn(Effect.ignore(forget), scope)),
       Effect.asVoid,
     );
 
@@ -827,7 +842,7 @@ export const make = Effect.gen(function* () {
   if (refBatches !== undefined) {
     // A sweep does not wait for its forgets, so one that hangs holds up no later sweep.
     const expire = refBatches.expire().pipe(
-      Effect.flatMap((groups) => Effect.forkIn(forgetGroups(groups), scope)),
+      Effect.flatMap((groups) => Effect.forkIn(Effect.ignore(forgetGroups(groups)), scope)),
       Effect.catchCause((cause) =>
         Effect.logWarning("Could not expire fetched VCS plugin branches", { cause }),
       ),
