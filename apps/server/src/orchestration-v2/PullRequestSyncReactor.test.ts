@@ -811,10 +811,11 @@ describe("PullRequestSyncReactor", () => {
         const resync = Effect.fnUntraced(function* (
           snapshot: ThreadPullRequestSnapshot | null,
           minutes = 1,
+          source: ThreadPullRequestLink["source"] = link.source,
         ) {
           yield* Ref.set(
             fixture.snapshots,
-            makeSnapshot([makeThread("owner", { pullRequests: [{ ...link, snapshot }] })]),
+            makeSnapshot([makeThread("owner", { pullRequests: [{ ...link, snapshot, source }] })]),
           );
           yield* Ref.set(fixture.syncCommands, []);
           yield* sweepFor(fixture, reactor, minutes);
@@ -873,6 +874,11 @@ describe("PullRequestSyncReactor", () => {
         // One first read already merged has no time to settle its thread by, as on GitHub,
         // where it merged before it was linked.
         assert.deepInclude((yield* resync(null))[0], { state: "merged", mergedAt: null });
+        // One T3 Code linked open, as found by its branch or opened here, merged since.
+        assert.deepInclude((yield* resync(null, 1, "created"))[0], {
+          state: "merged",
+          mergedAt: sweptAt(21),
+        });
       }).pipe(Effect.provide(fixture.layer));
     }).pipe(Effect.scoped),
   );

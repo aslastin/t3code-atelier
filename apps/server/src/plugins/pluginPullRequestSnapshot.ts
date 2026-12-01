@@ -22,9 +22,9 @@ function sameChanges(previous: ThreadPullRequestSnapshot, changes: ChangeRequest
 
 /**
  * Atelier fork: a thread link's snapshot for a host plugin's change request. A host may print
- * no times: then when T3 Code first saw a state stands in for when it changed, and one first
- * read already merged or closed gets no time, so, as on GitHub, it does not settle its thread.
- * A lookup may leave the counts out: the last ones stay, and never move those times.
+ * no times: then when T3 Code first saw a state stands in for when it changed. One first read
+ * already merged or closed gets no time, so, as on GitHub, it does not settle its thread, unless
+ * T3 Code linked it open (`seenOpen`). A lookup may leave the counts out: the last ones stay.
  */
 export function pluginPullRequestSnapshotFields(
   previous: ThreadPullRequestSnapshot | null,
@@ -33,6 +33,7 @@ export function pluginPullRequestSnapshotFields(
     "state" | "title" | "baseRef" | "headRef" | "changes" | "updatedAt" | "mergedAt" | "closedAt"
   >,
   nowIso: string,
+  seenOpen: boolean,
 ): Omit<ThreadPullRequestSnapshot, "syncedAt"> {
   const unchanged =
     previous !== null &&
@@ -43,7 +44,13 @@ export function pluginPullRequestSnapshotFields(
   const seenAt = unchanged ? (previous.updatedAt ?? nowIso) : nowIso;
   const terminalAt = (printed: string | null | undefined, kept: string | null | undefined) =>
     printed ??
-    (previous === null ? null : previous.state === found.state ? (kept ?? null) : nowIso);
+    (previous === null
+      ? seenOpen
+        ? nowIso
+        : null
+      : previous.state === found.state
+        ? (kept ?? null)
+        : nowIso);
   const changes = found.changes;
   return {
     state: found.state,

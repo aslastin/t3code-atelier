@@ -594,6 +594,8 @@ export const make = Effect.gen(function* () {
               entry.link.snapshot,
               { ...found, headRef: headOf(entry) },
               nowIso,
+              // Linked as it was found open or opened by T3 Code: merging since is a change seen.
+              entry.link.source === "created",
             ),
             { stack: null },
             provider,
