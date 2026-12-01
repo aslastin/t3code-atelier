@@ -32,7 +32,7 @@ describe("RefName", () => {
     ];
     await using screen = await render(rows(names));
     const roots = [...screen.container.firstElementChild!.children] as HTMLElement[];
-    const parts = roots.map((root) => [...root.children] as HTMLElement[]);
+    const parts = roots.map((root) => [...root.lastElementChild!.children] as HTMLElement[]);
 
     await vi.waitFor(() =>
       expect(parts.filter(([folder]) => folder!.hasAttribute("data-overflow"))).toHaveLength(3),
@@ -44,6 +44,21 @@ describe("RefName", () => {
     }
   });
 
+  it("keeps the path through a folder match whole and cuts the folder after it", async () => {
+    const names = ["origin/users/alice/feature-search-improvements", "origin/users/alice/fix"];
+    await using screen = await render(rows(names, "use"));
+    const roots = [...screen.container.firstElementChild!.children] as HTMLElement[];
+    const [kept, rest] = [...roots[0]!.children] as HTMLElement[];
+
+    expect(kept!.textContent).toBe("origin/users/");
+    expect(kept!.scrollWidth).toBeLessThanOrEqual(kept!.clientWidth);
+    await vi.waitFor(() =>
+      expect(rest!.querySelector("[data-overflow]")?.textContent).toBe("alice"),
+    );
+    const ranges = [...(CSS.highlights.get("t3-ref-name-match") ?? [])];
+    expect(ranges.map((range) => range.toString())).toEqual(["use", "use"]);
+  });
+
   it("collapses the folders the search typed, so the rows line up", async () => {
     const names = ["origin/users/alice/fix", "origin/users/alice/feature-search-improvements"];
     await using screen = await render(rows(names, "users/alice/f", true));
@@ -53,7 +68,9 @@ describe("RefName", () => {
       "…/fix",
       "…/feature-search-improvements",
     ]);
-    const leafLefts = roots.map((root) => root.children[1]!.getBoundingClientRect().left);
+    const leafLefts = roots.map(
+      (root) => root.lastElementChild!.children[1]!.getBoundingClientRect().left,
+    );
     expect(leafLefts[0]).toBeCloseTo(leafLefts[1]!, 1);
     // The shown match is the slash and the "f" after the collapsed "alice".
     const ranges = [...(CSS.highlights.get("t3-ref-name-match") ?? [])];

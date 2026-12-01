@@ -71,34 +71,47 @@ export function collapsesRefFolders(refs: readonly ListedRefName[], query: strin
 
 /**
  * A ref name as its row shows it: the folder runs through the last slash and the rest is the
- * leaf. A collapsing row shows the folders its search covers as one ellipsis. The match
- * indexes the shown text.
+ * leaf. A collapsing row shows the folders its search covers as one ellipsis. A match in the
+ * folder keeps the path through its segment whole, so rows cut only the folder after it. The
+ * match indexes the shown text, `kept + folder + leaf`.
  */
 export function refNameView(
   ref: ListedRefName,
   query = "",
   collapse = false,
-): { folder: string; leaf: string; collapsed: boolean; match: Match | null } {
+): { kept: string; folder: string; leaf: string; collapsed: boolean; match: Match | null } {
   const { name } = ref;
   const slash = name.lastIndexOf("/");
-  const match = findRefNameMatch(ref, query);
+  const found = findRefNameMatch(ref, query);
   if (slash <= 0 || slash === name.length - 1) {
-    return { folder: "", leaf: name, collapsed: false, match };
+    return { kept: "", folder: "", leaf: name, collapsed: false, match: found };
   }
   const collapsed = collapse ? collapsedLength(ref, query) : 0;
-  const folder = name.slice(collapsed, slash + 1);
-  const leaf = name.slice(slash + 1);
-  if (collapsed === 0) return { folder, leaf, collapsed: false, match };
-  return {
-    folder: `…${folder}`,
-    leaf,
-    collapsed: true,
-    match:
-      match === null || match.end <= collapsed
+  const folder = collapsed > 0 ? `…${name.slice(collapsed, slash + 1)}` : name.slice(0, slash + 1);
+  const match =
+    collapsed === 0 || found === null
+      ? found
+      : found.end <= collapsed
         ? null
         : {
-            start: Math.max(match.start, collapsed) - collapsed + 1,
-            end: match.end - collapsed + 1,
-          },
+            start: Math.max(found.start, collapsed) - collapsed + 1,
+            end: found.end - collapsed + 1,
+          };
+  // Through the slash after the match's last folder character; the final slash stays with the leaf.
+  const keepEnd =
+    match === null || match.start >= folder.length - 1
+      ? 0
+      : Math.min(
+          folder.indexOf("/", Math.min(match.end, folder.length) - 1) + 1,
+          folder.length - 1,
+        );
+  // A match only in the collapsed "…/" keeps nothing worth keeping.
+  const kept = collapsed > 0 && keepEnd <= 2 ? "" : folder.slice(0, keepEnd);
+  return {
+    kept,
+    folder: folder.slice(kept.length),
+    leaf: name.slice(slash + 1),
+    collapsed: collapsed > 0,
+    match,
   };
 }

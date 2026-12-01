@@ -104,9 +104,10 @@ export function RefName({
   }) {
   const leafRef = useRef<HTMLSpanElement>(null);
   const folderRef = useRef<HTMLSpanElement>(null);
-  const { folder, leaf, collapsed, match } = refNameView({ name, remoteName }, query, collapse);
+  const view = refNameView({ name, remoteName }, query, collapse);
+  const { kept, folder, leaf, collapsed, match } = view;
   const folderHead = folder.slice(0, -1);
-  const shown = folder + leaf;
+  const shown = kept + folder + leaf;
   const start = match?.start;
   const end = match?.end;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fits the folder's DOM text and refits it through a ResizeObserver
@@ -135,23 +136,38 @@ export function RefName({
       data-overflow={collapsed || undefined}
       className={cn("pointer-events-auto flex min-w-0 overflow-hidden whitespace-pre", className)}
     >
-      {folderHead ? (
-        <>
-          {/* Cut like MiddleTruncate's head: the next span carries the ellipsis, so it sits flush. */}
+      {kept ? (
+        // The path through the match's segment stays whole; only a very deep one is cut, from
+        // the start, so the match still shows. The bdi keeps its slashes in place.
+        <span className="min-w-0 max-w-[calc(100%-(--spacing(20)))] shrink-0 truncate text-muted-foreground [direction:rtl]">
+          <bdi>{kept}</bdi>
+        </span>
+      ) : null}
+      {kept || folderHead ? (
+        <span className="flex min-w-0 flex-1">
+          {folderHead ? (
+            // Cut like MiddleTruncate's head: the next span carries the ellipsis, so it sits flush.
+            <span
+              ref={folderRef}
+              // Keyed so React does not reuse the node and its imperative clip.
+              key={folderHead}
+              data-collapsed={(collapsed && !kept) || undefined}
+              className="peer min-w-0 overflow-hidden text-muted-foreground"
+            >
+              {folderHead}
+            </span>
+          ) : null}
           <span
-            ref={folderRef}
-            // Keyed so React does not reuse the node and its imperative clip.
-            key={folderHead}
-            data-collapsed={collapsed || undefined}
-            className="peer min-w-0 overflow-hidden text-muted-foreground"
+            className={cn(
+              "flex min-w-0 shrink-0 peer-data-overflow:before:text-muted-foreground peer-data-overflow:before:content-['…']",
+              // A kept path already starts the row, so the rest of the folder may fold away.
+              kept ? "max-w-full" : "max-w-[calc(100%-(--spacing(4)))]",
+            )}
           >
-            {folderHead}
-          </span>
-          <span className="flex min-w-0 max-w-[calc(100%-(--spacing(4)))] shrink-0 peer-data-overflow:before:text-muted-foreground peer-data-overflow:before:content-['…']">
             <span className="text-muted-foreground">/</span>
             <MiddleTruncate ref={leafRef} value={leaf} showTitle={false} />
           </span>
-        </>
+        </span>
       ) : (
         <MiddleTruncate ref={leafRef} value={leaf} showTitle={false} />
       )}

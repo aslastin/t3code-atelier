@@ -44,27 +44,28 @@ describe("collapsesRefFolders", () => {
 
 describe("refNameView", () => {
   it.each([
-    [{ name: "origin/users/alice/fix-login" }, "", false, "origin/users/alice/", "fix-login", null],
-    [{ name: "main" }, "", false, "", "main", null],
-    [{ name: "/main" }, "", false, "", "/main", null],
-    [{ name: "origin/" }, "", false, "", "origin/", null],
-    [remote("origin/users/alice/fix"), "users/", true, "…/alice/", "fix", { start: 1, end: 2 }],
-    [remote("origin/users/alice/fix"), "users/alice/f", true, "…/", "fix", { start: 1, end: 3 }],
-    [remote("origin/users/alice"), "users/", true, "…/", "alice", { start: 1, end: 2 }],
-    [
-      remote("origin/users/alice/fix"),
-      "users/",
-      false,
-      "origin/users/alice/",
-      "fix",
-      { start: 7, end: 13 },
-    ],
-  ])("shows %j for %j collapsing %s", (ref, query, collapse, folder, leaf, match) => {
-    expect(refNameView(ref, query, collapse)).toEqual({
-      folder,
-      leaf,
-      collapsed: folder.startsWith("…"),
-      match,
-    });
+    [{ name: "origin/users/alice/fix-login" }, "", false, ["", "origin/users/alice/", "fix-login"]],
+    [{ name: "main" }, "", false, ["", "", "main"]],
+    [{ name: "/main" }, "", false, ["", "", "/main"]],
+    [{ name: "origin/" }, "", false, ["", "", "origin/"]],
+    // A match in the folder keeps the path through its segment.
+    [remote("origin/users/alice/fix"), "use", false, ["origin/users/", "alice/", "fix"]],
+    [remote("origin/users/alice/fix"), "alice", false, ["origin/users/alice", "/", "fix"]],
+    [remote("origin/users/alice/fix"), "fix", false, ["", "origin/users/alice/", "fix"]],
+    [remote("origin/users/alice/fix"), "users/", true, ["", "…/alice/", "fix"]],
+    [remote("origin/users/alice/fix"), "users/al", true, ["…/alice", "/", "fix"]],
+    [remote("origin/users/alice"), "users/", true, ["", "…/", "alice"]],
+  ])("shows %j for %j collapsing %s", (ref, query, collapse, [kept, folder, leaf]) => {
+    const view = refNameView(ref, query, collapse);
+    expect([view.kept, view.folder, view.leaf]).toEqual([kept, folder, leaf]);
+    expect(view.collapsed).toBe(`${kept}${folder}`.startsWith("…"));
+  });
+
+  it.each([
+    [remote("origin/users/alice/fix"), "users/", false, { start: 7, end: 13 }],
+    [remote("origin/users/alice/fix"), "users/", true, { start: 1, end: 2 }],
+    [remote("origin/users/alice/fix"), "users/alice/f", true, { start: 1, end: 3 }],
+  ])("maps the match in %j for %j collapsing %s", (ref, query, collapse, match) => {
+    expect(refNameView(ref, query, collapse).match).toEqual(match);
   });
 });
