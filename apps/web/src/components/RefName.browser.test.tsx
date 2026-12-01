@@ -50,11 +50,11 @@ describe("RefName", () => {
     const roots = [...screen.container.firstElementChild!.children] as HTMLElement[];
     const [kept, rest] = [...roots[0]!.children] as HTMLElement[];
 
-    expect(kept!.textContent).toBe("origin/users/");
-    expect(kept!.scrollWidth).toBeLessThanOrEqual(kept!.clientWidth);
+    expect(kept!.lastElementChild!.textContent).toBe("origin/users/");
     await vi.waitFor(() =>
       expect(rest!.querySelector("[data-overflow]")?.textContent).toBe("alice"),
     );
+    expect(kept!.hasAttribute("data-overflow")).toBe(false);
     const ranges = [...(CSS.highlights.get("t3-ref-name-match") ?? [])];
     expect(ranges.map((range) => range.toString())).toEqual(["use", "use"]);
   });
@@ -65,7 +65,22 @@ describe("RefName", () => {
     await using screen = await render(rows(names, "averyverylongfoldername"));
     const roots = [...screen.container.firstElementChild!.children] as HTMLElement[];
 
+    await vi.waitFor(() =>
+      expect(roots[0]!.querySelector("[data-kept][data-overflow]")).not.toBeNull(),
+    );
     for (const root of roots) {
+      // The cut path's ellipsis starts the row, and its first visible character follows flush.
+      const kept = root.querySelector<HTMLElement>("[data-kept]")!;
+      const ellipsis = kept.firstElementChild!.getBoundingClientRect();
+      const text = kept.lastElementChild!.firstChild as Text;
+      const range = document.createRange();
+      const lefts = [...text.data].map((_, index) => {
+        range.setStart(text, index);
+        range.setEnd(text, index + 1);
+        return range.getBoundingClientRect().left;
+      });
+      expect(ellipsis.left).toBeCloseTo(root.getBoundingClientRect().left, 0);
+      expect(lefts.find((left) => left >= ellipsis.right - 0.5)).toBeCloseTo(ellipsis.right, 0);
       const leafTail = root.lastElementChild!.querySelector(".peer + span")!;
       expect(leafTail.getBoundingClientRect().right).toBeLessThanOrEqual(
         root.getBoundingClientRect().right + 0.5,
@@ -82,11 +97,15 @@ describe("RefName", () => {
     );
     await using screen = await render(row("users/"));
     const tail = () =>
-      screen.container.querySelector<HTMLElement>("[data-ref-name] > span > span:last-child")!;
+      screen.container.querySelector<HTMLElement>(
+        "[data-ref-name] > span:last-child > span:last-child",
+      )!;
     await vi.waitFor(() => expect(tail().style.translate).not.toBe(""));
 
     await screen.rerender(row("users/a"));
-    expect(screen.container.textContent).toBe("…/alice/feature-search-improvements");
+    expect(screen.container.querySelector("[data-kept] > span:last-child")?.textContent).toBe(
+      "…/alice",
+    );
     expect(tail().style.translate).toBe("");
   });
 

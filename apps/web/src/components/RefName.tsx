@@ -1,4 +1,4 @@
-import { type ComponentProps, useLayoutEffect, useRef } from "react";
+import { type ComponentProps, type RefObject, useLayoutEffect, useRef } from "react";
 
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
@@ -13,7 +13,11 @@ let matchHighlight: Highlight | null = null;
 function highlightMatch(root: HTMLElement, shown: string, start: number, end: number) {
   if (typeof Highlight === "undefined" || !CSS.highlights) return null;
   const nodes: Text[] = [];
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, (node) =>
+    node.parentElement?.getAttribute("aria-hidden") === "true"
+      ? NodeFilter.FILTER_REJECT
+      : NodeFilter.FILTER_ACCEPT,
+  );
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
     nodes.push(node as Text);
   }
@@ -46,14 +50,57 @@ function scheduleFit(folder: HTMLElement) {
 function fitPendingFolders() {
   const folders = [...pendingFits].filter((folder) => folder.isConnected);
   pendingFits.clear();
-  const slacks = folders.map(measureSlack);
+  const fits = folders.map((folder) =>
+    folder.hasAttribute("data-kept") ? measureStartCut(folder) : measureSlack(folder),
+  );
   folders.forEach((folder, index) => {
-    const slack = slacks[index] ?? null;
-    folder.toggleAttribute("data-overflow", slack !== null);
-    folder.style.clipPath = slack ? `inset(-0.25em ${slack}px -0.25em 0)` : "";
+    const fit = fits[index] ?? null;
+    const kept = folder.hasAttribute("data-kept");
+    const text = kept ? (folder.lastElementChild as HTMLElement) : folder;
+    const hidden = typeof fit === "number" ? 0 : (fit?.hidden ?? 0);
+    const slide = typeof fit === "number" ? fit : (fit?.gap ?? 0);
+    folder.toggleAttribute("data-overflow", fit !== null);
+    text.style.clipPath = !fit
+      ? ""
+      : kept
+        ? `inset(-0.25em 0 -0.25em ${hidden}px)`
+        : `inset(-0.25em ${slide}px -0.25em 0)`;
+    const translate = slide > 0 ? `-${slide}px 0` : "";
+    if (kept) text.style.translate = translate;
     const rest = folder.nextElementSibling;
-    if (rest instanceof HTMLElement) rest.style.translate = slack ? `-${slack}px 0` : "";
+    if (rest instanceof HTMLElement) rest.style.translate = translate;
   });
+}
+
+// A kept path too wide for its room spills out of its start, behind a leading ellipsis. Its
+// text hides the characters under the ellipsis and the partial one after it, then slides left,
+// with the rest of the name, over the gap that leaves, so the ellipsis sits flush.
+function measureStartCut(kept: HTMLElement): { hidden: number; gap: number } | null {
+  const ellipsis = kept.firstElementChild as HTMLElement;
+  const text = kept.lastElementChild as HTMLElement;
+  const node = text.firstChild;
+  // Rects, not offset sizes, which round to whole pixels; a translate moves only the rect.
+  const width = kept.getBoundingClientRect().width;
+  const textRect = text.getBoundingClientRect();
+  if (!(node instanceof Text) || textRect.width <= width + 0.5) return null;
+  const range = document.createRange();
+  const widthTo = (end: number) => {
+    if (end === 0) return 0;
+    range.setStart(node, 0);
+    range.setEnd(node, end);
+    return range.getBoundingClientRect().right - textRect.left;
+  };
+  const visibleFrom = textRect.width - width + ellipsis.getBoundingClientRect().width;
+  let low = 0;
+  let high = node.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (widthTo(mid) >= visibleFrom) high = mid;
+    else low = mid + 1;
+  }
+  if (/[\uDC00-\uDFFF]/.test(node.data[low] ?? "")) low += 1;
+  const hidden = widthTo(low);
+  return { hidden, gap: Math.max(0, hidden - visibleFrom) };
 }
 
 // An overflowing folder is cut after its last whole character: the partial glyph is clipped
@@ -91,6 +138,18 @@ function estimateWidthEm(text: string) {
   return Math.ceil(em * 10) / 10;
 }
 
+// Fits a cut span's DOM text and refits it through a ResizeObserver. The span is keyed by its
+// text, so a new text is a new element to fit.
+function useFit(ref: RefObject<HTMLSpanElement | null>, text: string) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fits the span's DOM text and refits it through a ResizeObserver
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (element === null || text === "") return;
+    scheduleFit(element);
+    return observeResize(element, () => scheduleFit(element));
+  }, [ref, text]);
+}
+
 /**
  * Atelier fork: a ref name for picker rows. It starts with its path and cuts the end of its
  * folder first, so the last segment stays whole; only a last segment that alone does not fit
@@ -111,6 +170,7 @@ export function RefName({
     collapse?: boolean;
   }) {
   const leafRef = useRef<HTMLSpanElement>(null);
+  const keptRef = useRef<HTMLSpanElement>(null);
   const folderRef = useRef<HTMLSpanElement>(null);
   const view = refNameView({ name, remoteName }, query, collapse);
   const { kept, folder, leaf, collapsed, match } = view;
@@ -120,13 +180,8 @@ export function RefName({
   const leafRoom = tail === undefined ? `/${leaf}` : `/…${tail}`;
   const start = match?.start;
   const end = match?.end;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fits the folder's DOM text and refits it through a ResizeObserver
-  useLayoutEffect(() => {
-    const element = folderRef.current;
-    if (element === null || folderHead === "") return;
-    scheduleFit(element);
-    return observeResize(element, () => scheduleFit(element));
-  }, [folderHead]);
+  useFit(keptRef, kept);
+  useFit(folderRef, folderHead);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the match's range with the CSS highlight registry
   useLayoutEffect(() => {
     // The root's own ref belongs to the caller, such as a tooltip trigger.
@@ -148,12 +203,22 @@ export function RefName({
     >
       {kept ? (
         // The path through the match's segment stays whole; only a very deep one is cut, from
-        // the start, so the match still shows. The bdi keeps its slashes in place.
+        // the start, so the match still shows.
         <span
-          className="min-w-0 shrink-0 truncate text-muted-foreground [direction:rtl]"
+          ref={keptRef}
+          // Keyed so React does not reuse the node and its imperative clip.
+          key={kept}
+          data-kept=""
+          className="group/kept relative flex min-w-0 shrink-0 justify-end overflow-hidden text-muted-foreground"
           style={{ maxWidth: `calc(100% - ${estimateWidthEm(leafRoom)}em)` }}
         >
-          <bdi>{kept}</bdi>
+          <span
+            aria-hidden
+            className="invisible absolute inset-y-0 left-0 group-data-overflow/kept:visible"
+          >
+            …
+          </span>
+          <span className="shrink-0">{kept}</span>
         </span>
       ) : null}
       {kept || folderHead ? (
