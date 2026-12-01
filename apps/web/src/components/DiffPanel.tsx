@@ -1360,16 +1360,18 @@ export default function DiffPanel({
                 selectBranchBaseRef(value === AUTOMATIC_BASE_REF ? null : value);
               }}
             >
-              <ComboboxTrigger
-                render={<Button variant="ghost-muted" size="xs" />}
-                className="min-w-9 max-w-48 shrink-0"
-                aria-label={gt("Change comparison target. Currently {base}", {
-                  base: comparisonBaseRef,
-                })}
-              >
-                <span className="min-w-0 truncate">{comparisonBaseRef}</span>
-                <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
-              </ComboboxTrigger>
+              <BranchNameTooltip name={comparisonBaseRef}>
+                <ComboboxTrigger
+                  render={<Button variant="ghost-muted" size="xs" />}
+                  className="min-w-9 max-w-48 shrink-0"
+                  aria-label={gt("Change comparison target. Currently {base}", {
+                    base: comparisonBaseRef,
+                  })}
+                >
+                  <span className="min-w-0 truncate">{comparisonBaseRef}</span>
+                  <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
+                </ComboboxTrigger>
+              </BranchNameTooltip>
               <ComboboxPopup
                 align="start"
                 className="w-72 min-w-0 max-w-[calc(100vw-1rem)] overflow-hidden"
@@ -1482,7 +1484,7 @@ export default function DiffPanel({
                       value={fetchRefsItemValue}
                       prefix={fetchRefsByPrefix.prefix}
                       pendingPrefix={fetchRefsByPrefix.pendingPrefix}
-                      failureMessage={fetchRefsByPrefix.failureMessage}
+                      failure={fetchRefsByPrefix.failure}
                       onFetch={fetchRefsByPrefix.fetch}
                       className="w-full min-w-0"
                     />

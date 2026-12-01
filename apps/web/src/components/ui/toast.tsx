@@ -415,11 +415,16 @@ function ToastBodyContent({
           ) : null}
           <Toast.Title className="min-w-0 wrap-break-word font-medium" data-slot="toast-title" />
         </div>
-        <ToastDescriptionAndExpandable
-          toastData={toastData}
-          toastDescription={toastDescription}
-          toastType={toastType}
-        />
+        {Boolean(toastDescription) || toastData?.expandableContent ? (
+          // Indented past the icon (w-4 + gap-2), so the text lines up with the title.
+          <div className={cn("flex min-w-0 flex-col gap-0.5", (leadingIcon || Icon) && "ps-6")}>
+            <ToastDescriptionAndExpandable
+              toastData={toastData}
+              toastDescription={toastDescription}
+              toastType={toastType}
+            />
+          </div>
+        ) : null}
       </div>
       {hasTrailingControls ? (
         <div

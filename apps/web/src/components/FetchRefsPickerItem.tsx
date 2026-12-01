@@ -22,6 +22,11 @@ import { toastManager } from "./ui/toast";
 
 const FETCH_REFS_ITEM = "__fetch_refs__:";
 
+interface FetchRefsFailure {
+  readonly title: string;
+  readonly message: string;
+}
+
 /**
  * Atelier fork: a VCS plugin's "Fetch branches starting with…" row for a ref picker's search
  * text. The fetch refreshes every ref list, and the picker keeps its search.
@@ -41,7 +46,7 @@ export function useFetchRefsByPrefix(input: {
   // The last failure per checkout, shown in the row while the search still names its prefix:
   // the picker stays open over the toast.
   const [failures, setFailures] = useState<
-    ReadonlyMap<string, { readonly prefix: string; readonly message: string }>
+    ReadonlyMap<string, { readonly prefix: string; readonly failure: FetchRefsFailure }>
   >(() => new Map());
   const checkout = environmentId === null || cwd === null ? null : `${environmentId}\0${cwd}`;
   const prefix =
@@ -63,10 +68,13 @@ export function useFetchRefsByPrefix(input: {
       if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
       const error = squashAtomCommandFailure(result);
       const message = toBranchActionErrorMessage(error);
-      setFailures((current) => new Map(current).set(checkout, { prefix, message }));
+      const title = gt('Could not fetch branches starting with "{prefix}"', { prefix });
+      setFailures((current) =>
+        new Map(current).set(checkout, { prefix, failure: { title, message } }),
+      );
       toastManager.add({
         type: "error",
-        title: gt('Could not fetch branches starting with "{prefix}"', { prefix }),
+        title,
         description: message,
         data: {
           copyErrorText: error instanceof Error && error.message !== "" ? error.message : message,
@@ -81,7 +89,7 @@ export function useFetchRefsByPrefix(input: {
     /** The fetch running in this checkout, whatever the search says now. */
     pendingPrefix,
     /** Why the last fetch of this prefix failed; selecting the row again retries it. */
-    failureMessage: failure !== undefined && failure.prefix === prefix ? failure.message : null,
+    failure: failure !== undefined && failure.prefix === prefix ? failure.failure : null,
     fetch,
   };
 }
@@ -95,7 +103,7 @@ export function FetchRefsPickerItem({
   index,
   prefix,
   pendingPrefix,
-  failureMessage,
+  failure,
   onFetch,
   className,
 }: {
@@ -103,7 +111,7 @@ export function FetchRefsPickerItem({
   index?: number;
   prefix: string;
   pendingPrefix: string | null;
-  failureMessage: string | null;
+  failure: FetchRefsFailure | null;
   onFetch: () => void;
   className?: string;
 }) {
@@ -122,31 +130,37 @@ export function FetchRefsPickerItem({
       onMouseUp={keepPickerOpen}
     >
       {pendingPrefix !== null ? (
-        <Spinner size="sm" tone="muted" aria-hidden />
-      ) : failureMessage !== null ? (
-        <CircleAlertIcon aria-hidden className="size-3.5 shrink-0 text-destructive" />
-      ) : (
-        <CloudDownloadIcon aria-hidden className="size-3.5 text-muted-foreground" />
-      )}
-      {pendingPrefix !== null ? (
-        <span className="min-w-0 truncate">
-          <T>
-            Fetching branches starting with &quot;<Var>{pendingPrefix}</Var>&quot;…
-          </T>
-        </span>
-      ) : failureMessage !== null ? (
-        <span className="min-w-0 whitespace-normal break-words">
-          <span className="block text-destructive-foreground">{failureMessage}</span>
-          <span className="block text-muted-foreground text-xs">
-            <T>Select to try again</T>
+        <>
+          <Spinner size="sm" tone="muted" aria-hidden />
+          <span className="min-w-0 truncate">
+            <T>
+              Fetching branches starting with &quot;<Var>{pendingPrefix}</Var>&quot;…
+            </T>
+          </span>
+        </>
+      ) : failure !== null ? (
+        // Laid out as the error toast: the icon and the hint sit on the title's first line.
+        <span className="flex min-w-0 flex-1 items-start gap-2 whitespace-normal">
+          <span className="flex h-lh shrink-0 items-center">
+            <CircleAlertIcon aria-hidden className="size-4 text-destructive" />
+          </span>
+          <span className="min-w-0 flex-1 wrap-break-word">
+            <span className="block font-medium">{failure.title}</span>
+            <span className="block text-muted-foreground">{failure.message}</span>
+          </span>
+          <span className="flex h-lh shrink-0 items-center text-muted-foreground text-xs">
+            <T>Retry</T>
           </span>
         </span>
       ) : (
-        <span className="min-w-0 truncate">
-          <T>
-            Fetch branches starting with &quot;<Var>{prefix}</Var>&quot;
-          </T>
-        </span>
+        <>
+          <CloudDownloadIcon aria-hidden className="size-3.5 text-muted-foreground" />
+          <span className="min-w-0 truncate">
+            <T>
+              Fetch branches starting with &quot;<Var>{prefix}</Var>&quot;
+            </T>
+          </span>
+        </>
       )}
     </ComboboxItem>
   );

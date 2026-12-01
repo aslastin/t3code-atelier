@@ -2080,7 +2080,7 @@
     },
     "\"…"
   ],
-  "3387ecea093b2823": "Select to try again",
+  "9bbecec926c3b695": "Retry",
   "56e6fbe10a08dead": [
     "Fetch branches starting with \"",
     {
@@ -3832,7 +3832,6 @@
       "v": "v"
     }
   ],
-  "9bbecec926c3b695": "Retry",
   "4fd8927b7afc2a92": "Copy message",
   "6f8651e48261911a": "Thought",
   "ac511f991a3c1fab": "Web search",
