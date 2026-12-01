@@ -1,3 +1,4 @@
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -74,9 +75,10 @@ export const makePluginBackgroundFetch = Effect.gen(function* () {
     const done = Deferred.makeUnsafe<void>();
     state.running = done;
     state.waitUntil = now + Duration.toMillis(STATUS_WAIT);
-    yield* Effect.exit(fetch.pipe(Effect.provideService(VcsProcess.Background, true))).pipe(
-      Effect.ensuring(fetching.release(1)),
-      Effect.flatMap((exit) =>
+    yield* fetch.pipe(
+      Effect.provideService(VcsProcess.Background, true),
+      // A finalizer, so an interrupted fetch still frees its permit and its repository.
+      Effect.onExit((exit) =>
         Effect.gen(function* () {
           const ended = yield* nowMillis;
           state.endedAt = ended;
@@ -93,8 +95,9 @@ export const makePluginBackgroundFetch = Effect.gen(function* () {
               );
           }
           state.running = null;
+          yield* fetching.release(1);
           Deferred.doneUnsafe(done, Exit.void);
-          if (Exit.isFailure(exit))
+          if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
             yield* Effect.logWarning("Background VCS plugin fetch failed", exit.cause);
         }),
       ),

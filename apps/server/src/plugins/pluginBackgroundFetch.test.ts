@@ -164,6 +164,27 @@ it.effect("starts no second fetch while the first one records its end, and frees
   }),
 );
 
+it.effect("frees a repository whose fetch was interrupted", () =>
+  Effect.gen(function* () {
+    const run = yield* makePluginBackgroundFetch;
+    let calls = 0;
+    let fetchFiber: Fiber.Fiber<unknown, unknown> | undefined;
+    const fetch = Effect.suspend(() => {
+      calls++;
+      fetchFiber = Fiber.getCurrent();
+      return Effect.never;
+    });
+    yield* Effect.forkChild(run("/repo", interval, fetch));
+    yield* TestClock.adjust(Duration.zero);
+    assert.isDefined(fetchFiber);
+    yield* Fiber.interrupt(fetchFiber!);
+    yield* TestClock.adjust(interval);
+    yield* Effect.forkChild(run("/repo", interval, fetch));
+    yield* TestClock.adjust(Duration.zero);
+    assert.equal(calls, 2);
+  }),
+);
+
 it.effect(
   "runs two fetches at a time, leaving the rest to the next poll, and counts from the end",
   () =>
