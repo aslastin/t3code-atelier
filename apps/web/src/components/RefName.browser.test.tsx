@@ -94,23 +94,27 @@ describe("RefName", () => {
   it.each([
     { name: LONG, opens: true },
     { name: "users/alice/fix", opens: false },
-  ])("shows the full name of $name on hover: $opens", async ({ name, opens }) => {
-    await using screen = await render(
-      <div style={{ width: 240 }}>
-        <BranchNameTooltip name={<span data-testid="full">{name}</span>}>
-          <RefName name={name} data-testid="row" />
-        </BranchNameTooltip>
-      </div>,
-    );
-    await vi.waitFor(() =>
-      expect(screen.getByTestId("row").element().querySelector("[data-overflow]") !== null).toBe(
-        opens,
-      ),
-    );
+  ])(
+    "shows the full name of $name on hover, even in a disabled row: $opens",
+    async ({ name, opens }) => {
+      await using screen = await render(
+        // A disabled combobox row turns off pointer events for everything inside it.
+        <div style={{ width: 240, pointerEvents: "none" }}>
+          <BranchNameTooltip name={<span data-testid="full">{name}</span>}>
+            <RefName name={name} data-testid="row" />
+          </BranchNameTooltip>
+        </div>,
+      );
+      await vi.waitFor(() =>
+        expect(screen.getByTestId("row").element().querySelector("[data-overflow]") !== null).toBe(
+          opens,
+        ),
+      );
 
-    await userEvent.hover(screen.getByTestId("row"));
+      await userEvent.hover(screen.getByTestId("row"));
 
-    if (opens) await expect.element(page.getByTestId("full")).toBeVisible();
-    else expect(page.getByTestId("full").query()).toBeNull();
-  });
+      if (opens) await expect.element(page.getByTestId("full")).toBeVisible();
+      else expect(page.getByTestId("full").query()).toBeNull();
+    },
+  );
 });

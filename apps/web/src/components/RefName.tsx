@@ -141,7 +141,12 @@ export function RefName({
     };
   }, [shown, start, end]);
   return (
-    <span {...props} className={cn("flex min-w-0 overflow-hidden whitespace-pre", className)}>
+    // A disabled picker row turns off pointer events, but its name still answers hover for the
+    // full-name tooltip; the row ignores the click either way.
+    <span
+      {...props}
+      className={cn("pointer-events-auto flex min-w-0 overflow-hidden whitespace-pre", className)}
+    >
       {folder ? (
         // Justified to the end, an overflowing folder spills out of its start.
         <span
