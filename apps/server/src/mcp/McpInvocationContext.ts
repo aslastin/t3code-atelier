@@ -157,8 +157,11 @@ export interface McpInvocationScope {
    * see the URL they were configured with, so links they must fetch carry it. Unset in-process.
    */
   readonly origin?: string | undefined;
-  /** False when the calling thread's project is on no forge T3 reads; `/mcp` reads it per request. */
-  readonly forge?: boolean;
+  /**
+   * False when the calling thread's project is on no forge T3 reads; `/mcp` reads it per request.
+   * Atelier fork: "actions" for a host plugin's forge, which only takes actions on a change request.
+   */
+  readonly forge?: boolean | "actions";
 }
 
 /**
@@ -222,6 +225,13 @@ export const hiddenWhileLinksOff = (): boolean => {
 
 /** `McpSchema.EnabledWhen` for tools that act on the thread's forge, hidden where it has none. */
 export const hiddenWithoutForge = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope?.forge !== false && scope?.forge !== "actions";
+};
+
+/** `hiddenWithoutForge` for tools a host plugin's forge serves too: merging and marking ready. */
+export const hiddenWithoutForgeActions = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return scope?.forge !== false;

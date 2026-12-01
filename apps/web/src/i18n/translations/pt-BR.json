@@ -4247,6 +4247,7 @@
   "be85261ec6428209": "Mesclando...",
   "981f06e0ae41a346": "Mesclar {term, select, mr {este merge request} cr {esta solicitação de alteração} other {este pull request}} ({method, select, merge {merge} squash {squash} rebase {rebase} fastForward {fast-forward} other {merge}})",
   "087d8cedc3ea219d": "Parar de acompanhar #{number}",
+  "8057124e71de5c21": "Ainda não pode ser mesclado: {reason}",
   "f3ae1947e800fdb2": "Mesclar {term, select, mr {o merge request} cr {a solicitação de alteração} other {o pull request}}?",
   "1567df8ab4aaac42": "Isso mescla o #{number} usando {method, select, merge {merge} squash {squash} rebase {rebase} fastForward {fast-forward} other {merge}}.",
   "636eb97a97862aef": [
@@ -9218,7 +9219,8 @@
   "1a58c587c585a39e": "Redefinir o pull automático padrão para o padrão",
   "4f2a1d5aef3f73a5": "Redefinir pull automático para desativado",
   "0c8037e10e1354fa": "Pull automático padrão",
-  "553f7007fe9693e2": "Remove as linhas de crédito de agentes reconhecidas das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes.",
+  "3c828ea2450f0031": "Remove as linhas de crédito de agentes reconhecidas das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes. Em um host de plugin que escreve o commit de merge a partir da descrição, eles ficam de fora da descrição dos pull requests que o T3 Code abre.",
+  "4d2cc2a38aa0edac": "Não se aplica a {hosts}: o plugin não informa como o host escreve os commits de merge.",
   "f90a903847ac4a4d": "Redefinir a remoção de créditos de agentes para o padrão",
   "edf48fd6b2e8f9df": "Manter créditos de agentes",
   "efb65f53a2382026": "Remover créditos de agentes ao mesclar",

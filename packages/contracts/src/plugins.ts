@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { PullRequestMergeMethod } from "./pullRequest.ts";
 import { ChangeRequestState, SourceControlProviderKind } from "./sourceControl.ts";
 import { VcsDriverKind } from "./vcs.ts";
 
@@ -102,6 +103,10 @@ export const HostPluginCommands = Schema.Struct({
   createChangeRequest: Schema.optionalKey(PluginArgv),
   findByBranch: Schema.optionalKey(PluginArgv),
   findByNumber: Schema.optionalKey(PluginArgv),
+  /** Marks a draft ready for review, for the Ready action. */
+  markReady: Schema.optionalKey(PluginArgv),
+  /** Merges with one of `merge.methods`, or has the host merge it once it can. */
+  mergeChangeRequest: Schema.optionalKey(PluginArgv),
 });
 export type HostPluginCommands = typeof HostPluginCommands.Type;
 export type HostPluginCommandName = keyof HostPluginCommands;
@@ -139,10 +144,28 @@ export const HostPluginManifest = Schema.Struct({
     }),
   ),
   commands: Schema.optionalKey(HostPluginCommands),
+  merge: Schema.optionalKey(
+    Schema.Struct({
+      /** The methods `mergeChangeRequest` takes as `{method}`, the default first. */
+      methods: Schema.Array(PullRequestMergeMethod).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(4),
+      ),
+      /**
+       * The host writes the merge commit's message from the change request's text, so "Remove
+       * agent credits when merging" cleans the body T3 Code opens a change request with.
+       */
+      messageFromBody: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
 });
 export type HostPluginManifest = typeof HostPluginManifest.Type;
 
 export type PluginManifest = VcsPluginManifest | HostPluginManifest;
+
+/** The change request actions a host plugin's commands can turn on. */
+export const HostPluginAction = Schema.Literals(["ready", "merge"]);
+export type HostPluginAction = typeof HostPluginAction.Type;
 
 /**
  * What every client needs to recognize a host plugin's remotes and links and to draw its icons:
@@ -158,6 +181,14 @@ export const HostPluginDefinitionData = Schema.Struct({
   changeRequest: Schema.optionalKey(HostPluginChangeRequestTerms),
   iconSvg: Schema.NullOr(Schema.String),
   changeRequestIconSvg: Schema.NullOr(Schema.String),
+  /** What its commands let a client offer on a change request. */
+  actions: Schema.optionalKey(Schema.Array(HostPluginAction)),
+  merge: Schema.optionalKey(
+    Schema.Struct({
+      methods: Schema.Array(PullRequestMergeMethod),
+      messageFromBody: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
 });
 export type HostPluginDefinitionData = typeof HostPluginDefinitionData.Type;
 
@@ -300,6 +331,14 @@ export const HostPluginFindByBranchOutput = Schema.NullOr(
     updatedAt: Schema.optionalKey(Schema.NullOr(PluginTime)),
     mergedAt: Schema.optionalKey(Schema.NullOr(PluginTime)),
     closedAt: Schema.optionalKey(Schema.NullOr(PluginTime)),
+    /** Open, but only a draft: `markReady` makes it ready for review. */
+    draft: Schema.optionalKey(Schema.Boolean),
+    /** Whether the host would merge it now. Without it, T3 Code offers no merge. */
+    mergeable: Schema.optionalKey(Schema.Boolean),
+    /** Why it cannot be merged now, in a few words, when `mergeable` is false. */
+    mergeBlockedReason: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+    /** The commit at the head of the change request, which an agent's merge is checked against. */
+    headSha: Schema.optionalKey(TrimmedNonEmptyString),
   }),
 );
 export type HostPluginFindByBranchOutput = typeof HostPluginFindByBranchOutput.Type;

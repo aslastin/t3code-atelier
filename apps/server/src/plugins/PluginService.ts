@@ -15,6 +15,10 @@ import {
   type VcsDriverKind,
 } from "@t3tools/contracts";
 import { hostPluginWebUrl } from "@t3tools/source-control-core/shared/hostPlugin";
+import {
+  hasProjectSettingsOverrides,
+  resolveProjectSettings,
+} from "@t3tools/shared/projectSettings";
 import { isCommandAvailable } from "@t3tools/shared/shell";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
@@ -137,6 +141,23 @@ const hostData = (entry: PluginEntry): HostPluginDefinitionData | null => {
     ...(manifest.changeRequest === undefined ? {} : { changeRequest: manifest.changeRequest }),
     iconSvg: entry.iconSvg,
     changeRequestIconSvg: entry.changeRequestIconSvg,
+    ...hostActionsData(manifest),
+  };
+};
+
+/** The actions the manifest's commands turn on, as `ManifestSourceControlDriver` runs them. */
+const hostActionsData = (
+  manifest: Extract<PluginManifest, { kind: "host" }>,
+): Pick<HostPluginDefinitionData, "actions" | "merge"> => {
+  const merges =
+    manifest.commands?.mergeChangeRequest !== undefined && manifest.merge !== undefined;
+  const actions = [
+    ...(manifest.commands?.markReady === undefined ? [] : (["ready"] as const)),
+    ...(merges ? (["merge"] as const) : []),
+  ];
+  return {
+    ...(actions.length === 0 ? {} : { actions }),
+    ...(merges && manifest.merge !== undefined ? { merge: manifest.merge } : {}),
   };
 };
 
@@ -278,6 +299,24 @@ const make = Effect.gen(function* () {
       path,
       yield* HostProcess.HomeDirectory,
     );
+  });
+
+  // As Git's flow reads it: a project override applies to the project's own folder.
+  const removesAgentCredits = Effect.fn("PluginService.removesAgentCredits")(function* (
+    cwd: string,
+  ) {
+    const current = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
+    if (current === null) return false;
+    if (!hasProjectSettingsOverrides(current)) return current.removeAgentCreditsOnMerge;
+    const store = yield* Effect.serviceOption(ProjectStoreV2);
+    const project = Option.isNone(store)
+      ? null
+      : yield* store.value.findActiveByWorkspaceRoot(cwd).pipe(
+          Effect.map(Option.getOrNull),
+          Effect.orElseSucceed(() => null),
+        );
+    return resolveProjectSettings(current, project?.projectId ?? null).settings
+      .removeAgentCreditsOnMerge;
   });
 
   const nowIso = DateTime.now.pipe(Effect.map(DateTime.formatIso));
@@ -487,6 +526,7 @@ const make = Effect.gen(function* () {
           manifest,
           data: hostData({ ...entry, manifest })!,
           reportError: reportError(entry.folder),
+          removesAgentCredits,
         }),
       } satisfies PluginEntry;
     const driver = yield* makeManifestVcsDriver({

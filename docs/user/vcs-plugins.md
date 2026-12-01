@@ -311,8 +311,8 @@ Make scripts executable (`chmod +x bin/*.mjs`) before you import the folder.
 ## Host plugins
 
 A host plugin adds a pull request host T3 Code does not ship. T3 Code creates a pull request on
-it, finds the pull request of a thread's branch and knows when it merged, and shows links to it
-with the host's icons. Its pull requests open in the browser on every client: there is no view
+it, finds the pull request of a thread's branch and knows when it merged, marks it ready for
+review and merges it, and shows links to it with the host's icons. Its pull requests open in the browser on every client: there is no view
 of them inside T3 Code yet.
 
 ```jsonc
@@ -334,7 +334,10 @@ of them inside T3 Code yet.
     "createChangeRequest": ["./bin/create.mjs", "{base}", "{title}", "{bodyFile}"],
     "findByBranch": ["./bin/find.mjs", "{remoteBranch}"],
     "findByNumber": ["./bin/find.mjs", "--number", "{number}"],
+    "markReady": ["./bin/ready.mjs", "{number}"],
+    "mergeChangeRequest": ["./bin/merge.mjs", "{number}", "{method}"],
   },
+  "merge": { "methods": ["squash", "merge"], "messageFromBody": true },
 }
 ```
 
@@ -380,13 +383,21 @@ such as `github`, or another installed plugin's.
   to write in the host's format. T3 Code gives it to the model that writes a pull request's
   title and body, next to the repository's own template. T3 Code knows no place to read a
   pull request template from for a plugin host, so describe the expected shape in the hint.
+- `merge.methods` lists the methods `mergeChangeRequest` takes, from `merge`, `squash`, `rebase`
+  and `fast-forward`; **Default merge method** picks among them, and the first is used
+  otherwise. Set `merge.messageFromBody` when the host writes the merge commit's message from
+  the pull request's description: then, with **Remove agent credits when merging** on, T3 Code
+  leaves agent credits out of the description of a pull request it opens. Without it the
+  setting does nothing for the host, and Settings says so.
 
-| Command               | Placeholders                                                   | Prints                                                                                                                                                         |
-| --------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check` (required)    |                                                                | As for a VCS plugin.                                                                                                                                           |
-| `createChangeRequest` | `{base}`, `{title}`, `{bodyFile}`, `{remoteBranch}`, `{draft}` | `{ "number", "url" }`. `{bodyFile}` holds the body. `{draft}` is `true` or `false`; without it, drafts are refused.                                            |
-| `findByBranch`        | `{remoteBranch}`                                               | `{ "number", "url", "state": "open" \| "merged" \| "closed", "title"?, "base"?, "files"?, "updatedAt"?, "mergedAt"?, "closedAt"? }` for the branch, or `null`. |
-| `findByNumber`        | `{number}`                                                     | What `findByBranch` prints, for pull request `{number}` in any state, or `null` when the host has none by that number.                                         |
+| Command               | Placeholders                                                   | Prints                                                                                                                                                                                                                    |
+| --------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check` (required)    |                                                                | As for a VCS plugin.                                                                                                                                                                                                      |
+| `createChangeRequest` | `{base}`, `{title}`, `{bodyFile}`, `{remoteBranch}`, `{draft}` | `{ "number", "url" }`. `{bodyFile}` holds the body. `{draft}` is `true` or `false`; without it, drafts are refused.                                                                                                       |
+| `findByBranch`        | `{remoteBranch}`                                               | `{ "number", "url", "state": "open" \| "merged" \| "closed", "title"?, "base"?, "files"?, "updatedAt"?, "mergedAt"?, "closedAt"?, "draft"?, "mergeable"?, "mergeBlockedReason"?, "headSha"? }` for the branch, or `null`. |
+| `findByNumber`        | `{number}`                                                     | What `findByBranch` prints, for pull request `{number}` in any state, or `null` when the host has none by that number.                                                                                                    |
+| `markReady`           | `{number}`                                                     | Nothing. Marks a draft ready for review.                                                                                                                                                                                  |
+| `mergeChangeRequest`  | `{number}`, `{method}`                                         | Nothing. Merges with one of `merge.methods`, or has the host merge it once it can. Needs `merge` and `findByNumber`.                                                                                                      |
 
 `createChangeRequest` and `findByBranch` run in the thread's worktree, or in the project folder
 when the thread has none, and `findByNumber` runs in the project folder. All three are optional:
@@ -422,9 +433,22 @@ only tracks is not linked, whether T3 Code found it or created it there. A pull 
 first finds already merged or closed is not linked. When the host prints no time for a merge or
 a close, T3 Code takes the moment it first saw one on a linked pull request. Then a pull
 request you link that T3 Code first reads already merged or closed does not settle its thread,
-as one merged before it was linked does not; one T3 Code found open or created settles it. A host also reports no commit for a pull request, so on a Git repository
-**Delete merged worktrees** removes a worktree only when its branch is in the default branch:
-a squash or rebase merge is not recognized there.
+as one merged before it was linked does not; one T3 Code found open or created settles it. **Delete merged worktrees** does not read
+`headSha` yet, so on a Git repository it removes a worktree only when its branch is in the
+default branch: a squash or rebase merge is not recognized there.
+
+`markReady` and `mergeChangeRequest` give the thread's pull request row the **Ready** and
+**Merge** buttons built-in hosts have there, and the same actions among the quick actions shown
+while Shift is held, and to agents through `pull_request_update` and `pull_request_merge`. Both
+run in the project folder. **Ready** shows for a pull request the lookup prints with `draft:
+true`. **Merge** shows only while the lookup prints `mergeable: true`: when it prints `false`,
+the row shows `mergeBlockedReason`, a few words such as "Required checks have not started",
+instead. Right before merging, T3 Code reads the pull request again with `findByNumber` and
+refuses to merge a draft or one no longer mergeable. A host that merges later rather than at
+once can keep printing `mergeable: false` with a reason such as "Waiting in the merge queue"
+until it has. An agent's merge names the head commit it expects, which T3 Code compares with
+`headSha`: without it, agents cannot merge on the host. After either action, T3 Code reads the
+pull request again at once, so the row shows the new state.
 
 For a VCS plugin's repository, **Create PR** pushes the branch when it has unpushed work, then
 opens the pull request against the branch `refList` marks as default. T3 Code does not read

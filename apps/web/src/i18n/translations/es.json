@@ -4247,6 +4247,7 @@
   "be85261ec6428209": "Fusionando...",
   "981f06e0ae41a346": "Fusionar esta {term, select, mr {merge request} cr {solicitud de cambios} other {pull request}} ({method, select, merge {merge} squash {squash} rebase {rebase} fastForward {fast-forward} other {merge}})",
   "087d8cedc3ea219d": "Dejar de seguir #{number}",
+  "8057124e71de5c21": "Aún no se puede fusionar: {reason}",
   "f3ae1947e800fdb2": "¿Fusionar la {term, select, mr {merge request} cr {solicitud de cambios} other {pull request}}?",
   "1567df8ab4aaac42": "Esto fusiona #{number} con {method, select, merge {merge} squash {squash} rebase {rebase} fastForward {fast-forward} other {merge}}.",
   "636eb97a97862aef": [
@@ -9217,7 +9218,8 @@
   "1a58c587c585a39e": "Restablecer el pull automático predeterminado al valor predeterminado",
   "4f2a1d5aef3f73a5": "Restablecer el pull automático a desactivado",
   "0c8037e10e1354fa": "Pull automático predeterminado",
-  "553f7007fe9693e2": "Quita las líneas de crédito de agentes reconocidas de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes.",
+  "3c828ea2450f0031": "Quita las líneas de crédito de agentes reconocidas de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes. En un host de plugin que escribe el commit de fusión a partir de la descripción, se omiten de la descripción de los pull requests que abre T3 Code.",
+  "4d2cc2a38aa0edac": "No se aplica a {hosts}: su plugin no indica cómo escribe el host los commits de fusión.",
   "f90a903847ac4a4d": "Restablecer la eliminación de créditos del agente al valor predeterminado",
   "edf48fd6b2e8f9df": "Mantener créditos de agentes",
   "efb65f53a2382026": "Quitar créditos de agentes al fusionar",

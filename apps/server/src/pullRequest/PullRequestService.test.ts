@@ -599,6 +599,40 @@ it.effect("reads nothing from a host its provider does not serve, but reports it
   }),
 );
 
+it.effect("lists no host whose provider only acts, but gives agents its actions", () =>
+  Effect.gen(function* () {
+    const reference = { projectId: "p1" as ProjectId, repository: "acme/web", number: 41 };
+    const service = yield* makeService({
+      projects: [project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" })],
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          actionsOnly: true,
+          getViewer: () => Effect.die("an actions-only host is not listed"),
+        }),
+      ],
+    });
+
+    const result = yield* service.list({ state: "open" });
+    assert.deepStrictEqual(
+      result.providers.map(({ host, configured, detail }) => ({ host, configured, detail })),
+      [{ host: "github.com", configured: false, detail: "This host cannot be browsed here yet." }],
+    );
+    assert.strictEqual(yield* service.servesProject("p1" as ProjectId), "actions");
+
+    // Its thread links read the change request again at once after an action.
+    const changes = yield* service.subscribeStateChanges;
+    yield* service.runAction({ ...reference, host: "github.com", action: "ready" });
+    yield* service.reportState({
+      reference: { ...reference, host: "github.com", number: 2 },
+      state: "open",
+    });
+    const events = yield* Stream.runCollect(
+      changes.pipe(Stream.takeUntil((event) => event.number === 2, { excludeLast: true })),
+    );
+    assert.deepStrictEqual(events, [{ host: "github.com", repository: "acme/web", number: 41 }]);
+  }),
+);
+
 it.effect("says where each repository carries on, and from nothing it has run out of", () =>
   Effect.gen(function* () {
     const service = yield* makeService({

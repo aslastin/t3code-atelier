@@ -26,6 +26,7 @@ import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as VcsProjectConfig from "../vcs/VcsProjectConfig.ts";
 import { HostPluginDrivers } from "./HostPluginDrivers.ts";
 import * as PluginChangeRequests from "./PluginChangeRequests.ts";
+import { makePluginPullRequestProvider } from "./PluginPullRequestProvider.ts";
 import { makePluginRepositoryIdentity } from "./pluginRepositoryIdentity.ts";
 import * as PluginService from "./PluginService.ts";
 import { readManifest } from "./pluginManifest.ts";
@@ -34,6 +35,7 @@ import {
   FAKE_HOST_AUTHORING_HINT,
   fakeChangeRequest,
   makeFakeRepository,
+  setFakeChangeRequestFields,
   setFakeChangeRequestState,
   setFakeChangeRequestTitle,
   writeFakeHostPlugin,
@@ -46,7 +48,10 @@ import * as Path from "effect/Path";
 const PERCH = SourceControlProviderKind.make("perch");
 
 /** A T3 home with Kite and the Perch host imported, and the services that read hosts. */
-const setup = Effect.fn("test.setup")(function* (host: FakeHostPluginOptions = {}) {
+const setup = Effect.fn("test.setup")(function* (
+  host: FakeHostPluginOptions = {},
+  settings: Parameters<typeof ServerSettings.ServerSettingsService.layerTest>[0] = {},
+) {
   const fs = yield* FileSystem.FileSystem;
   const temp = (prefix: string) =>
     fs.makeTempDirectoryScoped({ prefix }).pipe(Effect.flatMap(fs.realPath));
@@ -54,7 +59,7 @@ const setup = Effect.fn("test.setup")(function* (host: FakeHostPluginOptions = {
   const pluginLayer = PluginService.layer.pipe(
     Layer.provide(VcsProcess.layer),
     Layer.provideMerge(SqlitePersistence.layerMemory),
-    Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+    Layer.provide(ServerSettings.ServerSettingsService.layerTest(settings)),
     Layer.provide(ServerConfig.layerTest(home, home)),
   );
   const registryLayer = VcsDriverRegistry.layer.pipe(
@@ -241,6 +246,23 @@ describe("host plugins", () => {
             },
           }),
           ["commands.findByNumber: must take {number}."],
+        );
+        // A merge is read right before it runs, with one of the methods the host lists.
+        assert.deepStrictEqual(
+          yield* errors({
+            extraManifest: {
+              commands: {
+                markReady: ["./bin/perch.mjs", "ready"],
+                mergeChangeRequest: ["./bin/perch.mjs", "merge", "{number}"],
+              },
+            },
+          }),
+          [
+            "commands.markReady: must take {number}.",
+            "commands.mergeChangeRequest: must take {number} and {method}.",
+            "commands.mergeChangeRequest: needs merge.methods, the methods the host takes.",
+            "commands.mergeChangeRequest: needs commands.findByNumber.",
+          ],
         );
         // A group that could never be a placeholder, a host T3 Code ships, and templates whose
         // own links would not read back.
@@ -533,6 +555,76 @@ describe("host plugins", () => {
             number: 41,
           }),
         );
+      }),
+    ),
+  );
+
+  it.live("marks a draft ready and merges it through the plugin's commands", () =>
+    run(
+      Effect.gen(function* () {
+        const { changeRequests, hosts, installed, providers, repository } = yield* setup(
+          { findByNumber: true, actions: true },
+          { removeAgentCreditsOnMerge: true },
+        );
+        NodeFS.writeFileSync(`${repository}/.kite/HEAD`, "feature\n");
+        yield* changeRequests.pushAndCreate({
+          cwd: repository,
+          title: "Land",
+          body: "Body\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n",
+          draft: true,
+        });
+        // The host writes its merge commit from the description, so the credits never reach it.
+        assert.strictEqual(fakeChangeRequest(installed, "feature")?.body, "Body");
+        assert.deepInclude(
+          yield* changeRequests.find({ cwd: repository, branch: "feature", refresh: true }),
+          { isDraft: true, mergeable: false, headSha: "c0ffee41" },
+        );
+        const entry = hosts.entries().find((candidate) => candidate.kind === PERCH)!;
+        const provider = makePluginPullRequestProvider({
+          kind: PERCH,
+          label: "Perch",
+          instance: entry.instance!,
+          resolveContext: (cwd) =>
+            providers.resolveHandle({ cwd }).pipe(
+              Effect.map((handle) => handle.context),
+              Effect.orElseSucceed(() => null),
+            ),
+        });
+        assert.deepStrictEqual(provider.capabilities.actions, ["ready", "merge"]);
+        assert.deepStrictEqual(provider.capabilities.mergeMethods, ["squash", "merge"]);
+        const ref = { cwd: repository, repository: "nest", host: "perch.example", number: 41 };
+        const calls = () =>
+          NodeFS.readFileSync(`${installed}/calls.log`, "utf8")
+            .split("\n")
+            .filter((line) => /^\["(ready|merge)"/.test(line));
+        const refused = (action: "merge", mergeMethod?: "squash" | "rebase") =>
+          provider.runAction({ ...ref, action, ...(mergeMethod ? { mergeMethod } : {}) }).pipe(
+            Effect.flip,
+            Effect.map((error) => error.detail),
+          );
+
+        // A draft is not merged, and nothing reaches the host for it.
+        assert.include(yield* refused("merge"), "draft");
+        yield* provider.runAction({ ...ref, action: "ready" });
+        assert.deepInclude(yield* provider.getChangeRequestSummary!(ref), {
+          isDraft: false,
+          mergeability: "mergeable",
+          headSha: "c0ffee41",
+        });
+        // The host's reason is what the merge is refused with.
+        setFakeChangeRequestFields(installed, "feature", {
+          mergeable: false,
+          mergeBlockedReason: "Required checks have not started",
+        });
+        assert.strictEqual(yield* refused("merge"), "Required checks have not started");
+        setFakeChangeRequestFields(installed, "feature", {
+          mergeable: true,
+          mergeBlockedReason: undefined,
+        });
+        assert.include(yield* refused("merge", "rebase"), "rebase");
+        yield* provider.runAction({ ...ref, action: "merge", mergeMethod: "squash" });
+        assert.deepStrictEqual(calls(), ['["ready","41"]', '["merge","41","squash"]']);
+        assert.strictEqual((yield* provider.getChangeRequestSummary!(ref)).state, "merged");
       }),
     ),
   );

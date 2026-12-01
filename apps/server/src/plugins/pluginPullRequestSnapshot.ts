@@ -30,7 +30,17 @@ export function pluginPullRequestSnapshotFields(
   previous: ThreadPullRequestSnapshot | null,
   found: Pick<
     GitBranchPullRequest,
-    "state" | "title" | "baseRef" | "headRef" | "changes" | "updatedAt" | "mergedAt" | "closedAt"
+    | "state"
+    | "title"
+    | "baseRef"
+    | "headRef"
+    | "changes"
+    | "updatedAt"
+    | "mergedAt"
+    | "closedAt"
+    | "isDraft"
+    | "mergeable"
+    | "mergeBlockedReason"
   >,
   nowIso: string,
   seenOpen: boolean,
@@ -40,7 +50,8 @@ export function pluginPullRequestSnapshotFields(
     previous.state === found.state &&
     previous.title === found.title &&
     previous.baseBranch === found.baseRef &&
-    previous.headBranch === found.headRef;
+    previous.headBranch === found.headRef &&
+    previous.isDraft === (found.isDraft === true);
   const seenAt = unchanged ? (previous.updatedAt ?? nowIso) : nowIso;
   const terminalAt = (printed: string | null | undefined, kept: string | null | undefined) =>
     printed ??
@@ -57,7 +68,14 @@ export function pluginPullRequestSnapshotFields(
     title: found.title,
     headBranch: found.headRef,
     baseBranch: found.baseRef,
-    isDraft: false,
+    isDraft: found.state === "open" && found.isDraft === true,
+    // Only the host's yes offers a merge; a no keeps its reason for the row.
+    ...(found.state !== "open" || found.mergeable === undefined
+      ? {}
+      : { mergeability: found.mergeable ? "mergeable" : "unknown" }),
+    ...(found.state === "open" && found.mergeable === false && found.mergeBlockedReason
+      ? { mergeBlockedReason: found.mergeBlockedReason }
+      : {}),
     // A push shows as other counts: the change request was updated then.
     updatedAt:
       found.updatedAt ??

@@ -125,6 +125,9 @@ export type GitBranchPullRequest = NonNullable<VcsStatusResult["pr"]> & {
   readonly headSha?: string | null;
   /** Atelier fork: what a host plugin's lookup says the change request changes. */
   readonly changes?: ChangeRequestChanges | undefined;
+  /** Atelier fork: whether a host plugin says it would merge now, and why not. */
+  readonly mergeable?: boolean | undefined;
+  readonly mergeBlockedReason?: string | undefined;
 };
 
 /**
@@ -359,6 +362,9 @@ interface PullRequestInfo extends OpenPrInfo, PullRequestHeadRemoteInfo {
   headSha?: string | undefined;
   /** Atelier fork: what a host plugin's lookup says it changes. */
   changes?: ChangeRequestChanges | undefined;
+  /** Atelier fork: whether a host plugin says it would merge now, and why not. */
+  mergeable?: boolean | undefined;
+  mergeBlockedReason?: string | undefined;
 }
 
 interface NotedPullRequestState extends Pick<PullRequestInfo, "url" | "number" | "state"> {
@@ -604,6 +610,10 @@ function toPullRequestInfo(summary: ChangeRequest): PullRequestInfo {
       ? { headRepositoryOwnerLogin: summary.headRepositoryOwnerLogin }
       : {}),
     ...(summary.changes !== undefined ? { changes: summary.changes } : {}),
+    ...(summary.mergeable !== undefined ? { mergeable: summary.mergeable } : {}),
+    ...(summary.mergeBlockedReason !== undefined
+      ? { mergeBlockedReason: summary.mergeBlockedReason }
+      : {}),
   };
 }
 
@@ -3513,6 +3523,10 @@ export const make = Effect.gen(function* () {
       mergedAt: latest.mergedAt ?? null,
       headSha: latest.headSha ?? null,
       ...(latest.changes !== undefined ? { changes: latest.changes } : {}),
+      ...(latest.mergeable !== undefined ? { mergeable: latest.mergeable } : {}),
+      ...(latest.mergeBlockedReason !== undefined
+        ? { mergeBlockedReason: latest.mergeBlockedReason }
+        : {}),
       // Hosting CLIs may target upstream; the PR URL identifies its actual repository.
       repositoryKey: pullRequestRepositoryKey(latest.url),
     };

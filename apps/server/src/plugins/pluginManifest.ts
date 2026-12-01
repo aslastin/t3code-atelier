@@ -62,6 +62,8 @@ export const COMMAND_PLACEHOLDERS: Readonly<Record<ManifestCommandName, Readonly
   createChangeRequest: ["remoteBranch", "base", "title", "bodyFile", "draft"],
   findByBranch: ["remoteBranch"],
   findByNumber: ["number"],
+  markReady: ["number"],
+  mergeChangeRequest: ["number", "method"],
 };
 
 const STRATEGY_COMMANDS: Readonly<
@@ -249,6 +251,21 @@ function validateHostManifest(manifest: HostPluginManifest): ReadonlyArray<strin
     !usesPlaceholder(manifest.commands.findByNumber, "number")
   )
     errors.push("commands.findByNumber: must take {number}.");
+  const { markReady, mergeChangeRequest } = manifest.commands ?? {};
+  if (markReady !== undefined && !usesPlaceholder(markReady, "number"))
+    errors.push("commands.markReady: must take {number}.");
+  if (
+    mergeChangeRequest !== undefined &&
+    !(
+      usesPlaceholder(mergeChangeRequest, "number") && usesPlaceholder(mergeChangeRequest, "method")
+    )
+  )
+    errors.push("commands.mergeChangeRequest: must take {number} and {method}.");
+  if (mergeChangeRequest !== undefined && manifest.merge === undefined)
+    errors.push("commands.mergeChangeRequest: needs merge.methods, the methods the host takes.");
+  // Read right before merging, so a change request that stopped being mergeable is not merged.
+  if (mergeChangeRequest !== undefined && manifest.commands?.findByNumber === undefined)
+    errors.push("commands.mergeChangeRequest: needs commands.findByNumber.");
   const hint = manifest.body?.authoringHint;
   if (
     hint !== undefined &&

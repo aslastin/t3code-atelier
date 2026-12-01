@@ -754,6 +754,7 @@ describe("PullRequestSyncReactor", () => {
       });
       let state: "open" | "closed" | "merged" = "open";
       let changes: GitManager.GitBranchPullRequest["changes"];
+      let mergeState: Partial<GitManager.GitBranchPullRequest> = {};
       const failedLookup = (): number => {
         throw new Error("The thread's folder is gone.");
       };
@@ -775,6 +776,7 @@ describe("PullRequestSyncReactor", () => {
           updatedAt: null,
           repositoryKey: "perch.example/nest",
           changes,
+          ...mergeState,
         }),
       });
 
@@ -879,6 +881,24 @@ describe("PullRequestSyncReactor", () => {
           state: "merged",
           mergedAt: sweptAt(21),
         });
+
+        // A draft, and whether the host would merge it now and why not, reach the row; a
+        // reason alone changing is a change too.
+        state = "open";
+        mergeState = { isDraft: true, mergeable: false };
+        const [draft] = yield* resync(opened);
+        assert.deepInclude(draft, { isDraft: true, mergeability: "unknown" });
+        mergeState = { mergeable: false, mergeBlockedReason: "Checks are running" };
+        const [blocked] = yield* resync(draft!);
+        assert.deepInclude(blocked, { isDraft: false, mergeBlockedReason: "Checks are running" });
+        mergeState = { mergeable: false, mergeBlockedReason: "Waiting in the merge queue" };
+        assert.deepInclude((yield* resync(blocked!))[0], {
+          mergeBlockedReason: "Waiting in the merge queue",
+        });
+        mergeState = { mergeable: true };
+        const [mergeable] = yield* resync(blocked!);
+        assert.deepInclude(mergeable, { mergeability: "mergeable" });
+        assert.notProperty(mergeable, "mergeBlockedReason");
       }).pipe(Effect.provide(fixture.layer));
     }).pipe(Effect.scoped),
   );

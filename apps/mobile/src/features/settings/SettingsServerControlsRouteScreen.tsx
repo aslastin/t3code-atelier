@@ -1,4 +1,6 @@
 import { VcsPluginsSection } from "./components/VcsPluginsSection";
+import { useAtomValue } from "@effect/atom-react";
+import { sourceControlClientsAtom } from "@t3tools/client-runtime/source-control-clients";
 import { msg, T, useGT, useMessages, Var } from "gt-react-native";
 import { useNavigation } from "@react-navigation/native";
 import { SettingsRow } from "./components/SettingsRow";
@@ -194,6 +196,22 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
   const writableEnvironments = useEnvironmentsWithScope(selectedTargets, AuthSettingsWriteScope);
   const projectSelected = selectedProjectKey !== null;
+  // Atelier fork: the plugin hosts of this project whose merge commits credit removal skips.
+  const sourceControlClients = useAtomValue(sourceControlClientsAtom);
+  const creditsSkippedHosts = projectSelected
+    ? [
+        ...new Set(
+          (selectedProject?.members ?? []).flatMap(({ project }) => {
+            const provider = project.repositoryIdentity?.provider;
+            const host = provider === undefined ? undefined : sourceControlClients.find(provider);
+            return host?.changeRequestsOpenInBrowser === true &&
+              host.pluginMerge?.messageFromBody !== true
+              ? [host.label]
+              : [];
+          }),
+        ),
+      ]
+    : [];
   const targets = resolveMobileSettingsTargets(
     selectedTargets,
     projectSelected ? (selectedProject?.members.map((member) => member.project) ?? []) : null,
@@ -428,9 +446,14 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     label={gt("Remove agent credits when merging")}
                     subtitle={managedSubtitle(
                       "removeAgentCreditsOnMerge",
-                      gt(
-                        "Remove recognized agent credits from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.",
-                      ),
+                      creditsSkippedHosts.length > 0
+                        ? gt(
+                            "Does not apply to {hosts}: its plugin does not say how the host writes merge commits.",
+                            { hosts: creditsSkippedHosts.join(", ") },
+                          )
+                        : gt(
+                            "Remove recognized agent credits from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits. On a plugin host that writes the merge commit from the description, they are left out of the description of pull requests T3 Code opens.",
+                          ),
                     )}
                     value={uniform("removeAgentCreditsOnMerge")}
                     disabled={disabledFor("removeAgentCreditsOnMerge")}

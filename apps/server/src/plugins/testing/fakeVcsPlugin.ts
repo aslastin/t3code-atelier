@@ -608,8 +608,10 @@ const dir = process.env.T3_PLUGIN_DIR ?? "";
 const store = path.join(dir, "changes.json");
 const read = () => (fs.existsSync(store) ? JSON.parse(fs.readFileSync(store, "utf8")) : {});
 const out = (value) => process.stdout.write(JSON.stringify(value));
-const printed = ({ number, url, state, title, base, files, updatedAt, mergedAt, closedAt }) =>
-  ({ number, url, state, title, base, files, updatedAt, mergedAt, closedAt });
+const printed = ({ number, url, state, title, base, files, updatedAt, mergedAt, closedAt, draft, mergeable, mergeBlockedReason, headSha }) =>
+  ({ number, url, state, title, base, files, updatedAt, mergedAt, closedAt, draft, mergeable, mergeBlockedReason, headSha });
+const byNumber = (changes, number) =>
+  Object.values(changes).find((change) => change.number === Number(number));
 fs.appendFileSync(path.join(dir, "calls.log"), JSON.stringify([command, ...args]) + "\n");
 
 switch (command) {
@@ -617,11 +619,14 @@ switch (command) {
     out({ version: "0.4.0", problems: [], account: " wren " });
     break;
   case "create": {
-    const [base, title, bodyFile, branch, repository] = args;
+    const [base, title, bodyFile, branch, repository, draft] = args;
     const changes = read();
     const number = Object.keys(changes).length + 41;
     const url = "https://perch.example/" + repository + "/review/" + number;
     changes[branch] = { number, url, state: "open", title, base, body: fs.readFileSync(bodyFile, "utf8") };
+    // A manifest that passes {draft} also has Perch say whether it would merge.
+    if (draft !== undefined)
+      Object.assign(changes[branch], { draft: draft === "true", mergeable: draft !== "true", headSha: "c0ffee" + number });
     fs.writeFileSync(store, JSON.stringify(changes));
     out({ number, url });
     break;
@@ -656,6 +661,28 @@ switch (command) {
     out(found ? printed(found) : null);
     break;
   }
+  case "ready": {
+    const changes = read();
+    const found = byNumber(changes, args[0]);
+    if (!found) process.exit(1);
+    Object.assign(found, { draft: false, mergeable: !found.mergeBlockedReason });
+    fs.writeFileSync(store, JSON.stringify(changes));
+    break;
+  }
+  case "merge": {
+    const changes = read();
+    const found = byNumber(changes, args[0]);
+    if (!found || found.mergeable !== true) {
+      process.stderr.write("perch: it cannot be merged\n");
+      process.exit(1);
+    }
+    // A file named merge-queues has Perch queue the merge instead of merging at once.
+    if (fs.existsSync(path.join(dir, "merge-queues")))
+      Object.assign(found, { mergeable: false, mergeBlockedReason: "Waiting in the merge queue" });
+    else Object.assign(found, { state: "merged", mergedAt: new Date().toISOString(), mergeable: undefined });
+    fs.writeFileSync(store, JSON.stringify(changes));
+    break;
+  }
   default:
     process.stderr.write("unknown command " + command + "\n");
     process.exit(1);
@@ -672,6 +699,11 @@ export interface FakeHostPluginOptions {
   readonly createOnly?: boolean;
   /** Adds `findByNumber`. */
   readonly findByNumber?: boolean;
+  /**
+   * Adds `markReady` and `mergeChangeRequest` with squash and merge, a `{draft}` on create, and
+   * a host that writes merge commits from the description.
+   */
+  readonly actions?: boolean;
   readonly extraManifest?: Record<string, unknown>;
 }
 
@@ -718,10 +750,20 @@ export function writeFakeHostPlugin(directory: string, options: FakeHostPluginOp
             "{bodyFile}",
             "{remoteBranch}",
             "{repository}",
+            ...(options.actions ? ["{draft}"] : []),
           ],
           ...(options.createOnly ? {} : { findByBranch: [perch, "find", "{remoteBranch}"] }),
           ...(options.findByNumber ? { findByNumber: [perch, "find-number", "{number}"] } : {}),
+          ...(options.actions
+            ? {
+                markReady: [perch, "ready", "{number}"],
+                mergeChangeRequest: [perch, "merge", "{number}", "{method}"],
+              }
+            : {}),
         },
+        ...(options.actions
+          ? { merge: { methods: ["squash", "merge"], messageFromBody: true } }
+          : {}),
         ...options.extraManifest,
       },
       null,
@@ -764,6 +806,18 @@ export function setFakeChangeRequestState(
   changes[branch].state = state;
   if (files) changes[branch].files = files;
   Object.assign(changes[branch], times);
+  NodeFS.writeFileSync(store, JSON.stringify(changes));
+}
+
+/** Changes what the fake host prints for `branch`, such as `draft` or `mergeBlockedReason`. */
+export function setFakeChangeRequestFields(
+  pluginDirectory: string,
+  branch: string,
+  fields: Record<string, unknown>,
+) {
+  const store = NodePath.join(pluginDirectory, "changes.json");
+  const changes = JSON.parse(NodeFS.readFileSync(store, "utf8"));
+  Object.assign(changes[branch], fields);
   NodeFS.writeFileSync(store, JSON.stringify(changes));
 }
 
