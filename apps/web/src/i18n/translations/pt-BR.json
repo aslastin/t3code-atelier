@@ -2080,6 +2080,15 @@
     },
     "\"…"
   ],
+  "56e6fbe10a08dead": [
+    "Buscar branches que começam com \"",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "\""
+  ],
   "371d7d3cf978301c": [
     "Falha ao buscar \"",
     {
@@ -2090,15 +2099,6 @@
     "\""
   ],
   "9bbecec926c3b695": "Tentar novamente",
-  "56e6fbe10a08dead": [
-    "Buscar branches que começam com \"",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    "\""
-  ],
   "3826acf499042b3b": "Fazendo pull das alterações mais recentes...",
   "4d104843b652df2c": "Iniciando ação de controle de versão...",
   "a5c3147accb79692": "Criar {term, select, mr {MR} cr {solicitação de alteração} other {PR}}",

@@ -2079,6 +2079,15 @@
     },
     "“ beginnen, werden abgerufen…"
   ],
+  "56e6fbe10a08dead": [
+    "Zweige abrufen, die mit „",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "“ beginnen"
+  ],
   "371d7d3cf978301c": [
     "Abrufen von „",
     {
@@ -2089,15 +2098,6 @@
     "“ fehlgeschlagen"
   ],
   "9bbecec926c3b695": "Wiederholen",
-  "56e6fbe10a08dead": [
-    "Zweige abrufen, die mit „",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    "“ beginnen"
-  ],
   "3826acf499042b3b": "Neueste Änderungen werden gepullt...",
   "4d104843b652df2c": "Versionskontrollaktion wird gestartet...",
   "a5c3147accb79692": "{term, select, mr {MR erstellen} cr {Änderungsanfrage erstellen} other {PR erstellen}}",

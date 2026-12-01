@@ -17,6 +17,7 @@ import { useAtomCommand } from "../state/use-atom-command";
 import { vcsEnvironment } from "../state/vcs";
 import { toBranchActionErrorMessage } from "./BranchToolbar.logic";
 import { ComboboxItem } from "./ui/combobox";
+import { BranchNameTooltip } from "./BranchNameTooltip";
 import { Spinner } from "./ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 import { toastManager } from "./ui/toast";
@@ -109,6 +110,16 @@ export function FetchRefsPickerItem({
   onFetch: () => void;
   className?: string;
 }) {
+  const fetchingLabel = (
+    <T>
+      Fetching branches starting with &quot;<Var>{pendingPrefix}</Var>&quot;…
+    </T>
+  );
+  const fetchLabel = (
+    <T>
+      Fetch branches starting with &quot;<Var>{prefix}</Var>&quot;
+    </T>
+  );
   return (
     <ComboboxItem
       hideIndicator
@@ -126,11 +137,9 @@ export function FetchRefsPickerItem({
       {pendingPrefix !== null ? (
         <>
           <Spinner size="sm" tone="muted" aria-hidden />
-          <span className="min-w-0 truncate">
-            <T>
-              Fetching branches starting with &quot;<Var>{pendingPrefix}</Var>&quot;…
-            </T>
-          </span>
+          <BranchNameTooltip name={fetchingLabel}>
+            <span className="min-w-0 truncate">{fetchingLabel}</span>
+          </BranchNameTooltip>
         </>
       ) : failureMessage !== null ? (
         // One line, as the toast beside the picker carries the reason; hovering shows it too,
@@ -154,11 +163,9 @@ export function FetchRefsPickerItem({
       ) : (
         <>
           <CloudDownloadIcon aria-hidden className="size-3.5 text-muted-foreground" />
-          <span className="min-w-0 truncate">
-            <T>
-              Fetch branches starting with &quot;<Var>{prefix}</Var>&quot;
-            </T>
-          </span>
+          <BranchNameTooltip name={fetchLabel}>
+            <span className="min-w-0 truncate">{fetchLabel}</span>
+          </BranchNameTooltip>
         </>
       )}
     </ComboboxItem>
