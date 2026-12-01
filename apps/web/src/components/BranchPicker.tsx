@@ -5,7 +5,7 @@ import { useId, useRef, useState, type ComponentProps, type ReactNode } from "re
 import { T, useGT } from "gt-react";
 
 import { BranchNameTooltip } from "./BranchNameTooltip";
-import { MiddleTruncate } from "./ui/middle-truncate";
+import { RefName } from "./RefName";
 import { cn } from "../lib/utils";
 import { RefreshIcon } from "./ui/refresh-icon";
 import { Switch } from "./ui/switch";
@@ -205,6 +205,8 @@ export function BranchPickerRefItem({
   projectCwd: activeProjectCwd,
   index,
   value,
+  query,
+  collapse,
   disabled,
   onClick,
   onContextMenu,
@@ -213,6 +215,9 @@ export function BranchPickerRefItem({
   projectCwd: string | null;
   index: number;
   value?: string;
+  query: string;
+  /** From `collapsesRefFolders`. */
+  collapse: boolean;
   disabled?: boolean;
   onClick: ComponentProps<typeof ComboboxItem>["onClick"];
   onContextMenu?: ComponentProps<typeof ComboboxItem>["onContextMenu"];
@@ -242,7 +247,13 @@ export function BranchPickerRefItem({
     >
       <div className="flex w-full min-w-0 items-center justify-between gap-2">
         <BranchNameTooltip name={itemValue}>
-          <MiddleTruncate value={itemValue} showTitle={false} className="flex-1" />
+          <RefName
+            name={itemValue}
+            remoteName={refName.remoteName}
+            query={query}
+            collapse={collapse}
+            className="flex-1"
+          />
         </BranchNameTooltip>
         {badge && <span className="shrink-0 text-3xs text-muted-foreground/45">{badge}</span>}
       </div>
