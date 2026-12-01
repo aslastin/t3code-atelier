@@ -78,8 +78,15 @@ const changes = () => {
     } else if (!sameContents(path.join(root, file), path.join(base, file)))
       files.push({ path: file, status: "modified", ...executable(file) });
   }
+  // A test lists, in .kite/deleted-folders, folders Kite reports deleted as one entry.
+  const foldersFile = path.join(kite, "deleted-folders");
+  const folders = fs.existsSync(foldersFile)
+    ? fs.readFileSync(foldersFile, "utf8").split("\n").filter(Boolean)
+    : [];
+  for (const folder of folders) files.push({ path: folder, status: "deleted" });
   for (const file of baseFiles)
-    if (!work.has(file)) files.push({ path: file, status: "deleted", ...executable(file) });
+    if (!work.has(file) && !folders.some((folder) => file.startsWith(folder + "/")))
+      files.push({ path: file, status: "deleted", ...executable(file) });
   // A test lists deletions first, as a VCS may.
   if (fs.existsSync(path.join(kite, "deletions-first")))
     files.sort((a, b) => Number(a.status !== "deleted") - Number(b.status !== "deleted"));

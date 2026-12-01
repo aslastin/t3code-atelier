@@ -2161,10 +2161,29 @@ describe("ManifestVcsDriver", () => {
       const fresh = { cwd: `${repository}/fresh`, checkpointRef: ref("fresh") };
       yield* checkpoints.captureCheckpoint(fresh);
       NodeFS.writeFileSync(`${repository}/fresh/new.txt`, "new\n");
+      NodeFS.mkdirSync(`${repository}/fresh/extra/deep`, { recursive: true });
+      NodeFS.writeFileSync(`${repository}/fresh/extra/deep/new.txt`, "new\n");
       NodeFS.writeFileSync(staged, "fresh/new.txt\n");
       yield* checkpoints.restoreCheckpoint(fresh);
       assert.deepStrictEqual(NodeFS.readdirSync(`${repository}/fresh`), []);
       assert.strictEqual(NodeFS.readFileSync(staged, "utf8"), "");
+      NodeFS.rmSync(`${repository}/fresh`, { recursive: true });
+      // A folder deleted as one entry around a nested scope hides what is staged in it.
+      for (const copy of [`${repository}/.kite/base/group`, `${repository}/group`])
+        NodeFS.mkdirSync(copy, { recursive: true });
+      for (const copy of [`${repository}/.kite/base/group`, `${repository}/group`])
+        NodeFS.writeFileSync(`${copy}/gone.txt`, "gone\n");
+      NodeFS.writeFileSync(`${repository}/.kite/deleted-folders`, "group\n");
+      NodeFS.rmSync(`${repository}/group`, { recursive: true });
+      const group = { cwd: repository, checkpointRef: ref("group"), excludePaths: ["group/child"] };
+      yield* checkpoints.captureCheckpoint(group);
+      NodeFS.mkdirSync(`${repository}/group/child`, { recursive: true });
+      NodeFS.writeFileSync(`${repository}/group/child/theirs.txt`, "theirs\n");
+      NodeFS.writeFileSync(staged, "group/gone.txt\n");
+      assert.isTrue(yield* refuses(checkpoints.verifyRestorable!(group)));
+      assert.strictEqual(NodeFS.readFileSync(staged, "utf8"), "group/gone.txt\n");
+      for (const leftover of [".kite/deleted-folders", ".kite/base/group", "group"])
+        NodeFS.rmSync(`${repository}/${leftover}`, { recursive: true });
       // A repository made in an added folder keeps its files and history: Git's, a bare one, or
       // another installed plugin's.
       yield* plugins.importFolder(

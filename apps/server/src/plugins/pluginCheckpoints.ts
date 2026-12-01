@@ -1401,9 +1401,15 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     const nested = yield* nestedRepositories(location, file);
     if (nested === null || nested.includes(file)) return;
     const kept = [...excludes, ...nested];
-    // The project's own folder stays: the agent and the VCS run in it.
-    if (file !== location.scope && !kept.some((exclude) => exclude.startsWith(`${file}/`)))
-      return yield* removePath(location, file);
+    if (!kept.some((exclude) => exclude.startsWith(`${file}/`))) {
+      if (file !== location.scope) return yield* removePath(location, file);
+      // The project's own folder stays, emptied: the agent and the VCS run in it.
+      const entries = yield* fs
+        .readDirectory(path.join(location.root, file))
+        .pipe(Effect.mapError(storageError("pluginCheckpoints.restore", location.root)));
+      for (const entry of entries) yield* removePath(location, `${file}/${entry}`);
+      return;
+    }
     for (const entry of yield* listFiles(location, file)) {
       if (inScope(entry, "", kept)) yield* removePath(location, entry);
     }
@@ -1601,10 +1607,23 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       ...remove,
     ];
     // A folder reset whole would reach a nested scope's staged files: its own go one by one.
+    const deletedWhole = new Set(
+      [...current.files, ...targetFiles]
+        .filter((file) => file.status === "deleted")
+        .map((file) => file.path),
+    );
     const reset: string[] = [];
     for (const file of new Set([...targetPaths, ...write, ...removed])) {
-      if (!excludes.some((exclude) => exclude.startsWith(`${file}/`))) reset.push(file);
-      else reset.push(...(yield* listFiles(location, file)).filter(kept));
+      if (!excludes.some((exclude) => exclude.startsWith(`${file}/`))) {
+        reset.push(file);
+        continue;
+      }
+      // Its files gone from disk cannot be listed, so a deletion staged among them would stay.
+      if (runner.has("unstage") && deletedWhole.has(file))
+        return {
+          problem: `${runner.label} reports ${file} deleted as a whole around a nested folder with its own checkpoints, so what is staged in it cannot be reset.`,
+        } as const;
+      reset.push(...(yield* listFiles(location, file)).filter(kept));
     }
     const problem = yield* restoreProblem(location, { write, remove: removed, reset }, excludes);
     return {
