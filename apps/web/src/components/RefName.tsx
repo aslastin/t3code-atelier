@@ -2,7 +2,7 @@ import { type ComponentProps, useLayoutEffect, useRef } from "react";
 
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
-import { findShownRefNameMatch, splitRefName } from "./RefName.logic";
+import { type ListedRefName, refNameView } from "./RefName.logic";
 import { MiddleTruncate } from "./ui/middle-truncate";
 
 const MATCH_HIGHLIGHT = "t3-ref-name-match";
@@ -13,11 +13,7 @@ let matchHighlight: Highlight | null = null;
 function highlightMatch(root: HTMLElement, shown: string, start: number, end: number) {
   if (typeof Highlight === "undefined" || !CSS.highlights) return null;
   const nodes: Text[] = [];
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, (node) =>
-    node.parentElement?.getAttribute("aria-hidden") === "true"
-      ? NodeFilter.FILTER_REJECT
-      : NodeFilter.FILTER_ACCEPT,
-  );
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
     nodes.push(node as Text);
   }
@@ -50,90 +46,80 @@ function scheduleFit(folder: HTMLElement) {
 function fitPendingFolders() {
   const folders = [...pendingFits].filter((folder) => folder.isConnected);
   pendingFits.clear();
-  const cuts = folders.map(measureCut);
+  const slacks = folders.map(measureSlack);
   folders.forEach((folder, index) => {
-    const cut = cuts[index] ?? null;
-    const text = folder.lastElementChild as HTMLElement;
-    const leaf = folder.nextElementSibling as HTMLElement | null;
-    folder.toggleAttribute("data-cut", cut !== null);
-    // A collapsed prefix cuts the name too, so the full-name tooltip still applies.
-    folder.toggleAttribute("data-overflow", cut !== null || folder.hasAttribute("data-collapsed"));
-    text.style.clipPath = cut ? `inset(-0.25em 0 -0.25em ${cut.hidden}px)` : "";
-    const translate = cut && cut.gap > 0 ? `-${cut.gap}px 0` : "";
-    text.style.translate = translate;
-    if (leaf) leaf.style.translate = translate;
+    const slack = slacks[index] ?? null;
+    folder.toggleAttribute("data-overflow", slack !== null);
+    folder.style.clipPath = slack ? `inset(-0.25em ${slack}px -0.25em 0)` : "";
+    const rest = folder.nextElementSibling;
+    if (rest instanceof HTMLElement) rest.style.translate = slack ? `-${slack}px 0` : "";
   });
 }
 
-// An overflowing folder shows its end after a leading ellipsis. It hides the characters under
-// the ellipsis and the partial one after it, then slides itself and the leaf left over the gap
-// that leaves, so the ellipsis sits flush on every row.
-function measureCut(folder: HTMLElement): { hidden: number; gap: number } | null {
-  const ellipsis = folder.firstElementChild as HTMLElement;
-  const text = folder.lastElementChild as HTMLElement;
-  const node = text.firstChild;
-  // Rects, not offset sizes, which round to whole pixels. An earlier fit's translate moves
-  // the text's rect but not the widths within it.
-  const width = folder.getBoundingClientRect().width;
-  const textRect = text.getBoundingClientRect();
-  if (!(node instanceof Text) || textRect.width <= width + 0.5) return null;
-  const textLeft = textRect.left;
+// An overflowing folder is cut after its last whole character: the partial glyph is clipped
+// and the rest of the name slides left over the slack, where its leading ellipsis sits flush.
+function measureSlack(folder: HTMLElement): number | null {
+  const text = folder.firstChild;
+  if (!(text instanceof Text) || folder.scrollWidth <= folder.clientWidth) return null;
   const range = document.createRange();
+  const left = folder.getBoundingClientRect().left;
+  const width = folder.clientWidth;
   const widthTo = (end: number) => {
     if (end === 0) return 0;
-    range.setStart(node, 0);
-    range.setEnd(node, end);
-    return range.getBoundingClientRect().right - textLeft;
+    range.setStart(text, 0);
+    range.setEnd(text, end);
+    return range.getBoundingClientRect().right - left;
   };
-  // Justified to the end, the text starts this far left of the folder.
-  const visibleFrom = textRect.width - width + ellipsis.getBoundingClientRect().width;
-  let low = 0;
-  let high = node.length;
-  while (low < high) {
-    const mid = (low + high) >> 1;
-    if (widthTo(mid) >= visibleFrom) high = mid;
-    else low = mid + 1;
+  let fits = 0;
+  let over = text.length;
+  while (over - fits > 1) {
+    const mid = (fits + over) >> 1;
+    if (widthTo(mid) <= width) fits = mid;
+    else over = mid;
   }
-  if (/[\uDC00-\uDFFF]/.test(node.data[low] ?? "")) low += 1;
-  const hidden = widthTo(low);
-  return { hidden, gap: Math.max(0, hidden - visibleFrom) };
+  if (/[\uD800-\uDBFF]/.test(text.data[fits - 1] ?? "")) fits -= 1;
+  // A collapsed folder down to its leading "…/" says nothing; the cut's ellipsis stands alone.
+  if (folder.hasAttribute("data-collapsed") && fits <= 2) fits = 0;
+  return Math.max(0, width - widthTo(fits));
 }
 
 /**
- * Atelier fork: a ref name for picker rows. Its folder is cut first, from the left, so the last
- * segment stays whole; only a last segment that alone does not fit is cut in the middle.
+ * Atelier fork: a ref name for picker rows. It starts with its path and cuts the end of its
+ * folder first, so the last segment stays whole; only a last segment that alone does not fit
+ * is cut in the middle.
  */
 export function RefName({
   name,
+  remoteName,
   query = "",
-  shared = "",
+  collapse = false,
   className,
   ...props
-}: Omit<ComponentProps<"span">, "children"> & {
-  name: string;
-  query?: string;
-  /** The folders every row in the list shares, from `sharedRefFolder`. */
-  shared?: string;
-}) {
+}: Omit<ComponentProps<"span">, "children"> &
+  Partial<Pick<ListedRefName, "remoteName">> & {
+    name: string;
+    query?: string;
+    /** Whether the list's rows fold the folders the search covers, from `collapsesRefFolders`. */
+    collapse?: boolean;
+  }) {
   const leafRef = useRef<HTMLSpanElement>(null);
   const folderRef = useRef<HTMLSpanElement>(null);
-  const { folder, leaf } = splitRefName(name, shared);
+  const { folder, leaf, collapsed, match } = refNameView({ name, remoteName }, query, collapse);
+  const folderHead = folder.slice(0, -1);
   const shown = folder + leaf;
-  const match = findShownRefNameMatch(name, query, shared);
   const start = match?.start;
   const end = match?.end;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fits the folder's DOM text and refits it through a ResizeObserver
   useLayoutEffect(() => {
     const element = folderRef.current;
-    // The folder span is keyed by its text, so a new folder is a new element to fit.
-    if (element === null || folder === "") return;
+    if (element === null || folderHead === "") return;
     scheduleFit(element);
     return observeResize(element, () => scheduleFit(element));
-  }, [folder]);
+  }, [folderHead]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the match's range with the CSS highlight registry
   useLayoutEffect(() => {
     // The root's own ref belongs to the caller, such as a tooltip trigger.
-    const root = leafRef.current?.parentElement ?? null;
+    const root = leafRef.current?.closest<HTMLElement>("[data-ref-name]") ?? null;
     if (root === null || start === undefined || end === undefined) return;
     const range = highlightMatch(root, shown, start, end);
     return () => {
@@ -142,36 +128,33 @@ export function RefName({
   }, [shown, start, end]);
   return (
     // A disabled picker row turns off pointer events, but its name still answers hover for the
-    // full-name tooltip; the row ignores the click either way.
+    // full-name tooltip; the row ignores the click either way. A collapsed name is cut too.
     <span
       {...props}
+      data-ref-name=""
+      data-overflow={collapsed || undefined}
       className={cn("pointer-events-auto flex min-w-0 overflow-hidden whitespace-pre", className)}
     >
-      {folder ? (
-        // Justified to the end, an overflowing folder spills out of its start.
-        <span
-          ref={folderRef}
-          key={folder}
-          data-collapsed={shown === name ? undefined : true}
-          className="group/folder relative flex min-w-4 justify-end overflow-hidden text-muted-foreground"
-        >
+      {folderHead ? (
+        <>
+          {/* Cut like MiddleTruncate's head: the next span carries the ellipsis, so it sits flush. */}
           <span
-            aria-hidden
-            className="invisible absolute inset-y-0 left-0 group-data-cut/folder:visible"
+            ref={folderRef}
+            // Keyed so React does not reuse the node and its imperative clip.
+            key={folderHead}
+            data-collapsed={collapsed || undefined}
+            className="peer min-w-0 overflow-hidden text-muted-foreground"
           >
-            …
+            {folderHead}
           </span>
-          <span className="shrink-0">{folder}</span>
-        </span>
-      ) : null}
-      <MiddleTruncate
-        // Keyed so a leaf that loses its folder drops the folder fit's translate.
-        key={folder ? "leaf" : "whole"}
-        ref={leafRef}
-        value={leaf}
-        showTitle={false}
-        className={cn("shrink-0", folder && "max-w-[calc(100%-(--spacing(4)))]")}
-      />
+          <span className="flex min-w-0 max-w-[calc(100%-(--spacing(4)))] shrink-0 peer-data-overflow:before:text-muted-foreground peer-data-overflow:before:content-['…']">
+            <span className="text-muted-foreground">/</span>
+            <MiddleTruncate ref={leafRef} value={leaf} showTitle={false} />
+          </span>
+        </>
+      ) : (
+        <MiddleTruncate ref={leafRef} value={leaf} showTitle={false} />
+      )}
     </span>
   );
 }

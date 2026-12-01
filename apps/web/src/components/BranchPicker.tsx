@@ -206,7 +206,7 @@ export function BranchPickerRefItem({
   index,
   value,
   query,
-  shared,
+  collapse,
   disabled,
   onClick,
   onContextMenu,
@@ -216,8 +216,8 @@ export function BranchPickerRefItem({
   index: number;
   value?: string;
   query: string;
-  /** The folders every listed ref shares, from `sharedRefFolder`. */
-  shared: string;
+  /** From `collapsesRefFolders`. */
+  collapse: boolean;
   disabled?: boolean;
   onClick: ComponentProps<typeof ComboboxItem>["onClick"];
   onContextMenu?: ComponentProps<typeof ComboboxItem>["onContextMenu"];
@@ -247,7 +247,13 @@ export function BranchPickerRefItem({
     >
       <div className="flex w-full min-w-0 items-center justify-between gap-2">
         <BranchNameTooltip name={itemValue}>
-          <RefName name={itemValue} query={query} shared={shared} className="flex-1" />
+          <RefName
+            name={itemValue}
+            remoteName={refName.remoteName}
+            query={query}
+            collapse={collapse}
+            className="flex-1"
+          />
         </BranchNameTooltip>
         {badge && <span className="shrink-0 text-3xs text-muted-foreground/45">{badge}</span>}
       </div>

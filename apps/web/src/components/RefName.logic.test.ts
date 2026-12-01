@@ -1,63 +1,70 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  findRefNameMatch,
-  findShownRefNameMatch,
-  sharedRefFolder,
-  splitRefName,
-} from "./RefName.logic";
+import { collapsesRefFolders, findRefNameMatch, refNameView } from "./RefName.logic";
 
-describe("sharedRefFolder", () => {
-  it.each([
-    [["server/users/alice/fix", "server/users/alice/feature/x"], "server/users/alice/"],
-    [["server/users/alice/fix", "server/users/bob/fix"], "server/users/"],
-    // Every leaf keeps showing, so a name that ends where others' folders go stops the prefix.
-    [["origin/users/alice", "origin/users/alice/fix"], "origin/users/"],
-    [["main", "origin/main"], ""],
-    [["a/x", "a/y"], ""],
-    [["origin/users/alice/fix"], ""],
-  ])("finds the folders %j share", (names, shared) => {
-    expect(sharedRefFolder(names)).toBe(shared);
-  });
-});
-
-describe("splitRefName", () => {
-  it.each([
-    ["origin/users/alice/fix-login", "", "origin/users/alice/", "fix-login"],
-    ["main", "", "", "main"],
-    ["/main", "", "", "/main"],
-    ["origin/", "", "", "origin/"],
-    ["server/users/alice/fix", "server/users/alice/", "…/", "fix"],
-    ["server/users/alice/fix", "server/users/", "…/alice/", "fix"],
-    ["main", "server/users/", "", "main"],
-  ])("splits %j sharing %j", (name, shared, folder, leaf) => {
-    expect(splitRefName(name, shared)).toEqual({ folder, leaf });
-  });
-});
+const remote = (name: string) => ({ name, remoteName: "origin" });
 
 describe("findRefNameMatch", () => {
   it.each([
-    ["origin/users/alice/fix-login", " Alice/Fix ", { start: 13, end: 22 }],
+    [{ name: "origin/users/alice/fix-login" }, " Alice/Fix ", { start: 13, end: 22 }],
     // The pickers also match the search sanitized as a new ref name.
-    ["users/alice/fix-login", "fix login", { start: 12, end: 21 }],
-    ["fix/long-folder/fix-login", "fix", { start: 16, end: 19 }],
-    ["main", "", null],
-    ["main", "dev", null],
+    [{ name: "users/alice/fix-login" }, "fix login", { start: 12, end: 21 }],
+    // A leading match comes first, then one in the last segment, then the first anywhere.
+    [{ name: "fix/long-folder/fix-login" }, "fix", { start: 0, end: 3 }],
+    [remote("origin/users/alice/users"), "users", { start: 7, end: 12 }],
+    [{ name: "team/fix-folder/fix-login" }, "fix", { start: 16, end: 19 }],
+    [{ name: "team/fix-folder/login" }, "fix", { start: 5, end: 8 }],
+    [{ name: "main" }, "", null],
+    [{ name: "main" }, "dev", null],
     // Lowercasing İ adds a code unit, so offsets would point past the match.
-    ["İ/main", "main", null],
-  ])("finds %j in %j", (name, query, match) => {
-    expect(findRefNameMatch(name, query)).toEqual(match);
+    [{ name: "İ/main" }, "main", null],
+  ])("finds %j in %j", (ref, query, match) => {
+    expect(findRefNameMatch(ref, query)).toEqual(match);
   });
 });
 
-describe("findShownRefNameMatch", () => {
+describe("collapsesRefFolders", () => {
   it.each([
-    // Shown as "…/alice/fix-login".
-    ["server/users/alice/fix-login", "alice", "server/users/", { start: 2, end: 7 }],
-    ["server/users/alice/fix-login", "users/al", "server/users/", { start: 1, end: 4 }],
-    ["server/users/alice/fix-login", "server", "server/users/", null],
-    ["server/users/alice/fix-login", "alice", "", { start: 13, end: 18 }],
-  ])("maps the match in %j for %j sharing %j", (name, query, shared, match) => {
-    expect(findShownRefNameMatch(name, query, shared)).toEqual(match);
+    [[remote("origin/users/alice/fix"), remote("origin/users/bob/fix")], "users/", true],
+    [[remote("origin/users/alice/fix"), { name: "users/bob/fix" }], "users/", true],
+    [[remote("origin/users/alice/fix"), remote("origin/users/bob/fix")], "origin/users/", true],
+    // Only folders typed through their slash collapse.
+    [[remote("origin/users/alice/fix")], "use", false],
+    [[remote("origin/users/alice/fix")], "", false],
+    // Typed from the middle of the path, the folders before the match stay.
+    [[remote("origin/users/alice/fix")], "alice/", false],
+    [[remote("origin/users/alice/fix"), remote("origin/team/users/fix")], "users/", false],
+    // `…/` is no shorter than a one-letter folder.
+    [[{ name: "a/x" }, { name: "a/y" }], "a/", false],
+    [[], "users/", false],
+  ])("collapses %j for %j: %s", (refs, query, collapse) => {
+    expect(collapsesRefFolders(refs, query)).toBe(collapse);
+  });
+});
+
+describe("refNameView", () => {
+  it.each([
+    [{ name: "origin/users/alice/fix-login" }, "", false, "origin/users/alice/", "fix-login", null],
+    [{ name: "main" }, "", false, "", "main", null],
+    [{ name: "/main" }, "", false, "", "/main", null],
+    [{ name: "origin/" }, "", false, "", "origin/", null],
+    [remote("origin/users/alice/fix"), "users/", true, "…/alice/", "fix", { start: 1, end: 2 }],
+    [remote("origin/users/alice/fix"), "users/alice/f", true, "…/", "fix", { start: 1, end: 3 }],
+    [remote("origin/users/alice"), "users/", true, "…/", "alice", { start: 1, end: 2 }],
+    [
+      remote("origin/users/alice/fix"),
+      "users/",
+      false,
+      "origin/users/alice/",
+      "fix",
+      { start: 7, end: 13 },
+    ],
+  ])("shows %j for %j collapsing %s", (ref, query, collapse, folder, leaf, match) => {
+    expect(refNameView(ref, query, collapse)).toEqual({
+      folder,
+      leaf,
+      collapsed: folder.startsWith("…"),
+      match,
+    });
   });
 });
