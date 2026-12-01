@@ -83,7 +83,9 @@ export function useFetchRefsByPrefix(input: {
   // leaves branches in the list.
   const reportPick = (ref: Pick<VcsRef, "name" | "isRemote"> | undefined) => {
     if (environmentId === null || cwd === null || !canFetch || ref?.isRemote !== true) return;
-    if (!vcsAllows(input.status, "refForget")) return;
+    // A pick made before the status arrives is reported too: the server ignores one it has no
+    // use for, and a lost one would let the branch be forgotten.
+    if (input.status != null && !vcsAllows(input.status, "refForget")) return;
     void refPicked({ environmentId, input: { cwd, refName: ref.name } });
   };
   return {

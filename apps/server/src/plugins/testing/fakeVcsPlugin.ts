@@ -256,6 +256,8 @@ switch (command) {
     const folder = command === "fetch-refs" ? prefix.slice(0, prefix.lastIndexOf("/") + 1) : "release/";
     const brought = readJson("server.json").filter((name) => name.startsWith(folder));
     fs.writeFileSync(path.join(kite, "fetched.json"), JSON.stringify([...new Set([...readJson("fetched.json"), ...brought])]));
+    // As a VCS that fetches the prefix's folder, then finds nothing in it that starts with it.
+    if (fs.existsSync(path.join(kite, "no-match"))) fail("No branches start with " + prefix);
     break;
   }
   // Forgets fetched branches from the checkout's list; the server keeps them.

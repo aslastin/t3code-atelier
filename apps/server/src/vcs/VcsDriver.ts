@@ -189,11 +189,12 @@ export interface VcsWorkflowOps {
   readonly fetchRemote?: WorkflowOperation<{ readonly cwd: string }, void>;
   /**
    * Atelier fork: brings remote branches whose names start with `refPrefix` into the ref list.
-   * Returns the remote branches that were not listed before, when the driver can forget them.
+   * Returns the remote branches that were not listed before, when the driver can forget them,
+   * and the command's failure, which can come after it brought some.
    */
   readonly fetchRefs?: WorkflowOperation<
     { readonly cwd: string; readonly refPrefix: string },
-    ReadonlyArray<string>
+    { readonly brought: ReadonlyArray<string>; readonly failure?: GitCommandError }
   >;
   /** Atelier fork: forgets fetched remote branches without touching the server or the checkout. */
   readonly forgetRefs?: WorkflowOperation<

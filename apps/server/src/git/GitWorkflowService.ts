@@ -1,6 +1,7 @@
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -750,7 +751,17 @@ export const make = Effect.gen(function* () {
       Effect.flatMap((root) => withoutFirmlink(fileSystem, root)),
     );
 
-  /** Forgets each group in the checkout its fetch ran in; a failure keeps the branches. */
+  // Only a plugin that declares the whole feature takes part, so another one's picks close nothing.
+  const tracksFetchedRefs = (handle: DriverHandle) =>
+    refBatches !== undefined &&
+    handle.kind !== GIT_VCS_KIND &&
+    handle.driver.capabilities?.supportsRefForget === true &&
+    handle.driver.workflow?.forgetRefs !== undefined;
+
+  /**
+   * Forgets each group in the checkout its fetch ran in; a failure keeps the branches. Checkouts
+   * go side by side, so one that waits on a hung fetch holds up no other.
+   */
   const forgetGroups = (groups: ReadonlyArray<ForgetGroup>) =>
     Effect.forEach(
       groups,
@@ -758,8 +769,11 @@ export const make = Effect.gen(function* () {
         Effect.gen(function* () {
           const handle = yield* registry.resolve({ cwd: group.cwd });
           const forgetRefs = handle.driver.workflow?.forgetRefs;
-          if (refBatches === undefined || handle.kind === GIT_VCS_KIND || forgetRefs === undefined)
+          if (refBatches === undefined || forgetRefs === undefined || !tracksFetchedRefs(handle))
             return;
+          // A folder that now answers to another checkout, such as a nested one, is not where
+          // these branches were fetched.
+          if ((yield* checkoutKey(handle)) !== group.root) return;
           yield* pluginBackgroundFetch.exclusive(
             group.root,
             Effect.gen(function* () {
@@ -776,15 +790,8 @@ export const make = Effect.gen(function* () {
             }),
           ),
         ),
-      { discard: true },
+      { discard: true, concurrency: "unbounded" },
     );
-
-  // Only a plugin that declares the whole feature takes part, so another one's picks close nothing.
-  const tracksFetchedRefs = (handle: DriverHandle) =>
-    refBatches !== undefined &&
-    handle.kind !== GIT_VCS_KIND &&
-    handle.driver.capabilities?.supportsRefForget === true &&
-    handle.driver.workflow?.forgetRefs !== undefined;
 
   /**
    * A remote branch used for work: recorded now, so an acknowledged action keeps it, and the
@@ -801,10 +808,14 @@ export const make = Effect.gen(function* () {
             ),
           ),
         );
-  const notePick = (handle: DriverHandle, refName: string) =>
-    Effect.flatten(recordPick(handle, refName));
-
   const scope = yield* Effect.scope;
+  // The forget runs in the service's scope: a client that disconnects while it waits for the
+  // checkout must not leave closed batches with branches nobody will forget.
+  const notePick = (handle: DriverHandle, refName: string) =>
+    recordPick(handle, refName).pipe(
+      Effect.flatMap((forget) => Effect.forkIn(forget, scope)),
+      Effect.flatMap(Fiber.join),
+    );
   // A pick that comes with other work, such as a worktree's base, does not wait for the forget.
   const notePickInBackground = (handle: DriverHandle, refName: string) =>
     recordPick(handle, refName).pipe(
@@ -814,8 +825,9 @@ export const make = Effect.gen(function* () {
 
   // A batch nobody picked from is forgotten once it expires, checked a few times an hour.
   if (refBatches !== undefined) {
+    // A sweep does not wait for its forgets, so one that hangs holds up no later sweep.
     const expire = refBatches.expire().pipe(
-      Effect.flatMap(forgetGroups),
+      Effect.flatMap((groups) => Effect.forkIn(forgetGroups(groups), scope)),
       Effect.catchCause((cause) =>
         Effect.logWarning("Could not expire fetched VCS plugin branches", { cause }),
       ),
@@ -833,19 +845,30 @@ export const make = Effect.gen(function* () {
   ) {
     const { fetchRefs } = handle.driver.workflow ?? {};
     if (fetchRefs === undefined) return yield* unsupported(handle, "GitWorkflowService.fetchRefs");
-    if (refBatches === undefined || !tracksFetchedRefs(handle)) return yield* fetchRefs(input);
+    if (refBatches === undefined || !tracksFetchedRefs(handle)) {
+      const { failure } = yield* fetchRefs(input);
+      if (failure !== undefined) return yield* failure;
+      return;
+    }
     const root = yield* checkoutKey(handle);
-    const refNames = yield* pluginBackgroundFetch.exclusive(root, fetchRefs(input));
     // The real folder, so a link pointed elsewhere later does not move the forget with it.
     const cwd = yield* fileSystem.realPath(input.cwd).pipe(Effect.orElseSucceed(() => input.cwd));
-    yield* refBatches
-      .record({ root, cwd, refNames })
-      .pipe(
-        Effect.catchCause((cause) =>
-          Effect.logWarning("Could not record fetched VCS plugin branches", { cause }),
+    // Recorded before the checkout's turn ends, so a forget waiting for it sees this batch.
+    const { failure } = yield* pluginBackgroundFetch.exclusive(
+      root,
+      fetchRefs(input).pipe(
+        Effect.tap(({ brought }) =>
+          refBatches
+            .record({ root, cwd, refNames: brought })
+            .pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning("Could not record fetched VCS plugin branches", { cause }),
+              ),
+            ),
         ),
-      );
-    return refNames;
+      ),
+    );
+    if (failure !== undefined) return yield* failure;
   });
 
   // Nested projects and path aliases must share the checkout's branch-mutation lease.

@@ -23,6 +23,8 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Semaphore from "effect/Semaphore";
@@ -528,12 +530,22 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
           : Effect.succeedNone;
         const before = yield* remoteNames;
         // Network work: no deadline, as `git fetch` has none.
-        yield* text("fetchRefs", request.cwd, { refPrefix }, null);
-        if (Option.isNone(before)) return [];
-        const after = yield* remoteNames;
-        return Option.isNone(after)
-          ? []
-          : [...after.value].filter((name) => !before.value.has(name));
+        const fetched = yield* Effect.exit(text("fetchRefs", request.cwd, { refPrefix }, null));
+        // A fetch that fails late, such as one that found no match in the folder it fetched, may
+        // still have brought branches.
+        let failure: GitCommandError | undefined;
+        if (Exit.isFailure(fetched)) {
+          const error = Cause.findErrorOption(fetched.cause);
+          // An interruption or a defect is not a command failure.
+          if (Option.isNone(error)) return yield* Effect.failCause(fetched.cause);
+          failure = error.value;
+        }
+        const after = Option.isNone(before) ? before : yield* remoteNames;
+        const brought =
+          Option.isNone(before) || Option.isNone(after)
+            ? []
+            : [...after.value].filter((name) => !before.value.has(name));
+        return failure === undefined ? { brought } : { brought, failure };
       }),
     }),
     ...(commands.refForget && {
@@ -541,7 +553,8 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
         // One name per line, so a name with a line break cannot be listed unambiguously.
         const names = request.refNames.filter((name) => !/[\r\n]/.test(name));
         if (names.length === 0) return;
-        yield* withTextFile(names.join("\n"), (refsFile) =>
+        // Each name ends its line, so a reader that needs a final newline sees the last one.
+        yield* withTextFile(`${names.join("\n")}\n`, (refsFile) =>
           text("refForget", request.cwd, { refsFile }, PATCH_TIMEOUT_MS),
         );
       }),

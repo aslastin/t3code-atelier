@@ -855,7 +855,7 @@ describe("ManifestVcsDriver", () => {
         // A fetch reports the branches it brought, so they can be forgotten again.
         assert.deepStrictEqual(
           yield* workflow.fetchRefs!({ cwd: `${repository}/sub`, refPrefix: "users/alice/f" }),
-          ["users/alice/fix", "users/alice/old"],
+          { brought: ["users/alice/fix", "users/alice/old"] },
         );
         yield* workflow.forgetRefs!({ cwd: repository, refNames: ["users/alice/old"] });
         assert.deepStrictEqual(yield* remoteRefs, ["users/alice/fix"]);
@@ -863,14 +863,21 @@ describe("ManifestVcsDriver", () => {
         NodeFS.writeFileSync(`${repository}/.kite/refs-broken`, "");
         assert.deepStrictEqual(
           yield* workflow.fetchRefs!({ cwd: repository, refPrefix: "users/bob/" }),
-          [],
+          { brought: [] },
         );
         NodeFS.rmSync(`${repository}/.kite/refs-broken`);
+        yield* workflow.forgetRefs!({ cwd: repository, refNames: ["users/bob/docs"] });
+        // A fetch that fails after bringing branches still reports them.
+        NodeFS.writeFileSync(`${repository}/.kite/no-match`, "");
+        const late = yield* workflow.fetchRefs!({ cwd: repository, refPrefix: "users/bob/x" });
+        assert.deepStrictEqual(late.brought, ["users/bob/docs"]);
+        assert.strictEqual(late.failure?.detail, "No branches start with users/bob/x");
+        NodeFS.rmSync(`${repository}/.kite/no-match`);
         yield* workflow.forgetRefs!({ cwd: repository, refNames: ["users/bob/docs"] });
         // What the checkout already had is not the fetch's.
         assert.deepStrictEqual(
           yield* workflow.fetchRefs!({ cwd: repository, refPrefix: "users/alice/" }),
-          ["users/alice/old"],
+          { brought: ["users/alice/old"] },
         );
         yield* workflow.forgetRefs!({ cwd: repository, refNames: ["users/alice/old"] });
         yield* workflow.fetchRemote!({ cwd: repository });
@@ -884,17 +891,15 @@ describe("ManifestVcsDriver", () => {
         }
         // A failure reads as the plugin's last stderr line, without its script path and folder.
         NodeFS.writeFileSync(`${repository}/.kite/offline`, "");
-        const offline = yield* workflow.fetchRefs!({
-          cwd: repository,
-          refPrefix: "users/bob/",
-        }).pipe(Effect.flip);
-        assert.strictEqual(offline.detail, "Kite cannot reach the server");
+        const offline = yield* workflow.fetchRefs!({ cwd: repository, refPrefix: "users/bob/" });
+        assert.strictEqual(offline.failure?.detail, "Kite cannot reach the server");
         NodeFS.rmSync(`${repository}/.kite/offline`);
         assert.deepStrictEqual(
           fakeCalls(repository).filter((call) => call.startsWith("fetch-re")),
           [
             "fetch-refs users/alice/f",
             "fetch-refs users/bob/",
+            "fetch-refs users/bob/x",
             "fetch-refs users/alice/",
             "fetch-remote",
             "fetch-refs users/bob/",

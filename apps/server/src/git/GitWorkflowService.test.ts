@@ -4,6 +4,7 @@ import * as Deferred from "effect/Deferred";
 import * as Option from "effect/Option";
 import {
   GIT_VCS_KIND,
+  GitCommandError,
   ProjectId,
   SourceControlProviderError,
   VcsDriverKind,
@@ -148,7 +149,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           fetchRefs: (input) =>
             Effect.sync(() => {
               fetchedPrefixes.push(input.refPrefix);
-              return [];
+              return { brought: [] };
             }),
         },
       });
@@ -394,6 +395,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       const server: Record<string, ReadonlyArray<string>> = {
         "u/a": ["u/a1", "u/a2", "u/a3"],
         "u/b": ["u/b1", "u/b2"],
+        "u/c": ["u/c1", "u/c2"],
       };
       const forgotten: Array<ReadonlyArray<string>> = [];
       const forgotTwice = yield* Deferred.make<void>();
@@ -414,7 +416,21 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
         },
         workflow: {
           switchRef: (input) => Effect.succeed({ refName: input.refName }),
-          fetchRefs: (input) => Effect.succeed(server[input.refPrefix] ?? []),
+          fetchRefs: (input) =>
+            Effect.succeed({
+              brought: server[input.refPrefix] ?? [],
+              // A fetch that brings branches and then fails, such as on finding no match.
+              ...(input.refPrefix === "u/c"
+                ? {
+                    failure: new GitCommandError({
+                      operation: "test.fetchRefs",
+                      command: "fetchRefs",
+                      cwd,
+                      detail: "No branches start with u/c",
+                    }),
+                  }
+                : {}),
+            }),
           forgetRefs: (input) =>
             Effect.sync(() => {
               forgotten.push(input.refNames);
@@ -457,6 +473,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       yield* workflow.switchRef({ cwd, refName: "u/b2" });
       yield* Deferred.await(forgotTwice);
       assert.deepEqual(forgotten, [["u/a2", "u/a3"], ["u/b1"]]);
+      // The failure reaches the picker, and what the fetch brought is still forgotten later.
+      const failed = yield* workflow.fetchRefs({ cwd, refPrefix: "u/c" }).pipe(Effect.flip);
+      assert.include(failed.message, "No branches start with u/c");
+      yield* workflow.refPicked({ cwd, refName: "u/c1" });
+      assert.deepEqual(forgotten.at(-1), ["u/c2"]);
     }).pipe(
       Effect.scoped,
       Effect.provide(PluginRefBatches.layer.pipe(Layer.provide(SqlitePersistence.layerMemory))),

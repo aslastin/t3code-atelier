@@ -148,7 +148,9 @@ export const make = Effect.gen(function* () {
       );
       if (decoded._tag === "None") continue;
       const { refNamesJson, createdAt, ...batch } = decoded.value;
-      batches.push({ ...batch, refNames: refNamesJson, createdAt: Date.parse(createdAt) });
+      const created = Date.parse(createdAt);
+      if (Number.isNaN(created)) continue;
+      batches.push({ ...batch, refNames: refNamesJson, createdAt: created });
     }
     return batches;
   });
