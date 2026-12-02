@@ -53,7 +53,7 @@ describe("vcsCapabilities", () => {
     expect(vcsAllows(plugin(), "worktree")).toBe(false);
     // A new branch needs Git, or a plugin that can start one.
     expect(vcsAllows(plugin({ supportsPush: true }), "featureBranch")).toBe(false);
-    expect(vcsAllows(plugin({ supportsBranchCreate: true }), "featureBranch")).toBe(true);
+    expect(vcsAllows(plugin({ supportsCreateBranch: true }), "featureBranch")).toBe(true);
     expect(vcsAllows(plugin({ kind: VcsDriverKind.make("git") }), "featureBranch")).toBe(true);
   });
 
@@ -115,7 +115,7 @@ describe("vcsCapabilities", () => {
     expect(vcsFetchRefsPrefix(git, "users/")).toBeNull();
     expect(vcsFetchRefsPrefix({}, "users/")).toBeNull();
     // Only a plugin that forgets what its fetches brought needs to hear of picks.
-    expect(vcsAllows(plugin({ supportsRefForget: true }), "forgetRefs")).toBe(true);
+    expect(vcsAllows(plugin({ supportsForgetRefs: true }), "forgetRefs")).toBe(true);
     expect(vcsAllows(plugin(), "forgetRefs")).toBe(false);
     expect(vcsAllows(git, "forgetRefs")).toBe(false);
     expect(vcsAllows({}, "forgetRefs")).toBe(false);

@@ -412,7 +412,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           supportsSparseCheckout: false,
           ignoreClassifier: "native",
           supportsFetchRefs: true,
-          supportsRefForget: true,
+          supportsForgetRefs: true,
         },
         workflow: {
           switchRef: (input) => Effect.succeed({ refName: input.refName }),
@@ -512,7 +512,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
             supportsSparseCheckout: false,
             ignoreClassifier: "native",
             supportsFetchRefs: true,
-            supportsRefForget: true,
+            supportsForgetRefs: true,
           },
           workflow: {
             fetchRefs: () => Effect.succeed({ brought: ["u/x1", "u/x2"] }),

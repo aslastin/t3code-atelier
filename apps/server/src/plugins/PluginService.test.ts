@@ -538,7 +538,7 @@ describe("ManifestVcsDriver", () => {
       assert.deepStrictEqual(yield* driver!.workflow!.recentCommitSubjects!({ cwd: repository }), [
         "Change a",
       ]);
-      assert.isTrue(driver!.capabilities?.supportsBranchCreate);
+      assert.isTrue(driver!.capabilities?.supportsCreateBranch);
       yield* driver!.workflow!.createBranch!({ cwd: repository, refName: "feature/next" });
       assert.strictEqual(
         (yield* driver!.workflow!.status!({ cwd: repository })).refName,
@@ -851,7 +851,7 @@ describe("ManifestVcsDriver", () => {
           (result) => result.refs.map((ref) => ref.name),
         );
         assert.isTrue(driver!.capabilities?.supportsFetchRefs);
-        assert.isTrue(driver!.capabilities?.supportsRefForget);
+        assert.isTrue(driver!.capabilities?.supportsForgetRefs);
         // A fetch reports the branches it brought, so they can be forgotten again.
         assert.deepStrictEqual(
           yield* workflow.fetchRefs!({ cwd: `${repository}/sub`, refPrefix: "users/alice/f" }),

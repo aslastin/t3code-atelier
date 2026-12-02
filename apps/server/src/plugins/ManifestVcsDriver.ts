@@ -963,13 +963,13 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
       supportsAtomicSnapshot: false,
       supportsPushDefaultRemote: false,
       ignoreClassifier: "git-compatible-fallback",
-      supportsBranchCreate: commands.createBranch !== undefined,
+      supportsCreateBranch: commands.createBranch !== undefined,
       supportsPartialCommit: usesPlaceholder(commands.commit, "pathsFile"),
       supportsPull: commands.pull !== undefined,
       supportsFetchBase: commands.fetchBase !== undefined,
       // What it fetches shows only through listRefs.
       supportsFetchRefs: commands.fetchRefs !== undefined && commands.listRefs !== undefined,
-      supportsRefForget:
+      supportsForgetRefs:
         commands.fetchRefs !== undefined &&
         commands.listRefs !== undefined &&
         commands.forgetRefs !== undefined,

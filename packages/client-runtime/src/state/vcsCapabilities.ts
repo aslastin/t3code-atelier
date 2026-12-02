@@ -67,7 +67,7 @@ export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): 
       return offersReviewSource(capabilities, "commit");
     // "Commit on a new branch": Git, or a plugin that can start a branch from the checkout.
     case "featureBranch":
-      return capabilities.kind === GIT_VCS_KIND || capabilities.supportsBranchCreate === true;
+      return capabilities.kind === GIT_VCS_KIND || capabilities.supportsCreateBranch === true;
     // Publishing creates a Git remote; switching and creating refs go through Git.
     case "publish":
     case "switchRef":
@@ -81,7 +81,7 @@ export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): 
       return capabilities.supportsFetchRefs === true;
     // The plugin forgets what a fetch by prefix brought once the user picks one of its branches.
     case "forgetRefs":
-      return capabilities.supportsRefForget === true;
+      return capabilities.supportsForgetRefs === true;
     // A plugin whose commit takes no file list commits every change.
     case "partialCommit":
       return capabilities.supportsPartialCommit !== false;

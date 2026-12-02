@@ -755,7 +755,7 @@ export const make = Effect.gen(function* () {
   const tracksFetchedRefs = (handle: DriverHandle) =>
     refBatches !== undefined &&
     handle.kind !== GIT_VCS_KIND &&
-    handle.driver.capabilities?.supportsRefForget === true &&
+    handle.driver.capabilities?.supportsForgetRefs === true &&
     handle.driver.workflow?.forgetRefs !== undefined;
 
   /**
