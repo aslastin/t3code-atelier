@@ -307,7 +307,7 @@ export function branchMismatchBannerItem(
   input: {
     readonly mismatchKey: string;
     readonly mismatch: { readonly threadBranch: string; readonly currentBranch: string };
-    readonly vcsPlugin: PluginSummary | null;
+    readonly vcsPlugin: PluginSummary | null | undefined;
     readonly restoreDisabled: boolean;
     readonly restoring: boolean;
     readonly onRestore: () => void;
