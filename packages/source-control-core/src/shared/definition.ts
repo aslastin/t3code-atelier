@@ -1,6 +1,7 @@
 import {
   GIT_VCS_KIND,
   type PullRequestAction,
+  type PullRequestMergeMethod,
   type PullRequestReviewVerdict,
   type RepositoryIdentity,
   secretSetting,
@@ -287,6 +288,14 @@ export interface SourceControlDefinition {
   readonly vcs?: ReadonlyArray<string>;
   /** Atelier fork: true when the host's change requests have no view in the app. */
   readonly changeRequestsOpenInBrowser?: boolean;
+  /**
+   * Atelier fork: a host plugin's merge methods, the default first, and whether the host writes
+   * the merge commit from the change request's text. Absent when it cannot merge.
+   */
+  readonly pluginMerge?: {
+    readonly methods: ReadonlyArray<PullRequestMergeMethod>;
+    readonly messageFromBody?: boolean;
+  };
   /** Further words settings search finds this host by, besides its label. */
   readonly searchKeywords?: ReadonlyArray<string>;
   readonly credentials?: SourceControlHostCredentials;

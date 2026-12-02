@@ -142,6 +142,10 @@ function LinkRowImpl({
           number: link.number,
           state: snapshot.state,
           isDraft: snapshot.isDraft,
+          // Atelier fork: a host plugin's merge waits for the host to say it would merge now.
+          ...(linkHost.changeRequestsOpenInBrowser === true
+            ? { mergeable: snapshot.mergeability === "mergeable" }
+            : {}),
           ...(link.stack === null ? {} : { stack: link.stack }),
         }
       : null;
