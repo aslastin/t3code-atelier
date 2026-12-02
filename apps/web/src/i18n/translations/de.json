@@ -7439,6 +7439,7 @@
   "124f0bc386f217e5": "{results} Ergebnisse in {files} Dateien",
   "a8813d3506d8df65": "Dateizugriff wird geprüft…",
   "67090bb7efbb580d": "Bisher keine Ergebnisse. {files} geänderte Dateien noch nicht gelesen.",
+  "5afeebfb18b57bce": "Keine Ergebnisse in den durchsuchten geänderten Dateien. Die Suche hat ihr Limit erreicht.",
   "89d70d36e84662ce": "Keine Ergebnisse in geänderten Dateien. Hier werden nur geänderte Dateien durchsucht.",
   "45c063246b34dde6": "Keine Ergebnisse gefunden.",
   "f7cc78806ceb0fc1": "Tippe, um dein Projekt zu durchsuchen.",

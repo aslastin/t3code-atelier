@@ -133,11 +133,20 @@ function OpenContentSearchDialog(props: {
   );
   const canOpenMatches = search.canReadFiles && !search.isPending && search.error === null;
   const matches = search.matches;
-  const [resultsFor, setResultsFor] = useState(matches);
-  if (resultsFor !== matches) {
-    setResultsFor(matches);
-    setSelectedIndex(0);
-    setVisibleCount(VISIBLE_MATCH_WINDOW);
+  const [resultsFor, setResultsFor] = useState({ matches, key: search.resultKey });
+  if (resultsFor.matches !== matches) {
+    // Atelier fork: more matches of the same search, once more changed files are read, keep the
+    // selected one.
+    const selected =
+      resultsFor.key === search.resultKey ? resultsFor.matches[selectedIndex] : undefined;
+    const kept = selected
+      ? matches.findIndex(
+          (match) => match.path === selected.path && match.lineNumber === selected.lineNumber,
+        )
+      : -1;
+    setResultsFor({ matches, key: search.resultKey });
+    setSelectedIndex(Math.max(0, kept));
+    if (kept < 0) setVisibleCount(VISIBLE_MATCH_WINDOW);
   }
   if (selectedIndex >= visibleCount) {
     setVisibleCount(selectedIndex + VISIBLE_MATCH_WINDOW);
@@ -289,7 +298,11 @@ function OpenContentSearchDialog(props: {
                       files: search.unreadFiles.toLocaleString(),
                     })
                   : search.localChangesOnly
-                    ? gt("No results in changed files. Only changed files are searched here.")
+                    ? search.truncated
+                      ? gt(
+                          "No results in the changed files searched. The search stopped at its limit.",
+                        )
+                      : gt("No results in changed files. Only changed files are searched here.")
                     : gt("No results found.")
                 : gt("Type to search across your project.")}
         </div>

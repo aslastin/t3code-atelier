@@ -7447,6 +7447,7 @@
   "124f0bc386f217e5": "{results} results in {files} files",
   "a8813d3506d8df65": "Checking file access…",
   "67090bb7efbb580d": "No results so far. {files} changed files not read yet.",
+  "5afeebfb18b57bce": "No results in the changed files searched. The search stopped at its limit.",
   "89d70d36e84662ce": "No results in changed files. Only changed files are searched here.",
   "45c063246b34dde6": "No results found.",
   "f7cc78806ceb0fc1": "Type to search across your project.",

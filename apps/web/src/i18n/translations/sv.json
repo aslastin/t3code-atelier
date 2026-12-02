@@ -7446,6 +7446,7 @@
   "124f0bc386f217e5": "{results} resultat i {files} filer",
   "a8813d3506d8df65": "Kontrollerar filåtkomst…",
   "67090bb7efbb580d": "Inga resultat hittills. {files} ändrade filer har inte lästs än.",
+  "5afeebfb18b57bce": "Inga resultat i de ändrade filer som söktes igenom. Sökningen nådde sin gräns.",
   "89d70d36e84662ce": "Inga resultat i ändrade filer. Här söks bara ändrade filer.",
   "45c063246b34dde6": "Inga resultat hittades.",
   "f7cc78806ceb0fc1": "Skriv för att söka i hela projektet.",

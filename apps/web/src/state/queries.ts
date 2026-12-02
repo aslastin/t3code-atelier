@@ -485,13 +485,18 @@ export function useProjectContentSearch(
                 result.failure.detail === PROJECT_SEARCH_UNAVAILABLE_DETAIL
               ? resolve(msg("Text search is not available in this repository yet."))
               : result.error,
+    // Atelier fork: a search that goes on reading changed files keeps the matches it has usable.
     isPending:
       isCheckingAccess ||
-      (canReadFiles && hasQuery && !queryTooLong && (query !== debouncedQuery || result.isPending)),
+      (canReadFiles &&
+        hasQuery &&
+        !queryTooLong &&
+        (query !== debouncedQuery || (result.isPending && unreadFiles === 0))),
     hasQuery,
     truncated: result.data?.truncated ?? false,
     localChangesOnly: result.data?.scope === PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
     unreadFiles,
+    resultKey: searchKey,
     invalidRegex: target.useRegex && result.data?.regexFallbackError !== undefined,
   };
 }

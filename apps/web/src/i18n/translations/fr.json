@@ -7441,6 +7441,7 @@
   "124f0bc386f217e5": "{results} résultats dans {files} fichiers",
   "a8813d3506d8df65": "Vérification de l’accès aux fichiers…",
   "67090bb7efbb580d": "Aucun résultat pour l’instant. {files} fichiers modifiés pas encore lus.",
+  "5afeebfb18b57bce": "Aucun résultat dans les fichiers modifiés parcourus. La recherche a atteint sa limite.",
   "89d70d36e84662ce": "Aucun résultat dans les fichiers modifiés. Seuls les fichiers modifiés sont recherchés ici.",
   "45c063246b34dde6": "Aucun résultat trouvé.",
   "f7cc78806ceb0fc1": "Tapez pour rechercher dans tout votre projet.",

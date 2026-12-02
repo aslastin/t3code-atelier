@@ -222,6 +222,23 @@ export class LocalContentSearchTimedOut extends Schema.TaggedError<LocalContentS
 ) {}
 
 const TIMED_OUT = Symbol("timed out");
+
+// Shared by searches running at once, so a file still on its first read is not read twice.
+const pendingLoads = new Map<string, Promise<Buffer | null>>();
+
+/** The file's bytes, or nothing for a binary file, read no further than its first bytes. */
+async function readTextFile(file: string): Promise<Buffer | null> {
+  const handle = await NodeFSP.open(file, "r");
+  try {
+    const probe = Buffer.alloc(BINARY_PROBE_BYTES);
+    // From the current position, so the read of the rest continues where this one stopped.
+    const { bytesRead } = await handle.read(probe, 0, BINARY_PROBE_BYTES, null);
+    if (probe.subarray(0, bytesRead).includes(0)) return null;
+    return Buffer.concat([probe.subarray(0, bytesRead), await handle.readFile()]);
+  } finally {
+    await handle.close();
+  }
+}
 const OUT_OF_READ_TIME = Symbol("out of read time");
 
 /** Why `source` does not compile with `flags`, or nothing when it does. */
@@ -244,7 +261,7 @@ export const searchLocalContents = Effect.fn("LocalChanges.searchContents")(func
   input: Omit<ProjectSearchContentsInput, "cwd">,
   readBudgetMs = LOCAL_CONTENT_READ_BUDGET_MS,
 ) {
-  const result = yield* Effect.promise(async () => {
+  const result = yield* Effect.promise(async (signal) => {
     const startedReading = performance.now();
     const caseFlag = input.caseSensitive ? "" : "i";
     let pattern = escapeRegExp(input.query);
@@ -275,62 +292,94 @@ export const searchLocalContents = Effect.fn("LocalChanges.searchContents")(func
       isWholeWord: isWholeWordRange,
       text: "",
     });
-    const root = await NodeFSP.realpath(cwd).catch(() => cwd);
-    const rootDevice = (await NodeFSP.stat(root).catch(() => null))?.dev;
-    // Only matching counts against the budget: reads on a slow mount do not.
-    let matchingMs = 0;
-    const matches: Array<ProjectContentMatch> = [];
-    let truncated = changes.truncated || changes.files.length > LOCAL_CONTENT_MAX_FILES;
-    let bytesRead = 0;
-    // Checked again at read time: a folder above may have become a link since it was listed.
-    const load = async (file: string) => {
-      const target = await NodeFSP.realpath(path.join(cwd, file)).catch(() => null);
-      const fromRoot = target === null ? ".." : path.relative(root, target);
-      if (fromRoot === ".." || fromRoot.startsWith(`..${path.sep}`) || path.isAbsolute(fromRoot))
-        return null;
-      const info = await NodeFSP.stat(target!).catch(() => null);
-      if (!info?.isFile() || info.dev !== rootDevice || info.size > LOCAL_CONTENT_MAX_FILE_BYTES)
-        return null;
-      const bytes = await NodeFSP.readFile(target!).catch(() => null);
-      return bytes === null || bytes.subarray(0, BINARY_PROBE_BYTES).includes(0) ? null : bytes;
-    };
+    const stopTimer = new AbortController();
+    const stopped = Promise.race([
+      NodeTimersPromises.setTimeout<typeof OUT_OF_READ_TIME>(
+        Math.max(0, readBudgetMs - (performance.now() - startedReading)),
+        OUT_OF_READ_TIME,
+        { signal: stopTimer.signal },
+      ).catch((): typeof OUT_OF_READ_TIME => OUT_OF_READ_TIME),
+      // A request the client gave up on stops reading too.
+      new Promise<typeof OUT_OF_READ_TIME>((resolve) =>
+        signal.addEventListener("abort", () => resolve(OUT_OF_READ_TIME), { once: true }),
+      ),
+    ]);
+    const outOfReadTime = () =>
+      signal.aborted || performance.now() - startedReading >= readBudgetMs;
     const candidates = changes.files.slice(0, LOCAL_CONTENT_MAX_FILES);
-    // A few reads at a time: on a mount each first read of a file can wait on the network.
-    let batch: Array<{ readonly file: string; readonly bytes: Promise<Buffer | null> }> = [];
-    let next = 0;
-    const refill = () => {
-      while (batch.length < LOCAL_CONTENT_READ_CONCURRENCY && next < candidates.length) {
-        const file = candidates[next++]!;
-        batch.push({ file, bytes: load(file) });
-      }
-    };
-    refill();
+    let truncated = changes.truncated || changes.files.length > LOCAL_CONTENT_MAX_FILES;
     let unreadFiles = 0;
-    const readTimer = new AbortController();
-    const outOfReadTime = NodeTimersPromises.setTimeout<typeof OUT_OF_READ_TIME>(
-      Math.max(0, readBudgetMs - (performance.now() - startedReading)),
-      OUT_OF_READ_TIME,
-      { signal: readTimer.signal },
-    ).catch((): typeof OUT_OF_READ_TIME => OUT_OF_READ_TIME);
+    let matchCount = 0;
+    const foundByFile: Array<{
+      readonly index: number;
+      readonly matches: Array<ProjectContentMatch>;
+    }> = [];
     try {
-      while (batch.length > 0) {
-        if (matches.length > input.limit) break;
-        const { file, bytes: pending } = batch.shift()!;
+      const resolvedRoot = await Promise.race([
+        NodeFSP.realpath(cwd)
+          .catch(() => cwd)
+          .then(async (root) => ({
+            root,
+            device: (await NodeFSP.stat(root).catch(() => null))?.dev,
+          })),
+        stopped,
+      ]);
+      if (resolvedRoot === OUT_OF_READ_TIME) {
+        return { matches: [], truncated: true, unreadFiles: candidates.length };
+      }
+      const { root, device: rootDevice } = resolvedRoot;
+      // Checked again at read time: a folder above may have become a link since it was listed.
+      const load = async (absolute: string) => {
+        const target = await NodeFSP.realpath(absolute).catch(() => null);
+        const fromRoot = target === null ? ".." : path.relative(root, target);
+        if (fromRoot === ".." || fromRoot.startsWith(`..${path.sep}`) || path.isAbsolute(fromRoot))
+          return null;
+        const info = await NodeFSP.stat(target!).catch(() => null);
+        if (!info?.isFile() || info.dev !== rootDevice || info.size > LOCAL_CONTENT_MAX_FILE_BYTES)
+          return null;
+        return readTextFile(target!).catch(() => null);
+      };
+      // Only matching counts against the budget: reads on a slow mount do not.
+      let matchingMs = 0;
+      let bytesRead = 0;
+      // A few reads at a time, each taken as it lands: on a mount a first read can wait long.
+      const inFlight = new Map<number, Promise<readonly [number, Buffer | null]>>();
+      let next = 0;
+      const refill = () => {
+        while (inFlight.size < LOCAL_CONTENT_READ_CONCURRENCY && next < candidates.length) {
+          const index = next++;
+          const absolute = path.join(cwd, candidates[index]!);
+          let pending = pendingLoads.get(absolute);
+          if (pending === undefined) {
+            const started = load(absolute).finally(() => pendingLoads.delete(absolute));
+            pendingLoads.set(absolute, started);
+            pending = started;
+          }
+          inFlight.set(
+            index,
+            pending.then((bytes) => [index, bytes] as const),
+          );
+        }
+      };
+      refill();
+      while (inFlight.size > 0) {
+        if (matchCount > input.limit) break;
+        const landed = outOfReadTime()
+          ? OUT_OF_READ_TIME
+          : await Promise.race([...inFlight.values(), stopped]);
+        if (landed === OUT_OF_READ_TIME) {
+          unreadFiles = inFlight.size + (candidates.length - next);
+          truncated = true;
+          break;
+        }
+        const [index, bytes] = landed;
+        inFlight.delete(index);
+        if (bytes !== null && bytesRead + bytes.length > LOCAL_CONTENT_MAX_TOTAL_BYTES) {
+          truncated = true;
+          break;
+        }
         refill();
-        const bytes =
-          performance.now() - startedReading >= readBudgetMs
-            ? OUT_OF_READ_TIME
-            : await Promise.race([pending, outOfReadTime]);
-        if (bytes === OUT_OF_READ_TIME) {
-          unreadFiles = 1 + batch.length + (candidates.length - next);
-          truncated = true;
-          break;
-        }
         if (bytes === null) continue;
-        if (bytesRead + bytes.length > LOCAL_CONTENT_MAX_TOTAL_BYTES) {
-          truncated = true;
-          break;
-        }
         bytesRead += bytes.length;
         const remaining = Math.ceil(LOCAL_CONTENT_TIME_BUDGET_MS - matchingMs);
         let found: Array<[number, string, Array<{ start: number; end: number }>]> | undefined;
@@ -349,21 +398,29 @@ export const searchLocalContents = Effect.fn("LocalChanges.searchContents")(func
         }
         // Out of time: what was found so far, or a failure when nothing was.
         if (found === undefined) {
-          if (matches.length === 0) return TIMED_OUT;
+          if (matchCount === 0) return TIMED_OUT;
           truncated = true;
           break;
         }
-        for (const [lineNumber, lineContent, ranges] of found)
-          matches.push({
-            path: file,
+        if (found.length === 0) continue;
+        matchCount += found.length;
+        foundByFile.push({
+          index,
+          matches: found.map(([lineNumber, lineContent, ranges]) => ({
+            path: candidates[index]!,
             lineNumber,
             lineContent,
             matchRanges: ranges.map(({ start, end }) => ({ start, end })),
-          });
+          })),
+        });
       }
     } finally {
-      readTimer.abort();
+      stopTimer.abort();
     }
+    // In the listed order, whichever read landed first.
+    const matches = foundByFile
+      .toSorted((left, right) => left.index - right.index)
+      .flatMap((file) => file.matches);
     return {
       matches: matches.slice(0, input.limit),
       truncated: truncated || matches.length > input.limit,
