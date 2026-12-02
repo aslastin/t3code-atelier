@@ -16,6 +16,7 @@ import {
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
@@ -481,7 +482,6 @@ export function createVcsActionManager<R, E>(
     const target = targetKey === null ? null : parseVcsActionTargetKey(targetKey);
     const stateAtom = targetKey === null ? EMPTY_VCS_ACTION_ATOM : vcsActionStateAtom(targetKey);
     const beginOwnedState = (registry: AtomRegistry.AtomRegistry, actionId: string) => {
-      if (registry.get(stateAtom).actionId === actionId) return;
       registry.set(
         stateAtom,
         beginVcsActionState({ operation: "run_change_request", label: RUN_ACTION_LABEL, actionId }),
@@ -503,7 +503,10 @@ export function createVcsActionManager<R, E>(
           });
         }
         const transportActionId = createVcsActionTransportId(target, input.actionId);
-        beginOwnedState(registry, input.actionId);
+        // A newer operation claimed the progress while this one waited; it keeps it.
+        if (!registry.get(stateAtom).isRunning) {
+          beginOwnedState(registry, input.actionId);
+        }
 
         const rpcInput: GitRunStackedActionInput = {
           actionId: transportActionId,
@@ -556,28 +559,26 @@ export function createVcsActionManager<R, E>(
             // Shows the action from the click, while it waits behind status refreshes in the lane.
             run: (registry, input) =>
               Effect.suspend(() => {
-                if (!registry.get(stateAtom).isRunning) {
-                  beginOwnedState(registry, input.actionId);
-                }
-                const clearOwnedState = Effect.sync(() => {
-                  if (registry.get(stateAtom).actionId === input.actionId) {
-                    registry.set(stateAtom, EMPTY_VCS_ACTION_STATE);
-                  }
-                });
+                beginOwnedState(registry, input.actionId);
                 return queued.run(registry, input).pipe(
-                  Effect.tap(() => clearOwnedState),
-                  Effect.tapError((error) =>
+                  Effect.onExit((exit) =>
                     Effect.sync(() => {
                       const current = registry.get(stateAtom);
-                      if (current.actionId === input.actionId && current.isRunning) {
+                      if (current.actionId !== input.actionId) return;
+                      if (Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)) {
+                        registry.set(stateAtom, EMPTY_VCS_ACTION_STATE);
+                      } else if (current.isRunning) {
                         registry.set(
                           stateAtom,
-                          failVcsActionState("run_change_request", input.actionId, error),
+                          failVcsActionState(
+                            "run_change_request",
+                            input.actionId,
+                            Cause.squash(exit.cause),
+                          ),
                         );
                       }
                     }),
                   ),
-                  Effect.onInterrupt(() => clearOwnedState),
                 );
               }),
           };

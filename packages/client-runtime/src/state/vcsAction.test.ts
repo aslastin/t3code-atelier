@@ -161,6 +161,46 @@ function stackedActionRuntime(
   });
 }
 
+const queuedActionLane = Effect.gen(function* () {
+  const targetKey = { environmentId, cwd };
+  const rpcInputs = new Array<GitRunStackedActionInput>();
+  const client = {
+    [WS_METHODS.gitRunStackedAction]: (input: GitRunStackedActionInput) => (
+      rpcInputs.push(input),
+      Stream.make(
+        progress({ kind: "action_finished", actionId: input.actionId, cwd, action, result }),
+      )
+    ),
+  } as unknown as WsRpcProtocolClient;
+  const manager = createVcsActionManager(yield* stackedActionRuntime(client));
+  const registry = yield* Effect.acquireRelease(Effect.sync(AtomRegistry.make), (registry) =>
+    Effect.sync(() => registry.dispose()),
+  );
+  const schedule = <A>(effect: Effect.Effect<A>) =>
+    vcsCommandScheduler.schedule(
+      registry,
+      vcsCommandConcurrency,
+      { environmentId, input: { cwd } },
+      effect,
+    );
+  return {
+    rpcInputs,
+    state: () => registry.get(manager.stateAtom(targetKey)),
+    // Takes the next turn in the repository's lane, as a status refresh does, until released.
+    holdStatus: Effect.gen(function* () {
+      const release = yield* Deferred.make<void>();
+      yield* schedule(Deferred.await(release)).pipe(Effect.forkChild({ startImmediately: true }));
+      return Deferred.succeed(release, undefined);
+    }),
+    drain: schedule(Effect.void),
+    start: (id: string) =>
+      manager
+        .runStackedAction(targetKey)
+        .run(registry, { actionId: id, action })
+        .pipe(Effect.forkChild({ startImmediately: true })),
+  };
+});
+
 describe("vcsActionState", () => {
   it("preserves malformed target key diagnostics and the native cause without copying the key", () => {
     const key = "not-json-with-credential=do-not-log";
@@ -597,68 +637,87 @@ describe("vcsActionState", () => {
 
   it.effect("shows a stacked action as running while it waits behind a status refresh", () =>
     Effect.gen(function* () {
-      const targetKey = { environmentId, cwd };
-      const queuedActionId = "queued-action";
-      const abandonedActionId = "abandoned-action";
-      const transportActionId = createVcsActionTransportId(targetKey, queuedActionId);
-      const rpcInputs = new Array<GitRunStackedActionInput>();
-      const client = {
-        [WS_METHODS.gitRunStackedAction]: (input: GitRunStackedActionInput) => (
-          rpcInputs.push(input),
-          Stream.make(
-            progress({ kind: "action_finished", actionId: transportActionId, cwd, action, result }),
-          )
-        ),
-      } as unknown as WsRpcProtocolClient;
-      const manager = createVcsActionManager(yield* stackedActionRuntime(client));
-      const registry = yield* Effect.acquireRelease(Effect.sync(AtomRegistry.make), (registry) =>
-        Effect.sync(() => registry.dispose()),
-      );
-      const holdStatusLane = Effect.gen(function* () {
-        const release = yield* Deferred.make<void>();
-        yield* vcsCommandScheduler
-          .schedule(
-            registry,
-            vcsCommandConcurrency,
-            { environmentId, input: { cwd } },
-            Deferred.await(release),
-          )
-          .pipe(Effect.forkChild({ startImmediately: true }));
-        return Deferred.succeed(release, undefined);
-      });
-      const startAction = (id: string) =>
-        manager
-          .runStackedAction(targetKey)
-          .run(registry, { actionId: id, action })
-          .pipe(Effect.forkChild({ startImmediately: true }));
+      const lane = yield* queuedActionLane;
 
-      const releaseFirst = yield* holdStatusLane;
-      const queued = yield* startAction(queuedActionId);
-      expect(registry.get(manager.stateAtom(targetKey))).toMatchObject({
+      const releaseFirst = yield* lane.holdStatus;
+      const queued = yield* lane.start("queued-action");
+      expect(lane.state()).toMatchObject({
         isRunning: true,
         operation: "run_change_request",
-        actionId: queuedActionId,
+        actionId: "queued-action",
         currentLabel: "Running source control action",
       });
-      expect(rpcInputs).toEqual([]);
+      expect(lane.rpcInputs).toEqual([]);
 
       yield* releaseFirst;
       expect(yield* Fiber.join(queued)).toEqual(result);
-      expect(rpcInputs).toHaveLength(1);
-      expect(registry.get(manager.stateAtom(targetKey))).toEqual(EMPTY_VCS_ACTION_STATE);
+      expect(lane.rpcInputs).toHaveLength(1);
+      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
 
-      const releaseSecond = yield* holdStatusLane;
-      const abandoned = yield* startAction(abandonedActionId);
-      expect(registry.get(manager.stateAtom(targetKey))).toMatchObject({
-        isRunning: true,
-        actionId: abandonedActionId,
-      });
+      const releaseSecond = yield* lane.holdStatus;
+      const abandoned = yield* lane.start("abandoned-action");
+      expect(lane.state()).toMatchObject({ isRunning: true, actionId: "abandoned-action" });
       yield* Fiber.interrupt(abandoned);
-      expect(registry.get(manager.stateAtom(targetKey))).toEqual(EMPTY_VCS_ACTION_STATE);
+      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
       yield* releaseSecond;
-      expect(rpcInputs).toHaveLength(1);
+      yield* lane.drain;
+      expect(lane.rpcInputs).toHaveLength(1);
     }),
   );
+
+  it.effect("leaves the progress to the newest action when an older queued one ends", () =>
+    Effect.gen(function* () {
+      const lane = yield* queuedActionLane;
+
+      const releaseFirst = yield* lane.holdStatus;
+      const older = yield* lane.start("older");
+      const newer = yield* lane.start("newer");
+      expect(lane.state()).toMatchObject({ isRunning: true, actionId: "newer" });
+      yield* Fiber.interrupt(older);
+      expect(lane.state()).toMatchObject({ isRunning: true, actionId: "newer" });
+      yield* releaseFirst;
+      expect(yield* Fiber.join(newer)).toEqual(result);
+      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
+
+      const releaseLane = yield* lane.holdStatus;
+      const first = yield* lane.start("first");
+      const releaseBetween = yield* lane.holdStatus;
+      const second = yield* lane.start("second");
+      yield* releaseLane;
+      expect(yield* Fiber.join(first)).toEqual(result);
+      expect(lane.state()).toMatchObject({ isRunning: true, actionId: "second" });
+      yield* releaseBetween;
+      expect(yield* Fiber.join(second)).toEqual(result);
+      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
+    }),
+  );
+
+  it("fails the progress when the runtime defects before the action runs", async () => {
+    const runtime = Atom.runtime(
+      Layer.effectDiscard(Effect.die(new Error("layer init defect"))),
+    ) as unknown as Atom.AtomRuntime<
+      EnvironmentRegistry.EnvironmentRegistry | Persistence.EnvironmentCacheStore,
+      never
+    >;
+    const manager = createVcsActionManager(runtime);
+    const registry = AtomRegistry.make();
+    const target = { environmentId, cwd };
+
+    const outcome = await runAtomCommand(
+      registry,
+      manager.runStackedAction(target),
+      { actionId, action },
+      { reportFailure: false, reportDefect: false },
+    );
+
+    expect(AsyncResult.isFailure(outcome)).toBe(true);
+    expect(registry.get(manager.stateAtom(target))).toMatchObject({
+      isRunning: false,
+      actionId,
+      error: "layer init defect",
+    });
+    registry.dispose();
+  });
 });
 
 vi.mock("./session.ts", () => ({
