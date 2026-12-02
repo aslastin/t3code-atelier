@@ -46,7 +46,11 @@ import {
 } from "@t3tools/shared/git";
 import { makePluginBackgroundFetch } from "../plugins/pluginBackgroundFetch.ts";
 import { type ForgetGroup, PluginRefBatches } from "../plugins/PluginRefBatches.ts";
-import { withoutFirmlink } from "../plugins/VcsPluginDrivers.ts";
+import {
+  pluginMarksBeforeGit,
+  VcsPluginDrivers,
+  withoutFirmlink,
+} from "../plugins/VcsPluginDrivers.ts";
 import type { RemoveWorktreeRequest, VcsWorkflowOps } from "../vcs/VcsDriver.ts";
 import { VcsAutomaticFetchInterval } from "../vcs/VcsAutomaticFetchInterval.ts";
 import * as GitManager from "./GitManager.ts";
@@ -210,9 +214,12 @@ export class GitWorkflowService extends Context.Service<
   }
 >()("t3/git/GitWorkflowService") {}
 
-function nonRepositoryLocalStatus(): VcsStatusLocalResult {
+function nonRepositoryLocalStatus(
+  reason?: VcsStatusLocalResult["nonRepositoryReason"],
+): VcsStatusLocalResult {
   return {
     isRepo: false,
+    ...(reason === undefined ? {} : { nonRepositoryReason: reason }),
     hasPrimaryRemote: false,
     isDefaultRef: false,
     refName: null,
@@ -225,9 +232,11 @@ function nonRepositoryLocalStatus(): VcsStatusLocalResult {
   };
 }
 
-function nonRepositoryStatus(): VcsStatusResult {
+function nonRepositoryStatus(
+  reason?: VcsStatusLocalResult["nonRepositoryReason"],
+): VcsStatusResult {
   return {
-    ...nonRepositoryLocalStatus(),
+    ...nonRepositoryLocalStatus(reason),
     hasUpstream: false,
     aheadCount: 0,
     behindCount: 0,
@@ -663,6 +672,17 @@ export const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   // Atelier fork: a VCS plugin's repository gets its host and change request from a host plugin.
   const changeRequests = Option.getOrUndefined(yield* Effect.serviceOption(PluginChangeRequests));
+  const plugins = Option.getOrUndefined(yield* Effect.serviceOption(VcsPluginDrivers));
+
+  // Atelier fork: Initialize Git helps neither a removed worktree nor a plugin that cannot read
+  // its own checkout right now.
+  const nonRepositoryReason = Effect.fnUntraced(function* (cwd: string) {
+    if (!(yield* fileSystem.exists(cwd).pipe(Effect.orElseSucceed(() => true))))
+      return "folderMissing" as const;
+    if (yield* pluginMarksBeforeGit(fileSystem, path, cwd, plugins?.installedMarkers() ?? []))
+      return "pluginCheckout" as const;
+    return undefined;
+  });
 
   const withHost = Effect.fnUntraced(function* <A extends VcsStatusLocalResult>(
     handle: DriverHandle,
@@ -1082,7 +1102,7 @@ export const make = Effect.gen(function* () {
     }),
     status: Effect.fn("GitWorkflowService.status")(function* (input) {
       const handle = yield* detectWorkflow("GitWorkflowService.status", input.cwd);
-      if (!handle) return nonRepositoryStatus();
+      if (!handle) return nonRepositoryStatus(yield* nonRepositoryReason(input.cwd));
       const status = yield* handle.kind === GIT_VCS_KIND
         ? gitManager.status(input)
         : pluginStatus(handle, input);
@@ -1090,7 +1110,7 @@ export const make = Effect.gen(function* () {
     }),
     localStatus: Effect.fn("GitWorkflowService.localStatus")(function* (input, options) {
       const handle = yield* detectWorkflow("GitWorkflowService.localStatus", input.cwd);
-      if (!handle) return nonRepositoryLocalStatus();
+      if (!handle) return nonRepositoryLocalStatus(yield* nonRepositoryReason(input.cwd));
       const local = yield* handle.kind === GIT_VCS_KIND
         ? gitManager.localStatus(input, options)
         : Effect.map(driverStatus(handle, input), toLocalStatusPart);
