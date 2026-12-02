@@ -27,53 +27,53 @@ const PluginArgv = Schema.Array(Schema.String.check(Schema.isMaxLength(4_096))).
 
 export const VcsPluginCommands = Schema.Struct({
   status: PluginArgv,
-  refList: Schema.optionalKey(PluginArgv),
+  listRefs: Schema.optionalKey(PluginArgv),
   commit: Schema.optionalKey(PluginArgv),
   push: Schema.optionalKey(PluginArgv),
   pull: Schema.optionalKey(PluginArgv),
-  worktreeCreate: Schema.optionalKey(PluginArgv),
-  worktreeRemove: Schema.optionalKey(PluginArgv),
+  createWorktree: Schema.optionalKey(PluginArgv),
+  removeWorktree: Schema.optionalKey(PluginArgv),
   /** Uncommitted changes as a patch, for writing a commit message. */
   diff: Schema.optionalKey(PluginArgv),
   /** Recent commit subjects, so written messages follow the repository's style. */
   log: Schema.optionalKey(PluginArgv),
   /** Starts a branch from the checkout and switches to it, keeping uncommitted changes. */
-  branchCreate: Schema.optionalKey(PluginArgv),
+  createBranch: Schema.optionalKey(PluginArgv),
   /** Renames a branch, such as a new worktree's temporary one once its thread has a name. */
-  branchRename: Schema.optionalKey(PluginArgv),
+  renameBranch: Schema.optionalKey(PluginArgv),
   /** Fetches a branch from the remote without touching the checkout, for "Start from remote". */
   fetchBase: Schema.optionalKey(PluginArgv),
   /** Brings the branches the plugin picks up to date from the remote, on the fetch interval. */
   fetchRemote: Schema.optionalKey(PluginArgv),
-  /** Brings remote branches whose names start with `{refPrefix}` into `refList`. */
+  /** Brings remote branches whose names start with `{refPrefix}` into `listRefs`. */
   fetchRefs: Schema.optionalKey(PluginArgv),
   /** Forgets the remote branches listed in `{refsFile}` without touching the server or checkout. */
-  refForget: Schema.optionalKey(PluginArgv),
+  forgetRefs: Schema.optionalKey(PluginArgv),
   /** The patch from the merge base with `{baseRef}` to the checkout, for the diff panel. */
-  branchDiff: Schema.optionalKey(PluginArgv),
+  diffBranch: Schema.optionalKey(PluginArgv),
   /** The branch's commits since `{baseRef}`, newest first, for the diff panel. */
-  commitList: Schema.optionalKey(PluginArgv),
+  listCommits: Schema.optionalKey(PluginArgv),
   /** One commit's patch, for the diff panel. */
-  commitDiff: Schema.optionalKey(PluginArgv),
+  diffCommit: Schema.optionalKey(PluginArgv),
   /** The revision the branch left `{baseRef}` at, for the unchanged lines around a change. */
-  mergeBase: Schema.optionalKey(PluginArgv),
+  findMergeBase: Schema.optionalKey(PluginArgv),
   /** Renames a file or folder in the checkout, from the Files panel. */
   renamePath: Schema.optionalKey(PluginArgv),
   /** Checks an existing ref out into a new worktree, to bring back one that was removed. */
-  worktreeAttach: Schema.optionalKey(PluginArgv),
-  worktreeList: Schema.optionalKey(PluginArgv),
-  checkpointCapture: Schema.optionalKey(PluginArgv),
-  checkpointDiff: Schema.optionalKey(PluginArgv),
-  checkpointRestore: Schema.optionalKey(PluginArgv),
-  checkpointDelete: Schema.optionalKey(PluginArgv),
-  changedFiles: Schema.optionalKey(PluginArgv),
+  attachWorktree: Schema.optionalKey(PluginArgv),
+  listWorktrees: Schema.optionalKey(PluginArgv),
+  captureCheckpoint: Schema.optionalKey(PluginArgv),
+  diffCheckpoints: Schema.optionalKey(PluginArgv),
+  restoreCheckpoint: Schema.optionalKey(PluginArgv),
+  deleteCheckpoint: Schema.optionalKey(PluginArgv),
+  listChangedFiles: Schema.optionalKey(PluginArgv),
   readFile: Schema.optionalKey(PluginArgv),
   /** Files that differ between two revisions, so `changed-files` snapshots on each compare. */
-  revisionFiles: Schema.optionalKey(PluginArgv),
+  listRevisionFiles: Schema.optionalKey(PluginArgv),
   /** Returns the staging area to the revision for the listed paths, after a rewind. */
   unstage: Schema.optionalKey(PluginArgv),
   /** The repository's remotes, which a host plugin's `remotes.match` claims it by. */
-  remoteList: Schema.optionalKey(PluginArgv),
+  listRemotes: Schema.optionalKey(PluginArgv),
 });
 export type VcsPluginCommands = typeof VcsPluginCommands.Type;
 export type VcsPluginCommandName = keyof VcsPluginCommands;
@@ -265,11 +265,11 @@ export const VcsPluginPullOutput = Schema.Struct({
 });
 
 /** Only when the VCS named the new branch other than `{newRef}`. */
-export const VcsPluginWorktreeCreateOutput = Schema.Struct({
+export const VcsPluginCreateWorktreeOutput = Schema.Struct({
   ref: Schema.optionalKey(TrimmedNonEmptyString),
 });
 
-export const VcsPluginWorktreeListOutput = Schema.Struct({
+export const VcsPluginListWorktreesOutput = Schema.Struct({
   worktrees: Schema.Array(
     Schema.Struct({
       path: PluginPath,
@@ -279,7 +279,7 @@ export const VcsPluginWorktreeListOutput = Schema.Struct({
   ),
 });
 
-export const VcsPluginRemoteListOutput = Schema.Struct({
+export const VcsPluginListRemotesOutput = Schema.Struct({
   remotes: Schema.Array(
     Schema.Struct({
       /** Defaults to `origin`. */
@@ -289,7 +289,7 @@ export const VcsPluginRemoteListOutput = Schema.Struct({
     }),
   ),
 });
-export type VcsPluginRemoteListOutput = typeof VcsPluginRemoteListOutput.Type;
+export type VcsPluginListRemotesOutput = typeof VcsPluginListRemotesOutput.Type;
 
 export const HostPluginCreateChangeRequestOutput = Schema.Struct({
   number: PositiveInt,
@@ -375,7 +375,7 @@ export const HostPluginFindByBranchOutput = Schema.NullOr(
 );
 export type HostPluginFindByBranchOutput = typeof HostPluginFindByBranchOutput.Type;
 
-export const VcsPluginCommitListOutput = Schema.Struct({
+export const VcsPluginListCommitsOutput = Schema.Struct({
   commits: Schema.Array(
     Schema.Struct({
       revision: TrimmedNonEmptyString,
@@ -391,7 +391,7 @@ export const VcsPluginCommitListOutput = Schema.Struct({
 export const VcsPluginChangedFileStatus = Schema.Literals(["modified", "added", "deleted"]);
 export type VcsPluginChangedFileStatus = typeof VcsPluginChangedFileStatus.Type;
 
-export const VcsPluginChangedFilesOutput = Schema.Struct({
+export const VcsPluginListChangedFilesOutput = Schema.Struct({
   /** The revision the paths changed from; `readFile` reads unchanged files there. */
   revision: TrimmedNonEmptyString,
   files: Schema.Array(
@@ -405,12 +405,12 @@ export const VcsPluginChangedFilesOutput = Schema.Struct({
     }),
   ),
 });
-export type VcsPluginChangedFilesOutput = typeof VcsPluginChangedFilesOutput.Type;
+export type VcsPluginListChangedFilesOutput = typeof VcsPluginListChangedFilesOutput.Type;
 
 /** A regular file, an executable one, or a symbolic link, as Git writes them. */
 const VcsPluginFileMode = Schema.Literals(["100644", "100755", "120000"]);
 
-export const VcsPluginRevisionFilesOutput = Schema.Struct({
+export const VcsPluginListRevisionFilesOutput = Schema.Struct({
   files: Schema.Array(
     Schema.Struct({
       path: PluginPath,
@@ -426,7 +426,7 @@ export const VcsPluginRevisionFilesOutput = Schema.Struct({
     }),
   ),
 });
-export type VcsPluginRevisionFilesOutput = typeof VcsPluginRevisionFilesOutput.Type;
+export type VcsPluginListRevisionFilesOutput = typeof VcsPluginListRevisionFilesOutput.Type;
 
 // What clients see.
 

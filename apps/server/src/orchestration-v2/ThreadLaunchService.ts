@@ -608,7 +608,7 @@ const make = Effect.gen(function* () {
     let workspaceRecorded = false;
     let runReleased = false;
     // Stop background renames before forgetting worktrees; completed renames record them again.
-    let branchRename: Fiber.Fiber<unknown> | null = null;
+    let renameBranch: Fiber.Fiber<unknown> | null = null;
     if (input.workspaceStrategy.type === "worktree") {
       yield* setupTracker.begin({
         threadId,
@@ -1029,7 +1029,7 @@ const make = Effect.gen(function* () {
       }
       workspaceRecorded = true;
 
-      // Atelier fork: a VCS plugin without `branchRename` keeps the temporary branch, unnamed.
+      // Atelier fork: a VCS plugin without `renameBranch` keeps the temporary branch, unnamed.
       if (
         reused === undefined &&
         worktreePath !== null &&
@@ -1040,7 +1040,7 @@ const make = Effect.gen(function* () {
       ) {
         const oldBranch = branch;
         const worktreeCwd = worktreePath;
-        branchRename = yield* generateBranchNameFor(worktreeCwd, initialMessage).pipe(
+        renameBranch = yield* generateBranchNameFor(worktreeCwd, initialMessage).pipe(
           Effect.flatMap(({ branch: newBranch, exactName }) =>
             Effect.suspend(
               (): Effect.Effect<
@@ -1234,7 +1234,7 @@ const make = Effect.gen(function* () {
         yield* setupTracker.stageStatus(threadId, "setup-script", "skipped");
       }
       // The agent must start on the branch name the thread will show.
-      if (branchRename !== null) yield* Fiber.join(branchRename);
+      if (renameBranch !== null) yield* Fiber.join(renameBranch);
       yield* setupTracker.markUncancellable(threadId);
       yield* setupTracker.stageStatus(threadId, "agent", "running");
       if (runId !== null) {
@@ -1268,7 +1268,7 @@ const make = Effect.gen(function* () {
             createdWorktreePath &&
             ((cancelled && !runReleased) || !workspaceRecorded)
           ) {
-            if (branchRename !== null) yield* Fiber.interrupt(branchRename);
+            if (renameBranch !== null) yield* Fiber.interrupt(renameBranch);
             const removedPath = createdWorktreePath;
             const removedBranch = createdBranch;
             const removedTaskFolder = createdTaskFolder;

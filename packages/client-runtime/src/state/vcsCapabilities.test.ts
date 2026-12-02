@@ -53,7 +53,7 @@ describe("vcsCapabilities", () => {
     expect(vcsAllows(plugin(), "worktree")).toBe(false);
     // A new branch needs Git, or a plugin that can start one.
     expect(vcsAllows(plugin({ supportsPush: true }), "featureBranch")).toBe(false);
-    expect(vcsAllows(plugin({ supportsBranchCreate: true }), "featureBranch")).toBe(true);
+    expect(vcsAllows(plugin({ supportsCreateBranch: true }), "featureBranch")).toBe(true);
     expect(vcsAllows(plugin({ kind: VcsDriverKind.make("git") }), "featureBranch")).toBe(true);
   });
 
@@ -115,10 +115,10 @@ describe("vcsCapabilities", () => {
     expect(vcsFetchRefsPrefix(git, "users/")).toBeNull();
     expect(vcsFetchRefsPrefix({}, "users/")).toBeNull();
     // Only a plugin that forgets what its fetches brought needs to hear of picks.
-    expect(vcsAllows(plugin({ supportsRefForget: true }), "refForget")).toBe(true);
-    expect(vcsAllows(plugin(), "refForget")).toBe(false);
-    expect(vcsAllows(git, "refForget")).toBe(false);
-    expect(vcsAllows({}, "refForget")).toBe(false);
+    expect(vcsAllows(plugin({ supportsForgetRefs: true }), "forgetRefs")).toBe(true);
+    expect(vcsAllows(plugin(), "forgetRefs")).toBe(false);
+    expect(vcsAllows(git, "forgetRefs")).toBe(false);
+    expect(vcsAllows({}, "forgetRefs")).toBe(false);
   });
 
   it("offers each diff panel view only where the plugin declared it", () => {
@@ -127,11 +127,11 @@ describe("vcsCapabilities", () => {
     const workingTree = plugin({ reviewSources: ["working-tree"] });
     expect(vcsAllows(workingTree, "reviewDiff")).toBe(true);
     expect(vcsAllows(workingTree, "workingTreeDiff")).toBe(true);
-    expect(vcsAllows(workingTree, "branchDiff")).toBe(false);
-    expect(vcsAllows(workingTree, "commitDiff")).toBe(false);
+    expect(vcsAllows(workingTree, "diffBranch")).toBe(false);
+    expect(vcsAllows(workingTree, "diffCommit")).toBe(false);
     expect(vcsAllows(plugin(), "workingTreeDiff")).toBe(false);
     // Git lists no views: it has them all.
-    expect(vcsAllows(git, "commitDiff")).toBe(true);
+    expect(vcsAllows(git, "diffCommit")).toBe(true);
     const uncommitted = { kind: "working-tree", baseRef: null } as const;
     const commit = { kind: "commit", baseRef: "parent" } as const;
     expect(vcsExpandsDiffContext(git, commit)).toBe(true);

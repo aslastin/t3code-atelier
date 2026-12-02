@@ -421,7 +421,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           supportsSparseCheckout: false,
           ignoreClassifier: "native",
           supportsFetchRefs: true,
-          supportsRefForget: true,
+          supportsForgetRefs: true,
         },
         workflow: {
           switchRef: (input) => Effect.succeed({ refName: input.refName }),
@@ -447,7 +447,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
               if (input.refNames.includes("u/c2"))
                 return yield* new GitCommandError({
                   operation: "test.forgetRefs",
-                  command: "refForget",
+                  command: "forgetRefs",
                   cwd,
                   detail: "The plugin's ref-forget command timed out.",
                 });
@@ -521,7 +521,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
             supportsSparseCheckout: false,
             ignoreClassifier: "native",
             supportsFetchRefs: true,
-            supportsRefForget: true,
+            supportsForgetRefs: true,
           },
           workflow: {
             fetchRefs: () => Effect.succeed({ brought: ["u/x1", "u/x2"] }),
@@ -532,7 +532,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
                 : Effect.fail(
                     new GitCommandError({
                       operation: "test.forgetRefs",
-                      command: "refForget",
+                      command: "forgetRefs",
                       cwd,
                       detail: "The plugin's ref-forget command failed.",
                     }),

@@ -18,10 +18,10 @@ const manifest = Schema.decodeSync(VcsPluginManifest)({
   commands: {
     status: ["memo", "status"],
     diff: ["memo", "diff"],
-    refList: ["memo", "refs"],
-    branchDiff: ["memo", "branch-diff", "{baseRef}"],
-    mergeBase: ["memo", "merge-base", "{baseRef}"],
-    changedFiles: ["memo", "changed"],
+    listRefs: ["memo", "refs"],
+    diffBranch: ["memo", "branch-diff", "{baseRef}"],
+    findMergeBase: ["memo", "merge-base", "{baseRef}"],
+    listChangedFiles: ["memo", "changed"],
     readFile: ["memo", "show", "{revision}", "{path}"],
   },
 });
@@ -29,7 +29,7 @@ const manifest = Schema.decodeSync(VcsPluginManifest)({
 const patchOf = (line: string) =>
   ["diff --git a/f b/f", "--- a/f", "+++ b/f", "@@ -1 +1 @@", "-old", `+${line}`, ""].join("\n");
 
-/** A plugin over an in-memory checkout; with `hold` set, the next `refList` waits for release. */
+/** A plugin over an in-memory checkout; with `hold` set, the next `listRefs` waits for release. */
 const memoPlugin = Effect.fn("memoPlugin")(function* (marked: boolean) {
   const state = {
     line: "first",
@@ -67,7 +67,7 @@ const memoPlugin = Effect.fn("memoPlugin")(function* (marked: boolean) {
     readFileAt: (_cwd, revision) => Effect.succeed(`at ${revision}\n`),
     readCheckoutFile: () => Effect.sync(() => `${state.line}\n`),
     checkoutRevision: () => Effect.sync(() => state.revision),
-    mergeBase: () => Effect.sync(() => (state.mergeBases++, state.base)),
+    findMergeBase: () => Effect.sync(() => (state.mergeBases++, state.base)),
     listCommits: () => Effect.die("unused"),
     listRefs: () =>
       Effect.suspend(() =>
@@ -172,7 +172,7 @@ it.effect("the files of a Changes view share one merge base until it refreshes",
     yield* review.getDiffPreview(branchPreview);
     yield* expand("f");
     assert.strictEqual(state.mergeBases, 2);
-    // So may a file's read that found its cached patch gone and ran branchDiff again.
+    // So may a file's read that found its cached patch gone and ran diffBranch again.
     yield* TestClock.adjust("2 minutes");
     yield* review.getDiffPreview({
       cwd: "/repo",

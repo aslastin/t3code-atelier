@@ -508,7 +508,7 @@ export interface FakeVcsPluginOptions {
   readonly extraManifest?: Record<string, unknown>;
   /** What `check` reports as a problem. */
   readonly problem?: string;
-  /** Adds `remoteList`, which reads the repository's `.kite/remote`. */
+  /** Adds `listRemotes`, which reads the repository's `.kite/remote`. */
   readonly remotes?: boolean;
   /** Commands the manifest leaves out. */
   readonly omitCommands?: ReadonlyArray<string>;
@@ -541,35 +541,35 @@ export function writeFakeVcsPlugin(directory: string, options: FakeVcsPluginOpti
         commands: Object.fromEntries(
           Object.entries({
             status: [kite, options.statusCommand ?? "status"],
-            refList: [kite, "refs"],
+            listRefs: [kite, "refs"],
             push: [kite, "push"],
             pull: [kite, "pull"],
             commit: [kite, "commit", "{messageFile}", "{pathsFile}"],
             diff: [kite, "diff", "{ignoreWhitespace}"],
             log: [kite, "log"],
-            branchCreate: [kite, "branch-create", "{newRef}"],
-            branchRename: [kite, "branch-rename", "{oldRef}", "{newRef}"],
+            createBranch: [kite, "branch-create", "{newRef}"],
+            renameBranch: [kite, "branch-rename", "{oldRef}", "{newRef}"],
             fetchBase: [kite, "fetch-base", "{ref}"],
             fetchRemote: [kite, "fetch-remote"],
             fetchRefs: [kite, "fetch-refs", "{refPrefix}"],
-            refForget: [kite, "ref-forget", "{refsFile}"],
-            branchDiff: [kite, "branch-diff", "{baseRef}", "{ignoreWhitespace}"],
-            commitList: [kite, "commit-list", "{baseRef}"],
-            commitDiff: [kite, "commit-diff", "{revision}", "{ignoreWhitespace}"],
-            mergeBase: [kite, "merge-base", "{baseRef}"],
-            worktreeCreate: [kite, "worktree-add", "{worktreePath}", "{newRef}", "{baseRef}"],
-            worktreeRemove: [kite, "worktree-remove", "{worktreePath}", "{force}"],
-            worktreeAttach: [kite, "worktree-attach", "{worktreePath}", "{ref}"],
-            worktreeList: [kite, "worktree-list"],
-            checkpointCapture: [kite, "snapshot"],
-            checkpointDiff: [kite, "snapshot-diff", "{fromRevision}", "{toRevision}"],
-            checkpointRestore: [kite, "snapshot-restore", "{revision}"],
-            checkpointDelete: [kite, "snapshot-drop", "{revision}"],
-            changedFiles: [kite, "changed"],
+            forgetRefs: [kite, "ref-forget", "{refsFile}"],
+            diffBranch: [kite, "branch-diff", "{baseRef}", "{ignoreWhitespace}"],
+            listCommits: [kite, "commit-list", "{baseRef}"],
+            diffCommit: [kite, "commit-diff", "{revision}", "{ignoreWhitespace}"],
+            findMergeBase: [kite, "merge-base", "{baseRef}"],
+            createWorktree: [kite, "worktree-add", "{worktreePath}", "{newRef}", "{baseRef}"],
+            removeWorktree: [kite, "worktree-remove", "{worktreePath}", "{force}"],
+            attachWorktree: [kite, "worktree-attach", "{worktreePath}", "{ref}"],
+            listWorktrees: [kite, "worktree-list"],
+            captureCheckpoint: [kite, "snapshot"],
+            diffCheckpoints: [kite, "snapshot-diff", "{fromRevision}", "{toRevision}"],
+            restoreCheckpoint: [kite, "snapshot-restore", "{revision}"],
+            deleteCheckpoint: [kite, "snapshot-drop", "{revision}"],
+            listChangedFiles: [kite, "changed"],
             readFile: [kite, "show", "{revision}", "{path}"],
-            revisionFiles: [kite, "revision-files", "{fromRevision}", "{toRevision}"],
+            listRevisionFiles: [kite, "revision-files", "{fromRevision}", "{toRevision}"],
             unstage: [kite, "unstage", "{pathsFile}"],
-            ...(options.remotes ? { remoteList: [kite, "remotes"] } : {}),
+            ...(options.remotes ? { listRemotes: [kite, "remotes"] } : {}),
             renamePath: [kite, "rename-path", "{oldPath}", "{newPath}"],
           }).filter(([name]) => !options.omitCommands?.includes(name)),
         ),
