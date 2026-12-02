@@ -276,6 +276,16 @@ export class GitManager extends Context.Service<
     >;
     /** Atelier fork: what a VCS plugin's status found, so a changed state is synced at once. */
     readonly notePullRequestState: (pr: NotedPullRequestState) => Effect.Effect<void>;
+    /**
+     * Atelier fork: the hint for writing a change request's body from the host plugin a create
+     * at `cwd` goes to, when that plugin creates. Null for any other host.
+     */
+    readonly pullRequestAuthoringHint: (input: {
+      readonly cwd: string;
+    }) => Effect.Effect<
+      { readonly host: string; readonly hint: string } | null,
+      GitManagerServiceError
+    >;
   }
 >()("t3/git/GitManager") {}
 
@@ -3098,6 +3108,18 @@ export const make = Effect.gen(function* () {
     return createRepository(handle);
   });
 
+  const pullRequestAuthoringHint: GitManager["Service"]["pullRequestAuthoringHint"] = Effect.fn(
+    "GitManager.pullRequestAuthoringHint",
+  )(function* (input) {
+    if (hostPlugins === undefined || hostPlugins.entries().length === 0) return null;
+    // The host the create itself goes to, as `ensureHostPluginCreates` reads it.
+    const kind = (yield* createHandle(input.cwd)).provider.kind;
+    const hint = changeRequestAuthoringHint(kind);
+    return hint === undefined || pluginChangeRequests?.hostCreates(kind) !== true
+      ? null
+      : { host: hostPluginLabel(kind), hint };
+  });
+
   const createPullRequest: GitManager["Service"]["createPullRequest"] = Effect.fn(
     "GitManager.createPullRequest",
   )(function* (input) {
@@ -3161,7 +3183,13 @@ export const make = Effect.gen(function* () {
     const openedAsDraft =
       result.status === "created" &&
       (yield* sourceControlProvider(input.cwd)).createsDraftChangeRequests === true;
-    if (input.draft === true && !openedAsDraft && !(yield* draftOpened(input, result))) {
+    // A host plugin got `{draft}` when it opened the pull request, and cannot draft one later.
+    if (
+      input.draft === true &&
+      heldRepository === undefined &&
+      !openedAsDraft &&
+      !(yield* draftOpened(input, result))
+    ) {
       // A retry finds the open PR and drafts it then.
       return yield* new GitManagerError({
         operation: "createPullRequest",
@@ -4483,6 +4511,7 @@ export const make = Effect.gen(function* () {
       Effect.map((subscription) => Stream.fromSubscription(subscription)),
     ),
     notePullRequestState: noteLookupState,
+    pullRequestAuthoringHint,
   });
 });
 

@@ -258,11 +258,17 @@ export class PullRequestService extends Context.Service<
     readonly changes: (input: PullRequestRef) => Stream.Stream<void>;
     /**
      * Whether the project's checkout is on a forge T3 reads change requests from. Atelier fork:
-     * a host plugin that only acts on a change request it is given lists those actions instead.
+     * a host plugin's forge says which actions it takes, whether it opens change requests, and
+     * whether it has a hint for writing their bodies.
      */
-    readonly servesProject: (
-      projectId: ProjectId,
-    ) => Effect.Effect<boolean | { readonly actions: ReadonlyArray<PullRequestAction> }>;
+    readonly servesProject: (projectId: ProjectId) => Effect.Effect<
+      | boolean
+      | {
+          readonly actions: ReadonlyArray<PullRequestAction>;
+          readonly creates: boolean;
+          readonly authoringHint: boolean;
+        }
+    >;
     readonly threadComments: (
       input: PullRequestThreadCommentsInput,
     ) => Effect.Effect<PullRequestThreadCommentsResult, PullRequestError>;
@@ -1190,17 +1196,24 @@ export const make = Effect.gen(function* () {
   // A failed read keeps the tools: their calls report the failure.
   const servesProject: PullRequestService["Service"]["servesProject"] = (projectId) =>
     listWorkspaceProjects({ projectId }).pipe(
-      Effect.map(({ supported }) =>
-        supported.length === 0
-          ? false
-          : supported.every((project) => project.api.actionsOnly === true)
-            ? {
-                actions: [
-                  ...new Set(supported.flatMap((project) => project.api.capabilities.actions)),
-                ],
-              }
-            : true,
-      ),
+      Effect.map(({ supported, unimplemented }) => {
+        if (supported.some((project) => project.api.actionsOnly !== true)) return true;
+        // A host plugin may create without acting on one, and then has no provider here.
+        const plugins = [
+          ...supported.map((project) => project.api.kind),
+          ...[...unimplemented.values()].map((host) => host.kind),
+        ].flatMap((kind) => registry.hostPluginCreates?.(kind) ?? []);
+        const actions = [
+          ...new Set(supported.flatMap((project) => project.api.capabilities.actions)),
+        ];
+        const creates = plugins.some((plugin) => plugin.creates);
+        if (actions.length === 0 && !creates) return false;
+        return {
+          actions,
+          creates,
+          authoringHint: plugins.some((plugin) => plugin.authoringHint),
+        };
+      }),
       Effect.orElseSucceed(() => true),
     );
 

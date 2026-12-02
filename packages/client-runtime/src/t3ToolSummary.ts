@@ -1617,6 +1617,23 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "read-pr-hint": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg(
+              "{count, plural, one {Read the host's writing hint} other {Read the host's writing hint {count} times}}",
+              { count },
+            ),
+          )
+        : resolve(
+            msg(
+              "{count, plural, one {Tried to read the host's writing hint} other {Tried to read the host's writing hint {count} times}}",
+              { count },
+            ),
+          );
+      break;
+    }
     case "create-pr": {
       // An open PR for the branch is returned rather than duplicated.
       const existing = selected.filter((call) => call.output?.created === false).length;
