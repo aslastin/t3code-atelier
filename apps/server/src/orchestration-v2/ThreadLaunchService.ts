@@ -1162,7 +1162,7 @@ const make = Effect.gen(function* () {
         workspaceRecorded = true;
       }
 
-      // Atelier fork: a VCS plugin without `branchRename` keeps the temporary branch, unnamed.
+      // Atelier fork: a VCS plugin without `renameBranch` keeps the temporary branch, unnamed.
       if (
         reused === undefined &&
         worktreePath !== null &&

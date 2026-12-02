@@ -476,7 +476,7 @@ export function NewTaskFlowProvider(
   const offersStartFromRemote = vcsAllows(projectGitStatus.data, "startFromRemote");
   // Until the status arrives a pick is reported anyway; the server ignores one it has no use for.
   const reportsRefPicks =
-    projectGitStatus.data == null || vcsAllows(projectGitStatus.data, "refForget");
+    projectGitStatus.data == null || vcsAllows(projectGitStatus.data, "forgetRefs");
   const startFromOrigin =
     isGitRepo &&
     offersStartFromRemote &&

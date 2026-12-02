@@ -5,7 +5,7 @@ import {
   GitCommandError,
   type ReviewDiffPreviewSource,
   type ReviewDiffPreviewSourceKind,
-  type VcsPluginCommitListOutput,
+  type VcsPluginListCommitsOutput,
   type VcsPluginManifest,
 } from "@t3tools/contracts";
 import * as Cache from "effect/Cache";
@@ -24,8 +24,8 @@ const SUBJECT_LIMIT = 300;
 
 const PATCH_COMMANDS = {
   "working-tree": "diff",
-  "branch-range": "branchDiff",
-  commit: "commitDiff",
+  "branch-range": "diffBranch",
+  commit: "diffCommit",
 } as const;
 
 export type PluginPatchTarget =
@@ -38,12 +38,14 @@ export const pluginReviewSources = (
   manifest: VcsPluginManifest,
 ): ReadonlyArray<ReviewDiffPreviewSourceKind> => [
   ...(manifest.commands.diff ? (["working-tree"] as const) : []),
-  // The base to compare with comes from `refList`: picked in Changes, or the one it marks default.
-  ...(manifest.commands.refList && manifest.commands.branchDiff ? (["branch-range"] as const) : []),
-  ...(manifest.commands.refList &&
-  manifest.commands.branchDiff &&
-  manifest.commands.commitList &&
-  manifest.commands.commitDiff
+  // The base to compare with comes from `listRefs`: picked in Changes, or the one it marks default.
+  ...(manifest.commands.listRefs && manifest.commands.diffBranch
+    ? (["branch-range"] as const)
+    : []),
+  ...(manifest.commands.listRefs &&
+  manifest.commands.diffBranch &&
+  manifest.commands.listCommits &&
+  manifest.commands.diffCommit
     ? (["commit"] as const)
     : []),
 ];
@@ -56,9 +58,9 @@ export const pluginExpandableReviewSources = (
     ? []
     : pluginReviewSources(manifest).filter((source) =>
         source === "working-tree"
-          ? manifest.commands.changedFiles !== undefined
+          ? manifest.commands.listChangedFiles !== undefined
           : source === "branch-range"
-            ? manifest.commands.mergeBase !== undefined
+            ? manifest.commands.findMergeBase !== undefined
             : true,
       );
 
@@ -66,7 +68,7 @@ export interface PluginReviewInput {
   readonly manifest: VcsPluginManifest;
   /** Shows a broken patch on the plugin's row in Settings. */
   readonly reportError: (operation: string, message: string) => Effect.Effect<void>;
-  /** Prints the patch `diff`, `branchDiff` or `commitDiff` gives for the target. */
+  /** Prints the patch `diff`, `diffBranch` or `diffCommit` gives for the target. */
   readonly readPatch: (
     cwd: string,
     target: PluginPatchTarget,
@@ -80,14 +82,14 @@ export interface PluginReviewInput {
   ) => Effect.Effect<string, GitCommandError>;
   /** A file in the checkout, by its path from the repository root. */
   readonly readCheckoutFile: (cwd: string, path: string) => Effect.Effect<string, GitCommandError>;
-  /** The revision `changedFiles` reports the checkout's changes from. */
+  /** The revision `listChangedFiles` reports the checkout's changes from. */
   readonly checkoutRevision: (cwd: string) => Effect.Effect<string, GitCommandError>;
-  /** `mergeBase`: where the branch left `baseRef`. */
-  readonly mergeBase: (cwd: string, baseRef: string) => Effect.Effect<string, GitCommandError>;
+  /** `findMergeBase`: where the branch left `baseRef`. */
+  readonly findMergeBase: (cwd: string, baseRef: string) => Effect.Effect<string, GitCommandError>;
   readonly listCommits: (
     cwd: string,
     baseRef: string,
-  ) => Effect.Effect<typeof VcsPluginCommitListOutput.Type, GitCommandError>;
+  ) => Effect.Effect<typeof VcsPluginListCommitsOutput.Type, GitCommandError>;
   readonly listRefs: (
     cwd: string,
   ) => Effect.Effect<
@@ -144,19 +146,19 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
 
   // A patch is read and indexed once; a file's request takes its sections from there.
   // Where the branch left its base, for each file the Changes view expands: kept as long as the
-  // branch patch it belongs to, which drops it whenever branchDiff runs again.
+  // branch patch it belongs to, which drops it whenever diffBranch runs again.
   const mergeBases = yield* Cache.makeWith(
     (key: string) => {
       const [cwd, baseRef] = fromMergeBaseKey(key);
-      const detail = `mergeBase printed no revision for ${baseRef}.`;
-      return input.mergeBase(cwd, baseRef).pipe(
+      const detail = `findMergeBase printed no revision for ${baseRef}.`;
+      return input.findMergeBase(cwd, baseRef).pipe(
         Effect.map((revision) => revision.trim()),
         Effect.filterOrElse(
           (revision) => revision !== "",
           () =>
             input
-              .reportError("mergeBase", detail)
-              .pipe(Effect.andThen(Effect.fail(refuse("mergeBase", cwd, detail)))),
+              .reportError("findMergeBase", detail)
+              .pipe(Effect.andThen(Effect.fail(refuse("findMergeBase", cwd, detail)))),
         ),
       );
     },
@@ -283,9 +285,9 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
       const generatedAt = yield* DateTime.now;
       if (request.commitSha !== undefined || request.file?.sourceKind === "commit") {
         if (!request.commitSha || (request.file && request.file.sourceKind !== "commit"))
-          return yield* refuse("commitDiff", cwd, "Selected commit request is invalid.");
+          return yield* refuse("diffCommit", cwd, "Selected commit request is invalid.");
         if (!sources.includes("commit")) return yield* unsupported(cwd, "commit");
-        yield* checkArgument("commitDiff", cwd, "revision", request.commitSha);
+        yield* checkArgument("diffCommit", cwd, "revision", request.commitSha);
         const target = { kind: "commit", revision: request.commitSha } as const;
         const commitSha = request.commitSha;
         // The parent names where the unchanged lines are read; without it they cannot be.
@@ -326,7 +328,7 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
           return yield* readSource(cwd, sourceKind, { kind: "working-tree" }, request);
         const baseRef = request.baseRef ?? (yield* defaultBaseRef(cwd));
         if (baseRef !== null) {
-          yield* checkArgument("branchDiff", cwd, "base branch", baseRef);
+          yield* checkArgument("diffBranch", cwd, "base branch", baseRef);
           const target = { kind: "branch-range", baseRef } as const;
           return yield* readSource(cwd, sourceKind, target, request);
         }
@@ -334,7 +336,7 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
         if (sources.includes("working-tree"))
           return yield* readSource(cwd, sourceKind, { kind: "working-tree" }, request);
         return yield* refuse(
-          "branchDiff",
+          "diffBranch",
           cwd,
           `Choose a base branch: ${manifest.label} marks no branch as the default.`,
         );
@@ -353,7 +355,7 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     if (!sources.includes("commit")) return yield* unsupported(request.cwd, "commit");
     const baseRef = request.baseRef ?? (yield* defaultBaseRef(request.cwd));
     if (baseRef === null) return { commits: [], truncated: false };
-    yield* checkArgument("commitList", request.cwd, "base branch", baseRef);
+    yield* checkArgument("listCommits", request.cwd, "base branch", baseRef);
     const { commits } = yield* input.listCommits(request.cwd, baseRef);
     return {
       commits: commits.slice(0, COMMIT_LIMIT).map((commit) => ({
@@ -419,7 +421,7 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     let revision: string;
     if (baseRef === null) revision = yield* Cache.get(checkoutRevisions, cwd);
     else {
-      yield* checkArgument("mergeBase", cwd, "base branch", baseRef);
+      yield* checkArgument("findMergeBase", cwd, "base branch", baseRef);
       revision = yield* Cache.get(mergeBases, mergeBaseKey(cwd, baseRef));
     }
     const [oldContents, newContents] = yield* Effect.all(

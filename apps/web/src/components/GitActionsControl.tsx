@@ -1107,7 +1107,7 @@ function CheckoutGitActionsControl({
   // A plugin whose commit takes no file list commits every change: no file is left out.
   const offersPartialCommit = vcsAllows(gitStatusForActions, "partialCommit");
   // A plugin with Uncommitted only: its status may carry no line counts, so the view gives them.
-  const changesSourceKind = vcsAllows(gitStatusForActions, "branchDiff")
+  const changesSourceKind = vcsAllows(gitStatusForActions, "diffBranch")
     ? "branch-range"
     : vcsAllows(gitStatusForActions, "workingTreeDiff")
       ? "working-tree"

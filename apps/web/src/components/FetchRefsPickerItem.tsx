@@ -85,12 +85,12 @@ export function useFetchRefsByPrefix(input: {
     if (environmentId === null || cwd === null || !canFetch || ref?.isRemote !== true) return;
     // A pick made before the status arrives is reported too: the server ignores one it has no
     // use for, and a lost one would let the branch be forgotten.
-    if (input.status != null && !vcsAllows(input.status, "refForget")) return;
+    if (input.status != null && !vcsAllows(input.status, "forgetRefs")) return;
     void refPicked({ environmentId, input: { cwd, refName: ref.name } }).then((result) => {
       if (result._tag === "Success") return;
       // Only the plugin's own failure, not one finding the checkout or an older server's.
       const error = squashAtomCommandFailure(result);
-      if (!isGitCommandError(error) || error.command !== "refForget") return;
+      if (!isGitCommandError(error) || error.command !== "forgetRefs") return;
       toastManager.add({
         type: "error",
         title: gt`Could not forget fetched branches`,

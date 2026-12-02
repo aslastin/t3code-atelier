@@ -72,7 +72,7 @@ export function GitConfirmSheet(props: GitConfirmSheetProps) {
   const confirmAction = CONFIRMABLE_ACTIONS.find((action) => action === params.confirmAction);
   const branchName = gitStatus.data?.refName ?? null;
   const includesCommit = confirmAction === "commit_push" || confirmAction === "commit_push_pr";
-  // A VCS plugin without branchCreate cannot move the change to a new branch, and one that
+  // A VCS plugin without createBranch cannot move the change to a new branch, and one that
   // starts a branch only with a commit cannot for a push alone, which needs Git's createRef.
   const offersFeatureBranch =
     vcsAllows(gitStatus.data, "featureBranch") &&

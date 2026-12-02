@@ -408,9 +408,9 @@ export default function DiffPanel({
   const scopeStatusQuery = gitRepository === null ? gitStatusQuery : selectedRepositoryStatusQuery;
   const scopeStatus = scopeStatusQuery.data;
   const offersGitScopes = vcsAllows(scopeStatus, "reviewDiff");
-  const offersBranchScope = vcsAllows(scopeStatus, "branchDiff");
+  const offersBranchScope = vcsAllows(scopeStatus, "diffBranch");
   const offersUncommittedScope = vcsAllows(scopeStatus, "workingTreeDiff");
-  const offersCommitScopes = vcsAllows(scopeStatus, "commitDiff");
+  const offersCommitScopes = vcsAllows(scopeStatus, "diffCommit");
   const turnDiffsOnly = (!isGitRepo && hasRepositoryChanges) || (isGitRepo && !offersGitScopes);
   const diffSelection = resolveOfferedDiffSelection(storedDiffSelection, {
     turnDiffsOnly,
