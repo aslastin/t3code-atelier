@@ -458,7 +458,8 @@ the pull request with `pull_request_read`: its state, draft, head commit and whe
 through a plugin. **Ready** shows for a pull request the lookup prints with `draft:
 true`. **Merge** shows only while the lookup prints `mergeable: true`: when it prints `false`,
 the row shows `mergeBlockedReason`, a few words such as "Required checks have not started",
-instead. Right before merging, T3 Code reads the pull request again with `findByNumber` and
+instead; one longer than 200 characters is cut. `null` in `mergeBlockedReason` or `headSha` reads
+as none. Right before merging, T3 Code reads the pull request again with `findByNumber` and
 refuses to merge a draft or one no longer mergeable. A host that merges later rather than at
 once can keep printing `mergeable: false` with a reason such as "Waiting in the merge queue"
 until it has. An agent's merge names the head commit it expects, which T3 Code compares with

@@ -5,6 +5,7 @@ import { HostPluginFindByBranchOutput, VcsPluginCommitListOutput } from "./plugi
 
 const decodeCommitList = Schema.decodeUnknownExit(VcsPluginCommitListOutput);
 const decodeFound = Schema.decodeUnknownExit(HostPluginFindByBranchOutput);
+const decodeFoundSync = Schema.decodeSync(HostPluginFindByBranchOutput);
 const decodeCommitTime = (time: string) =>
   decodeCommitList({ commits: [{ revision: "r1", subject: "s", time }] })._tag;
 
@@ -30,4 +31,32 @@ it("takes a host's null time as no time, and a time only as ISO 8601", () => {
   expect(decode(null)).toBe("Success");
   expect(decode("2026-11-29T23:26:41.022867Z")).toBe("Success");
   expect(decode("yesterday")).toBe("Failure");
+});
+
+it("takes a host's null head or reason as none, and cuts a long reason with an ellipsis", () => {
+  const decode = (fields: {
+    mergeable: boolean;
+    mergeBlockedReason?: string | null;
+    headSha?: string | null;
+  }) =>
+    decodeFoundSync({
+      number: 1,
+      url: "https://perch.example/review/1",
+      state: "open",
+      ...fields,
+    });
+  expect(decode({ mergeable: true, mergeBlockedReason: null, headSha: null })).toEqual({
+    number: 1,
+    url: "https://perch.example/review/1",
+    state: "open",
+    mergeable: true,
+  });
+  const reason = decode({
+    mergeable: false,
+    mergeBlockedReason: "x".repeat(300),
+  })?.mergeBlockedReason;
+  expect(reason).toBe(`${"x".repeat(199)}…`);
+  expect(decode({ mergeable: false, mergeBlockedReason: "Needs a ship" })?.mergeBlockedReason).toBe(
+    "Needs a ship",
+  );
 });

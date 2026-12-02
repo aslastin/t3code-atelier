@@ -1,4 +1,6 @@
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { IsoDateTime, NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { PullRequestMergeMethod } from "./pullRequest.ts";
@@ -310,6 +312,34 @@ const isIsoDateTime = (time: string) => {
 
 const PluginTime = Schema.String.check(Schema.makeFilter(isIsoDateTime));
 
+/** An optional field a host may print as null, read as absent. */
+const NullAsAbsent = <Value extends Schema.Top>(value: Value) =>
+  Schema.optionalKey(Schema.NullOr(value)).pipe(
+    Schema.decodeTo(
+      Schema.optionalKey(Schema.toType(value)),
+      SchemaTransformation.transformOptional<Value["Type"], Value["Type"] | null>({
+        decode: Option.filter((raw): raw is Value["Type"] => raw !== null),
+        encode: (raw) => raw,
+      }),
+    ),
+  );
+
+const REASON_MAX_LENGTH = 200;
+
+/** A longer reason is cut, ending in an ellipsis, instead of failing the whole read. */
+const PluginReason = Schema.String.pipe(
+  Schema.decodeTo(
+    Schema.String.check(Schema.isMaxLength(REASON_MAX_LENGTH)),
+    SchemaTransformation.transform({
+      decode: (reason) =>
+        reason.length <= REASON_MAX_LENGTH
+          ? reason
+          : `${reason.slice(0, REASON_MAX_LENGTH - 1).replace(/[\uD800-\uDBFF]$/, "")}…`,
+      encode: (reason) => reason,
+    }),
+  ),
+);
+
 /** What `findByBranch` and `findByNumber` print. */
 export const HostPluginFindByBranchOutput = Schema.NullOr(
   Schema.Struct({
@@ -338,9 +368,9 @@ export const HostPluginFindByBranchOutput = Schema.NullOr(
     /** Whether the host would merge it now. Without it, T3 Code offers no merge. */
     mergeable: Schema.optionalKey(Schema.Boolean),
     /** Why it cannot be merged now, in a few words, when `mergeable` is false. */
-    mergeBlockedReason: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+    mergeBlockedReason: NullAsAbsent(PluginReason),
     /** The commit at the head of the change request, which an agent's merge is checked against. */
-    headSha: Schema.optionalKey(TrimmedNonEmptyString),
+    headSha: NullAsAbsent(TrimmedNonEmptyString),
   }),
 );
 export type HostPluginFindByBranchOutput = typeof HostPluginFindByBranchOutput.Type;
