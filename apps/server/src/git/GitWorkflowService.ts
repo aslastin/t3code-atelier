@@ -450,7 +450,7 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
             return yield* new GitCommandError({
               vcs: handle.kind,
               operation: `${handle.kind}.featureBranch`,
-              command: "branchCreate",
+              command: "createBranch",
               cwd,
               detail: "Cannot create a feature branch because there are no changes to commit.",
             });
@@ -1005,7 +1005,7 @@ export const make = Effect.gen(function* () {
               allowNonZeroExit: true,
             })
             .pipe(Effect.map((result) => result.exitCode === 0)),
-        // A driver cannot resolve arbitrary revisions; its worktreeCreate reports a bad base.
+        // A driver cannot resolve arbitrary revisions; its createWorktree reports a bad base.
         (ops) => {
           const branch = /^refs\/heads\/(.+)$/.exec(input.refName)?.[1];
           const remoteBranch = /^refs\/remotes\/(.+)$/.exec(input.refName)?.[1];
@@ -1323,7 +1323,7 @@ export const make = Effect.gen(function* () {
           "GitWorkflowService.resolveWorktreeBaseRemote",
           input.cwd,
           () => git.resolveWorktreeBaseRemote(input),
-          // A driver's worktreeCreate starts from the base it is given; only a plugin with
+          // A driver's createWorktree starts from the base it is given; only a plugin with
           // `fetchBase` has something to fetch first.
           (ops) =>
             Effect.succeed(

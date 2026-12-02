@@ -16,8 +16,8 @@ export type VcsCapability =
   | "worktree"
   | "reviewDiff"
   | "workingTreeDiff"
-  | "branchDiff"
-  | "commitDiff"
+  | "diffBranch"
+  | "diffCommit"
   | "featureBranch"
   | "publish"
   | "pull"
@@ -25,7 +25,7 @@ export type VcsCapability =
   | "partialCommit"
   | "startFromRemote"
   | "fetchRefs"
-  | "refForget";
+  | "forgetRefs";
 
 type CapabilityStatus = Pick<VcsStatusLocalResult, "capabilities"> | null | undefined;
 type Capabilities = NonNullable<VcsStatusLocalResult["capabilities"]>;
@@ -38,7 +38,7 @@ const offersReviewSource = (
 export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): boolean {
   const capabilities = status?.capabilities;
   // Git fetches every remote branch in the background, so only a plugin fetches by prefix.
-  if (capabilities === undefined) return capability !== "fetchRefs" && capability !== "refForget";
+  if (capabilities === undefined) return capability !== "fetchRefs" && capability !== "forgetRefs";
   switch (capability) {
     case "commit":
       return capabilities.supportsCommit;
@@ -61,9 +61,9 @@ export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): 
       return capabilities.supportsReviewDiff || (capabilities.reviewSources?.length ?? 0) > 0;
     case "workingTreeDiff":
       return offersReviewSource(capabilities, "working-tree");
-    case "branchDiff":
+    case "diffBranch":
       return offersReviewSource(capabilities, "branch-range");
-    case "commitDiff":
+    case "diffCommit":
       return offersReviewSource(capabilities, "commit");
     // "Commit on a new branch": Git, or a plugin that can start a branch from the checkout.
     case "featureBranch":
@@ -80,7 +80,7 @@ export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): 
     case "fetchRefs":
       return capabilities.supportsFetchRefs === true;
     // The plugin forgets what a fetch by prefix brought once the user picks one of its branches.
-    case "refForget":
+    case "forgetRefs":
       return capabilities.supportsRefForget === true;
     // A plugin whose commit takes no file list commits every change.
     case "partialCommit":

@@ -890,8 +890,8 @@ const make = Effect.gen(function* () {
             // Recovery checks the branch is still there before checking it out again.
             recreatesWorktrees:
               supportsWorktrees(manifest) &&
-              manifest.commands.worktreeAttach !== undefined &&
-              manifest.commands.refList !== undefined,
+              manifest.commands.attachWorktree !== undefined &&
+              manifest.commands.listRefs !== undefined,
           };
       }
       return undefined;

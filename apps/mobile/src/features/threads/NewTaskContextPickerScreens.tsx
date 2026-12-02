@@ -318,7 +318,7 @@ export function NewTaskBranchPickerRouteScreen() {
         if (picked._tag === "Success") return;
         // Only the plugin's own failure, not one finding the checkout or an older server's.
         const error = squashAtomCommandFailure(picked);
-        if (!isGitCommandError(error) || error.command !== "refForget") return;
+        if (!isGitCommandError(error) || error.command !== "forgetRefs") return;
         Dialog.alert(
           gt("Could not forget fetched branches"),
           errorDisplayMessage(error, m) ?? error.detail,

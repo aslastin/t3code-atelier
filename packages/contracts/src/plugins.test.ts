@@ -1,13 +1,13 @@
 import { expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
-import { HostPluginFindByBranchOutput, VcsPluginCommitListOutput } from "./plugins.ts";
+import { HostPluginFindByBranchOutput, VcsPluginListCommitsOutput } from "./plugins.ts";
 
-const decodeCommitList = Schema.decodeUnknownExit(VcsPluginCommitListOutput);
+const decodeListCommits = Schema.decodeUnknownExit(VcsPluginListCommitsOutput);
 const decodeFound = Schema.decodeUnknownExit(HostPluginFindByBranchOutput);
 const decodeFoundSync = Schema.decodeSync(HostPluginFindByBranchOutput);
 const decodeCommitTime = (time: string) =>
-  decodeCommitList({ commits: [{ revision: "r1", subject: "s", time }] })._tag;
+  decodeListCommits({ commits: [{ revision: "r1", subject: "s", time }] })._tag;
 
 it("takes a commit time only as an ISO 8601 date and time that exists", () => {
   expect(decodeCommitTime("2026-11-16T08:10:04-05:00")).toBe("Success");

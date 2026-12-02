@@ -4,9 +4,9 @@ import * as NodeOS from "node:os";
 
 import {
   VcsCheckpointStorageError,
-  VcsPluginChangedFilesOutput,
+  VcsPluginListChangedFilesOutput,
   VcsPluginOutputError,
-  VcsPluginRevisionFilesOutput,
+  VcsPluginListRevisionFilesOutput,
   VcsUnsupportedOperationError,
   type CheckpointRef,
   type ReviewDiffChangeType,
@@ -87,7 +87,7 @@ interface ChangedFile {
   readonly symlink?: boolean;
 }
 
-type RevisionFile = VcsPluginRevisionFilesOutput["files"][number];
+type RevisionFile = VcsPluginListRevisionFilesOutput["files"][number];
 
 /** The folders around `file`, nearest first. */
 const ancestors = (file: string) => {
@@ -115,7 +115,7 @@ const RecordRow = Schema.Struct({
   baseRevision: Schema.NullOr(Schema.String),
   filesJson: Schema.NullOr(Schema.String),
 });
-const FilesJson = Schema.fromJsonString(VcsPluginChangedFilesOutput.fields.files);
+const FilesJson = Schema.fromJsonString(VcsPluginListChangedFilesOutput.fields.files);
 const decodeRecordRow = Schema.decodeUnknownEffect(RecordRow);
 const decodeFiles = Schema.decodeEffect(FilesJson);
 const encodeFiles = Schema.encodeEffect(FilesJson);
@@ -341,12 +341,12 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       Effect.map((out) => out.split("\0").filter((entry) => entry.length > 0)),
     );
 
-  const changedFiles = Effect.fn("pluginCheckpoints.changedFiles")(function* (
+  const listChangedFiles = Effect.fn("pluginCheckpoints.listChangedFiles")(function* (
     location: Location,
     cwd: string,
     excludes: ReadonlyArray<string>,
   ) {
-    const output = yield* runner.runJson("changedFiles", VcsPluginChangedFilesOutput, {
+    const output = yield* runner.runJson("listChangedFiles", VcsPluginListChangedFilesOutput, {
       cwd,
       values: { repositoryRoot: location.root },
       timeoutMs: CHECKPOINT_TIMEOUT_MS,
@@ -355,7 +355,7 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     const outside = output.files.find((file) => !isRepositoryPath(file.path));
     if (outside)
       return yield* new VcsPluginOutputError({
-        operation: "changedFiles",
+        operation: "listChangedFiles",
         kind,
         detail: `"${outside.path}" is not a repository-relative path.`,
       });
@@ -527,7 +527,7 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
   // The patch is the command's whole stdout.
   const nativeDiff = (location: Location, cwd: string, from: string, to: string) =>
     runner
-      .run("checkpointDiff", {
+      .run("diffCheckpoints", {
         cwd,
         values: { repositoryRoot: location.root, fromRevision: from, toRevision: to },
         timeoutMs: CHECKPOINT_TIMEOUT_MS,
@@ -556,16 +556,16 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
           "A native snapshot covers the whole repository, not only the project's folder.",
         );
       // The revision is the command's stdout, trimmed.
-      const revision = (yield* runner.run("checkpointCapture", {
+      const revision = (yield* runner.run("captureCheckpoint", {
         cwd,
         values: { repositoryRoot: location.root },
         timeoutMs: CHECKPOINT_TIMEOUT_MS,
       })).stdout.trim();
       if (revision === "")
         return yield* new VcsPluginOutputError({
-          operation: "checkpointCapture",
+          operation: "captureCheckpoint",
           kind,
-          detail: "checkpointCapture printed no revision.",
+          detail: "captureCheckpoint printed no revision.",
         });
       // Some stores hand out snapshots that cannot be read back; only a readable one counts.
       yield* nativeDiff(location, cwd, revision, revision);
@@ -577,7 +577,7 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
       checkpointRef: CheckpointRef,
       excludes: ReadonlyArray<string>,
     ) {
-      const changes = yield* changedFiles(location, cwd, excludes);
+      const changes = yield* listChangedFiles(location, cwd, excludes);
       // Deletions are recorded, never read; a listed file that is gone counts as one.
       const files: ChangedFile[] = [];
       for (const file of yield* ownFiles(location, changes.files)) {
@@ -861,13 +861,13 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
   });
 
   /** Files that differ between two revisions, repository-relative. */
-  const revisionFiles = Effect.fn("pluginCheckpoints.revisionFiles")(function* (
+  const listRevisionFiles = Effect.fn("pluginCheckpoints.listRevisionFiles")(function* (
     location: Location,
     cwd: string,
     fromRevision: string,
     toRevision: string,
   ) {
-    const output = yield* runner.runJson("revisionFiles", VcsPluginRevisionFilesOutput, {
+    const output = yield* runner.runJson("listRevisionFiles", VcsPluginListRevisionFilesOutput, {
       cwd,
       values: { repositoryRoot: location.root, fromRevision, toRevision },
       timeoutMs: CHECKPOINT_TIMEOUT_MS,
@@ -876,7 +876,7 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     const outside = output.files.find((file) => !isRepositoryPath(file.path));
     if (outside)
       return yield* new VcsPluginOutputError({
-        operation: "revisionFiles",
+        operation: "listRevisionFiles",
         kind,
         detail: `"${outside.path}" is not a repository-relative path.`,
       });
@@ -1002,11 +1002,14 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     let between: ReadonlyArray<RevisionFile> = [];
     if (from.baseRevision !== to.baseRevision) {
       const moved = `The ${runner.label} revision changed between these checkpoints`;
-      if (!runner.has("revisionFiles"))
+      if (!runner.has("listRevisionFiles"))
         return yield* unsupported("diffCheckpoints", `${moved}, so they cannot be compared.`);
-      const listed = yield* revisionFiles(location, cwd, from.baseRevision!, to.baseRevision!).pipe(
-        Effect.result,
-      );
+      const listed = yield* listRevisionFiles(
+        location,
+        cwd,
+        from.baseRevision!,
+        to.baseRevision!,
+      ).pipe(Effect.result);
       if (listed._tag === "Failure") {
         if (listed.failure._tag === "VcsProcessOutputLimitError")
           return yield* unsupported(
@@ -1478,7 +1481,7 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     target: CheckpointRecord,
     excludes: ReadonlyArray<string>,
   ) {
-    const current = yield* changedFiles(location, cwd, excludes);
+    const current = yield* listChangedFiles(location, cwd, excludes);
     const kept = (file: string) => inScope(file, location.scope, excludes);
     // As Git restores a commit's files onto any HEAD: what the revision move changed goes back
     // too, pulled files included, and the commits stay.
@@ -1486,8 +1489,8 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
     if (current.revision !== target.baseRevision) {
       const moved = `The ${runner.label} revision changed since this checkpoint`;
       const refused = { problem: `${moved}, so its files cannot be restored.` } as const;
-      if (!runner.has("revisionFiles")) return refused;
-      const listed = yield* revisionFiles(
+      if (!runner.has("listRevisionFiles")) return refused;
+      const listed = yield* listRevisionFiles(
         location,
         cwd,
         target.baseRevision!,
@@ -1807,7 +1810,7 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
           "restoreCheckpoint",
           "A native snapshot covers the whole repository, not only the project's folder.",
         );
-      yield* runner.run("checkpointRestore", {
+      yield* runner.run("restoreCheckpoint", {
         cwd: input.cwd,
         values: { repositoryRoot: location.root, revision: target.revision },
         timeoutMs: CHECKPOINT_TIMEOUT_MS,
@@ -1982,9 +1985,9 @@ export const makePluginCheckpoints = Effect.fn("pluginCheckpoints.make")(functio
           );
           // A failed deletion leaves the snapshot to the plugin: a record kept for a retry would
           // read as a checkpoint still there, such as an earlier rewind's.
-          if (shared.length === 0 && !gone && runner.has("checkpointDelete"))
+          if (shared.length === 0 && !gone && runner.has("deleteCheckpoint"))
             yield* runner
-              .run("checkpointDelete", {
+              .run("deleteCheckpoint", {
                 cwd: input.cwd,
                 values: { repositoryRoot: location.root, revision: record.revision },
               })
