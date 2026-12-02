@@ -752,7 +752,7 @@ describe("VcsStatusBroadcaster", () => {
         { cwd: "/repo", refName: "union" },
       ]);
 
-      // No branch tells a removed folder from one made again; a folder made again is read again.
+      // No branch tells a removed folder from one made again or from a plain one: each is read again.
       const fileSystem = yield* FileSystem.FileSystem;
       const parent = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-gone-" });
       const gone = `${yield* fileSystem.realPath(parent)}/wt`;
@@ -767,6 +767,19 @@ describe("VcsStatusBroadcaster", () => {
       assert.deepStrictEqual(recreated[0], {
         _tag: "snapshot",
         local: nonRepository,
+        remote: null,
+      });
+      // A removed detached worktree.
+      state.currentLocalStatus = { ...baseLocalStatus, refName: null };
+      yield* broadcaster.refreshLocalStatus(gone);
+      yield* fileSystem.remove(gone, { recursive: true });
+      state.currentLocalStatus = { ...nonRepository, nonRepositoryReason: "folderMissing" };
+      const removed = yield* broadcaster
+        .streamStatus({ cwd: gone, includeRemote: false })
+        .pipe(Stream.take(1), Stream.runCollect);
+      assert.deepStrictEqual(removed[0], {
+        _tag: "snapshot",
+        local: state.currentLocalStatus,
         remote: null,
       });
     }).pipe(Effect.provide(layerTestFor(state)));

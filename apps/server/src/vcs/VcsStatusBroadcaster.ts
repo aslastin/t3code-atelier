@@ -477,10 +477,10 @@ export const make = Effect.gen(function* () {
     function* (cwd: string) {
       const cached = yield* getCachedStatus(cwd);
       if (cached?.local) {
-        // Atelier fork: a missing folder and a plain one share a null branch; a non-repository
-        // stays cached only while the folder is still gone, or still there.
+        // Atelier fork: a removed folder, a plain one and a detached checkout share a null branch;
+        // such a status stays cached only while its folder is still gone, or still there.
         const folderStillAsCached =
-          cached.local.value.isRepo ||
+          cached.local.value.refName !== null ||
           (cached.local.value.nonRepositoryReason === "folderMissing") ===
             !(yield* fs.exists(cwd).pipe(Effect.orElseSucceed(() => true)));
         if (
