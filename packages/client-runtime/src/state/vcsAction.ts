@@ -23,12 +23,7 @@ import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import * as Persistence from "../platform/persistence.ts";
 import { runStreamGuarded, RpcPermissionGuard } from "../rpc/client.ts";
-import {
-  createRuntimeCommand,
-  runStreamInEnvironment,
-  type AtomCommand,
-  type AtomCommandResult,
-} from "./runtime.ts";
+import { createRuntimeCommand, runStreamInEnvironment, type AtomCommandResult } from "./runtime.ts";
 import { createCommandPermissions } from "./commandPermissions.ts";
 import { vcsCommandScheduler } from "./vcsCommandScheduler.ts";
 import { invalidateCachedVcsRefs } from "./vcsRefInvalidation.ts";
@@ -478,32 +473,21 @@ export function applyVcsActionProgressEvent(
 export function createVcsActionManager<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | Persistence.EnvironmentCacheStore | R, E>,
 ) {
-  const runStackedActionCommands = new Map<
-    string,
-    AtomCommand<RunVcsStackedActionInput, GitRunStackedActionResult, unknown>
-  >();
-  const getRunStackedActionCommand = (requestedTarget: VcsActionTarget) => {
-    const targetKey = getVcsActionTargetKey(requestedTarget);
-    const commandKey =
-      targetKey ??
-      JSON.stringify([
-        "vcs-action-target:unavailable",
-        requestedTarget.environmentId,
-        requestedTarget.cwd,
-      ]);
-    const existing = runStackedActionCommands.get(commandKey);
-    if (existing !== undefined) {
-      return existing;
-    }
+  const makeRunStackedActionCommand = (
+    requestedTarget: VcsActionTarget,
+    targetKey: string | null,
+    commandKey: string,
+  ) => {
     const target = targetKey === null ? null : parseVcsActionTargetKey(targetKey);
     const stateAtom = targetKey === null ? EMPTY_VCS_ACTION_ATOM : vcsActionStateAtom(targetKey);
-    const command = createRuntimeCommand<
-      EnvironmentRegistry | Persistence.EnvironmentCacheStore | R,
-      E,
-      RunVcsStackedActionInput,
-      GitRunStackedActionResult,
-      unknown
-    >(runtime, {
+    const beginOwnedState = (registry: AtomRegistry.AtomRegistry, actionId: string) => {
+      if (registry.get(stateAtom).actionId === actionId) return;
+      registry.set(
+        stateAtom,
+        beginVcsActionState({ operation: "run_change_request", label: RUN_ACTION_LABEL, actionId }),
+      );
+    };
+    const queued = createRuntimeCommand(runtime, {
       label: `vcs-action:run-stacked:${commandKey}`,
       scheduler: vcsCommandScheduler,
       concurrency: { mode: "serial", key: () => commandKey },
@@ -519,14 +503,7 @@ export function createVcsActionManager<R, E>(
           });
         }
         const transportActionId = createVcsActionTransportId(target, input.actionId);
-        registry.set(
-          stateAtom,
-          beginVcsActionState({
-            operation: "run_change_request",
-            label: RUN_ACTION_LABEL,
-            actionId: input.actionId,
-          }),
-        );
+        beginOwnedState(registry, input.actionId);
 
         const rpcInput: GitRunStackedActionInput = {
           actionId: transportActionId,
@@ -538,12 +515,6 @@ export function createVcsActionManager<R, E>(
           ...(input.threadId !== undefined ? { threadId: input.threadId } : {}),
           ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
         };
-        const clearOwnedState = Effect.sync(() => {
-          const current = registry.get(stateAtom);
-          if (current.actionId === input.actionId) {
-            registry.set(stateAtom, EMPTY_VCS_ACTION_STATE);
-          }
-        });
         return yield* consumeVcsActionProgress(
           runStreamInEnvironment(
             target.environmentId,
@@ -574,22 +545,62 @@ export function createVcsActionManager<R, E>(
               createCommandPermissions(runtime, method).authorize(registry, id, payload),
           }),
           Effect.ensuring(invalidateCachedVcsRefs(registry, target)),
-          Effect.tap(() => clearOwnedState),
-          Effect.tapError((error) =>
-            Effect.sync(() => {
-              const current = registry.get(stateAtom);
-              if (current.actionId === input.actionId && current.isRunning) {
-                registry.set(
-                  stateAtom,
-                  failVcsActionState("run_change_request", input.actionId, error),
-                );
-              }
-            }),
-          ),
-          Effect.onInterrupt(() => clearOwnedState),
         );
       }),
     });
+    const command: typeof queued =
+      target === null
+        ? queued
+        : {
+            label: queued.label,
+            // Shows the action from the click, while it waits behind status refreshes in the lane.
+            run: (registry, input) =>
+              Effect.suspend(() => {
+                if (!registry.get(stateAtom).isRunning) {
+                  beginOwnedState(registry, input.actionId);
+                }
+                const clearOwnedState = Effect.sync(() => {
+                  if (registry.get(stateAtom).actionId === input.actionId) {
+                    registry.set(stateAtom, EMPTY_VCS_ACTION_STATE);
+                  }
+                });
+                return queued.run(registry, input).pipe(
+                  Effect.tap(() => clearOwnedState),
+                  Effect.tapError((error) =>
+                    Effect.sync(() => {
+                      const current = registry.get(stateAtom);
+                      if (current.actionId === input.actionId && current.isRunning) {
+                        registry.set(
+                          stateAtom,
+                          failVcsActionState("run_change_request", input.actionId, error),
+                        );
+                      }
+                    }),
+                  ),
+                  Effect.onInterrupt(() => clearOwnedState),
+                );
+              }),
+          };
+    return command;
+  };
+  const runStackedActionCommands = new Map<
+    string,
+    ReturnType<typeof makeRunStackedActionCommand>
+  >();
+  const getRunStackedActionCommand = (requestedTarget: VcsActionTarget) => {
+    const targetKey = getVcsActionTargetKey(requestedTarget);
+    const commandKey =
+      targetKey ??
+      JSON.stringify([
+        "vcs-action-target:unavailable",
+        requestedTarget.environmentId,
+        requestedTarget.cwd,
+      ]);
+    const existing = runStackedActionCommands.get(commandKey);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const command = makeRunStackedActionCommand(requestedTarget, targetKey, commandKey);
     runStackedActionCommands.set(commandKey, command);
     return command;
   };
