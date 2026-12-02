@@ -89,7 +89,7 @@ describe("RefName", () => {
   });
 
   it("drops the folder fit's slide when the kept path takes the whole folder", async () => {
-    const name = "origin/users/alice/feature-search-improvements";
+    const name = "origin/users/alice-of-the-search-team/feature-search-improvements";
     const row = (query: string) => (
       <div style={{ width: 220 }}>
         <RefName name={name} remoteName="origin" query={query} collapse />
@@ -104,7 +104,7 @@ describe("RefName", () => {
 
     await screen.rerender(row("users/a"));
     expect(screen.container.querySelector("[data-kept] > span:last-child")?.textContent).toBe(
-      "…/alice",
+      "…/alice-of-the-search-team",
     );
     expect(tail().style.translate).toBe("");
   });
@@ -124,6 +124,33 @@ describe("RefName", () => {
     await screen.rerender(row("nova"));
     expect(screen.container.querySelector("[data-kept]")).toBeNull();
     expect(wrapper().style.translate).toBe("");
+  });
+
+  it("gives the folder room after a collapse or beside a leaf cut either way", async () => {
+    const long = "origin/users/aslastin/DIRECT-140265-EnableBannersUnreachableUrlJob-tests";
+    const short = "origin/users/aslastin/fix-login-redirect";
+    await using screen = await render(
+      <div style={{ width: 240 }}>
+        <RefName name={long} remoteName="origin" />
+        <RefName name={short} remoteName="origin" query="users/" collapse />
+        <RefName name={short} remoteName="origin" />
+      </div>,
+    );
+    const [cutLeaf, collapsed, plain] = [
+      ...screen.container.firstElementChild!.children,
+    ] as HTMLElement[];
+    const folderOf = (root: HTMLElement) => root.lastElementChild!.firstElementChild as HTMLElement;
+
+    // The widened folder refits after the relayout, so wait for its final state.
+    await vi.waitFor(() => {
+      expect(cutLeaf!.querySelector("[data-wide]")).not.toBeNull();
+      expect(folderOf(cutLeaf!).clientWidth).toBeGreaterThan(48);
+      expect(folderOf(collapsed!).hasAttribute("data-overflow")).toBe(false);
+    });
+    expect(folderOf(collapsed!).textContent).toBe("…/aslastin");
+    // A leaf that fits beside the folder's 1rem keeps the row as before.
+    expect(plain!.querySelector("[data-wide]")).toBeNull();
+    expect(plain!.lastElementChild!.lastElementChild!.querySelector("[data-overflow]")).toBeNull();
   });
 
   it("collapses the folders the search typed, so the rows line up", async () => {
