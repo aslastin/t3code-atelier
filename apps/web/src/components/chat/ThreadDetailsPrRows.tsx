@@ -38,7 +38,6 @@ import { ThreadDetailsPrRow } from "./ThreadDetailsPrRow";
 
 function ThreadDetailsPrLinkRow({
   environmentId,
-  preferredProject,
   link,
   onOpen,
   onActed,
@@ -46,8 +45,6 @@ function ThreadDetailsPrLinkRow({
   composerTarget,
 }: {
   environmentId: EnvironmentId;
-  /** The current row's project, which wins when it holds this link's repository too. */
-  preferredProject: EnvironmentProject | null;
   link: ThreadPullRequestLink;
   onOpen: (event: ReactMouseEvent<HTMLElement>) => void;
   onActed?: (() => void) | undefined;
@@ -60,12 +57,10 @@ function ThreadDetailsPrLinkRow({
   const project =
     parsed === undefined
       ? null
-      : preferredProject !== null && findProjectForChangeRequest([preferredProject], parsed)
-        ? preferredProject
-        : (findProjectOnChangeRequestHost(
-            projects.filter((candidate) => candidate.environmentId === environmentId),
-            parsed,
-          ) ?? null);
+      : (findProjectOnChangeRequestHost(
+          projects.filter((candidate) => candidate.environmentId === environmentId),
+          parsed,
+        ) ?? null);
   const linked = linkedPullRequestSnapshotStatus(link);
   const pr = linked?.pr ?? null;
   return (
@@ -133,7 +128,6 @@ function ThreadDetailsPrRows({
             <ThreadDetailsPrLinkRow
               key={threadPullRequestKeyOf(link)}
               environmentId={row.environmentId}
-              preferredProject={row.project}
               link={link}
               onOpen={(event) => onOpenLink(event, link.url)}
               onActed={row.onActed}
