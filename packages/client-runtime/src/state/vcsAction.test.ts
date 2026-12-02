@@ -14,9 +14,11 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Scheduler from "effect/Scheduler";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
@@ -164,13 +166,40 @@ function stackedActionRuntime(
 const queuedActionLane = Effect.gen(function* () {
   const targetKey = { environmentId, cwd };
   const rpcInputs = new Array<GitRunStackedActionInput>();
+  const finishGates = new Map<
+    string,
+    { entered: Deferred.Deferred<void>; finish: Deferred.Deferred<void> }
+  >();
   const client = {
-    [WS_METHODS.gitRunStackedAction]: (input: GitRunStackedActionInput) => (
-      rpcInputs.push(input),
-      Stream.make(
-        progress({ kind: "action_finished", actionId: input.actionId, cwd, action, result }),
-      )
-    ),
+    [WS_METHODS.gitRunStackedAction]: (input: GitRunStackedActionInput) => {
+      rpcInputs.push(input);
+      const gate = finishGates.get(input.actionId);
+      return Stream.make(
+        progress({
+          kind: "phase_started",
+          actionId: input.actionId,
+          cwd,
+          action,
+          phase: "commit",
+          label: "Committing...",
+        }),
+      ).pipe(
+        Stream.concat(
+          gate === undefined
+            ? Stream.empty
+            : Stream.fromEffect(
+                Deferred.succeed(gate.entered, undefined).pipe(
+                  Effect.andThen(Deferred.await(gate.finish)),
+                ),
+              ).pipe(Stream.drain),
+        ),
+        Stream.concat(
+          Stream.make(
+            progress({ kind: "action_finished", actionId: input.actionId, cwd, action, result }),
+          ),
+        ),
+      );
+    },
   } as unknown as WsRpcProtocolClient;
   const manager = createVcsActionManager(yield* stackedActionRuntime(client));
   const registry = yield* Effect.acquireRelease(Effect.sync(AtomRegistry.make), (registry) =>
@@ -193,6 +222,21 @@ const queuedActionLane = Effect.gen(function* () {
       return Deferred.succeed(release, undefined);
     }),
     drain: schedule(Effect.void),
+    // The action's RPC stops after its first phase until released; resolves once it got there.
+    holdFinish: (id: string) =>
+      Effect.gen(function* () {
+        const gate = {
+          entered: yield* Deferred.make<void>(),
+          finish: yield* Deferred.make<void>(),
+        };
+        finishGates.set(createVcsActionTransportId(targetKey, id), gate);
+        return {
+          entered: Deferred.await(gate.entered),
+          release: Deferred.succeed(gate.finish, undefined),
+        };
+      }),
+    run: (id: string) =>
+      manager.runStackedAction(targetKey).run(registry, { actionId: id, action }),
     start: (id: string) =>
       manager
         .runStackedAction(targetKey)
@@ -679,6 +723,30 @@ describe("vcsActionState", () => {
       expect(yield* Fiber.join(newer)).toEqual(result);
       expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
 
+      const releaseRetries = yield* lane.holdStatus;
+      const firstTry = yield* lane.start("retry");
+      const secondTry = yield* lane.start("retry");
+      yield* Fiber.interrupt(firstTry);
+      expect(lane.state()).toMatchObject({ isRunning: true, actionId: "retry" });
+      yield* releaseRetries;
+      expect(yield* Fiber.join(secondTry)).toEqual(result);
+      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
+
+      const commit = yield* lane.holdFinish("running");
+      const running = yield* lane.start("running");
+      yield* commit.entered;
+      const cancelled = yield* lane.start("cancelled");
+      expect(lane.state()).toMatchObject({ isRunning: true, actionId: "cancelled" });
+      yield* Fiber.interrupt(cancelled);
+      expect(lane.state()).toMatchObject({
+        isRunning: true,
+        actionId: "running",
+        currentLabel: "Committing...",
+      });
+      yield* commit.release;
+      expect(yield* Fiber.join(running)).toEqual(result);
+      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
+
       const releaseLane = yield* lane.holdStatus;
       const first = yield* lane.start("first");
       const releaseBetween = yield* lane.holdStatus;
@@ -689,6 +757,25 @@ describe("vcsActionState", () => {
       yield* releaseBetween;
       expect(yield* Fiber.join(second)).toEqual(result);
       expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
+    }),
+  );
+
+  it.effect("settles the progress when the action is interrupted right after it shows", () =>
+    Effect.gen(function* () {
+      const lane = yield* queuedActionLane;
+      const releaseLane = yield* lane.holdStatus;
+      // Yielding after every step lets the interrupt land between showing the progress and queueing.
+      const fiber = yield* lane
+        .run("interrupted")
+        .pipe(
+          Effect.forkChild({ startImmediately: true }),
+          Effect.provideService(Scheduler.MaxOpsBeforeYield, 1),
+        );
+      yield* Fiber.interrupt(fiber);
+      const exit = yield* Fiber.await(fiber);
+      expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true);
+      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
+      yield* releaseLane;
     }),
   );
 
