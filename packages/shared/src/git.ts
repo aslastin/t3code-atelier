@@ -414,6 +414,7 @@ export function toRemoteStatusPart(status: VcsStatusResult): VcsStatusRemoteResu
 export function toLocalStatusPart(status: VcsStatusResult): VcsStatusLocalResult {
   return {
     isRepo: status.isRepo,
+    ...(status.nonRepositoryReason ? { nonRepositoryReason: status.nonRepositoryReason } : {}),
     ...(status.capabilities && { capabilities: status.capabilities }),
     ...(status.sourceControlProvider
       ? { sourceControlProvider: status.sourceControlProvider }

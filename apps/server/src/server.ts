@@ -533,6 +533,8 @@ const layerGitWorkflow = GitWorkflowService.layer.pipe(
   Layer.provideMerge(layerGit),
   // Atelier fork: what VCS plugin fetches by prefix brought in, forgotten once nobody needs it.
   Layer.provideMerge(PluginRefBatches.layer),
+  // Atelier fork: installed plugins' markers tell a plugin checkout from a plain folder.
+  Layer.provide(layerPlugins),
 );
 
 const layerSourceControlRepositoryService = SourceControlRepositoryService.layer.pipe(
@@ -560,7 +562,12 @@ const layerReview = ReviewService.layer.pipe(
 const layerVcs = Layer.empty.pipe(
   Layer.provideMerge(VcsProjectConfig.layer),
   Layer.provideMerge(layerVcsDriverRegistry),
-  Layer.provideMerge(VcsProvisioningService.layer.pipe(Layer.provide(layerVcsDriverRegistry))),
+  Layer.provideMerge(
+    VcsProvisioningService.layer.pipe(
+      Layer.provide(layerVcsDriverRegistry),
+      Layer.provide(layerPlugins),
+    ),
+  ),
   Layer.provideMerge(layerGitWorkflow),
   Layer.provideMerge(layerReview),
   Layer.provideMerge(layerSourceControlRepositoryService),

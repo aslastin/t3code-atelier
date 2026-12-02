@@ -32,6 +32,7 @@ export function menuItemIconName(
 export function statusSummary(
   gitStatus: {
     readonly isRepo?: boolean;
+    readonly nonRepositoryReason?: string;
     readonly hasWorkingTreeChanges?: boolean;
     readonly workingTree?: { readonly files: readonly { readonly path: string }[] };
     readonly aheadCount?: number;
@@ -43,6 +44,10 @@ export function statusSummary(
 ): string {
   if (!gitStatus) {
     return resolve(msg("Loading branch status\u2026"));
+  }
+
+  if (gitStatus.nonRepositoryReason === "folderMissing") {
+    return resolve(msg("This folder no longer exists"));
   }
 
   if (!gitStatus.isRepo) {

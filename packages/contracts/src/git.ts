@@ -252,6 +252,11 @@ const VcsStatusChangeRequest = Schema.Struct({
 const VcsStatusLocalShape = {
   capabilities: Schema.optional(VcsDriverCapabilities),
   isRepo: Schema.Boolean,
+  /**
+   * Atelier fork: why a folder that is no repository must not get one: it is gone, or an
+   * installed VCS plugin owns it but cannot read it now.
+   */
+  nonRepositoryReason: Schema.optionalKey(Schema.Literals(["folderMissing", "pluginCheckout"])),
   sourceControlProvider: Schema.optional(SourceControlProviderInfo),
   hasPrimaryRemote: Schema.Boolean,
   isDefaultRef: Schema.Boolean,
