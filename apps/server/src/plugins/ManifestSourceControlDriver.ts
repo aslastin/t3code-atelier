@@ -188,7 +188,12 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
           provider: kind,
           operation,
           cwd,
-          detail: cause._tag === "VcsUnsupportedOperationError" ? cause.detail : cause.message,
+          // A failed command's reason is its last stderr line, as the plugin guide promises; the
+          // script path and exit code stay in the cause.
+          detail:
+            cause._tag === "VcsUnsupportedOperationError" || cause._tag === "VcsProcessExitError"
+              ? cause.detail
+              : cause.message,
           cause,
         });
     const failedBody = (cwd: string) => (cause: unknown) =>

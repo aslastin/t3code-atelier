@@ -681,6 +681,13 @@ switch (command) {
       process.stderr.write("perch: it cannot be merged\n");
       process.exit(1);
     }
+    // A file named push-on-merge has a push land after T3 Code's read, once.
+    const pushed = path.join(dir, "push-on-merge");
+    if (fs.existsSync(pushed)) {
+      fs.rmSync(pushed);
+      found.headSha = "c0ffee99";
+      fs.writeFileSync(store, JSON.stringify(changes));
+    }
     if (args[2] !== undefined && args[2] !== found.headSha) {
       process.stderr.write("perch: the head is now " + found.headSha + "\n");
       process.exit(1);

@@ -651,13 +651,24 @@ describe("host plugins", () => {
             yield* detail(provider.runAction({ ...ref, repository: "other", action })),
             "not other's",
           );
+        // A head pushed after that read is the host's to refuse, and its stderr is the reason.
+        NodeFS.writeFileSync(`${installed}/push-on-merge`, "");
+        assert.strictEqual(
+          yield* detail(provider.runAction({ ...ref, action: "merge", mergeMethod: "squash" })),
+          "perch: the head is now c0ffee99",
+        );
+        setFakeChangeRequestFields(installed, "feature", { headSha: "c0ffee41" });
         yield* provider.runAction({
           ...ref,
           action: "merge",
           mergeMethod: "squash",
           expectedHeadSha: "C0FFEE4",
         });
-        assert.deepStrictEqual(calls(), ['["ready","41"]', '["merge","41","squash","c0ffee41"]']);
+        assert.deepStrictEqual(calls(), [
+          '["ready","41"]',
+          '["merge","41","squash","c0ffee41"]',
+          '["merge","41","squash","c0ffee41"]',
+        ]);
         assert.strictEqual((yield* provider.getChangeRequestSummary!(ref)).state, "merged");
         // Squash-merged, its head is what Delete merged worktrees matches the worktree with.
         assert.deepInclude(
