@@ -118,6 +118,8 @@ export const VcsBranchStatus = Schema.Struct({
   refName: Schema.NullOr(Schema.String),
   /** Absent from older servers, where a removed checkout looks like a detached HEAD. */
   isRepo: Schema.optional(Schema.Boolean),
+  /** Atelier fork: the driver that owns the repository. Absent outside one and from older servers. */
+  kind: Schema.optional(VcsDriverKind),
 });
 export type VcsBranchStatus = typeof VcsBranchStatus.Type;
 

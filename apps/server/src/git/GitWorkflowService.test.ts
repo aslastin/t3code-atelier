@@ -153,6 +153,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
             }),
         },
       });
+      let detections = 0;
       const handle = {
         kind,
         driver,
@@ -172,7 +173,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           Layer.mergeAll(
             Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({
               hasAdditionalDrivers: true,
-              detect: () => Effect.succeed(handle),
+              detect: () =>
+                Effect.sync(() => {
+                  detections += 1;
+                  return handle;
+                }),
               resolve: () => Effect.succeed(handle),
             }),
             Layer.mock(GitVcsDriver.GitVcsDriver)({}),
@@ -206,6 +211,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       yield* workflow.fetchRefs({ cwd, refPrefix: "users/alice/" });
       assert.deepEqual(fetchedPrefixes, ["users/alice/"]);
       assert.equal(yield* workflow.currentBranch(cwd), "trunk");
+      // The branch and its owner come from one detection, so they cannot disagree.
+      const detectionsBefore = detections;
+      assert.deepEqual(yield* workflow.headRef(cwd), { refName: "trunk", kind });
+      assert.equal(detections, detectionsBefore + 1);
       assert.deepEqual(yield* workflow.upstreamDivergence(cwd), {
         refName: "trunk",
         aheadCount: 1,

@@ -3,6 +3,7 @@ import type {
   OrchestrationV2PendingBackgroundTask,
   OrchestrationV2ProviderGoal,
   OrchestrationV2ProviderSession,
+  PluginSummary,
   ThreadId,
 } from "@t3tools/contracts";
 import type { EnvironmentThreadShell, ThreadStructure } from "@t3tools/client-runtime/state/shell";
@@ -19,7 +20,6 @@ import { msg, T, Var } from "gt-react";
 import {
   CircleDashedIcon,
   CircleStopIcon,
-  GitBranchIcon,
   MessageCircleIcon,
   ShieldQuestionIcon,
   TargetIcon,
@@ -30,6 +30,7 @@ import { Fragment } from "react";
 import { m, type MessageResolver } from "~/i18n/messages";
 import { tickTextContent } from "~/lib/tickTextContent";
 import { BackgroundWorkDetails } from "./BackgroundWorkDetails";
+import { VcsKindIcon } from "../VcsKindIcon";
 import { Button, InlineButton } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -306,6 +307,7 @@ export function branchMismatchBannerItem(
   input: {
     readonly mismatchKey: string;
     readonly mismatch: { readonly threadBranch: string; readonly currentBranch: string };
+    readonly vcsPlugin: PluginSummary | null | undefined;
     readonly restoreDisabled: boolean;
     readonly restoring: boolean;
     readonly onRestore: () => void;
@@ -334,7 +336,7 @@ export function branchMismatchBannerItem(
   return {
     id: `branch-mismatch:${input.mismatchKey}`,
     variant: "info",
-    icon: <GitBranchIcon />,
+    icon: <VcsKindIcon plugin={input.vcsPlugin} />,
     title: (
       <span className="flex min-w-0 items-baseline gap-1.5">
         <T>
