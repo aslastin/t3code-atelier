@@ -72,7 +72,7 @@ export function useReviewSections(input: {
   );
   const offersGitSection = {
     "working-tree": vcsAllows(vcsStatus.data, "workingTreeDiff"),
-    "branch-range": vcsAllows(vcsStatus.data, "branchDiff"),
+    "branch-range": vcsAllows(vcsStatus.data, "diffBranch"),
   } satisfies Record<ReviewGitSectionKind, boolean>;
   const diffPreviewQuery = (sourceKind: ReviewGitSectionKind) =>
     canReadFiles &&

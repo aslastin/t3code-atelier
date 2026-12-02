@@ -36,7 +36,7 @@ export const VcsDriverCapabilities = Schema.Struct({
   supportsPushDefaultRemote: Schema.Boolean,
   ignoreClassifier: Schema.Literals(["native", "git-compatible-fallback"]),
   /** Atelier fork: a VCS plugin can start a branch from the checkout, for "Commit on a new branch". */
-  supportsBranchCreate: Schema.optionalKey(Schema.Boolean),
+  supportsCreateBranch: Schema.optionalKey(Schema.Boolean),
   /** Atelier fork: false when a VCS plugin can only commit every change, not selected files. */
   supportsPartialCommit: Schema.optionalKey(Schema.Boolean),
   /** Atelier fork: whether a VCS plugin can pull. */
@@ -49,7 +49,7 @@ export const VcsDriverCapabilities = Schema.Struct({
    * Atelier fork: whether a VCS plugin forgets the branches a prefix fetch brought in that nobody
    * picked, so clients report the remote branches the user picks.
    */
-  supportsRefForget: Schema.optionalKey(Schema.Boolean),
+  supportsForgetRefs: Schema.optionalKey(Schema.Boolean),
   /**
    * Atelier fork: whether the repository's host plugin can create change requests. True makes
    * them available in a VCS plugin's repository; false withholds creating in a Git one.
