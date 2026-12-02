@@ -66,8 +66,8 @@ export const make = Effect.gen(function* () {
       kind,
       label: entry.data.label,
       instance,
-      resolveContext: (cwd) =>
-        sourceControl.resolveHandle({ cwd, refresh: true }).pipe(
+      resolveContext: (cwd, options) =>
+        sourceControl.resolveHandle({ cwd, refresh: options?.refresh ?? true }).pipe(
           Effect.map((handle) => (handle.provider.kind === kind ? handle.context : null)),
           Effect.orElseSucceed(() => null),
         ),

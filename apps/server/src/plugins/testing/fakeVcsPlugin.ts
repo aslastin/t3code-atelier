@@ -735,7 +735,10 @@ switch (command) {
     const offset = cursor ? Number(cursor) : 0;
     const end = offset + Number(limit);
     out({
-      items: rows.slice(offset, end).map(({ coauthors, reviewers, ...row }) => row),
+      // A row with quietDraft is a draft the list does not say is one.
+      items: rows
+        .slice(offset, end)
+        .map(({ coauthors, reviewers, quietDraft, ...row }) => (quietDraft ? { ...row, draft: undefined } : row)),
       next: end < rows.length ? String(end) : null,
     });
     break;
@@ -848,7 +851,8 @@ export function writeFakeHostPlugin(directory: string, options: FakeHostPluginOp
 
 /**
  * A row as the fake host's list prints it. `coauthors` also match its author filter, and
- * `reviewers` put it under `reviewing` without printing `reviewRequested`.
+ * `reviewers` put it under `reviewing` without printing `reviewRequested`, and `quietDraft`
+ * makes it a draft the row does not say is one.
  */
 export interface FakeListedChangeRequest {
   readonly number: number;

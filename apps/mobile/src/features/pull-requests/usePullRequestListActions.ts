@@ -20,6 +20,7 @@ import {
   pullRequestActionLabel,
 } from "./pullRequestActions";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { changeRequestOpensInBrowser } from "@t3tools/client-runtime/change-request-links";
 import { changeRequestTermKind } from "../../lib/changeRequestTerm";
 import { scopedPullRequestListKey, type EnvironmentPullRequestListEntry } from "./pullRequestList";
 import { copyPullRequestLink, sharePullRequestLink } from "./pullRequestLink";
@@ -178,6 +179,21 @@ export function usePullRequestListActions(
   };
   const actions = (entry: EnvironmentPullRequestListEntry): MenuProps["actions"] => {
     const terminology = sourceControlClients.get(entry.provider).changeRequest;
+    // Atelier fork: a host plugin's pull request opens on its host and has no actions here yet.
+    const link: MenuProps["actions"] = [
+      {
+        id: "share",
+        title: gt("Share…"),
+        image: "square.and.arrow.up",
+      },
+      { id: "copy", title: gt("Copy link"), image: "link" },
+      {
+        id: "provider",
+        title: openOnProviderLabel(entry.provider, m),
+        image: "safari",
+      },
+    ];
+    if (changeRequestOpensInBrowser(entry.url, entry.provider)) return link;
     return [
       {
         id: "open",
@@ -215,17 +231,7 @@ export function usePullRequestListActions(
               },
             ]
           : []),
-      {
-        id: "share",
-        title: gt("Share…"),
-        image: "square.and.arrow.up",
-      },
-      { id: "copy", title: gt("Copy link"), image: "link" },
-      {
-        id: "provider",
-        title: openOnProviderLabel(entry.provider, m),
-        image: "safari",
-      },
+      ...link,
     ];
   };
   return { actions, select, busyKey };

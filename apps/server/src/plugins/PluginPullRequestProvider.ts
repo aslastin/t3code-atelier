@@ -37,6 +37,8 @@ const listedOf = (
   viewer: string,
   /** Listed as waiting for the account's review, whatever the row says. */
   reviewing: boolean,
+  /** Listed under a draft filter the command applied, which settles what the row leaves out. */
+  draftFilter: "only" | "hide" | undefined,
 ): ProviderChangeRequest => ({
   number: row.number,
   title: row.title,
@@ -49,7 +51,7 @@ const listedOf = (
   headBranch: row.head,
   baseBranch: row.base,
   state: row.state,
-  isDraft: row.draft === true,
+  isDraft: row.draft ?? draftFilter === "only",
   mergeability: "unknown",
   additions: 0,
   deletions: 0,
@@ -77,6 +79,8 @@ export function makePluginPullRequestProvider(input: {
   /** The folder's remote, when the folder's host is this plugin. */
   readonly resolveContext: (
     cwd: string,
+    /** Reads the remotes again; a list, read again and again, takes the last answer. */
+    options?: { readonly refresh: boolean },
   ) => Effect.Effect<SourceControlProvider.SourceControlProviderContext | null>;
   /** The account the plugin's `check` last reported. */
   readonly account: () => string | null;
@@ -250,7 +254,7 @@ export function makePluginPullRequestProvider(input: {
       listChangeRequests === null
         ? unsupported("listChangeRequests")
         : Effect.fn("PluginPullRequestProvider.listChangeRequests")(function* (request) {
-            const context = yield* input.resolveContext(request.cwd);
+            const context = yield* input.resolveContext(request.cwd, { refresh: false });
             if (context === null)
               return yield* failure(
                 "listChangeRequests",
@@ -274,7 +278,12 @@ export function makePluginPullRequestProvider(input: {
             }).pipe(Effect.mapError(fromPlugin("listChangeRequests")));
             return {
               items: page.items.map((row) =>
-                listedOf(row, request.viewer, request.involvement === "reviewing"),
+                listedOf(
+                  row,
+                  request.viewer,
+                  request.involvement === "reviewing",
+                  instance.listFilters.includes("draft") ? filters.draft : undefined,
+                ),
               ),
               truncated: page.next !== null,
               continues: page.next !== null,

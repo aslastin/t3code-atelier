@@ -227,7 +227,7 @@ describe("ranking what a search found", () => {
         author: { login: "robin", name: null, avatarUrl: null },
         labels: labels.map((name) => ({ name, color: null })),
       });
-    const { entries } = pullRequestGroups({
+    const input = {
       known: [perch(1, []), perch(2, ["docs"])],
       baseline: undefined,
       providers: [
@@ -252,9 +252,21 @@ describe("ranking what a search found", () => {
       authored: undefined,
       reviewing: undefined,
       partitionsWanted: false,
-    });
+    } satisfies Parameters<typeof pullRequestGroups>[0];
+    const { entries } = pullRequestGroups(input);
 
     expect(entries.map((entry) => entry.number)).toEqual([1]);
+
+    // Rows read without the typed filters were never narrowed by the host: all of them apply.
+    const searched = pullRequestGroups({
+      ...input,
+      known: [],
+      baseline: [perch(3, ["bug"])],
+      text: "page",
+      answeredLocally: true,
+      baselineEmpty: false,
+    });
+    expect(searched.entries).toEqual([]);
   });
 });
 

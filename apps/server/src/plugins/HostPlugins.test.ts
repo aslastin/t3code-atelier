@@ -759,6 +759,18 @@ describe("host plugins", () => {
             updatedAt: "2026-07-02T00:00:00Z",
             reviewers: ["wren"],
           },
+          {
+            number: 11,
+            url: "https://perch.example/nest/review/11",
+            title: "Sketch roosts",
+            state: "open",
+            author: { login: "jay" },
+            head: "roosts",
+            base: "main",
+            updatedAt: "2026-07-01T00:00:00Z",
+            draft: true,
+            quietDraft: true,
+          },
         ]);
         const entry = hosts.entries().find((candidate) => candidate.kind === PERCH)!;
         const provider = (account: string | null) =>
@@ -795,7 +807,7 @@ describe("host plugins", () => {
           page.items.map((item) => item.number);
 
         const open = yield* list();
-        assert.deepStrictEqual(numbers(open), [7, 8, 10]);
+        assert.deepStrictEqual(numbers(open), [7, 8, 10, 11]);
         // A full row, and one with only the fields a row needs: those columns stay empty.
         assert.deepStrictEqual(open.items.slice(0, 2), [
           {
@@ -844,7 +856,11 @@ describe("host plugins", () => {
         assert.deepStrictEqual(reviewing.items[1]?.reviewRequestLogins, ["wren"]);
         assert.deepStrictEqual(numbers(yield* list({ involvement: "authored" })), [7]);
         assert.deepStrictEqual(numbers(yield* list({ state: "merged" })), [9]);
-        assert.deepStrictEqual(numbers(yield* list({ state: "all" })), [7, 8, 9, 10]);
+        assert.deepStrictEqual(numbers(yield* list({ state: "all" })), [7, 8, 9, 10, 11]);
+        // Under the draft filter it applies, a row that leaves `draft` out is one.
+        const drafts = yield* list({ filters: { draft: "only" } });
+        assert.deepStrictEqual(numbers(drafts), [7, 11]);
+        assert.isTrue(drafts.items[1]?.isDraft);
 
         // The filters reach it as a file, `@me` as the account, so it applies those it names with
         // the host's meaning: its author filter also matches a coauthor.
@@ -873,7 +889,7 @@ describe("host plugins", () => {
           limit: 2,
           cursor: { updatedBefore: "2026-07-04T00:00:00.000Z", delivered: 2, resumeAfter: "2" },
         });
-        assert.deepStrictEqual(numbers(second), [10]);
+        assert.deepStrictEqual(numbers(second), [10, 11]);
         assert.isFalse(second.truncated);
 
         // Without an account from `check`, the list cannot say whose pull requests are whose.

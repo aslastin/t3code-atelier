@@ -65,16 +65,20 @@ export function pullRequestGroups({
       provider.appliesFilters === undefined ? [] : [[provider.host, provider.appliesFilters]],
     ),
   );
-  const matchesLocalFilters = (entry: EnvironmentPullRequestEntry) =>
+  // Rows a host answered under these filters may match them only by its meaning; rows read
+  // without them, such as the baseline, are checked against every filter.
+  const matchesLocalFilters = (entry: EnvironmentPullRequestEntry, answered = true) =>
     matchesPullRequestFilters(
       entry,
-      pullRequestFiltersLeft(localFilters, appliedByHost.get(entry.host)),
+      answered ? pullRequestFiltersLeft(localFilters, appliedByHost.get(entry.host)) : localFilters,
       pullRequestEntryViewer(entry, viewers),
     );
 
-  const narrowRows = (rows: ReadonlyArray<EnvironmentPullRequestEntry>) => {
+  const narrowRows = (rows: ReadonlyArray<EnvironmentPullRequestEntry>, answered = true) => {
     const involvementEntries = filterPullRequestsByInvolvement(rows, viewers, involvement);
-    return hasLocalFilters ? involvementEntries.filter(matchesLocalFilters) : involvementEntries;
+    return hasLocalFilters
+      ? involvementEntries.filter((entry) => matchesLocalFilters(entry, answered))
+      : involvementEntries;
   };
 
   const entries = (() => {
@@ -91,7 +95,7 @@ export function pullRequestGroups({
     // Host search matches whole words, so it can miss loaded rows a partial word matches here.
     // Those follow the host's ranked answer rather than reshuffling it.
     const listed = new Set(matched.map(pullRequestEntryKey));
-    const missed = narrowRows(baseline ?? []).filter(
+    const missed = narrowRows(baseline ?? [], false).filter(
       (entry) => !listed.has(pullRequestEntryKey(entry)) && matchesPullRequestQuery(entry, text),
     );
     return missed.length === 0 ? matched : [...matched, ...rankPullRequestMatches(missed, text)];
@@ -113,7 +117,9 @@ export function pullRequestGroups({
       return groupPullRequestsByInvolvement(entries, viewers);
     }
     const narrow = (rows: ReadonlyArray<EnvironmentPullRequestEntry> | undefined) =>
-      rows === undefined || !hasLocalFilters ? rows : rows.filter(matchesLocalFilters);
+      rows === undefined || !hasLocalFilters
+        ? rows
+        : rows.filter((entry) => matchesLocalFilters(entry));
     const narrowedAuthored = narrow(partitionsWanted ? (authored ?? held?.authored) : undefined);
     const narrowedReviewing = narrow(partitionsWanted ? (reviewing ?? held?.reviewing) : undefined);
     if (narrowedAuthored === undefined || narrowedReviewing === undefined) {
