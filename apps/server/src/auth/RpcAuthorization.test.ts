@@ -84,6 +84,10 @@ describe("RPC authorization scopes", () => {
     }
   });
 
+  it("takes source control to report a picked branch, which forgets others a fetch brought", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.vcsRefPicked)).toBe(AuthSourceControlWriteScope);
+  });
+
   it("still lets readers load settings the way installed Swift clients ask", () => {
     expect(requiredScopeForRpcMethod("server.getSettings")).toBe(AuthOrchestrationReadScope);
   });

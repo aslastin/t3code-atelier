@@ -228,6 +228,13 @@ const CLEARED_TABLES: ReadonlyArray<string> = [
   "peer_environment_links",
 ];
 
+// Atelier fork: created empty, never copied, so a dev server cannot forget branches in the
+// developer's real checkouts. The server creates them, so a source may lack them.
+const UNCOPIED_ATELIER_TABLES: ReadonlyArray<string> = [
+  "atelier_plugin_ref_batches",
+  "atelier_plugin_ref_picks",
+];
+
 const PROVIDER_SESSIONS_TABLE = "orchestration_v2_projection_provider_sessions";
 const FTS5_SHADOW_SUFFIXES = ["_data", "_idx", "_content", "_docsize", "_config"];
 
@@ -312,7 +319,12 @@ const copySourceSlice = Effect.fn("copyDevDbSourceSlice")(function* (sourcePath:
           WHERE ${rootIsVisible(sql)}`;
       }
       for (const { name } of tables) {
-        if (cleared.has(name) || virtualTables.includes(name)) continue;
+        if (
+          cleared.has(name) ||
+          virtualTables.includes(name) ||
+          UNCOPIED_ATELIER_TABLES.includes(name)
+        )
+          continue;
         const nullable = threadIdNullable.get(name);
         const filter = !filtered
           ? ""

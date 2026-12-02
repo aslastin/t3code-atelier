@@ -6913,6 +6913,7 @@
   "1dee05196915a0c0": "Mini PC",
   "e72aa4c8d6e56a06": "Estación de trabajo",
   "3e087edec0384974": ["No se pudieron obtener las ramas que empiezan por \"", ["prefix"], "\""],
+  "f9e5e843410e00fb": "No se pudieron olvidar las ramas obtenidas",
   "5fac20f8b008b3bc": [
     "Obteniendo ramas que empiezan por \"",
     {

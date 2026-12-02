@@ -9,9 +9,11 @@ import { shouldCheckoutNewTaskBranch } from "./new-task-context-presentation";
 import type { VcsRef } from "@t3tools/client-runtime/state/vcs";
 import {
   AuthSourceControlWriteScope,
+  GitCommandError,
   resolveEnvironmentMachineKind,
   type EnvironmentId,
 } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import { LegendList } from "@legendapp/list/react-native";
 import {
   isAtomCommandInterrupted,
@@ -53,6 +55,8 @@ import {
   useConnectionDiagnosis,
 } from "../connection/ConnectionDiagnosisDetails";
 import { environmentStatusText } from "../connection/environmentStatusText";
+
+const isGitCommandError = Schema.is(GitCommandError);
 
 const BRANCH_SEARCH_DEBOUNCE_MS = 150;
 
@@ -240,6 +244,7 @@ export function NewTaskBranchPickerRouteScreen() {
   const navigation = useNavigation();
   const readRefs = useAtomCommand(vcsEnvironment.readRefs, { reportFailure: false });
   const switchRef = useAtomCommand(vcsEnvironment.switchRef, { reportFailure: false });
+  const refPicked = useAtomCommand(vcsEnvironment.refPicked, { reportFailure: false });
   const [switchingBranchName, setSwitchingBranchName] = useState<string | null>(null);
   const selectingBranchNameRef = useRef<string | null>(null);
   const [branchQuery, setBranchQuery] = useState("");
@@ -304,6 +309,22 @@ export function NewTaskBranchPickerRouteScreen() {
 
     // Checkout already changed Git; persist the draft selection even if the sheet dismissed mid-command.
     flow.selectBranch(result.value);
+    // A worktree's base waits in the draft; the server keeps it and forgets what else its fetch
+    // brought. A switch reports itself on the server.
+    if (flow.reportsRefPicks && canWriteSourceControl && branch.isRemote === true && !needsCheckout)
+      void refPicked({
+        environmentId: project.environmentId,
+        input: { cwd: project.workspaceRoot, refName: branch.name },
+      }).then((picked) => {
+        if (picked._tag === "Success") return;
+        // Only the plugin's own failure, not one finding the checkout or an older server's.
+        const error = squashAtomCommandFailure(picked);
+        if (!isGitCommandError(error) || error.command !== "refForget") return;
+        Dialog.alert(
+          gt`Could not forget fetched branches`,
+          errorDisplayMessage(error, m) ?? error.detail,
+        );
+      });
     if (!navigation.isFocused()) {
       selectingBranchNameRef.current = null;
       return;

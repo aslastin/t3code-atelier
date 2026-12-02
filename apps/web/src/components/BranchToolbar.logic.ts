@@ -17,7 +17,7 @@ import { m, type MessageResolver } from "../i18n/messages";
 import { deriveCanInterruptRunningThread } from "../session-logic";
 export { deriveLocalBranchNameFromRemoteRef, sanitizeNewRefName } from "@t3tools/shared/git";
 
-const isGitCommandError = Schema.is(GitCommandError);
+export const isGitCommandError = Schema.is(GitCommandError);
 
 // A toast clamps to a few lines, so Git failures show their sanitized detail
 // rather than the message's operation and cwd prefix.

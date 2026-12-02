@@ -46,6 +46,11 @@ export const VcsDriverCapabilities = Schema.Struct({
   /** Atelier fork: whether a VCS plugin can fetch remote branches by name prefix for a picker. */
   supportsFetchRefs: Schema.optionalKey(Schema.Boolean),
   /**
+   * Atelier fork: whether a VCS plugin forgets the branches a prefix fetch brought in that nobody
+   * picked, so clients report the remote branches the user picks.
+   */
+  supportsRefForget: Schema.optionalKey(Schema.Boolean),
+  /**
    * Atelier fork: whether the repository's host plugin can create change requests. True makes
    * them available in a VCS plugin's repository; false withholds creating in a Git one.
    */

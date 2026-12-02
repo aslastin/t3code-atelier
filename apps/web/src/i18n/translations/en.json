@@ -6779,6 +6779,7 @@
   "1dee05196915a0c0": "Mini PC",
   "e72aa4c8d6e56a06": "Workstation",
   "3e087edec0384974": ["Could not fetch branches starting with \"", ["prefix"], "\""],
+  "f9e5e843410e00fb": "Could not forget fetched branches",
   "5fac20f8b008b3bc": [
     "Fetching branches starting with \"",
     {

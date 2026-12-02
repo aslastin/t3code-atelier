@@ -23,6 +23,8 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Semaphore from "effect/Semaphore";
@@ -515,8 +517,46 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
             cwd: request.cwd,
             detail: `"${refPrefix}" cannot start branch names to fetch.`,
           });
+        // Only a plugin that can forget them needs to know which branches this fetch brought. A
+        // list that fails leaves the fetch alone and reports none, so they all stay.
+        const remoteNames = commands.refForget
+          ? listRefNames(request.cwd).pipe(
+              Effect.map((refs) => new Set(refs.flatMap((ref) => (ref.remote ? [ref.name] : [])))),
+              Effect.tapError((cause) =>
+                Effect.logWarning("Could not list branches around a fetch by prefix", { cause }),
+              ),
+              Effect.option,
+            )
+          : Effect.succeedNone;
+        const before = yield* remoteNames;
         // Network work: no deadline, as `git fetch` has none.
-        yield* text("fetchRefs", request.cwd, { refPrefix }, null);
+        const fetched = yield* Effect.exit(text("fetchRefs", request.cwd, { refPrefix }, null));
+        // A fetch that fails late, such as one that found no match in the folder it fetched, may
+        // still have brought branches.
+        let failure: GitCommandError | undefined;
+        if (Exit.isFailure(fetched)) {
+          const error = Cause.findErrorOption(fetched.cause);
+          // An interruption or a defect is not a command failure.
+          if (Option.isNone(error)) return yield* Effect.failCause(fetched.cause);
+          failure = error.value;
+        }
+        const after = Option.isNone(before) ? before : yield* remoteNames;
+        const brought =
+          Option.isNone(before) || Option.isNone(after)
+            ? []
+            : [...after.value].filter((name) => !before.value.has(name));
+        return failure === undefined ? { brought } : { brought, failure };
+      }),
+    }),
+    ...(commands.refForget && {
+      forgetRefs: Effect.fn("ManifestVcsDriver.forgetRefs")(function* (request) {
+        // One name per line, so a name with a line break cannot be listed unambiguously.
+        const names = request.refNames.filter((name) => !/[\r\n]/.test(name));
+        if (names.length === 0) return;
+        // Each name ends its line, so a reader that needs a final newline sees the last one.
+        yield* withTextFile(`${names.join("\n")}\n`, (refsFile) =>
+          text("refForget", request.cwd, { refsFile }, PATCH_TIMEOUT_MS),
+        );
       }),
     }),
     ...(commands.renamePath && {
@@ -928,6 +968,10 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
       supportsFetchBase: commands.fetchBase !== undefined,
       // What it fetches shows only through refList.
       supportsFetchRefs: commands.fetchRefs !== undefined && commands.refList !== undefined,
+      supportsRefForget:
+        commands.fetchRefs !== undefined &&
+        commands.refList !== undefined &&
+        commands.refForget !== undefined,
       reviewSources: pluginReviewSources(manifest),
       expandableReviewSources: pluginExpandableReviewSources(manifest),
     },

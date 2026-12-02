@@ -6961,6 +6961,7 @@
   "1dee05196915a0c0": "Mini PC",
   "e72aa4c8d6e56a06": "Station de travail",
   "3e087edec0384974": ["Impossible de récupérer les branches commençant par « ", ["prefix"], " »"],
+  "f9e5e843410e00fb": "Impossible d’oublier les branches récupérées",
   "5fac20f8b008b3bc": [
     "Récupération des branches commençant par « ",
     {

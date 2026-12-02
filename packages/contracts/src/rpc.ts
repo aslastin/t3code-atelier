@@ -181,6 +181,7 @@ import {
   GitPreparePullRequestThreadResult,
   VcsPullInput,
   VcsFetchRefsInput,
+  VcsRefPickedInput,
   GitPullRequestRefInput,
   VcsPullResult,
   VcsRemoveWorktreeInput,
@@ -606,6 +607,7 @@ export const WS_METHODS = {
   vcsRefreshStatus: "vcs.refreshStatus",
   vcsListRefs: "vcs.listRefs",
   vcsFetchRefs: "vcs.fetchRefs",
+  vcsRefPicked: "vcs.refPicked",
   vcsCreateWorktree: "vcs.createWorktree",
   vcsRemoveWorktree: "vcs.removeWorktree",
   vcsCreateRef: "vcs.createRef",
@@ -2191,6 +2193,11 @@ const WsVcsFetchRefsRpc = Rpc.make(WS_METHODS.vcsFetchRefs, {
   error: Schema.Union([VcsWorkflowCommandError, EnvironmentAuthorizationError]),
 });
 
+const WsVcsRefPickedRpc = Rpc.make(WS_METHODS.vcsRefPicked, {
+  payload: VcsRefPickedInput,
+  error: Schema.Union([VcsWorkflowCommandError, EnvironmentAuthorizationError]),
+});
+
 const WsVcsCreateWorktreeRpc = Rpc.make(WS_METHODS.vcsCreateWorktree, {
   // Worktrees use the managed folder; required null path preserves compatibility with older servers.
   payload: Schema.Struct({ ...VcsCreateWorktreeInput.fields, path: Schema.Null }),
@@ -3016,6 +3023,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsGitPreparePullRequestThreadRpc,
   WsVcsListRefsRpc,
   WsVcsFetchRefsRpc,
+  WsVcsRefPickedRpc,
   WsVcsCreateWorktreeRpc,
   WsVcsRemoveWorktreeRpc,
   WsVcsCreateRefRpc,

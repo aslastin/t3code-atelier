@@ -12297,6 +12297,7 @@
   "19074843c7d134dc": "No transcript yet.",
   "49c9b8a07b7e7cf2": ["Hide connection details for ", ["title"]],
   "c13537d20c3ff6a9": ["Show connection details for ", ["title"]],
+  "f9e5e843410e00fb": "Could not forget fetched branches",
   "dd4665158847ac53": "Clear branch search",
   "7428cee66ea1309a": [
     "Next reconnect at ",

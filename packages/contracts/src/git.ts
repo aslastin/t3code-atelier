@@ -146,6 +146,13 @@ export const VcsFetchRefsInput = Schema.Struct({
 });
 export type VcsFetchRefsInput = typeof VcsFetchRefsInput.Type;
 
+/** Atelier fork: the user picked remote branch `refName` in a ref picker. */
+export const VcsRefPickedInput = Schema.Struct({
+  cwd: TrimmedNonEmptyStringSchema,
+  refName: TrimmedNonEmptyStringSchema,
+});
+export type VcsRefPickedInput = typeof VcsRefPickedInput.Type;
+
 export const GitRunStackedActionInput = Schema.Struct({
   actionId: TrimmedNonEmptyStringSchema,
   cwd: NonBlankString,

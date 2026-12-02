@@ -1,9 +1,11 @@
 import { assert, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Option from "effect/Option";
 import {
   DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL,
   GIT_VCS_KIND,
+  GitCommandError,
   ProjectId,
   SourceControlProviderError,
   VcsDriverKind,
@@ -27,6 +29,8 @@ import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import { VcsPluginDrivers } from "../plugins/VcsPluginDrivers.ts";
 import { testVcsDriver } from "../vcs/testing/testVcsDriver.ts";
 import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
+import * as PluginRefBatches from "../plugins/PluginRefBatches.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowService", (it) => {
   it.effect("finds a name among the refs of every namespace", () =>
@@ -148,6 +152,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           fetchRefs: (input) =>
             Effect.sync(() => {
               fetchedPrefixes.push(input.refPrefix);
+              return { brought: [] };
             }),
         },
       });
@@ -406,6 +411,180 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       const kept = yield* missingFolder!.discard("trunk").pipe(Effect.flip);
       assert.include(kept.message, "keeps the branch trunk");
     }),
+  );
+
+  it.effect("forgets what a prefix fetch brought once one of its branches is used", () =>
+    Effect.gen(function* () {
+      const cwd = "/test-repo";
+      const kind = VcsDriverKind.make("test-vcs");
+      const server: Record<string, ReadonlyArray<string>> = {
+        "u/a": ["u/a1", "u/a2", "u/a3"],
+        "u/b": ["u/b1", "u/b2"],
+        "u/c": ["u/c1", "u/c2"],
+      };
+      const forgotten: Array<ReadonlyArray<string>> = [];
+      const forgotTwice = yield* Deferred.make<void>();
+      const driver = testVcsDriver({
+        capabilities: {
+          kind,
+          supportsWorktrees: false,
+          supportsBookmarks: false,
+          supportsAtomicSnapshot: false,
+          supportsCommit: false,
+          supportsPush: false,
+          supportsPushDefaultRemote: false,
+          supportsReviewDiff: false,
+          supportsSparseCheckout: false,
+          ignoreClassifier: "native",
+          supportsFetchRefs: true,
+          supportsRefForget: true,
+        },
+        workflow: {
+          switchRef: (input) => Effect.succeed({ refName: input.refName }),
+          fetchRefs: (input) =>
+            Effect.succeed({
+              brought: server[input.refPrefix] ?? [],
+              // A fetch that brings branches and then fails, such as on finding no match.
+              ...(input.refPrefix === "u/c"
+                ? {
+                    failure: new GitCommandError({
+                      operation: "test.fetchRefs",
+                      command: "fetchRefs",
+                      cwd,
+                      detail: "No branches start with u/c",
+                    }),
+                  }
+                : {}),
+            }),
+          forgetRefs: (input) =>
+            Effect.gen(function* () {
+              forgotten.push(input.refNames);
+              if (forgotten.length === 2) Deferred.doneUnsafe(forgotTwice, Effect.void);
+              if (input.refNames.includes("u/c2"))
+                return yield* new GitCommandError({
+                  operation: "test.forgetRefs",
+                  command: "refForget",
+                  cwd,
+                  detail: "The plugin's ref-forget command timed out.",
+                });
+            }),
+        },
+      });
+      const handle = {
+        kind,
+        driver,
+        repository: {
+          rootPath: cwd,
+          metadataPath: null,
+          kind,
+          freshness: {
+            source: "live-local" as const,
+            observedAt: yield* DateTime.now,
+            expiresAt: Option.none(),
+          },
+        },
+      };
+      const workflow = yield* GitWorkflowService.make.pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({
+              hasAdditionalDrivers: true,
+              detect: () => Effect.succeed(handle),
+              resolve: () => Effect.succeed(handle),
+            }),
+            Layer.mock(GitVcsDriver.GitVcsDriver)({}),
+            Layer.mock(GitManager.GitManager)({}),
+          ),
+        ),
+      );
+      yield* workflow.fetchRefs({ cwd, refPrefix: "u/a" });
+      yield* workflow.fetchRefs({ cwd, refPrefix: "u/b" });
+      yield* workflow.refPicked({ cwd, refName: "u/a1" });
+      assert.deepEqual(forgotten, [["u/a2", "u/a3"]]);
+      // A branch used for work without a picker, such as a switch, counts as picked too.
+      yield* workflow.switchRef({ cwd, refName: "u/b2" });
+      yield* Deferred.await(forgotTwice);
+      assert.deepEqual(forgotten, [["u/a2", "u/a3"], ["u/b1"]]);
+      // The failure reaches the picker, and what the fetch brought is still forgotten later.
+      const failed = yield* workflow.fetchRefs({ cwd, refPrefix: "u/c" }).pipe(Effect.flip);
+      assert.include(failed.message, "No branches start with u/c");
+      // A forget that fails reaches the picker that waits on it.
+      const unforgotten = yield* workflow.refPicked({ cwd, refName: "u/c1" }).pipe(Effect.flip);
+      assert.include(unforgotten.message, "ref-forget command timed out");
+      assert.deepEqual(forgotten.at(-1), ["u/c2"]);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(PluginRefBatches.layer.pipe(Layer.provide(SqlitePersistence.layerMemory))),
+    ),
+  );
+
+  it.effect("shows a pick the first forget failure while another checkout still waits", () =>
+    Effect.gen(function* () {
+      const kind = VcsDriverKind.make("test-vcs");
+      const observedAt = yield* DateTime.now;
+      const handleFor = (cwd: string) => ({
+        kind,
+        driver: testVcsDriver({
+          capabilities: {
+            kind,
+            supportsWorktrees: false,
+            supportsBookmarks: false,
+            supportsAtomicSnapshot: false,
+            supportsCommit: false,
+            supportsPush: false,
+            supportsPushDefaultRemote: false,
+            supportsReviewDiff: false,
+            supportsSparseCheckout: false,
+            ignoreClassifier: "native",
+            supportsFetchRefs: true,
+            supportsRefForget: true,
+          },
+          workflow: {
+            fetchRefs: () => Effect.succeed({ brought: ["u/x1", "u/x2"] }),
+            // Checkout B's forget never ends, as one behind a hung fetch.
+            forgetRefs: () =>
+              cwd === "/repo-b"
+                ? Effect.never
+                : Effect.fail(
+                    new GitCommandError({
+                      operation: "test.forgetRefs",
+                      command: "refForget",
+                      cwd,
+                      detail: "The plugin's ref-forget command failed.",
+                    }),
+                  ),
+          },
+        }),
+        repository: {
+          rootPath: cwd,
+          metadataPath: null,
+          kind,
+          freshness: { source: "live-local" as const, observedAt, expiresAt: Option.none() },
+        },
+      });
+      const workflow = yield* GitWorkflowService.make.pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({
+              hasAdditionalDrivers: true,
+              detect: (input) => Effect.succeed(handleFor(input.cwd)),
+              resolve: (input) => Effect.succeed(handleFor(input.cwd)),
+            }),
+            Layer.mock(GitVcsDriver.GitVcsDriver)({}),
+            Layer.mock(GitManager.GitManager)({}),
+          ),
+        ),
+      );
+      yield* workflow.fetchRefs({ cwd: "/repo-a", refPrefix: "u/x" });
+      yield* workflow.fetchRefs({ cwd: "/repo-b", refPrefix: "u/x" });
+      const failed = yield* workflow
+        .refPicked({ cwd: "/repo-a", refName: "u/x1" })
+        .pipe(Effect.flip);
+      assert.include(failed.message, "ref-forget command failed");
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(PluginRefBatches.layer.pipe(Layer.provide(SqlitePersistence.layerMemory))),
+    ),
   );
 
   it.effect("opens a change request through the host plugin serving a driver's repository", () =>

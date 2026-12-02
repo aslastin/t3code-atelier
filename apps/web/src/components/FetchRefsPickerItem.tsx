@@ -2,10 +2,11 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { vcsFetchRefsPrefix } from "@t3tools/client-runtime/state/vcs-capabilities";
+import { vcsAllows, vcsFetchRefsPrefix } from "@t3tools/client-runtime/state/vcs-capabilities";
 import {
   AuthSourceControlWriteScope,
   type EnvironmentId,
+  type VcsRef,
   type VcsStatusLocalResult,
 } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
@@ -15,7 +16,7 @@ import { useState, type SyntheticEvent } from "react";
 import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "../state/use-atom-command";
 import { vcsEnvironment } from "../state/vcs";
-import { toBranchActionErrorMessage } from "./BranchToolbar.logic";
+import { isGitCommandError, toBranchActionErrorMessage } from "./BranchToolbar.logic";
 import { ComboboxItem } from "./ui/combobox";
 import { BranchNameTooltip } from "./BranchNameTooltip";
 import { Spinner } from "./ui/spinner";
@@ -38,6 +39,7 @@ export function useFetchRefsByPrefix(input: {
   const { environmentId, cwd } = input;
   const canFetch = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
   const fetchRefs = useAtomCommand(vcsEnvironment.fetchRefs, { reportFailure: false });
+  const refPicked = useAtomCommand(vcsEnvironment.refPicked, { reportFailure: false });
   // One fetch per checkout: a picker that moves to another one can fetch there meanwhile.
   const [pending, setPending] = useState<ReadonlyMap<string, string>>(() => new Map());
   // The last failure per checkout, shown in the row while the search still names its prefix:
@@ -77,6 +79,26 @@ export function useFetchRefsByPrefix(input: {
       });
     });
   };
+  // The server keeps a picked branch and forgets the others its fetch brought; a lost report only
+  // leaves branches in the list.
+  const reportPick = (ref: Pick<VcsRef, "name" | "isRemote"> | undefined) => {
+    if (environmentId === null || cwd === null || !canFetch || ref?.isRemote !== true) return;
+    // A pick made before the status arrives is reported too: the server ignores one it has no
+    // use for, and a lost one would let the branch be forgotten.
+    if (input.status != null && !vcsAllows(input.status, "refForget")) return;
+    void refPicked({ environmentId, input: { cwd, refName: ref.name } }).then((result) => {
+      if (result._tag === "Success") return;
+      // Only the plugin's own failure, not one finding the checkout or an older server's.
+      const error = squashAtomCommandFailure(result);
+      if (!isGitCommandError(error) || error.command !== "refForget") return;
+      toastManager.add({
+        type: "error",
+        title: gt`Could not forget fetched branches`,
+        description: toBranchActionErrorMessage(error),
+        data: { copyErrorText: error.message },
+      });
+    });
+  };
   return {
     /** The row's item value, or null when the picker offers no fetch. */
     itemValue: prefix === null ? null : `${FETCH_REFS_ITEM}${prefix}`,
@@ -86,6 +108,8 @@ export function useFetchRefsByPrefix(input: {
     /** Why the last fetch of this prefix failed; selecting the row again retries it. */
     failureMessage: failure !== undefined && failure.prefix === prefix ? failure.message : null,
     fetch,
+    /** Tells the server the user picked this branch, so the fetch that brought it is settled. */
+    reportPick,
   };
 }
 
