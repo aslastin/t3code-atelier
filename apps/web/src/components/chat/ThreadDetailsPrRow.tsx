@@ -9,6 +9,7 @@ import { T, useGT, useMessages, Var, select, plural, part as gtPart } from "gt-r
 import { ChangeBreakdownGrid } from "../pullRequest/ChangeBreakdownGrid";
 import { PullRequestChangeBreakdownRows } from "../pullRequest/PullRequestChangeBreakdownStat";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
+import { CheckoutBranchIcon } from "../VcsKindIcon";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { HostPluginChangeRequestMark, useChangeRequestMarkHost } from "../HostPluginIcon";
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
@@ -24,7 +25,6 @@ import {
   EyeIcon,
   EyeOffIcon,
   FileDiffIcon,
-  GitBranchIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import { AsyncResult } from "effect/reactivity";
@@ -404,7 +404,11 @@ export function ThreadDetailsPrRow({
                 </div>
                 {pluginCard.head ? (
                   <div className="flex min-w-0 items-center gap-2">
-                    <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
+                    <CheckoutBranchIcon
+                      environmentId={environmentId}
+                      cwd={project?.workspaceRoot}
+                      className="stroke-muted-foreground"
+                    />
                     <div className="min-w-0 truncate text-foreground/75">
                       {pluginCard.base === UNKNOWN_BASE_BRANCH
                         ? pluginCard.head
@@ -476,7 +480,11 @@ export function ThreadDetailsPrRow({
                     </div>
                   </div>
                   <div className="flex min-w-0 items-center gap-2">
-                    <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
+                    <CheckoutBranchIcon
+                      environmentId={environmentId}
+                      cwd={project?.workspaceRoot}
+                      className="stroke-muted-foreground"
+                    />
                     <div className="min-w-0 truncate text-foreground/75">
                       {detail.baseBranch} ← {detail.headBranch}
                     </div>

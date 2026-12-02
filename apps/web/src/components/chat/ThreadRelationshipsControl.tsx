@@ -984,6 +984,7 @@ export function ThreadRelationshipsPanel(props: {
       <LineageSubagentTooltip
         childRef={scopeThreadRef(props.environmentId, threadId)}
         title={threadTitle}
+        environmentId={props.environmentId}
         model={agent.model}
         providerInstanceId={agent.providerInstanceId}
         origin={agent.origin}

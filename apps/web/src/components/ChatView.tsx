@@ -238,6 +238,7 @@ import {
 } from "./chat/ThreadHandoffBanner";
 import { useDeviceState } from "~/state/device";
 import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
+import { useVcsPlugin } from "./VcsKindIcon";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { isEditableFocused } from "../lib/editableFocus";
@@ -1986,6 +1987,7 @@ export default function ChatView(props: ChatViewProps) {
     ),
     refresh: useEnvironmentQueryRefresh(gitStatusAtom).refresh,
   };
+  const vcsPlugin = useVcsPlugin(environmentId, gitStatusQuery.data?.capabilities?.kind);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const backgroundThread = use(BackgroundThreadContext);
   const scriptKeybindings =
@@ -3073,6 +3075,7 @@ export default function ChatView(props: ChatViewProps) {
         {
           mismatchKey: activeBranchMismatchKey,
           mismatch: localCheckoutBranchMismatch,
+          vcsPlugin,
           restoreDisabled: !canWriteSourceControl || isRestoringThreadBranch,
           restoring: isRestoringThreadBranch,
           onRestore: handleRestoreThreadBranchStable,

@@ -1,4 +1,4 @@
-import { SourceControlProviderKind } from "@t3tools/contracts";
+import { GIT_VCS_KIND, SourceControlProviderKind, VcsDriverKind } from "@t3tools/contracts";
 import { assert, it, describe } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Deferred from "effect/Deferred";
@@ -100,7 +100,14 @@ function layerTestFor(state: {
   failLocalStatus?: boolean;
   onLocalStatusFailure?: Effect.Effect<void>;
   pluginChanges?: Stream.Stream<void>;
+  vcsKind?: VcsDriverKind;
 }) {
+  const readBranch = () =>
+    state.branchRead
+      ? state.branchRead()
+      : (state.beforeCurrentBranch ?? Effect.void).pipe(
+          Effect.andThen(Effect.sync(() => state.currentLocalStatus.refName)),
+        );
   return VcsStatusBroadcaster.layer.pipe(
     Layer.provide(
       state.pluginChanges
@@ -153,12 +160,16 @@ function layerTestFor(state: {
             );
           }),
         repositoryRoot: () => Effect.sync(() => (state.currentLocalStatus.isRepo ? "/repo" : null)),
-        currentBranch: () =>
-          state.branchRead
-            ? state.branchRead()
-            : (state.beforeCurrentBranch ?? Effect.void).pipe(
-                Effect.andThen(Effect.sync(() => state.currentLocalStatus.refName)),
-              ),
+        headRef: () =>
+          readBranch().pipe(
+            Effect.map((refName) =>
+              refName !== null || state.currentLocalStatus.isRepo
+                ? // Most cases name no driver, and baseLocalStatus has no capabilities to match.
+                  { refName, kind: state.vcsKind ?? (null as unknown as VcsDriverKind) }
+                : null,
+            ),
+          ),
+        currentBranch: () => readBranch(),
         readStatusRefreshRefs: () =>
           Effect.sync(() => (state.refSnapshot === undefined ? "refs" : state.refSnapshot)),
         readStatusPoll: (_cwd, branch) =>
@@ -421,6 +432,35 @@ describe("VcsStatusBroadcaster", () => {
         assert.deepStrictEqual(event, { _tag: "remoteUpdated", remote: null });
       }).pipe(Effect.provide(layerTestFor(state)), Effect.scoped);
     }),
+  );
+
+  it.effect(
+    "tells branch subscribers when a VCS plugin takes over a folder on the same branch",
+    () =>
+      Effect.gen(function* () {
+        const changes = yield* PubSub.unbounded<void>();
+        const state: Parameters<typeof layerTestFor>[0] = {
+          currentLocalStatus: baseLocalStatus,
+          currentRemoteStatus: null,
+          localStatusCalls: 0,
+          remoteStatusCalls: 0,
+          localInvalidationCalls: 0,
+          remoteInvalidationCalls: 0,
+          backgroundWorkEnabled: false,
+          pluginChanges: Stream.fromPubSub(changes),
+          vcsKind: GIT_VCS_KIND,
+        };
+        yield* Effect.gen(function* () {
+          const broadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
+          const branches = yield* Stream.toPull(broadcaster.streamBranchStatus({ cwd: "/repo" }));
+          const refName = baseLocalStatus.refName;
+          assert.deepEqual(yield* branches, [{ refName, isRepo: true, kind: GIT_VCS_KIND }]);
+          const kite = VcsDriverKind.make("kite");
+          state.vcsKind = kite;
+          yield* PubSub.publish(changes, undefined);
+          assert.deepEqual(yield* branches, [{ refName, isRepo: true, kind: kite }]);
+        }).pipe(Effect.provide(layerTestFor(state)), Effect.scoped);
+      }),
   );
 
   it.effect("refreshes queued behind a running one share the next git status read", () => {
@@ -708,6 +748,7 @@ describe("VcsStatusBroadcaster", () => {
         Layer.provide(
           Layer.mock(GitWorkflowService.GitWorkflowService)({
             localStatus: () => Effect.succeed(localStatus),
+            headRef: () => Effect.succeed({ refName: localStatus.refName, kind: GIT_VCS_KIND }),
             currentBranch: () => Effect.succeed(localStatus.refName),
             readStatusRefreshRefs: () => Effect.succeed("refs"),
             readStatusPoll: () => Effect.succeed(null),
@@ -1483,6 +1524,8 @@ describe("VcsStatusBroadcaster", () => {
               state.localStatusCalls += 1;
               return state.currentLocalStatus;
             }),
+          headRef: () =>
+            Effect.succeed({ refName: state.currentLocalStatus.refName, kind: GIT_VCS_KIND }),
           currentBranch: () => Effect.succeed(state.currentLocalStatus.refName),
           readStatusPoll: () => Effect.succeed(null),
           remoteStatus: () =>

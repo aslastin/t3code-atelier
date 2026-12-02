@@ -1,4 +1,5 @@
 import type {
+  EnvironmentId,
   OrchestrationV2ThreadShell,
   OrchestrationV2TurnItemStatus,
   OrchestrationProjectShell,
@@ -22,10 +23,10 @@ import {
   CircleDashedIcon,
   CircleXIcon,
   FolderIcon,
-  GitBranchIcon,
   TerminalIcon,
 } from "lucide-react";
 import { ThreadHoverCard } from "../ThreadHoverCard";
+import { CheckoutBranchIcon, VcsKindIcon } from "../VcsKindIcon";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { cn } from "~/lib/utils";
@@ -33,6 +34,8 @@ import { deriveProviderInstanceEntries, shouldShowInstanceBadge } from "../../pr
 
 export function SubagentTooltipContent(props: {
   title: string;
+  /** The child thread's environment, for its branch icon. */
+  environmentId?: EnvironmentId | undefined;
   model: string | null;
   providerInstanceId: ProviderInstanceId;
   origin: OrchestrationV2Subagent["origin"];
@@ -198,11 +201,19 @@ export function SubagentTooltipContent(props: {
         {props.elapsed}
       </div>
       {metadata.map(({ label, value }, index) => {
-        const Icon =
-          props.childThread?.branch && !(hasProjectRow && index === 0) ? GitBranchIcon : FolderIcon;
+        const isBranch = props.childThread?.branch && !(hasProjectRow && index === 0);
         return (
           <div key={label} className="flex min-w-0 items-center gap-2">
-            <Icon aria-hidden className="size-3 shrink-0" />
+            {!isBranch ? (
+              <FolderIcon aria-hidden className="size-3 shrink-0" />
+            ) : props.environmentId ? (
+              <CheckoutBranchIcon
+                environmentId={props.environmentId}
+                cwd={props.childThread?.worktreePath ?? props.childProject?.workspaceRoot}
+              />
+            ) : (
+              <VcsKindIcon plugin={null} />
+            )}
             <span className="sr-only">{label}</span>
             <MiddleTruncate value={value} className="flex" showTitle={false} />
           </div>

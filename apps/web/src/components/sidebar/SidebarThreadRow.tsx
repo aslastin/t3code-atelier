@@ -2,6 +2,7 @@ import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
 import { ThreadHoverCard, ThreadHoverCardTrigger } from "../ThreadHoverCard";
+import { CheckoutBranchIcon, useVcsPlugin, VcsKindIcon } from "../VcsKindIcon";
 import { ThreadTerminalStatusButton } from "../ThreadStatusIndicators";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
 import { formatWorktreePathForDisplay } from "../../worktreeCleanup";
@@ -50,7 +51,6 @@ import {
   CircleDotDashedIcon,
   ClockIcon,
   FolderGit2Icon,
-  GitBranchIcon,
   HashIcon,
   MessageCircleQuestionIcon,
   PinIcon,
@@ -308,6 +308,7 @@ function SidebarProviderStack(props: {
 
 function SidebarThreadTooltip({
   thread,
+  branchCwd,
   project,
   projectIconFallbacks,
   projectDisplayName,
@@ -324,6 +325,7 @@ function SidebarThreadTooltip({
   terminalProcessCount,
 }: {
   thread: SidebarThreadSummary;
+  branchCwd: string | null;
   project: ProjectFaviconProject | null;
   projectIconFallbacks: ReadonlyArray<ProjectFaviconProject>;
   projectDisplayName: string | null;
@@ -396,7 +398,11 @@ function SidebarThreadTooltip({
         ) : null}
         {thread.branch ? (
           <div className="flex min-w-0 items-center gap-2">
-            <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
+            <CheckoutBranchIcon
+              environmentId={thread.environmentId}
+              cwd={branchCwd}
+              className="stroke-muted-foreground"
+            />
             <MiddleTruncate value={thread.branch} className="flex" />
           </div>
         ) : null}
@@ -905,6 +911,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     gitStatus.data,
   );
   const checkoutThread = withoutRemovedCheckout(thread, visibleGitStatus, props.project);
+  // Atelier fork: the row's branch icon is the VCS plugin's, by the branch the row already watches.
+  const vcsPlugin = useVcsPlugin(thread.environmentId, visibleGitStatus?.kind);
   const pr = linkedPullRequestStatus?.pr ?? null;
   const supportsMultiplePullRequests = props.multiplePullRequestsSupported;
   const currentLinkedPr = supportsMultiplePullRequests
@@ -1026,6 +1034,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const detailsTooltip = (
     <SidebarThreadTooltip
       thread={checkoutThread}
+      branchCwd={gitCwd}
       project={props.project}
       projectIconFallbacks={projectIconFallbacks}
       projectDisplayName={props.projectDisplayName}
@@ -1481,7 +1490,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       side="top"
       label={checkoutThread.branch}
     >
-      <GitBranchIcon aria-hidden className="size-3 shrink-0 text-icon-muted" />
+      <VcsKindIcon plugin={vcsPlugin} className="text-icon-muted" />
     </SharedTooltipTrigger>
   ) : null;
   const worktreeIndicator = <ThreadWorktreeIndicator thread={checkoutThread} />;
@@ -2321,6 +2330,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
         card={
           <SidebarThreadTooltip
             thread={checkoutThread}
+            branchCwd={gitCwd}
             project={props.project}
             projectIconFallbacks={projectIconFallbacks}
             projectDisplayName={props.projectDisplayName}

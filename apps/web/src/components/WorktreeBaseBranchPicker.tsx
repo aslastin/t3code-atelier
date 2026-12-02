@@ -2,7 +2,7 @@ import { vcsAllows } from "@t3tools/client-runtime/state/vcs-capabilities";
 import { trimAsciiWhitespace, type EnvironmentId } from "@t3tools/contracts";
 import type { AsyncResult } from "effect/reactivity";
 import { useGT, useMessages, plural, part } from "gt-react";
-import { ChevronDownIcon, GitBranchIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 
 import { usePaginatedBranches } from "../state/queries";
@@ -20,6 +20,7 @@ import { collapsesRefFolders } from "./RefName.logic";
 import { MiddleTruncate } from "./ui/middle-truncate";
 import { Button } from "./ui/button";
 import { ComboboxTrigger } from "./ui/combobox";
+import { CheckoutBranchIcon } from "./VcsKindIcon";
 
 const hasStatusSnapshot = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
   result._tag !== "Initial";
@@ -213,7 +214,11 @@ export function WorktreeBaseBranchPicker({
         render={<Button variant={triggerLabel ? "default" : "outline"} size="sm" />}
         className="w-full justify-between "
       >
-        <GitBranchIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        <CheckoutBranchIcon
+          environmentId={environmentId}
+          cwd={cwd}
+          className="size-3.5 text-muted-foreground"
+        />
         <MiddleTruncate value={triggerLabel ?? label} className="flex-1 text-left" />
         <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
       </ComboboxTrigger>
