@@ -5,6 +5,7 @@ import { GitBranchIcon } from "lucide-react";
 import { cn } from "../lib/utils";
 import { pluginEnvironment } from "../state/plugins";
 import { useEnvironmentQuery } from "../state/query";
+import { vcsEnvironment } from "../state/vcs";
 
 // Atelier fork: a branch in a VCS plugin's repository shows that plugin's icon, so a folder with
 // both `.git` and another VCS's metadata says which one T3 Code picked.
@@ -18,6 +19,26 @@ export function useVcsPlugin(environmentId: EnvironmentId, kind: string | undefi
     useMessages(),
   );
   return list.data?.plugins.find((plugin) => plugin.id === kind) ?? null;
+}
+
+/**
+ * The branch icon of the checkout at `cwd`, for rows with no VCS status at hand. Render it only
+ * where it shows, such as in a hover card: it subscribes to the checkout's branch.
+ */
+export function CheckoutBranchIcon({
+  environmentId,
+  cwd,
+  className,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly cwd: string | null | undefined;
+  readonly className?: string;
+}) {
+  const branch = useEnvironmentQuery(
+    cwd ? vcsEnvironment.branch({ environmentId, input: { cwd } }) : null,
+  );
+  const plugin = useVcsPlugin(environmentId, branch.data?.kind);
+  return <VcsKindIcon plugin={plugin} {...(className === undefined ? {} : { className })} />;
 }
 
 /** The branch icon, or the plugin's own icon when a VCS plugin owns the repository. Callers name it. */

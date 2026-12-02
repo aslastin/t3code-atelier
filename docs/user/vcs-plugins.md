@@ -96,7 +96,8 @@ repository inside keeps its own search. Searching through the plugin is planned 
   paths are refused, and so is a `./` path that a symbolic link points outside the folder. The
   icon must also be an `.svg` file in the folder, at most 64 KB. It is shown as an image, so it
   does not take the theme's text color: give shapes an explicit `fill` or `stroke` and check the
-  icon on both light and dark backgrounds.
+  icon on both light and dark backgrounds. On web and desktop it marks the branches of the
+  plugin's repositories; the mobile app shows them with the usual branch icon.
 - A placeholder such as `{newRef}` is replaced inside an argument and never splits it into more
   arguments. Each command may use only its own placeholders, listed below, and `{repositoryRoot}`.
   Write `{{` and `}}` for a literal brace, as in `@{{upstream}}`.
