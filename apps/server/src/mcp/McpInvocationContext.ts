@@ -6,6 +6,7 @@ import {
   PreviewAutomationUnavailableError,
   type ProviderInstanceId,
   type ProviderInteractionMode,
+  type PullRequestAction,
   type OrchestrationV2LinkedSender,
   type RuntimeMode,
   type ThreadId,
@@ -157,8 +158,11 @@ export interface McpInvocationScope {
    * see the URL they were configured with, so links they must fetch carry it. Unset in-process.
    */
   readonly origin?: string | undefined;
-  /** False when the calling thread's project is on no forge T3 reads; `/mcp` reads it per request. */
-  readonly forge?: boolean;
+  /**
+   * False when the calling thread's project is on no forge T3 reads; `/mcp` reads it per request.
+   * Atelier fork: a host plugin's forge reads a change request and takes only these actions.
+   */
+  readonly forge?: boolean | ForgeActions;
 }
 
 /**
@@ -221,10 +225,30 @@ export const hiddenWhileLinksOff = (): boolean => {
 };
 
 /** `McpSchema.EnabledWhen` for tools that act on the thread's forge, hidden where it has none. */
-export const hiddenWithoutForge = (): boolean => {
+const currentForge = () => {
   const fiber = Fiber.getCurrent();
-  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
-  return scope?.forge !== false;
+  return (fiber && Context.getOrUndefined(fiber.context, McpInvocationContext))?.forge;
+};
+
+export const hiddenWithoutForge = (): boolean => {
+  const forge = currentForge();
+  return forge === undefined || forge === true;
+};
+
+/** Atelier fork: a host plugin's forge, which reads a change request and takes `actions`. */
+export interface ForgeActions {
+  readonly actions: ReadonlyArray<PullRequestAction>;
+}
+
+/** `hiddenWithoutForge` for reading a change request, which a host plugin's forge serves too. */
+export const hiddenWithoutForgeRead = (): boolean => currentForge() !== false;
+
+/** `hiddenWithoutForge` for a tool a host plugin's forge serves when it takes `action`. */
+export const hiddenWithoutForgeAction = (action: PullRequestAction) => (): boolean => {
+  const forge = currentForge();
+  return (
+    forge === undefined || forge === true || (forge !== false && forge.actions.includes(action))
+  );
 };
 
 export type McpCapabilityError<C extends McpCapability> = C extends "preview"

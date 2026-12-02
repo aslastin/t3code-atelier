@@ -29,47 +29,49 @@ export type ManifestCommandName = VcsPluginCommandName | HostPluginCommandName |
 export const COMMAND_PLACEHOLDERS: Readonly<Record<ManifestCommandName, ReadonlyArray<string>>> = {
   check: [],
   status: ["repositoryRoot"],
-  refList: ["repositoryRoot"],
+  listRefs: ["repositoryRoot"],
   commit: ["repositoryRoot", "messageFile", "pathsFile"],
   diff: ["repositoryRoot", "pathsFile", "ignoreWhitespace"],
   log: ["repositoryRoot"],
-  branchCreate: ["repositoryRoot", "newRef"],
-  branchRename: ["repositoryRoot", "oldRef", "newRef"],
+  createBranch: ["repositoryRoot", "newRef"],
+  renameBranch: ["repositoryRoot", "oldRef", "newRef"],
   fetchBase: ["repositoryRoot", "ref"],
   fetchRemote: ["repositoryRoot"],
   fetchRefs: ["repositoryRoot", "refPrefix"],
-  refForget: ["repositoryRoot", "refsFile"],
-  branchDiff: ["repositoryRoot", "baseRef", "ignoreWhitespace"],
-  commitList: ["repositoryRoot", "baseRef"],
-  commitDiff: ["repositoryRoot", "revision", "ignoreWhitespace"],
-  mergeBase: ["repositoryRoot", "baseRef"],
+  forgetRefs: ["repositoryRoot", "refsFile"],
+  diffBranch: ["repositoryRoot", "baseRef", "ignoreWhitespace"],
+  listCommits: ["repositoryRoot", "baseRef"],
+  diffCommit: ["repositoryRoot", "revision", "ignoreWhitespace"],
+  findMergeBase: ["repositoryRoot", "baseRef"],
   renamePath: ["repositoryRoot", "oldPath", "newPath"],
   push: ["repositoryRoot"],
   pull: ["repositoryRoot"],
-  worktreeCreate: ["repositoryRoot", "worktreePath", "newRef", "baseRef"],
-  worktreeRemove: ["repositoryRoot", "worktreePath", "force"],
-  worktreeAttach: ["repositoryRoot", "worktreePath", "ref"],
-  worktreeList: ["repositoryRoot"],
-  checkpointCapture: ["repositoryRoot"],
-  checkpointDiff: ["repositoryRoot", "fromRevision", "toRevision"],
-  checkpointRestore: ["repositoryRoot", "revision"],
-  checkpointDelete: ["repositoryRoot", "revision"],
-  changedFiles: ["repositoryRoot"],
+  createWorktree: ["repositoryRoot", "worktreePath", "newRef", "baseRef"],
+  removeWorktree: ["repositoryRoot", "worktreePath", "force"],
+  attachWorktree: ["repositoryRoot", "worktreePath", "ref"],
+  listWorktrees: ["repositoryRoot"],
+  captureCheckpoint: ["repositoryRoot"],
+  diffCheckpoints: ["repositoryRoot", "fromRevision", "toRevision"],
+  restoreCheckpoint: ["repositoryRoot", "revision"],
+  deleteCheckpoint: ["repositoryRoot", "revision"],
+  listChangedFiles: ["repositoryRoot"],
   readFile: ["repositoryRoot", "revision", "path"],
-  revisionFiles: ["repositoryRoot", "fromRevision", "toRevision"],
+  listRevisionFiles: ["repositoryRoot", "fromRevision", "toRevision"],
   unstage: ["repositoryRoot", "pathsFile"],
-  remoteList: ["repositoryRoot"],
+  listRemotes: ["repositoryRoot"],
   // A host's commands also take the named groups of its `remotes.match`.
   createChangeRequest: ["remoteBranch", "base", "title", "bodyFile", "draft"],
   findByBranch: ["remoteBranch"],
   findByNumber: ["number"],
+  markReady: ["number"],
+  mergeChangeRequest: ["number", "method", "headSha"],
 };
 
 const STRATEGY_COMMANDS: Readonly<
   Record<VcsPluginCheckpointStrategy, ReadonlyArray<VcsPluginCommandName>>
 > = {
-  native: ["checkpointCapture", "checkpointDiff", "checkpointRestore"],
-  "changed-files": ["changedFiles", "readFile"],
+  native: ["captureCheckpoint", "diffCheckpoints", "restoreCheckpoint"],
+  "changed-files": ["listChangedFiles", "readFile"],
   full: [],
 };
 
@@ -100,9 +102,9 @@ export const checkpointStrategies = (
     : manifest.checkpoints.filter(isStrategy);
 
 export const supportsWorktrees = (manifest: VcsPluginManifest) =>
-  manifest.commands.worktreeCreate !== undefined &&
-  manifest.commands.worktreeRemove !== undefined &&
-  manifest.commands.worktreeList !== undefined;
+  manifest.commands.createWorktree !== undefined &&
+  manifest.commands.removeWorktree !== undefined &&
+  manifest.commands.listWorktrees !== undefined;
 
 export type ExecutableKind =
   | { readonly kind: "plugin"; readonly relativePath: string }
@@ -250,6 +252,24 @@ function validateHostManifest(manifest: HostPluginManifest): ReadonlyArray<strin
     !usesPlaceholder(manifest.commands.findByNumber, "number")
   )
     errors.push("commands.findByNumber: must take {number}.");
+  const { markReady, mergeChangeRequest } = manifest.commands ?? {};
+  if (markReady !== undefined && !usesPlaceholder(markReady, "number"))
+    errors.push("commands.markReady: must take {number}.");
+  if (
+    mergeChangeRequest !== undefined &&
+    !(
+      usesPlaceholder(mergeChangeRequest, "number") && usesPlaceholder(mergeChangeRequest, "method")
+    )
+  )
+    errors.push("commands.mergeChangeRequest: must take {number} and {method}.");
+  if (mergeChangeRequest !== undefined && manifest.merge === undefined)
+    errors.push("commands.mergeChangeRequest: needs merge.methods, the methods the host takes.");
+  // Read first: a merge so a change request no longer mergeable is not merged, and both so the
+  // checkout that runs them is the requested repository's.
+  if (markReady !== undefined && manifest.commands?.findByNumber === undefined)
+    errors.push("commands.markReady: needs commands.findByNumber.");
+  if (mergeChangeRequest !== undefined && manifest.commands?.findByNumber === undefined)
+    errors.push("commands.mergeChangeRequest: needs commands.findByNumber.");
   const hint = manifest.body?.authoringHint;
   if (
     hint !== undefined &&
@@ -301,24 +321,57 @@ const MANIFEST_COMMANDS = {
   host: new Set(Object.keys(HostPluginCommands.fields)),
 };
 
+/** The old names of VCS commands, now named verb first. A manifest that uses one does not load. */
+const RENAMED_VCS_COMMANDS: Readonly<Record<string, VcsPluginCommandName>> = {
+  refList: "listRefs",
+  refForget: "forgetRefs",
+  branchCreate: "createBranch",
+  branchRename: "renameBranch",
+  branchDiff: "diffBranch",
+  commitList: "listCommits",
+  commitDiff: "diffCommit",
+  worktreeCreate: "createWorktree",
+  worktreeRemove: "removeWorktree",
+  worktreeAttach: "attachWorktree",
+  worktreeList: "listWorktrees",
+  checkpointCapture: "captureCheckpoint",
+  checkpointDiff: "diffCheckpoints",
+  checkpointRestore: "restoreCheckpoint",
+  checkpointDelete: "deleteCheckpoint",
+  remoteList: "listRemotes",
+  changedFiles: "listChangedFiles",
+  revisionFiles: "listRevisionFiles",
+  mergeBase: "findMergeBase",
+};
+
+const commandNames = (fields: Readonly<Record<string, unknown>>) => {
+  const commands = fields.commands;
+  return typeof commands === "object" && commands !== null ? Object.keys(commands) : [];
+};
+
+const isRenamedCommand = (kind: PluginKind, command: string) =>
+  kind === "vcs" && Object.hasOwn(RENAMED_VCS_COMMANDS, command);
+
+const renamedCommandErrors = (fields: Readonly<Record<string, unknown>>, kind: PluginKind) =>
+  commandNames(fields)
+    .filter((command) => isRenamedCommand(kind, command))
+    .map((command) => `Rename \`${command}\` to \`${RENAMED_VCS_COMMANDS[command]}\`.`);
+
 /** Fields, commands and strategies this server skips: a typo would otherwise go unnoticed. */
-const ignoredParts = Effect.fnUntraced(function* (text: string, manifest: PluginManifest) {
-  const fields = yield* decodeFields(text).pipe(Effect.orElseSucceed(() => ({})));
+function ignoredParts(fields: Readonly<Record<string, unknown>>, manifest: PluginManifest) {
   const notes: string[] = [];
   for (const field of Object.keys(fields))
     if (!MANIFEST_FIELDS[manifest.kind].has(field))
       notes.push(`${field}: not a field this server knows; ignored.`);
-  const commands = (fields as Record<string, unknown>).commands;
-  if (typeof commands === "object" && commands !== null)
-    for (const command of Object.keys(commands))
-      if (!MANIFEST_COMMANDS[manifest.kind].has(command))
-        notes.push(`commands.${command}: not a command this server knows; ignored.`);
+  for (const command of commandNames(fields))
+    if (!MANIFEST_COMMANDS[manifest.kind].has(command) && !isRenamedCommand(manifest.kind, command))
+      notes.push(`commands.${command}: not a command this server knows; ignored.`);
   if (manifest.kind === "host") return notes;
   for (const strategy of manifest.checkpoints ?? [])
     if (!isStrategy(strategy))
       notes.push(`checkpoints: "${strategy}" is not a strategy this server knows; skipped.`);
   return notes;
-});
+}
 
 export interface ReadManifestResult {
   readonly manifest: PluginManifest | null;
@@ -364,13 +417,17 @@ export const readManifest = Effect.fn("pluginManifest.readManifest")(function* (
       errors: [`${PLUGIN_MANIFEST_FILE_NAME}: ${decoded.failure.message}`],
       notes: [],
     } satisfies ReadManifestResult;
-  const errors = validateManifest(decoded.success);
+  const fields = yield* decodeFields(text.value).pipe(Effect.orElseSucceed(() => ({})));
+  const errors = [
+    ...renamedCommandErrors(fields, decoded.success.kind),
+    ...validateManifest(decoded.success),
+  ];
   return {
     manifest: errors.length === 0 ? decoded.success : null,
     kind,
     markers,
     errors,
-    notes: yield* ignoredParts(text.value, decoded.success),
+    notes: ignoredParts(fields, decoded.success),
   } satisfies ReadManifestResult;
 });
 

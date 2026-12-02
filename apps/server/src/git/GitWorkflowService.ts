@@ -85,6 +85,13 @@ export class GitWorkflowService extends Context.Service<
      */
     readonly vcsKind: (cwd: string) => Effect.Effect<VcsDriverKind | null, GitManagerServiceError>;
     readonly currentBranch: (cwd: string) => Effect.Effect<string | null, GitManagerServiceError>;
+    /** The checked-out branch and the driver that owns it, from one detection. Null outside a repository. */
+    readonly headRef: (
+      cwd: string,
+    ) => Effect.Effect<
+      { readonly refName: string | null; readonly kind: VcsDriverKind } | null,
+      GitManagerServiceError
+    >;
     readonly upstreamDivergence: (cwd: string) => Effect.Effect<
       {
         readonly refName: string;
@@ -459,7 +466,7 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
             return yield* new GitCommandError({
               vcs: handle.kind,
               operation: `${handle.kind}.featureBranch`,
-              command: "branchCreate",
+              command: "createBranch",
               cwd,
               detail: "Cannot create a feature branch because there are no changes to commit.",
             });
@@ -775,7 +782,7 @@ export const make = Effect.gen(function* () {
   const tracksFetchedRefs = (handle: DriverHandle) =>
     refBatches !== undefined &&
     handle.kind !== GIT_VCS_KIND &&
-    handle.driver.capabilities?.supportsRefForget === true &&
+    handle.driver.capabilities?.supportsForgetRefs === true &&
     handle.driver.workflow?.forgetRefs !== undefined;
 
   /**
@@ -1006,6 +1013,34 @@ export const make = Effect.gen(function* () {
       Effect.flatMap((handle) => route(handle, operation, runGit, runDriver)),
     );
 
+  const handleBranch = Effect.fn("GitWorkflowService.handleBranch")(function* (
+    handle: DriverHandle,
+    cwd: string,
+  ) {
+    if (handle.kind !== GIT_VCS_KIND) return (yield* driverStatus(handle, { cwd })).refName;
+    const result = yield* git.execute({
+      operation: "GitWorkflowService.currentBranch",
+      cwd,
+      args: ["symbolic-ref", "--quiet", "HEAD"],
+      allowNonZeroExit: true,
+      timeoutMs: 5_000,
+    });
+    if (result.exitCode === 0) {
+      return result.stdout.trim().replace(/^refs\/heads\//, "") || null;
+    }
+    if (result.exitCode === 1) return null;
+    return yield* new GitCommandError({
+      operation: "GitWorkflowService.currentBranch",
+      command: "git symbolic-ref",
+      cwd,
+      argumentCount: 3,
+      ...(result.exitCode === null ? {} : { exitCode: result.exitCode }),
+      stdoutLength: result.stdout.length,
+      stderrLength: result.stderr.length,
+      detail: "Failed to read the checked-out branch.",
+    });
+  });
+
   return GitWorkflowService.of({
     repositoryRoot: Effect.fn("GitWorkflowService.repositoryRoot")(function (cwd) {
       return detectWorkflow("GitWorkflowService.repositoryRoot", cwd).pipe(
@@ -1025,7 +1060,7 @@ export const make = Effect.gen(function* () {
               allowNonZeroExit: true,
             })
             .pipe(Effect.map((result) => result.exitCode === 0)),
-        // A driver cannot resolve arbitrary revisions; its worktreeCreate reports a bad base.
+        // A driver cannot resolve arbitrary revisions; its createWorktree reports a bad base.
         (ops) => {
           const branch = /^refs\/heads\/(.+)$/.exec(input.refName)?.[1];
           const remoteBranch = /^refs\/remotes\/(.+)$/.exec(input.refName)?.[1];
@@ -1086,29 +1121,11 @@ export const make = Effect.gen(function* () {
     }),
     currentBranch: Effect.fn("GitWorkflowService.currentBranch")(function* (cwd) {
       const handle = yield* detectWorkflow("GitWorkflowService.currentBranch", cwd);
-      if (!handle) return null;
-      if (handle.kind !== GIT_VCS_KIND) return (yield* driverStatus(handle, { cwd })).refName;
-      const result = yield* git.execute({
-        operation: "GitWorkflowService.currentBranch",
-        cwd,
-        args: ["symbolic-ref", "--quiet", "HEAD"],
-        allowNonZeroExit: true,
-        timeoutMs: 5_000,
-      });
-      if (result.exitCode === 0) {
-        return result.stdout.trim().replace(/^refs\/heads\//, "") || null;
-      }
-      if (result.exitCode === 1) return null;
-      return yield* new GitCommandError({
-        operation: "GitWorkflowService.currentBranch",
-        command: "git symbolic-ref",
-        cwd,
-        argumentCount: 3,
-        ...(result.exitCode === null ? {} : { exitCode: result.exitCode }),
-        stdoutLength: result.stdout.length,
-        stderrLength: result.stderr.length,
-        detail: "Failed to read the checked-out branch.",
-      });
+      return handle ? yield* handleBranch(handle, cwd) : null;
+    }),
+    headRef: Effect.fn("GitWorkflowService.headRef")(function* (cwd) {
+      const handle = yield* detectWorkflow("GitWorkflowService.headRef", cwd);
+      return handle ? { refName: yield* handleBranch(handle, cwd), kind: handle.kind } : null;
     }),
     upstreamDivergence: Effect.fn("GitWorkflowService.upstreamDivergence")(function* (cwd) {
       // Git's status watcher already knows the checkout; keep its frequent probes on the fast path.
@@ -1343,7 +1360,7 @@ export const make = Effect.gen(function* () {
           "GitWorkflowService.resolveWorktreeBaseRemote",
           input.cwd,
           () => git.resolveWorktreeBaseRemote(input),
-          // A driver's worktreeCreate starts from the base it is given; only a plugin with
+          // A driver's createWorktree starts from the base it is given; only a plugin with
           // `fetchBase` has something to fetch first.
           (ops) =>
             Effect.succeed(

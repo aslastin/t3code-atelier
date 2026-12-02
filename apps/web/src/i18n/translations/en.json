@@ -4251,6 +4251,7 @@
   "be85261ec6428209": "Merging...",
   "981f06e0ae41a346": "Merge this {term, select, mr {merge request} cr {change request} other {pull request}} ({method, select, merge {merge} squash {squash} rebase {rebase} fastForward {fast-forward} other {merge}})",
   "087d8cedc3ea219d": "Stop watching #{number}",
+  "8057124e71de5c21": "Cannot be merged yet: {reason}",
   "f3ae1947e800fdb2": "Merge {term, select, mr {merge request} cr {change request} other {pull request}}?",
   "1567df8ab4aaac42": "This merges #{number} using {method, select, merge {merge} squash {squash} rebase {rebase} fastForward {fast-forward} other {merge}}.",
   "636eb97a97862aef": [
@@ -9229,7 +9230,8 @@
   "1a58c587c585a39e": "Reset default automatic pull to default",
   "4f2a1d5aef3f73a5": "Reset automatic pull to off",
   "0c8037e10e1354fa": "Default automatic pull",
-  "553f7007fe9693e2": "Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.",
+  "3c828ea2450f0031": "Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits. On a plugin host that writes the merge commit from the description, they are left out of the description of pull requests T3 Code opens.",
+  "4d2cc2a38aa0edac": "Does not apply to {hosts}: its plugin does not say how the host writes merge commits.",
   "f90a903847ac4a4d": "Reset agent credit removal to default",
   "edf48fd6b2e8f9df": "Keep agent credits",
   "efb65f53a2382026": "Remove agent credits when merging",

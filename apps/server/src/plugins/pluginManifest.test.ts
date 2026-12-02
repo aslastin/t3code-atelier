@@ -121,6 +121,49 @@ describe("pluginManifest", () => {
     }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
   );
 
+  it.effect("refuses each old command name and names the one to use", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const directory = writeFakeVcsPlugin(yield* fs.makeTempDirectoryScoped(), { remotes: true });
+      const renames = [
+        ["refList", "listRefs"],
+        ["refForget", "forgetRefs"],
+        ["branchCreate", "createBranch"],
+        ["branchRename", "renameBranch"],
+        ["branchDiff", "diffBranch"],
+        ["commitList", "listCommits"],
+        ["commitDiff", "diffCommit"],
+        ["worktreeCreate", "createWorktree"],
+        ["worktreeRemove", "removeWorktree"],
+        ["worktreeAttach", "attachWorktree"],
+        ["worktreeList", "listWorktrees"],
+        ["checkpointCapture", "captureCheckpoint"],
+        ["checkpointDiff", "diffCheckpoints"],
+        ["checkpointRestore", "restoreCheckpoint"],
+        ["checkpointDelete", "deleteCheckpoint"],
+        ["remoteList", "listRemotes"],
+        ["changedFiles", "listChangedFiles"],
+        ["revisionFiles", "listRevisionFiles"],
+        ["mergeBase", "findMergeBase"],
+      ] as const;
+      const manifest = JSON.parse(NodeFS.readFileSync(`${directory}/plugin.json`, "utf8"));
+      for (const [old, renamed] of renames) {
+        manifest.commands[old] = manifest.commands[renamed];
+        delete manifest.commands[renamed];
+      }
+      NodeFS.writeFileSync(`${directory}/plugin.json`, JSON.stringify(manifest));
+
+      const read = yield* readManifest(fs, path, directory);
+      assert.isNull(read.manifest);
+      assert.deepStrictEqual(
+        read.errors,
+        renames.map(([old, renamed]) => `Rename \`${old}\` to \`${renamed}\`.`),
+      );
+      assert.deepStrictEqual(read.notes, []);
+    }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+  );
+
   it.effect("rejects a ./ command that a symlink points outside the plugin folder", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

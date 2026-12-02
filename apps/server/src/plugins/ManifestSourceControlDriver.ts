@@ -5,10 +5,13 @@ import {
   SourceControlProviderKind,
   type ChangeRequest,
   type ChangeRequestChanges,
+  type HostPluginAction,
   type HostPluginDefinitionData,
   type HostPluginManifest,
+  type PullRequestMergeMethod,
   type VcsError,
 } from "@t3tools/contracts";
+import { removeAgentCredits } from "@t3tools/source-control-core/server/mergeMessage";
 import { providerAuth } from "@t3tools/source-control-core/server/discovery";
 import type { SourceControlDriverInstance } from "@t3tools/source-control-core/server/driver";
 import * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider";
@@ -22,14 +25,15 @@ import { summarizeChangedFiles } from "@t3tools/shared/changedFileKind";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 
 import { makePluginCommandRunner } from "./pluginCommandRunner.ts";
 import { usesPlaceholder } from "./pluginManifest.ts";
 
-// Atelier fork: a host plugin as a source control driver. It creates change requests and finds
-// one by branch or by number; reading one inside the app is not a plugin command yet, so
-// `pullRequests` is null and clients open its change requests in the browser.
+// Atelier fork: a host plugin as a source control driver. It creates change requests, finds one
+// by branch or by number, and may mark one ready or merge it; reading one inside the app is not a
+// plugin command yet, so clients open its change requests in the browser.
 
 type FoundChangeRequest = NonNullable<HostPluginFindByBranchOutput>;
 
@@ -76,6 +80,18 @@ export interface HostPluginDriverInstance extends SourceControlDriverInstance {
         SourceControlProviderError
       >)
     | null;
+  /** The actions its commands turn on, which `runAction` takes. */
+  readonly actions: ReadonlyArray<HostPluginAction>;
+  readonly mergeMethods: ReadonlyArray<PullRequestMergeMethod>;
+  readonly runAction: (input: {
+    readonly cwd: string;
+    readonly context: SourceControlProvider.SourceControlProviderContext;
+    readonly number: number;
+    readonly action: HostPluginAction;
+    readonly method?: PullRequestMergeMethod | undefined;
+    /** The head the last read printed, for a merge command that takes `{headSha}`. */
+    readonly headSha?: string | undefined;
+  }) => Effect.Effect<void, SourceControlProviderError>;
 }
 
 export interface ManifestSourceControlDriverInput {
@@ -84,6 +100,8 @@ export interface ManifestSourceControlDriverInput {
   /** The manifest as clients get it, which the host's links are built from. */
   readonly data: HostPluginDefinitionData;
   readonly reportError: (operation: string, message: string) => Effect.Effect<void>;
+  /** Whether "Remove agent credits when merging" is on for the project at `cwd`. */
+  readonly removesAgentCredits?: (cwd: string) => Effect.Effect<boolean>;
 }
 
 interface CreatedChangeRequest {
@@ -101,6 +119,7 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
     const { manifest } = input;
     const kind = SourceControlProviderKind.make(manifest.id);
     const runner = yield* makePluginCommandRunner(input);
+    const fileSystem = yield* FileSystem.FileSystem;
     const pattern = compileRemoteMatch(manifest.remotes.match);
     const commands = manifest.commands ?? {};
     const shortLabel = manifest.changeRequest?.shortLabel ?? "PR";
@@ -154,6 +173,12 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
       changes: changesOf(found.files),
       ...(found.mergedAt == null ? {} : { mergedAt: timeOf(found.mergedAt) }),
       ...(found.closedAt == null ? {} : { closedAt: timeOf(found.closedAt) }),
+      ...(found.draft === undefined ? {} : { isDraft: found.draft }),
+      ...(found.mergeable === undefined ? {} : { mergeable: found.mergeable }),
+      ...(found.mergeable === false && found.mergeBlockedReason?.trim()
+        ? { mergeBlockedReason: found.mergeBlockedReason.trim() }
+        : {}),
+      ...(found.headSha === undefined ? {} : { headSha: found.headSha }),
     });
 
     const failed =
@@ -163,9 +188,22 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
           provider: kind,
           operation,
           cwd,
-          detail: cause._tag === "VcsUnsupportedOperationError" ? cause.detail : cause.message,
+          // A failed command's reason is its last stderr line, as the plugin guide promises; the
+          // script path and exit code stay in the cause.
+          detail:
+            cause._tag === "VcsUnsupportedOperationError" || cause._tag === "VcsProcessExitError"
+              ? cause.detail
+              : cause.message,
           cause,
         });
+    const failedBody = (cwd: string) => (cause: unknown) =>
+      new SourceControlProviderError({
+        provider: kind,
+        operation: "createChangeRequest",
+        cwd,
+        detail: "Could not remove agent credits from the change request's body.",
+        cause,
+      });
     const unsupported = (operation: string, cwd: string) =>
       new SourceControlProviderError({
         provider: kind,
@@ -295,6 +333,22 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
           // as a failure and opened again on the next try.
           if (linkOf(1, request.context) === null) return yield* noLink(operation, request.cwd);
           const branch = SourceControlProvider.sourceBranch(request);
+          // The host writes its merge commit from this text, so the credits go before anyone
+          // can see them. The file is T3 Code's own and removed after the create.
+          if (
+            manifest.merge?.messageFromBody === true &&
+            input.removesAgentCredits !== undefined &&
+            (yield* input.removesAgentCredits(request.cwd))
+          ) {
+            const body = yield* fileSystem
+              .readFileString(request.bodyFile)
+              .pipe(Effect.mapError(failedBody(request.cwd)));
+            const cleaned = removeAgentCredits(body);
+            if (cleaned !== body)
+              yield* fileSystem
+                .writeFileString(request.bodyFile, cleaned)
+                .pipe(Effect.mapError(failedBody(request.cwd)));
+          }
           // Network work: no deadline, as a host's own CLI has none.
           const out = yield* runner
             .runJson("createChangeRequest", HostPluginCreateChangeRequestOutput, {
@@ -356,9 +410,47 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
         })
       : null;
 
+    const actions: ReadonlyArray<HostPluginAction> = [
+      ...(runner.has("markReady") ? (["ready"] as const) : []),
+      ...(runner.has("mergeChangeRequest") && manifest.merge !== undefined
+        ? (["merge"] as const)
+        : []),
+    ];
+    const mergeMethods = actions.includes("merge") ? (manifest.merge?.methods ?? []) : [];
+    const runAction: HostPluginDriverInstance["runAction"] = Effect.fn(
+      "ManifestSourceControlDriver.runAction",
+    )(function* (request) {
+      const command = request.action === "ready" ? "markReady" : "mergeChangeRequest";
+      if (!actions.includes(request.action)) return yield* unsupported(command, request.cwd);
+      const method = request.method ?? mergeMethods[0];
+      if (request.action === "merge" && (method === undefined || !mergeMethods.includes(method)))
+        return yield* new SourceControlProviderError({
+          provider: kind,
+          operation: command,
+          cwd: request.cwd,
+          detail: `${manifest.label} cannot merge with the ${method} method.`,
+        });
+      // Network work: no deadline, as a host's own CLI has none.
+      yield* runner
+        .run(command, {
+          cwd: request.cwd,
+          values: {
+            ...groupsOf(request.context),
+            number: String(request.number),
+            ...(method === undefined ? {} : { method }),
+            ...(request.headSha === undefined ? {} : { headSha: request.headSha }),
+          },
+          timeoutMs: null,
+        })
+        .pipe(Effect.mapError(failed(command, request.cwd)));
+    });
+
     return {
       sourceControl,
       findByNumber,
+      actions,
+      mergeMethods,
+      runAction,
       discovery: {
         type: "api",
         kind,

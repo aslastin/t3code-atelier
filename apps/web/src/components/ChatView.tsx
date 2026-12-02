@@ -211,6 +211,7 @@ import { LinkPullRequestDialogHost } from "./pullRequest/LinkPullRequestDialog";
 import { GuestPendingMessages } from "./chat/GuestShareControls";
 import { useDeviceState } from "~/state/device";
 import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
+import { useVcsPlugin } from "./VcsKindIcon";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { isEditableFocused } from "../lib/editableFocus";
@@ -1756,6 +1757,7 @@ export default function ChatView(props: ChatViewProps) {
     data: useAtomValue(gitStatusAtom ? chatGitStatusAtom(gitStatusAtom) : NO_CHAT_GIT_STATUS_ATOM),
     refresh: useEnvironmentQueryRefresh(gitStatusAtom).refresh,
   };
+  const vcsPlugin = useVcsPlugin(environmentId, gitStatusQuery.data?.capabilities?.kind);
   useWorkspaceMutationRefresh({
     enabled: gitStatusCwd !== null,
     mutationId: workspaceMutationId,
@@ -2815,6 +2817,7 @@ export default function ChatView(props: ChatViewProps) {
         {
           mismatchKey: activeBranchMismatchKey,
           mismatch: localCheckoutBranchMismatch,
+          vcsPlugin,
           restoreDisabled: !canWriteSourceControl || isRestoringThreadBranch,
           restoring: isRestoringThreadBranch,
           onRestore: handleRestoreThreadBranchStable,

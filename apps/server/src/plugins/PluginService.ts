@@ -15,6 +15,10 @@ import {
   type VcsDriverKind,
 } from "@t3tools/contracts";
 import { hostPluginWebUrl } from "@t3tools/source-control-core/shared/hostPlugin";
+import {
+  hasProjectSettingsOverrides,
+  resolveProjectSettings,
+} from "@t3tools/shared/projectSettings";
 import { isCommandAvailable } from "@t3tools/shared/shell";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
@@ -34,6 +38,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
+import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
 import { ProjectStoreV2 } from "../orchestration-v2/ProjectStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
@@ -137,6 +142,30 @@ const hostData = (entry: PluginEntry): HostPluginDefinitionData | null => {
     ...(manifest.changeRequest === undefined ? {} : { changeRequest: manifest.changeRequest }),
     iconSvg: entry.iconSvg,
     changeRequestIconSvg: entry.changeRequestIconSvg,
+    ...hostActionsData(manifest, entry.host !== null),
+  };
+};
+
+/**
+ * The actions the manifest's commands turn on, as `ManifestSourceControlDriver` runs them: none
+ * until the check passed, since only a checked plugin's driver runs them.
+ */
+const hostActionsData = (
+  manifest: Extract<PluginManifest, { kind: "host" }>,
+  checked: boolean,
+): Pick<HostPluginDefinitionData, "actions" | "merge"> => {
+  const merges =
+    manifest.commands?.mergeChangeRequest !== undefined && manifest.merge !== undefined;
+  const actions = !checked
+    ? []
+    : [
+        ...(manifest.commands?.markReady === undefined ? [] : (["ready"] as const)),
+        ...(merges ? (["merge"] as const) : []),
+      ];
+  // `messageFromBody` matters to a host that only creates, too.
+  return {
+    ...(actions.length === 0 ? {} : { actions }),
+    ...(manifest.merge === undefined ? {} : { merge: manifest.merge }),
   };
 };
 
@@ -278,6 +307,37 @@ const make = Effect.gen(function* () {
       path,
       yield* HostProcess.HomeDirectory,
     );
+  });
+
+  // A project's override applies in its folder and in its threads' worktrees.
+  const removesAgentCredits = Effect.fn("PluginService.removesAgentCredits")(function* (
+    cwd: string,
+  ) {
+    const current = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
+    if (current === null) return false;
+    if (!hasProjectSettingsOverrides(current)) return current.removeAgentCreditsOnMerge;
+    const projects = Option.getOrUndefined(yield* Effect.serviceOption(ProjectStoreV2));
+    const threads = Option.getOrUndefined(yield* Effect.serviceOption(ProjectionStoreV2));
+    const own =
+      projects === undefined
+        ? null
+        : yield* projects.findActiveByWorkspaceRoot(cwd).pipe(
+            Effect.map((project) => Option.getOrNull(project)?.projectId ?? null),
+            Effect.orElseSucceed(() => null),
+          );
+    const projectId =
+      own ??
+      (threads === undefined
+        ? null
+        : yield* threads.getThreadWorktreePaths().pipe(
+            Effect.flatMap((paths) => {
+              const threadId = paths.find((entry) => entry.worktreePath === cwd)?.threadId;
+              return threadId === undefined ? Effect.succeed(null) : threads.findThread(threadId);
+            }),
+            Effect.map((thread) => thread?.projectId ?? null),
+            Effect.orElseSucceed(() => null),
+          ));
+    return resolveProjectSettings(current, projectId).settings.removeAgentCreditsOnMerge;
   });
 
   const nowIso = DateTime.now.pipe(Effect.map(DateTime.formatIso));
@@ -487,6 +547,7 @@ const make = Effect.gen(function* () {
           manifest,
           data: hostData({ ...entry, manifest })!,
           reportError: reportError(entry.folder),
+          removesAgentCredits,
         }),
       } satisfies PluginEntry;
     const driver = yield* makeManifestVcsDriver({
@@ -829,8 +890,8 @@ const make = Effect.gen(function* () {
             // Recovery checks the branch is still there before checking it out again.
             recreatesWorktrees:
               supportsWorktrees(manifest) &&
-              manifest.commands.worktreeAttach !== undefined &&
-              manifest.commands.refList !== undefined,
+              manifest.commands.attachWorktree !== undefined &&
+              manifest.commands.listRefs !== undefined,
           };
       }
       return undefined;

@@ -4250,6 +4250,7 @@
   "be85261ec6428209": "Mergar...",
   "981f06e0ae41a346": "Merga den här {term, select, mr {merge requesten} cr {ändringsbegäran} other {pull requesten}} ({method, select, merge {merge} squash {squash} rebase {rebase} fastForward {fast-forward} other {merge}})",
   "087d8cedc3ea219d": "Sluta bevaka #{number}",
+  "8057124e71de5c21": "Kan inte mergas än: {reason}",
   "f3ae1947e800fdb2": "Merga {term, select, mr {merge requesten} cr {ändringsbegäran} other {pull requesten}}?",
   "1567df8ab4aaac42": "Det här mergar #{number} med {method, select, merge {merge} squash {squash} rebase {rebase} fastForward {fast-forward} other {merge}}.",
   "636eb97a97862aef": [
@@ -9227,7 +9228,8 @@
   "1a58c587c585a39e": "Återställ automatisk pull som standard till standard",
   "4f2a1d5aef3f73a5": "Återställ automatisk pull till av",
   "0c8037e10e1354fa": "Automatisk pull som standard",
-  "553f7007fe9693e2": "Ta bort igenkända agentrader för medförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits.",
+  "3c828ea2450f0031": "Ta bort igenkända agentrader för medförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits. Hos en pluginvärd som skriver merge-commiten utifrån beskrivningen utelämnas de från beskrivningen av pull requests som T3 Code öppnar.",
+  "4d2cc2a38aa0edac": "Gäller inte {hosts}: pluginet anger inte hur värden skriver merge-commits.",
   "f90a903847ac4a4d": "Återställ borttagning av agentkrediter till standard",
   "edf48fd6b2e8f9df": "Behåll agentmedförfattare",
   "efb65f53a2382026": "Ta bort agentmedförfattare vid merge",

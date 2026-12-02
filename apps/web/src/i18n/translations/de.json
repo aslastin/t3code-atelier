@@ -4252,6 +4252,7 @@
   "be85261ec6428209": "Wird gemergt...",
   "981f06e0ae41a346": "{term, select, mr {Diesen Merge Request mergen ({method, select, merge {Merge} squash {Squash} rebase {Rebase} fastForward {Fast-Forward} other {Merge}})} cr {Diese Änderungsanfrage mergen ({method, select, merge {Merge} squash {Squash} rebase {Rebase} fastForward {Fast-Forward} other {Merge}})} other {Diesen Pull Request mergen ({method, select, merge {Merge} squash {Squash} rebase {Rebase} fastForward {Fast-Forward} other {Merge}})}}",
   "087d8cedc3ea219d": "Beobachtung von #{number} beenden",
+  "8057124e71de5c21": "Kann noch nicht zusammengeführt werden: {reason}",
   "f3ae1947e800fdb2": "{term, select, mr {Merge Request mergen?} cr {Änderungsanfrage mergen?} other {Pull Request mergen?}}",
   "1567df8ab4aaac42": "Dadurch wird #{number} per {method, select, merge {Merge} squash {Squash} rebase {Rebase} fastForward {Fast-Forward} other {Merge}} zusammengeführt.",
   "636eb97a97862aef": [
@@ -9221,7 +9222,8 @@
   "1a58c587c585a39e": "Standardmäßiges automatisches Pullen auf Standard zurücksetzen",
   "4f2a1d5aef3f73a5": "Automatisches Pullen auf Aus zurücksetzen",
   "0c8037e10e1354fa": "Standard für automatisches Pullen",
-  "553f7007fe9693e2": "Erkannte Agenten-Credits aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits.",
+  "3c828ea2450f0031": "Erkannte Agenten-Credits aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits. Bei einem Plugin-Host, der den Merge-Commit aus der Beschreibung schreibt, bleiben sie aus der Beschreibung von Pull-Requests weg, die T3 Code öffnet.",
+  "4d2cc2a38aa0edac": "Gilt nicht für {hosts}: Das Plugin gibt nicht an, wie der Host Merge-Commits schreibt.",
   "f90a903847ac4a4d": "Entfernen der Agenten-Credits auf Standard zurücksetzen",
   "edf48fd6b2e8f9df": "Agenten-Credits behalten",
   "efb65f53a2382026": "Agenten-Credits beim Mergen entfernen",

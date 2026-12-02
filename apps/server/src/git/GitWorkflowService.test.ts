@@ -220,6 +220,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
             }),
         },
       });
+      let detections = 0;
       const handle = {
         kind,
         driver,
@@ -239,7 +240,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           Layer.mergeAll(
             Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({
               hasAdditionalDrivers: true,
-              detect: () => Effect.succeed(handle),
+              detect: () =>
+                Effect.sync(() => {
+                  detections += 1;
+                  return handle;
+                }),
               resolve: () => Effect.succeed(handle),
             }),
             Layer.mock(GitVcsDriver.GitVcsDriver)({}),
@@ -273,6 +278,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       yield* workflow.fetchRefs({ cwd, refPrefix: "users/alice/" });
       assert.deepEqual(fetchedPrefixes, ["users/alice/"]);
       assert.equal(yield* workflow.currentBranch(cwd), "trunk");
+      // The branch and its owner come from one detection, so they cannot disagree.
+      const detectionsBefore = detections;
+      assert.deepEqual(yield* workflow.headRef(cwd), { refName: "trunk", kind });
+      assert.equal(detections, detectionsBefore + 1);
       assert.deepEqual(yield* workflow.upstreamDivergence(cwd), {
         refName: "trunk",
         aheadCount: 1,
@@ -479,7 +488,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           supportsSparseCheckout: false,
           ignoreClassifier: "native",
           supportsFetchRefs: true,
-          supportsRefForget: true,
+          supportsForgetRefs: true,
         },
         workflow: {
           switchRef: (input) => Effect.succeed({ refName: input.refName }),
@@ -505,7 +514,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
               if (input.refNames.includes("u/c2"))
                 return yield* new GitCommandError({
                   operation: "test.forgetRefs",
-                  command: "refForget",
+                  command: "forgetRefs",
                   cwd,
                   detail: "The plugin's ref-forget command timed out.",
                 });
@@ -579,7 +588,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
             supportsSparseCheckout: false,
             ignoreClassifier: "native",
             supportsFetchRefs: true,
-            supportsRefForget: true,
+            supportsForgetRefs: true,
           },
           workflow: {
             fetchRefs: () => Effect.succeed({ brought: ["u/x1", "u/x2"] }),
@@ -590,7 +599,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
                 : Effect.fail(
                     new GitCommandError({
                       operation: "test.forgetRefs",
-                      command: "refForget",
+                      command: "forgetRefs",
                       cwd,
                       detail: "The plugin's ref-forget command failed.",
                     }),

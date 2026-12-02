@@ -1,6 +1,9 @@
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { IsoDateTime, NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { PullRequestMergeMethod } from "./pullRequest.ts";
 import { ChangeRequestState, SourceControlProviderKind } from "./sourceControl.ts";
 import { VcsDriverKind } from "./vcs.ts";
 
@@ -24,53 +27,53 @@ const PluginArgv = Schema.Array(Schema.String.check(Schema.isMaxLength(4_096))).
 
 export const VcsPluginCommands = Schema.Struct({
   status: PluginArgv,
-  refList: Schema.optionalKey(PluginArgv),
+  listRefs: Schema.optionalKey(PluginArgv),
   commit: Schema.optionalKey(PluginArgv),
   push: Schema.optionalKey(PluginArgv),
   pull: Schema.optionalKey(PluginArgv),
-  worktreeCreate: Schema.optionalKey(PluginArgv),
-  worktreeRemove: Schema.optionalKey(PluginArgv),
+  createWorktree: Schema.optionalKey(PluginArgv),
+  removeWorktree: Schema.optionalKey(PluginArgv),
   /** Uncommitted changes as a patch, for writing a commit message. */
   diff: Schema.optionalKey(PluginArgv),
   /** Recent commit subjects, so written messages follow the repository's style. */
   log: Schema.optionalKey(PluginArgv),
   /** Starts a branch from the checkout and switches to it, keeping uncommitted changes. */
-  branchCreate: Schema.optionalKey(PluginArgv),
+  createBranch: Schema.optionalKey(PluginArgv),
   /** Renames a branch, such as a new worktree's temporary one once its thread has a name. */
-  branchRename: Schema.optionalKey(PluginArgv),
+  renameBranch: Schema.optionalKey(PluginArgv),
   /** Fetches a branch from the remote without touching the checkout, for "Start from remote". */
   fetchBase: Schema.optionalKey(PluginArgv),
   /** Brings the branches the plugin picks up to date from the remote, on the fetch interval. */
   fetchRemote: Schema.optionalKey(PluginArgv),
-  /** Brings remote branches whose names start with `{refPrefix}` into `refList`. */
+  /** Brings remote branches whose names start with `{refPrefix}` into `listRefs`. */
   fetchRefs: Schema.optionalKey(PluginArgv),
   /** Forgets the remote branches listed in `{refsFile}` without touching the server or checkout. */
-  refForget: Schema.optionalKey(PluginArgv),
+  forgetRefs: Schema.optionalKey(PluginArgv),
   /** The patch from the merge base with `{baseRef}` to the checkout, for the diff panel. */
-  branchDiff: Schema.optionalKey(PluginArgv),
+  diffBranch: Schema.optionalKey(PluginArgv),
   /** The branch's commits since `{baseRef}`, newest first, for the diff panel. */
-  commitList: Schema.optionalKey(PluginArgv),
+  listCommits: Schema.optionalKey(PluginArgv),
   /** One commit's patch, for the diff panel. */
-  commitDiff: Schema.optionalKey(PluginArgv),
+  diffCommit: Schema.optionalKey(PluginArgv),
   /** The revision the branch left `{baseRef}` at, for the unchanged lines around a change. */
-  mergeBase: Schema.optionalKey(PluginArgv),
+  findMergeBase: Schema.optionalKey(PluginArgv),
   /** Renames a file or folder in the checkout, from the Files panel. */
   renamePath: Schema.optionalKey(PluginArgv),
   /** Checks an existing ref out into a new worktree, to bring back one that was removed. */
-  worktreeAttach: Schema.optionalKey(PluginArgv),
-  worktreeList: Schema.optionalKey(PluginArgv),
-  checkpointCapture: Schema.optionalKey(PluginArgv),
-  checkpointDiff: Schema.optionalKey(PluginArgv),
-  checkpointRestore: Schema.optionalKey(PluginArgv),
-  checkpointDelete: Schema.optionalKey(PluginArgv),
-  changedFiles: Schema.optionalKey(PluginArgv),
+  attachWorktree: Schema.optionalKey(PluginArgv),
+  listWorktrees: Schema.optionalKey(PluginArgv),
+  captureCheckpoint: Schema.optionalKey(PluginArgv),
+  diffCheckpoints: Schema.optionalKey(PluginArgv),
+  restoreCheckpoint: Schema.optionalKey(PluginArgv),
+  deleteCheckpoint: Schema.optionalKey(PluginArgv),
+  listChangedFiles: Schema.optionalKey(PluginArgv),
   readFile: Schema.optionalKey(PluginArgv),
   /** Files that differ between two revisions, so `changed-files` snapshots on each compare. */
-  revisionFiles: Schema.optionalKey(PluginArgv),
+  listRevisionFiles: Schema.optionalKey(PluginArgv),
   /** Returns the staging area to the revision for the listed paths, after a rewind. */
   unstage: Schema.optionalKey(PluginArgv),
   /** The repository's remotes, which a host plugin's `remotes.match` claims it by. */
-  remoteList: Schema.optionalKey(PluginArgv),
+  listRemotes: Schema.optionalKey(PluginArgv),
 });
 export type VcsPluginCommands = typeof VcsPluginCommands.Type;
 export type VcsPluginCommandName = keyof VcsPluginCommands;
@@ -104,6 +107,10 @@ export const HostPluginCommands = Schema.Struct({
   createChangeRequest: Schema.optionalKey(PluginArgv),
   findByBranch: Schema.optionalKey(PluginArgv),
   findByNumber: Schema.optionalKey(PluginArgv),
+  /** Marks a draft ready for review, for the Ready action. */
+  markReady: Schema.optionalKey(PluginArgv),
+  /** Merges with one of `merge.methods`, or has the host merge it once it can. */
+  mergeChangeRequest: Schema.optionalKey(PluginArgv),
 });
 export type HostPluginCommands = typeof HostPluginCommands.Type;
 export type HostPluginCommandName = keyof HostPluginCommands;
@@ -141,10 +148,28 @@ export const HostPluginManifest = Schema.Struct({
     }),
   ),
   commands: Schema.optionalKey(HostPluginCommands),
+  merge: Schema.optionalKey(
+    Schema.Struct({
+      /** The methods `mergeChangeRequest` takes as `{method}`, the default first. */
+      methods: Schema.Array(PullRequestMergeMethod).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(4),
+      ),
+      /**
+       * The host writes the merge commit's message from the change request's text, so "Remove
+       * agent credits when merging" cleans the body T3 Code opens a change request with.
+       */
+      messageFromBody: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
 });
 export type HostPluginManifest = typeof HostPluginManifest.Type;
 
 export type PluginManifest = VcsPluginManifest | HostPluginManifest;
+
+/** The change request actions a host plugin's commands can turn on. */
+export const HostPluginAction = Schema.Literals(["ready", "merge"]);
+export type HostPluginAction = typeof HostPluginAction.Type;
 
 /**
  * What every client needs to recognize a host plugin's remotes and links and to draw its icons:
@@ -160,6 +185,14 @@ export const HostPluginDefinitionData = Schema.Struct({
   changeRequest: Schema.optionalKey(HostPluginChangeRequestTerms),
   iconSvg: Schema.NullOr(Schema.String),
   changeRequestIconSvg: Schema.NullOr(Schema.String),
+  /** What its commands let a client offer on a change request. */
+  actions: Schema.optionalKey(Schema.Array(HostPluginAction)),
+  merge: Schema.optionalKey(
+    Schema.Struct({
+      methods: Schema.Array(PullRequestMergeMethod),
+      messageFromBody: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
 });
 export type HostPluginDefinitionData = typeof HostPluginDefinitionData.Type;
 
@@ -232,11 +265,11 @@ export const VcsPluginPullOutput = Schema.Struct({
 });
 
 /** Only when the VCS named the new branch other than `{newRef}`. */
-export const VcsPluginWorktreeCreateOutput = Schema.Struct({
+export const VcsPluginCreateWorktreeOutput = Schema.Struct({
   ref: Schema.optionalKey(TrimmedNonEmptyString),
 });
 
-export const VcsPluginWorktreeListOutput = Schema.Struct({
+export const VcsPluginListWorktreesOutput = Schema.Struct({
   worktrees: Schema.Array(
     Schema.Struct({
       path: PluginPath,
@@ -246,7 +279,7 @@ export const VcsPluginWorktreeListOutput = Schema.Struct({
   ),
 });
 
-export const VcsPluginRemoteListOutput = Schema.Struct({
+export const VcsPluginListRemotesOutput = Schema.Struct({
   remotes: Schema.Array(
     Schema.Struct({
       /** Defaults to `origin`. */
@@ -256,7 +289,7 @@ export const VcsPluginRemoteListOutput = Schema.Struct({
     }),
   ),
 });
-export type VcsPluginRemoteListOutput = typeof VcsPluginRemoteListOutput.Type;
+export type VcsPluginListRemotesOutput = typeof VcsPluginListRemotesOutput.Type;
 
 export const HostPluginCreateChangeRequestOutput = Schema.Struct({
   number: PositiveInt,
@@ -278,6 +311,34 @@ const isIsoDateTime = (time: string) => {
 };
 
 const PluginTime = Schema.String.check(Schema.makeFilter(isIsoDateTime));
+
+/** An optional field a host may print as null, read as absent. */
+const NullAsAbsent = <Value extends Schema.Top>(value: Value) =>
+  Schema.optionalKey(Schema.NullOr(value)).pipe(
+    Schema.decodeTo(
+      Schema.optionalKey(Schema.toType(value)),
+      SchemaTransformation.transformOptional<Value["Type"], Value["Type"] | null>({
+        decode: Option.filter((raw): raw is Value["Type"] => raw !== null),
+        encode: (raw) => raw,
+      }),
+    ),
+  );
+
+const REASON_MAX_LENGTH = 200;
+
+/** A longer reason is cut, ending in an ellipsis, instead of failing the whole read. */
+const PluginReason = Schema.String.pipe(
+  Schema.decodeTo(
+    Schema.String.check(Schema.isMaxLength(REASON_MAX_LENGTH)),
+    SchemaTransformation.transform({
+      decode: (reason) =>
+        reason.length <= REASON_MAX_LENGTH
+          ? reason
+          : `${reason.slice(0, REASON_MAX_LENGTH - 1).replace(/[\uD800-\uDBFF]$/, "")}…`,
+      encode: (reason) => reason,
+    }),
+  ),
+);
 
 /** What `findByBranch` and `findByNumber` print. */
 export const HostPluginFindByBranchOutput = Schema.NullOr(
@@ -302,11 +363,19 @@ export const HostPluginFindByBranchOutput = Schema.NullOr(
     updatedAt: Schema.optionalKey(Schema.NullOr(PluginTime)),
     mergedAt: Schema.optionalKey(Schema.NullOr(PluginTime)),
     closedAt: Schema.optionalKey(Schema.NullOr(PluginTime)),
+    /** Open, but only a draft: `markReady` makes it ready for review. */
+    draft: Schema.optionalKey(Schema.Boolean),
+    /** Whether the host would merge it now. Without it, T3 Code offers no merge. */
+    mergeable: Schema.optionalKey(Schema.Boolean),
+    /** Why it cannot be merged now, in a few words, when `mergeable` is false. */
+    mergeBlockedReason: NullAsAbsent(PluginReason),
+    /** The commit at the head of the change request, which an agent's merge is checked against. */
+    headSha: NullAsAbsent(TrimmedNonEmptyString),
   }),
 );
 export type HostPluginFindByBranchOutput = typeof HostPluginFindByBranchOutput.Type;
 
-export const VcsPluginCommitListOutput = Schema.Struct({
+export const VcsPluginListCommitsOutput = Schema.Struct({
   commits: Schema.Array(
     Schema.Struct({
       revision: TrimmedNonEmptyString,
@@ -322,7 +391,7 @@ export const VcsPluginCommitListOutput = Schema.Struct({
 export const VcsPluginChangedFileStatus = Schema.Literals(["modified", "added", "deleted"]);
 export type VcsPluginChangedFileStatus = typeof VcsPluginChangedFileStatus.Type;
 
-export const VcsPluginChangedFilesOutput = Schema.Struct({
+export const VcsPluginListChangedFilesOutput = Schema.Struct({
   /** The revision the paths changed from; `readFile` reads unchanged files there. */
   revision: TrimmedNonEmptyString,
   files: Schema.Array(
@@ -336,12 +405,12 @@ export const VcsPluginChangedFilesOutput = Schema.Struct({
     }),
   ),
 });
-export type VcsPluginChangedFilesOutput = typeof VcsPluginChangedFilesOutput.Type;
+export type VcsPluginListChangedFilesOutput = typeof VcsPluginListChangedFilesOutput.Type;
 
 /** A regular file, an executable one, or a symbolic link, as Git writes them. */
 const VcsPluginFileMode = Schema.Literals(["100644", "100755", "120000"]);
 
-export const VcsPluginRevisionFilesOutput = Schema.Struct({
+export const VcsPluginListRevisionFilesOutput = Schema.Struct({
   files: Schema.Array(
     Schema.Struct({
       path: PluginPath,
@@ -357,7 +426,7 @@ export const VcsPluginRevisionFilesOutput = Schema.Struct({
     }),
   ),
 });
-export type VcsPluginRevisionFilesOutput = typeof VcsPluginRevisionFilesOutput.Type;
+export type VcsPluginListRevisionFilesOutput = typeof VcsPluginListRevisionFilesOutput.Type;
 
 // What clients see.
 
