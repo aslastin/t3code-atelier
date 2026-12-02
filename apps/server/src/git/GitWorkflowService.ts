@@ -81,6 +81,13 @@ export class GitWorkflowService extends Context.Service<
      */
     readonly vcsKind: (cwd: string) => Effect.Effect<VcsDriverKind | null, GitManagerServiceError>;
     readonly currentBranch: (cwd: string) => Effect.Effect<string | null, GitManagerServiceError>;
+    /** The checked-out branch and the driver that owns it, from one detection. Null outside a repository. */
+    readonly headRef: (
+      cwd: string,
+    ) => Effect.Effect<
+      { readonly refName: string | null; readonly kind: VcsDriverKind } | null,
+      GitManagerServiceError
+    >;
     readonly upstreamDivergence: (cwd: string) => Effect.Effect<
       {
         readonly refName: string;
@@ -986,6 +993,34 @@ export const make = Effect.gen(function* () {
       Effect.flatMap((handle) => route(handle, operation, runGit, runDriver)),
     );
 
+  const handleBranch = Effect.fn("GitWorkflowService.handleBranch")(function* (
+    handle: DriverHandle,
+    cwd: string,
+  ) {
+    if (handle.kind !== GIT_VCS_KIND) return (yield* driverStatus(handle, { cwd })).refName;
+    const result = yield* git.execute({
+      operation: "GitWorkflowService.currentBranch",
+      cwd,
+      args: ["symbolic-ref", "--quiet", "HEAD"],
+      allowNonZeroExit: true,
+      timeoutMs: 5_000,
+    });
+    if (result.exitCode === 0) {
+      return result.stdout.trim().replace(/^refs\/heads\//, "") || null;
+    }
+    if (result.exitCode === 1) return null;
+    return yield* new GitCommandError({
+      operation: "GitWorkflowService.currentBranch",
+      command: "git symbolic-ref",
+      cwd,
+      argumentCount: 3,
+      ...(result.exitCode === null ? {} : { exitCode: result.exitCode }),
+      stdoutLength: result.stdout.length,
+      stderrLength: result.stderr.length,
+      detail: "Failed to read the checked-out branch.",
+    });
+  });
+
   return GitWorkflowService.of({
     repositoryRoot: Effect.fn("GitWorkflowService.repositoryRoot")(function (cwd) {
       return detectWorkflow("GitWorkflowService.repositoryRoot", cwd).pipe(
@@ -1066,29 +1101,11 @@ export const make = Effect.gen(function* () {
     }),
     currentBranch: Effect.fn("GitWorkflowService.currentBranch")(function* (cwd) {
       const handle = yield* detectWorkflow("GitWorkflowService.currentBranch", cwd);
-      if (!handle) return null;
-      if (handle.kind !== GIT_VCS_KIND) return (yield* driverStatus(handle, { cwd })).refName;
-      const result = yield* git.execute({
-        operation: "GitWorkflowService.currentBranch",
-        cwd,
-        args: ["symbolic-ref", "--quiet", "HEAD"],
-        allowNonZeroExit: true,
-        timeoutMs: 5_000,
-      });
-      if (result.exitCode === 0) {
-        return result.stdout.trim().replace(/^refs\/heads\//, "") || null;
-      }
-      if (result.exitCode === 1) return null;
-      return yield* new GitCommandError({
-        operation: "GitWorkflowService.currentBranch",
-        command: "git symbolic-ref",
-        cwd,
-        argumentCount: 3,
-        ...(result.exitCode === null ? {} : { exitCode: result.exitCode }),
-        stdoutLength: result.stdout.length,
-        stderrLength: result.stderr.length,
-        detail: "Failed to read the checked-out branch.",
-      });
+      return handle ? yield* handleBranch(handle, cwd) : null;
+    }),
+    headRef: Effect.fn("GitWorkflowService.headRef")(function* (cwd) {
+      const handle = yield* detectWorkflow("GitWorkflowService.headRef", cwd);
+      return handle ? { refName: yield* handleBranch(handle, cwd), kind: handle.kind } : null;
     }),
     upstreamDivergence: Effect.fn("GitWorkflowService.upstreamDivergence")(function* (cwd) {
       // Git's status watcher already knows the checkout; keep its frequent probes on the fast path.

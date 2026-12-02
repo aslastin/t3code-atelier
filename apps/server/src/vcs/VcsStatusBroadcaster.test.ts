@@ -99,6 +99,12 @@ function layerTestFor(state: {
   pluginChanges?: Stream.Stream<void>;
   vcsKind?: VcsDriverKind;
 }) {
+  const readBranch = () =>
+    state.branchRead
+      ? state.branchRead()
+      : (state.beforeCurrentBranch ?? Effect.void).pipe(
+          Effect.andThen(Effect.sync(() => state.currentLocalStatus.refName)),
+        );
   return VcsStatusBroadcaster.layer.pipe(
     Layer.provide(
       state.pluginChanges
@@ -151,13 +157,16 @@ function layerTestFor(state: {
             );
           }),
         repositoryRoot: () => Effect.sync(() => (state.currentLocalStatus.isRepo ? "/repo" : null)),
-        vcsKind: () => Effect.sync(() => state.vcsKind ?? null),
-        currentBranch: () =>
-          state.branchRead
-            ? state.branchRead()
-            : (state.beforeCurrentBranch ?? Effect.void).pipe(
-                Effect.andThen(Effect.sync(() => state.currentLocalStatus.refName)),
-              ),
+        headRef: () =>
+          readBranch().pipe(
+            Effect.map((refName) =>
+              refName !== null || state.currentLocalStatus.isRepo
+                ? // Most cases name no driver, and baseLocalStatus has no capabilities to match.
+                  { refName, kind: state.vcsKind ?? (null as unknown as VcsDriverKind) }
+                : null,
+            ),
+          ),
+        currentBranch: () => readBranch(),
         readRefSnapshot: () =>
           Effect.sync(() => (state.refSnapshot === undefined ? "refs" : state.refSnapshot)),
         upstreamDivergence: () =>
@@ -1006,7 +1015,7 @@ describe("VcsStatusBroadcaster", () => {
         Layer.provide(
           Layer.mock(GitWorkflowService.GitWorkflowService)({
             localStatus: () => Effect.succeed(localStatus),
-            vcsKind: () => Effect.succeed(null),
+            headRef: () => Effect.succeed({ refName: localStatus.refName, kind: GIT_VCS_KIND }),
             currentBranch: () => Effect.succeed(localStatus.refName),
             readRefSnapshot: () => Effect.succeed("refs"),
             remoteStatus: () => Effect.succeed(remoteStatus),
@@ -1104,7 +1113,7 @@ describe("VcsStatusBroadcaster", () => {
       Layer.provide(
         Layer.mock(GitWorkflowService.GitWorkflowService)({
           localStatus: () => Effect.succeed(baseLocalStatus),
-          vcsKind: () => Effect.succeed(null),
+          headRef: () => Effect.succeed({ refName: baseLocalStatus.refName, kind: GIT_VCS_KIND }),
           currentBranch: () => Effect.succeed(baseLocalStatus.refName),
           readRefSnapshot: () => Effect.succeed("refs"),
           remoteStatus: () =>
@@ -1152,7 +1161,7 @@ describe("VcsStatusBroadcaster", () => {
       Layer.provide(
         Layer.mock(GitWorkflowService.GitWorkflowService)({
           localStatus: () => Effect.succeed(baseLocalStatus),
-          vcsKind: () => Effect.succeed(null),
+          headRef: () => Effect.succeed({ refName: baseLocalStatus.refName, kind: GIT_VCS_KIND }),
           currentBranch: () => Effect.succeed(baseLocalStatus.refName),
           readRefSnapshot: () => Effect.succeed("refs"),
           remoteStatus: () =>
@@ -1207,7 +1216,8 @@ describe("VcsStatusBroadcaster", () => {
               state.localStatusCalls += 1;
               return state.currentLocalStatus;
             }),
-          vcsKind: () => Effect.succeed(null),
+          headRef: () =>
+            Effect.succeed({ refName: state.currentLocalStatus.refName, kind: GIT_VCS_KIND }),
           currentBranch: () => Effect.succeed(state.currentLocalStatus.refName),
           readRefSnapshot: () => Effect.succeed("refs"),
           remoteStatus: () =>
@@ -1293,7 +1303,8 @@ describe("VcsStatusBroadcaster", () => {
                 state.localStatusCalls += 1;
                 return state.currentLocalStatus;
               }),
-            vcsKind: () => Effect.succeed(null),
+            headRef: () =>
+              Effect.succeed({ refName: state.currentLocalStatus.refName, kind: GIT_VCS_KIND }),
             currentBranch: () => Effect.succeed(state.currentLocalStatus.refName),
             remoteStatus: (input) =>
               Effect.sync(() => {
@@ -1598,7 +1609,7 @@ describe("VcsStatusBroadcaster", () => {
               Effect.sync(() => {
                 cachedLocal = undefined;
               }),
-            vcsKind: () => Effect.succeed(null),
+            headRef: () => Effect.succeed({ refName: baseLocalStatus.refName, kind: GIT_VCS_KIND }),
             currentBranch: () => Effect.succeed(baseLocalStatus.refName),
             invalidateRemoteStatus: () => Effect.void,
             readRefSnapshot: () => Effect.sync(() => refSnapshot),
@@ -2289,7 +2300,8 @@ describe("VcsStatusBroadcaster", () => {
               state.localStatusCalls += 1;
               return state.currentLocalStatus;
             }),
-          vcsKind: () => Effect.succeed(null),
+          headRef: () =>
+            Effect.succeed({ refName: state.currentLocalStatus.refName, kind: GIT_VCS_KIND }),
           currentBranch: () => Effect.succeed(state.currentLocalStatus.refName),
           remoteStatus: () =>
             Effect.sync(() => {
