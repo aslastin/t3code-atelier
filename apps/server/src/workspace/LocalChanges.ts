@@ -52,6 +52,7 @@ const LOCAL_CONTENT_READ_BUDGET_MS = 3_000;
 const LOCAL_CONTENT_TIME_BUDGET_MS = 1_000;
 // As Git's -I: a NUL byte near the start marks a binary file.
 const BINARY_PROBE_BYTES = 8_000;
+const READ_CHUNK_BYTES = 256 * 1024;
 
 export interface LocalChanges {
   /** Changed files and the folders that hold them, relative to the project folder. */
@@ -226,15 +227,31 @@ const TIMED_OUT = Symbol("timed out");
 // Shared by searches running at once, so a file still on its first read is not read twice.
 const pendingLoads = new Map<string, Promise<Buffer | null>>();
 
-/** The file's bytes, or nothing for a binary file, read no further than its first bytes. */
+/**
+ * The file's bytes, or nothing for a binary file or one past the size limit: read in steps, so
+ * neither costs more than its first bytes, even when the file grew since it was listed.
+ */
 async function readTextFile(file: string): Promise<Buffer | null> {
   const handle = await NodeFSP.open(file, "r");
   try {
-    const probe = Buffer.alloc(BINARY_PROBE_BYTES);
-    // From the current position, so the read of the rest continues where this one stopped.
-    const { bytesRead } = await handle.read(probe, 0, BINARY_PROBE_BYTES, null);
-    if (probe.subarray(0, bytesRead).includes(0)) return null;
-    return Buffer.concat([probe.subarray(0, bytesRead), await handle.readFile()]);
+    const chunks: Array<Buffer> = [];
+    let total = 0;
+    let probed = false;
+    for (;;) {
+      const size = total < BINARY_PROBE_BYTES ? BINARY_PROBE_BYTES - total : READ_CHUNK_BYTES;
+      const chunk = Buffer.allocUnsafe(size);
+      const { bytesRead } = await handle.read(chunk, 0, size, null);
+      if (bytesRead === 0) break;
+      chunks.push(chunk.subarray(0, bytesRead));
+      total += bytesRead;
+      if (total > LOCAL_CONTENT_MAX_FILE_BYTES) return null;
+      if (!probed && total >= BINARY_PROBE_BYTES) {
+        probed = true;
+        if (Buffer.concat(chunks).subarray(0, BINARY_PROBE_BYTES).includes(0)) return null;
+      }
+    }
+    const bytes = Buffer.concat(chunks, total);
+    return !probed && bytes.includes(0) ? null : bytes;
   } finally {
     await handle.close();
   }
@@ -343,31 +360,41 @@ export const searchLocalContents = Effect.fn("LocalChanges.searchContents")(func
       let matchingMs = 0;
       let bytesRead = 0;
       // A few reads at a time, each taken as it lands: on a mount a first read can wait long.
-      const inFlight = new Map<number, Promise<readonly [number, Buffer | null]>>();
+      const inFlight = new Set<number>();
+      // One subscription per read: a read stalled on the mount holds no more than that.
+      const landedReads: Array<readonly [number, Buffer | null]> = [];
+      let wake: (() => void) | undefined;
       let next = 0;
       const refill = () => {
         while (inFlight.size < LOCAL_CONTENT_READ_CONCURRENCY && next < candidates.length) {
           const index = next++;
           const absolute = path.join(cwd, candidates[index]!);
-          let pending = pendingLoads.get(absolute);
+          // Per project root: the read was checked against the root of the search that started it.
+          const key = `${root}\0${absolute}`;
+          let pending = pendingLoads.get(key);
           if (pending === undefined) {
-            const started = load(absolute).finally(() => pendingLoads.delete(absolute));
-            pendingLoads.set(absolute, started);
+            const started = load(absolute).finally(() => pendingLoads.delete(key));
+            pendingLoads.set(key, started);
             pending = started;
           }
-          inFlight.set(
-            index,
-            pending.then((bytes) => [index, bytes] as const),
-          );
+          inFlight.add(index);
+          void pending.then((bytes) => {
+            landedReads.push([index, bytes]);
+            wake?.();
+          });
         }
       };
       refill();
       while (inFlight.size > 0) {
         if (matchCount > input.limit) break;
-        const landed = outOfReadTime()
-          ? OUT_OF_READ_TIME
-          : await Promise.race([...inFlight.values(), stopped]);
-        if (landed === OUT_OF_READ_TIME) {
+        while (landedReads.length === 0 && !outOfReadTime()) {
+          const woken = new Promise<void>((resolve) => {
+            wake = resolve;
+          });
+          if ((await Promise.race([woken, stopped])) === OUT_OF_READ_TIME) break;
+        }
+        const landed = landedReads.shift();
+        if (landed === undefined) {
           unreadFiles = inFlight.size + (candidates.length - next);
           truncated = true;
           break;

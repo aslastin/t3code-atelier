@@ -45,8 +45,8 @@ branch's commits changed since it left that branch. Text search reads only liste
 found so far and keeps reading. A failing command shows its error there.
 
 While the plugin is off or its installed copy is invalid (until it is removed), in a project
-folder outside Git that holds a plugin's checkout a level or two down, and in any project folder
-with another file system mounted at any depth below it, file search is not available, though `@`
+folder outside Git that holds a plugin's checkout a level or two down, and in any other project
+folder with a file system mounted at any depth below it, file search is not available, though `@`
 still finds threads and models by name. Browsing the file tree one folder at a time still works,
 though not expanding every folder at once, and a Git repository inside keeps its own search.
 
