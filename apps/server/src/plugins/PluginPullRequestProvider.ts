@@ -175,6 +175,7 @@ export function makePluginPullRequestProvider(input: {
             found.mergeBlockedReason ?? `${label} does not list its checks through the plugin.`,
           url: null,
           placeholder: true,
+          neverListed: true,
         },
       ],
       mergeCapabilities,

@@ -1173,8 +1173,18 @@ describe("evaluatePullRequestWatch", () => {
     assert.isTrue(pushed(true));
     assert.isTrue(pushed(false));
 
-    // Once the no-checks window passes, the watch stops waiting for them.
-    for (const checksAlwaysReport of [true, false]) {
+    // Once the no-checks window passes, the watch stops waiting for them, also on a host whose
+    // placeholder stands for checks it never lists.
+    const neverListed = {
+      ...check("Perch checks", "neutral"),
+      placeholder: true,
+      neverListed: true,
+    };
+    for (const [checksAlwaysReport, checks] of [
+      [true, []],
+      [false, []],
+      [false, [neverListed]],
+    ] as const) {
       let current = watch({ headSha: "aaaaaaaaaa" });
       for (const minute of [0, 20]) {
         current = evaluate(
@@ -1182,7 +1192,7 @@ describe("evaluatePullRequestWatch", () => {
           detail({
             headSha: "bbbbbbbbbb",
             capabilities: capabilities(checksAlwaysReport),
-            checks: [],
+            checks,
           }),
           noRemarks,
           minute * 60_000,

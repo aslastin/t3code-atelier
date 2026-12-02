@@ -602,12 +602,23 @@ it.effect("reads nothing from a host its provider does not serve, but reports it
 it.effect("lists no host whose provider only acts, but gives agents its actions", () =>
   Effect.gen(function* () {
     const reference = { projectId: "p1" as ProjectId, repository: "acme/web", number: 41 };
+    let head = "aaaaaaaaaa";
     const service = yield* makeService({
       projects: [project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" })],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
           actionsOnly: true,
-          getViewer: () => Effect.die("an actions-only host is not listed"),
+          getViewer: () =>
+            Effect.fail(
+              new PullRequestProviderError({
+                provider: SourceControlProviderKind.make("github"),
+                operation: "getViewer",
+                reason: "failed",
+                detail: "An actions-only host has no viewer.",
+              }),
+            ),
+          getChangeRequest: () =>
+            Effect.sync(() => ({ ...hostedChangeRequest("Body"), headSha: head })),
           runAction: ({ number }) =>
             number === 42
               ? Effect.fail(
@@ -636,9 +647,12 @@ it.effect("lists no host whose provider only acts, but gives agents its actions"
     // refused one, whose refusal is news to a row that offered it.
     const changes = yield* service.subscribeStateChanges;
     yield* service.runAction({ ...reference, host: "github.com", action: "ready" });
-    yield* Effect.flip(
-      service.runAction({ ...reference, host: "github.com", number: 42, action: "ready" }),
-    );
+    const refusedRef = { ...reference, host: "github.com", number: 42 };
+    assert.strictEqual((yield* service.detail(refusedRef)).headSha, "aaaaaaaaaa");
+    head = "bbbbbbbbbb";
+    yield* Effect.flip(service.runAction({ ...refusedRef, action: "ready" }));
+    // A refusal can come from a change on the host, such as a new head, so it is read again.
+    assert.strictEqual((yield* service.detail(refusedRef)).headSha, "bbbbbbbbbb");
     yield* service.reportState({
       reference: { ...reference, host: "github.com", number: 2 },
       state: "open",
@@ -648,6 +662,8 @@ it.effect("lists no host whose provider only acts, but gives agents its actions"
     );
     assert.deepStrictEqual(events, [
       { host: "github.com", repository: "acme/web", number: 41 },
+      { host: "github.com", repository: "acme/web", number: 42 },
+      // The read after the refusal saw the new head.
       { host: "github.com", repository: "acme/web", number: 42 },
     ]);
   }),

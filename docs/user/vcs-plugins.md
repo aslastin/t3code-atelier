@@ -452,8 +452,8 @@ worktree's branch was merged into the default branch with `headSha` the worktree
 `markReady` and `mergeChangeRequest` give the thread's pull request row the **Ready** and
 **Merge** buttons built-in hosts have there, and the same actions among the quick actions shown
 while Shift is held, and to agents through `pull_request_update` and `pull_request_merge`. Both
-run in the project folder. With `findByNumber`, agents also read the pull request with
-`pull_request_read`: its state, draft, head commit and whether it is mergeable, with
+run in the project folder. A plugin with either command and `findByNumber` also lets agents read
+the pull request with `pull_request_read`: its state, draft, head commit and whether it is mergeable, with
 `mergeBlockedReason` in place of checks. Its description, comments and diff are not read
 through a plugin. **Ready** shows for a pull request the lookup prints with `draft:
 true`. **Merge** shows only while the lookup prints `mergeable: true`: when it prints `false`,

@@ -4015,6 +4015,8 @@ export const make = Effect.gen(function* () {
     yield* readCache.invalidate(refScope(ref));
     const { repository, summary } = yield* runAction(input).pipe(
       Effect.ensuring(readCache.invalidate(refScope(ref))),
+      // A refusal can come from a change on the host, such as a new head, so readers refresh.
+      Effect.tapError(() => Effect.sync(() => bumpRefEpoch(ref))),
     );
     bumpRefEpoch({ ...ref, repository });
     listingsEpoch = ++epochCounter;
