@@ -12,7 +12,10 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
@@ -33,6 +36,7 @@ import type { RpcSession } from "../rpc/session.ts";
 import { runAtomCommand, type AtomCommandResult } from "./runtime.ts";
 import {
   applyVcsActionProgressEvent,
+  type BeginVcsActionInput,
   beginVcsActionState,
   consumeVcsActionProgress,
   createVcsActionManager,
@@ -43,7 +47,9 @@ import {
   VcsActionMissingTerminalEventError,
   VcsActionRemoteFailureError,
   VcsActionTargetKeyParseError,
+  type VcsActionState,
 } from "./vcsAction.ts";
+import { vcsCommandConcurrency, vcsCommandScheduler } from "./vcsCommandScheduler.ts";
 import { vcsRefsCacheStateAtom } from "./vcsRefInvalidation.ts";
 
 const actionId = "action-123";
@@ -114,6 +120,135 @@ function cacheStore(onClearVcsRefs: (environmentId: EnvironmentId) => void) {
     clear: () => Effect.void,
   });
 }
+
+function stackedActionRuntime(
+  client: WsRpcProtocolClient,
+  onClearVcsRefs: (environmentId: EnvironmentId) => void = () => {},
+) {
+  return Effect.gen(function* () {
+    const connectionState: SupervisorConnectionState = {
+      ...AVAILABLE_CONNECTION_STATE,
+      desired: true,
+      network: "online",
+      phase: "connected",
+      attempt: 1,
+      generation: 1,
+    };
+    const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
+      target,
+      state: yield* SubscriptionRef.make(connectionState),
+      session: yield* SubscriptionRef.make(Option.some(session(client))),
+      prepared: yield* SubscriptionRef.make(Option.none<PreparedConnection>()),
+      connect: Effect.void,
+      disconnect: Effect.void,
+      retryNow: Effect.void,
+    } satisfies EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
+    const run: EnvironmentRegistry.EnvironmentRegistry["Service"]["run"] = (
+      _environmentId,
+      effect,
+    ) => Effect.provideService(effect, EnvironmentSupervisor.EnvironmentSupervisor, supervisor);
+    const runStream: EnvironmentRegistry.EnvironmentRegistry["Service"]["runStream"] = (
+      _environmentId,
+      stream,
+    ) => Stream.provideService(stream, EnvironmentSupervisor.EnvironmentSupervisor, supervisor);
+    const environmentRegistry = EnvironmentRegistry.EnvironmentRegistry.of({
+      run,
+      runStream,
+    } as unknown as EnvironmentRegistry.EnvironmentRegistry["Service"]);
+    return Atom.runtime(
+      Layer.merge(
+        Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, environmentRegistry),
+        Layer.succeed(Persistence.EnvironmentCacheStore, cacheStore(onClearVcsRefs)),
+      ),
+    );
+  });
+}
+
+const queuedActionLane = Effect.gen(function* () {
+  const targetKey = { environmentId, cwd };
+  const rpcInputs = new Array<GitRunStackedActionInput>();
+  const finishGates = new Map<
+    string,
+    { entered: Deferred.Deferred<void>; finish: Deferred.Deferred<void> }
+  >();
+  const client = {
+    [WS_METHODS.gitRunStackedAction]: (input: GitRunStackedActionInput) => {
+      rpcInputs.push(input);
+      const gate = finishGates.get(input.actionId);
+      return Stream.make(
+        progress({
+          kind: "phase_started",
+          actionId: input.actionId,
+          cwd,
+          action,
+          phase: "commit",
+          label: "Committing...",
+        }),
+      ).pipe(
+        Stream.concat(
+          gate === undefined
+            ? Stream.empty
+            : Stream.fromEffect(
+                Deferred.succeed(gate.entered, undefined).pipe(
+                  Effect.andThen(Deferred.await(gate.finish)),
+                ),
+              ).pipe(Stream.drain),
+        ),
+        Stream.concat(
+          Stream.make(
+            progress({ kind: "action_finished", actionId: input.actionId, cwd, action, result }),
+          ),
+        ),
+      );
+    },
+  } as unknown as WsRpcProtocolClient;
+  const manager = createVcsActionManager(yield* stackedActionRuntime(client));
+  const registry = yield* Effect.acquireRelease(Effect.sync(AtomRegistry.make), (registry) =>
+    Effect.sync(() => registry.dispose()),
+  );
+  const schedule = <A>(effect: Effect.Effect<A>) =>
+    vcsCommandScheduler.schedule(
+      registry,
+      vcsCommandConcurrency,
+      { environmentId, input: { cwd } },
+      effect,
+    );
+  return {
+    rpcInputs,
+    state: () => registry.get(manager.stateAtom(targetKey)),
+    // Takes the next turn in the repository's lane, as a status refresh does, until released.
+    holdStatus: Effect.gen(function* () {
+      const release = yield* Deferred.make<void>();
+      yield* schedule(Deferred.await(release)).pipe(Effect.forkChild({ startImmediately: true }));
+      return Deferred.succeed(release, undefined);
+    }),
+    drain: schedule(Effect.void),
+    // The action's RPC stops after its first phase until released; resolves once it got there.
+    holdFinish: (id: string) =>
+      Effect.gen(function* () {
+        const gate = {
+          entered: yield* Deferred.make<void>(),
+          finish: yield* Deferred.make<void>(),
+        };
+        finishGates.set(createVcsActionTransportId(targetKey, id), gate);
+        return {
+          entered: Deferred.await(gate.entered),
+          release: Deferred.succeed(gate.finish, undefined),
+        };
+      }),
+    subscribe: (listener: (state: VcsActionState) => void) =>
+      registry.subscribe(manager.stateAtom(targetKey), listener),
+    track: <A, E>(input: BeginVcsActionInput, run: () => Promise<AtomCommandResult<A, E>>) =>
+      manager.track(registry, targetKey, input, run),
+    run: (id: string) =>
+      manager.runStackedAction(targetKey).run(registry, { actionId: id, action }),
+    start: (id: string) =>
+      manager
+        .runStackedAction(targetKey)
+        .run(registry, { actionId: id, action })
+        .pipe(Effect.forkChild({ startImmediately: true })),
+  };
+});
 
 describe("vcsActionState", () => {
   it("preserves malformed target key diagnostics and the native cause without copying the key", () => {
@@ -434,14 +569,6 @@ describe("vcsActionState", () => {
 
   it.effect("invalidates persisted refs after successful and failed stacked actions", () =>
     Effect.gen(function* () {
-      const connectionState: SupervisorConnectionState = {
-        ...AVAILABLE_CONNECTION_STATE,
-        desired: true,
-        network: "online",
-        phase: "connected",
-        attempt: 1,
-        generation: 1,
-      };
       const targetKey = { environmentId, cwd };
       const successfulActionId = "invalidate-success";
       const failedActionId = "invalidate-failure";
@@ -478,39 +605,10 @@ describe("vcsActionState", () => {
                   }),
                 ),
       } as unknown as WsRpcProtocolClient;
-      const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
-        target,
-        state: yield* SubscriptionRef.make(connectionState),
-        session: yield* SubscriptionRef.make(Option.some(session(client))),
-        prepared: yield* SubscriptionRef.make(Option.none<PreparedConnection>()),
-        connect: Effect.void,
-        disconnect: Effect.void,
-        retryNow: Effect.void,
-      } satisfies EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
-      const run: EnvironmentRegistry.EnvironmentRegistry["Service"]["run"] = (
-        _environmentId,
-        effect,
-      ) => Effect.provideService(effect, EnvironmentSupervisor.EnvironmentSupervisor, supervisor);
-      const runStream: EnvironmentRegistry.EnvironmentRegistry["Service"]["runStream"] = (
-        _environmentId,
-        stream,
-      ) => Stream.provideService(stream, EnvironmentSupervisor.EnvironmentSupervisor, supervisor);
-      const environmentRegistry = EnvironmentRegistry.EnvironmentRegistry.of({
-        run,
-        runStream,
-      } as unknown as EnvironmentRegistry.EnvironmentRegistry["Service"]);
       const removed = new Array<string>();
-      const runtime = Atom.runtime(
-        Layer.merge(
-          Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, environmentRegistry),
-          Layer.succeed(
-            Persistence.EnvironmentCacheStore,
-            cacheStore((removedEnvironmentId) => {
-              removed.push(`${removedEnvironmentId}:*`);
-            }),
-          ),
-        ),
-      );
+      const runtime = yield* stackedActionRuntime(client, (removedEnvironmentId) => {
+        removed.push(`${removedEnvironmentId}:*`);
+      });
       const manager = createVcsActionManager(runtime);
       const registry = yield* Effect.acquireRelease(Effect.sync(AtomRegistry.make), (registry) =>
         Effect.sync(() => registry.dispose()),
@@ -585,6 +683,181 @@ describe("vcsActionState", () => {
       expect(removed).toEqual([`${environmentId}:*`, `${environmentId}:*`, `${environmentId}:*`]);
     }),
   );
+
+  it.effect("shows a stacked action as running while it waits behind a status refresh", () =>
+    Effect.gen(function* () {
+      const lane = yield* queuedActionLane;
+
+      const releaseFirst = yield* lane.holdStatus;
+      const queued = yield* lane.start("queued-action");
+      expect(lane.state()).toMatchObject({
+        isRunning: true,
+        operation: "run_change_request",
+        actionId: "queued-action",
+        currentLabel: "Running source control action",
+      });
+      expect(lane.rpcInputs).toEqual([]);
+
+      yield* releaseFirst;
+      expect(yield* Fiber.join(queued)).toEqual(result);
+      expect(lane.rpcInputs).toHaveLength(1);
+      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
+
+      const releaseSecond = yield* lane.holdStatus;
+      const abandoned = yield* lane.start("abandoned-action");
+      expect(lane.state()).toMatchObject({ isRunning: true, actionId: "abandoned-action" });
+      yield* Fiber.interrupt(abandoned);
+      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
+      yield* releaseSecond;
+      yield* lane.drain;
+      expect(lane.rpcInputs).toHaveLength(1);
+    }),
+  );
+
+  it.effect("leaves the progress to the newest action when an older queued one ends", () =>
+    Effect.gen(function* () {
+      const lane = yield* queuedActionLane;
+
+      const releaseFirst = yield* lane.holdStatus;
+      const older = yield* lane.start("older");
+      const newer = yield* lane.start("newer");
+      expect(lane.state()).toMatchObject({ isRunning: true, actionId: "newer" });
+      yield* Fiber.interrupt(older);
+      expect(lane.state()).toMatchObject({ isRunning: true, actionId: "newer" });
+      yield* releaseFirst;
+      expect(yield* Fiber.join(newer)).toEqual(result);
+      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
+
+      const releaseRetries = yield* lane.holdStatus;
+      const firstTry = yield* lane.start("retry");
+      const secondTry = yield* lane.start("retry");
+      yield* Fiber.interrupt(firstTry);
+      expect(lane.state()).toMatchObject({ isRunning: true, actionId: "retry" });
+      yield* releaseRetries;
+      expect(yield* Fiber.join(secondTry)).toEqual(result);
+      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
+
+      const releaseReruns = yield* lane.holdStatus;
+      const reused = lane.run("reused");
+      const fork = <A, E>(effect: Effect.Effect<A, E>) =>
+        effect.pipe(Effect.forkChild({ startImmediately: true }));
+      const firstRun = yield* fork(reused);
+      const between = yield* lane.start("between");
+      const secondRun = yield* fork(reused);
+      yield* Fiber.interrupt(secondRun);
+      expect(lane.state()).toMatchObject({ isRunning: true, actionId: "between" });
+      yield* releaseReruns;
+      yield* Fiber.join(firstRun);
+      yield* Fiber.join(between);
+      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
+
+      const commit = yield* lane.holdFinish("running");
+      const running = yield* lane.start("running");
+      yield* commit.entered;
+      const cancelled = yield* lane.start("cancelled");
+      expect(lane.state()).toMatchObject({ isRunning: true, actionId: "cancelled" });
+      yield* Fiber.interrupt(cancelled);
+      expect(lane.state()).toMatchObject({
+        isRunning: true,
+        actionId: "running",
+        currentLabel: "Committing...",
+      });
+      yield* commit.release;
+      expect(yield* Fiber.join(running)).toEqual(result);
+      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
+
+      const releaseLane = yield* lane.holdStatus;
+      const first = yield* lane.start("first");
+      const releaseBetween = yield* lane.holdStatus;
+      const second = yield* lane.start("second");
+      yield* releaseLane;
+      expect(yield* Fiber.join(first)).toEqual(result);
+      expect(lane.state()).toMatchObject({ isRunning: true, actionId: "second" });
+      yield* releaseBetween;
+      expect(yield* Fiber.join(second)).toEqual(result);
+      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
+    }),
+  );
+
+  it.effect("settles the progress when the action is interrupted right after it shows", () =>
+    Effect.gen(function* () {
+      const lane = yield* queuedActionLane;
+      const releaseLane = yield* lane.holdStatus;
+      const shownRunning = new Array<boolean>();
+      let fiber: Fiber.Fiber<GitRunStackedActionResult, unknown> | undefined;
+      const unsubscribe = lane.subscribe((state) => {
+        shownRunning.push(state.isRunning);
+        if (state.isRunning) fiber?.interruptUnsafe();
+      });
+      fiber = yield* lane.run("interrupted").pipe(Effect.forkChild);
+      const exit = yield* Fiber.await(fiber);
+      unsubscribe();
+      expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true);
+      expect(shownRunning).toEqual([true, false]);
+      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
+      yield* releaseLane;
+    }),
+  );
+
+  it.effect("keeps a running tracked operation's progress while a stacked action waits", () =>
+    Effect.gen(function* () {
+      const lane = yield* queuedActionLane;
+      const releaseLane = yield* lane.holdStatus;
+      let finishPull!: () => void;
+      const pull = lane.track(
+        { operation: "pull", label: "Pulling latest changes" },
+        () =>
+          new Promise<AtomCommandResult<void, never>>((resolve) => {
+            finishPull = () => resolve(AsyncResult.success(undefined));
+          }),
+      );
+      const queued = yield* lane.start("queued");
+      expect(lane.state()).toMatchObject({ isRunning: true, operation: "pull" });
+      yield* Fiber.interrupt(queued);
+      expect(lane.state()).toMatchObject({ isRunning: true, operation: "pull" });
+      const commit = yield* lane.holdFinish("next");
+      const next = yield* lane.start("next");
+      finishPull();
+      yield* Effect.promise(() => pull);
+      yield* releaseLane;
+      yield* commit.entered;
+      expect(lane.state()).toMatchObject({
+        isRunning: true,
+        actionId: "next",
+        currentLabel: "Committing...",
+      });
+      yield* commit.release;
+      yield* Fiber.join(next);
+      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
+    }),
+  );
+
+  it("fails the progress when the runtime defects before the action runs", async () => {
+    const runtime = Atom.runtime(
+      Layer.effectDiscard(Effect.die(new Error("layer init defect"))),
+    ) as unknown as Atom.AtomRuntime<
+      EnvironmentRegistry.EnvironmentRegistry | Persistence.EnvironmentCacheStore,
+      never
+    >;
+    const manager = createVcsActionManager(runtime);
+    const registry = AtomRegistry.make();
+    const target = { environmentId, cwd };
+
+    const outcome = await runAtomCommand(
+      registry,
+      manager.runStackedAction(target),
+      { actionId, action },
+      { reportFailure: false, reportDefect: false },
+    );
+
+    expect(AsyncResult.isFailure(outcome)).toBe(true);
+    expect(registry.get(manager.stateAtom(target))).toMatchObject({
+      isRunning: false,
+      actionId,
+      error: "layer init defect",
+    });
+    registry.dispose();
+  });
 });
 
 vi.mock("./session.ts", () => ({
