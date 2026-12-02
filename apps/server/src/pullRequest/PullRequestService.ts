@@ -258,7 +258,10 @@ export class PullRequestService extends Context.Service<
     readonly changes: (input: PullRequestRef) => Stream.Stream<void>;
     /** Whether the project's checkout is on a forge T3 reads change requests from. */
     /** "actions" for a host plugin that can only act on a change request it is given. */
-    readonly servesProject: (projectId: ProjectId) => Effect.Effect<boolean | "actions">;
+    /** Atelier fork: a host plugin's forge, which only takes some actions, says which. */
+    readonly servesProject: (
+      projectId: ProjectId,
+    ) => Effect.Effect<boolean | { readonly actions: ReadonlyArray<PullRequestAction> }>;
     readonly threadComments: (
       input: PullRequestThreadCommentsInput,
     ) => Effect.Effect<PullRequestThreadCommentsResult, PullRequestError>;
@@ -1190,7 +1193,11 @@ export const make = Effect.gen(function* () {
         supported.length === 0
           ? false
           : supported.every((project) => project.api.actionsOnly === true)
-            ? ("actions" as const)
+            ? {
+                actions: [
+                  ...new Set(supported.flatMap((project) => project.api.capabilities.actions)),
+                ],
+              }
             : true,
       ),
       Effect.orElseSucceed(() => true),

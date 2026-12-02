@@ -628,7 +628,9 @@ it.effect("lists no host whose provider only acts, but gives agents its actions"
       result.providers.map(({ host, configured, detail }) => ({ host, configured, detail })),
       [{ host: "github.com", configured: false, detail: "This host cannot be browsed here yet." }],
     );
-    assert.strictEqual(yield* service.servesProject("p1" as ProjectId), "actions");
+    assert.deepStrictEqual(yield* service.servesProject("p1" as ProjectId), {
+      actions: ["merge", "ready", "draft", "close", "reopen"],
+    });
 
     // Its thread links read the change request again at once after an action, and after a
     // refused one, whose refusal is news to a row that offered it.

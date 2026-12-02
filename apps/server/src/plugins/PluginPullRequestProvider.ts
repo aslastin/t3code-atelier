@@ -29,9 +29,9 @@ const sameHead = (head: string | undefined, expected: string) => {
 
 /**
  * Atelier fork: a host plugin's change requests behind the interface built-in hosts serve pull
- * requests through. It reads one by number and runs the actions its commands turn on; listing
- * and reading one in the app are not plugin commands yet, so `actionsOnly` keeps those surfaces
- * off and everything else answers that the host does not offer it.
+ * requests through. It reads one by number, for agents too, and runs the actions its commands
+ * turn on; listing and reading one in the app are not plugin commands yet, so `actionsOnly`
+ * keeps those surfaces off and everything else answers that the host does not offer it.
  */
 export function makePluginPullRequestProvider(input: {
   readonly kind: SourceControlProviderKind;
@@ -166,7 +166,17 @@ export function makePluginPullRequestProvider(input: {
       mergedAt: found.mergedAt ?? null,
       closedAt: found.closedAt ?? null,
       reviewers: [],
-      checks: [],
+      // Not read through the plugin: a placeholder keeps an agent from taking none for passing.
+      checks: [
+        {
+          name: `${label} checks`,
+          status: "neutral",
+          description:
+            found.mergeBlockedReason ?? `${label} does not list its checks through the plugin.`,
+          url: null,
+          placeholder: true,
+        },
+      ],
       mergeCapabilities,
       viewerPermissions,
     };
@@ -190,7 +200,16 @@ export function makePluginPullRequestProvider(input: {
         return summaryOf(found, yield* nowIso);
       },
     ),
-    getChangeRequestActivity: unsupported("getChangeRequestActivity"),
+    // Comments are not read through the plugin: none, marked as possibly more.
+    getChangeRequestActivity: () =>
+      Effect.succeed({
+        comments: [],
+        commentCount: 0,
+        commentsTruncated: true,
+        reviewThreads: [],
+        reviewThreadsTruncated: true,
+        commits: [],
+      }),
     getViewerPermissions: () => Effect.succeed(viewerPermissions),
     getDiff: unsupported("getDiff"),
     runAction: Effect.fn("PluginPullRequestProvider.runAction")(function* (request) {

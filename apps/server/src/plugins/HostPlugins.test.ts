@@ -618,6 +618,11 @@ describe("host plugins", () => {
           mergeBlockedReason: "Required checks have not started",
         });
         assert.strictEqual(yield* refused("merge"), "Required checks have not started");
+        // An agent's read gives the reason in place of the checks the plugin does not list.
+        assert.deepInclude((yield* provider.getChangeRequest(ref)).checks[0], {
+          placeholder: true,
+          description: "Required checks have not started",
+        });
         setFakeChangeRequestFields(installed, "feature", {
           mergeable: true,
           mergeBlockedReason: undefined,
@@ -654,6 +659,11 @@ describe("host plugins", () => {
         });
         assert.deepStrictEqual(calls(), ['["ready","41"]', '["merge","41","squash","c0ffee41"]']);
         assert.strictEqual((yield* provider.getChangeRequestSummary!(ref)).state, "merged");
+        // Squash-merged, its head is what Delete merged worktrees matches the worktree with.
+        assert.deepInclude(
+          yield* changeRequests.find({ cwd: repository, branch: "feature", refresh: true }),
+          { state: "merged", headSha: "c0ffee41" },
+        );
         // Only a checked plugin runs them, so a failed check takes them off clients' rows.
         const perch = () => hosts.entries().find((candidate) => candidate.kind === PERCH)?.data;
         assert.deepStrictEqual(perch()?.actions, ["ready", "merge"]);
