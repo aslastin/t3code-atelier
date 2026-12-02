@@ -123,6 +123,7 @@ export function WorktreeBaseBranchPicker({
       onOpenChange={handleOpenChange}
       onSelectItem={(name) => {
         if (name === fetchRefsItemValue) return fetchRefsByPrefix.fetch();
+        fetchRefsByPrefix.reportPick(branchByName.get(name));
         onValueChange(name);
         handleOpenChange(false);
       }}
@@ -157,6 +158,7 @@ export function WorktreeBaseBranchPicker({
             query={query}
             collapse={collapseFolders}
             onClick={() => {
+              fetchRefsByPrefix.reportPick(branch);
               onValueChange(branch.name);
               handleOpenChange(false);
             }}

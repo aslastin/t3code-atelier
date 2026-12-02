@@ -69,6 +69,7 @@ repository inside keeps its own search. Searching through the plugin is planned 
     "fetchBase": ["./bin/fetch-base.mjs", "{ref}"],
     "fetchRemote": ["myvcs", "fetch", "--mine"],
     "fetchRefs": ["myvcs", "fetch", "--prefix", "{refPrefix}"],
+    "refForget": ["./bin/forget-refs.mjs", "{refsFile}"],
     "branchDiff": ["./bin/branch-diff.mjs", "{baseRef}"],
     "commitList": ["./bin/commit-list.mjs", "{baseRef}"],
     "commitDiff": ["myvcs", "diff", "{revision}^", "{revision}"],
@@ -105,7 +106,7 @@ repository inside keeps its own search. Searching through the plugin is planned 
   temporary folder, and `SSH_AUTH_SOCK` are passed on, plus `T3_PLUGIN_DIR` and
   `T3_PLUGIN_PROTOCOL`.
 - Most commands time out after 30 seconds. Checkpoint commands, and the patches the diff panel
-  reads, get two minutes, and `renamePath` ten. `fetchRemote` is stopped after five minutes.
+  reads, get two minutes, as does `refForget`, and `renamePath` ten. `fetchRemote` is stopped after five minutes.
   `commit`, `push`, `pull`, `fetchBase`, `fetchRefs`, `worktreeCreate`, `worktreeAttach` and
   `worktreeRemove` run as long as they need.
 - A command succeeds when it exits with 0; its stderr is then ignored, so warnings there are
@@ -137,6 +138,7 @@ Commands print JSON only where the result is structured. Optional fields are mar
 | `fetchBase`         | `{ref}`                                   | The ref or revision a worktree should start from, such as a remote-tracking ref. Bring `{ref}` up to date from the remote without changing the checkout or its files.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `fetchRemote`       |                                           | Anything. Bring the remote branches you choose up to date, such as the user's own, without changing the checkout or its files. Run in the background, on the automatic fetch interval.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `fetchRefs`         | `{refPrefix}`                             | Anything. Bring the remote branches whose names start with `{refPrefix}` into `refList`; fetching more, such as the whole folder the prefix is in, is fine. Fail when the server has none, or the picker shows nothing happening.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `refForget`         | `{refsFile}`                              | Anything. Forget the remote branches listed in `{refsFile}`, one per line as `refList` names them, without touching the server, local branches or files. A branch that is already gone is not an error.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `branchDiff`        | `{baseRef}`, `{ignoreWhitespace}`         | A Git-format patch from the merge base with `{baseRef}` to the files in the checkout, so uncommitted changes count too.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `commitList`        | `{baseRef}`                               | `{ "commits": [{ "revision", "parent"?, "subject", "time" }] }`: the commits made on the branch since it left `{baseRef}`, newest first. `time` is an ISO 8601 date and time in the extended form, ending in `Z` or an offset such as `-05:00`; `parent` is the revision `commitDiff` compares with.                                                                                                                                                                                                                                                                                                                                                                                                |
 | `commitDiff`        | `{revision}`, `{ignoreWhitespace}`        | A Git-format patch of what the commit changed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -183,6 +185,14 @@ panel's base offer **Fetch branches starting with "…"** for the text in their 
 server with more branches than a checkout can hold still lets you pick any of them. The lists
 show what `refList` reports afterwards, filtered by what you typed. A prefix that is empty or
 starts with `-` is refused. The mobile app shows the fetched branches.
+
+With `refForget` too, the lists keep only what was used. Once you pick one of the branches a
+fetch brought in, in any of these pickers or in the mobile app's base branch, or base a worktree
+on it, T3 Code forgets the others that fetch brought. A fetch nobody picked from is forgotten whole
+after 24 hours. Branches the checkout had before the fetch, the ones `fetchRemote` brings, and
+any branch picked once stay. When `refForget` fails after a pick in a picker, T3 Code shows its
+error, and the branches it left stay. Settings → Source control shows the plugin's last error,
+also for a forget that ran in the background.
 
 Renaming a file or folder in the Files panel runs `renamePath` once for it. When the command
 fails, T3 Code shows its error and reads the folder again without retrying, since the command may

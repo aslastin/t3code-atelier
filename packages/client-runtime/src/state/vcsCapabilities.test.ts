@@ -114,6 +114,11 @@ describe("vcsCapabilities", () => {
     expect(vcsFetchRefsPrefix(plugin(), "users/")).toBeNull();
     expect(vcsFetchRefsPrefix(git, "users/")).toBeNull();
     expect(vcsFetchRefsPrefix({}, "users/")).toBeNull();
+    // Only a plugin that forgets what its fetches brought needs to hear of picks.
+    expect(vcsAllows(plugin({ supportsRefForget: true }), "refForget")).toBe(true);
+    expect(vcsAllows(plugin(), "refForget")).toBe(false);
+    expect(vcsAllows(git, "refForget")).toBe(false);
+    expect(vcsAllows({}, "refForget")).toBe(false);
   });
 
   it("offers each diff panel view only where the plugin declared it", () => {

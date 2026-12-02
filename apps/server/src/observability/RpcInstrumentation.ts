@@ -231,6 +231,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.gitPreparePullRequestThread]: "git",
   [WS_METHODS.vcsListRefs]: "vcs",
   [WS_METHODS.vcsFetchRefs]: "vcs",
+  [WS_METHODS.vcsRefPicked]: "vcs",
   [WS_METHODS.vcsCreateWorktree]: "vcs",
   [WS_METHODS.vcsRemoveWorktree]: "vcs",
   [WS_METHODS.vcsCreateRef]: "vcs",

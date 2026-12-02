@@ -143,6 +143,7 @@ import * as TopicService from "./topics/TopicService.ts";
 import * as PluginService from "./plugins/PluginService.ts";
 import { makePluginRepositoryIdentity } from "./plugins/pluginRepositoryIdentity.ts";
 import * as PluginChangeRequests from "./plugins/PluginChangeRequests.ts";
+import * as PluginRefBatches from "./plugins/PluginRefBatches.ts";
 import { HostPluginDrivers } from "./plugins/HostPluginDrivers.ts";
 import * as KnownWorkspaces from "./workspace/KnownWorkspaces.ts";
 import * as WorkspaceFileSystem from "./workspace/WorkspaceFileSystem.ts";
@@ -502,6 +503,8 @@ const layerGit = Layer.empty.pipe(
 const layerGitWorkflow = GitWorkflowService.layer.pipe(
   Layer.provideMerge(layerVcsDriverRegistry),
   Layer.provideMerge(layerGit),
+  // Atelier fork: what VCS plugin fetches by prefix brought in, forgotten once nobody needs it.
+  Layer.provideMerge(PluginRefBatches.layer),
 );
 
 const layerSourceControlRepositoryService = SourceControlRepositoryService.layer.pipe(

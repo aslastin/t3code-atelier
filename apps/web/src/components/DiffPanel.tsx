@@ -995,6 +995,9 @@ export default function DiffPanel({
   };
   const selectBranchBaseRef = (baseRef: string | null) => {
     if (!routeThreadRef) return;
+    // The list and the row's remote switch both pick here.
+    if (baseRef !== null && baseRefChoices.some((choice) => choice.remote?.name === baseRef))
+      fetchRefsByPrefix.reportPick({ name: baseRef, isRemote: true });
     useDiffPanelStore.getState().selectBranchBaseRef(routeThreadRef, baseRef);
   };
   const selectGitRepository = (value: string) => {

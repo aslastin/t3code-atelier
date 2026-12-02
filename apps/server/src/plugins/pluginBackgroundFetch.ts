@@ -31,6 +31,9 @@ interface RepositoryFetch {
   endedAt: number;
   retryAt: number;
   failures: number;
+  /** Fetches by prefix and forgets, one at a time; the background fetch skips while one runs. */
+  readonly exclusive: Semaphore.Semaphore;
+  held: number;
 }
 
 /**
@@ -50,12 +53,14 @@ export const makePluginBackgroundFetch = Effect.gen(function* () {
       endedAt: Number.NEGATIVE_INFINITY,
       retryAt: Number.NEGATIVE_INFINITY,
       failures: 0,
+      exclusive: Semaphore.makeUnsafe(1),
+      held: 0,
     };
     repositories.delete(root);
     repositories.set(root, state);
     for (const [key, entry] of repositories) {
       if (repositories.size <= MAX_REPOSITORIES) break;
-      if (entry.running === null && key !== root) repositories.delete(key);
+      if (entry.running === null && entry.held === 0 && key !== root) repositories.delete(key);
     }
     return state;
   };
@@ -67,6 +72,8 @@ export const makePluginBackgroundFetch = Effect.gen(function* () {
   ) {
     const state = remember(root);
     if (state.running !== null) return state;
+    // Its branches would count as the prefix fetch's, which the next poll runs after.
+    if (state.held > 0) return null;
     const now = yield* nowMillis;
     // From when the last one ended, and the interval in effect now, so a shorter setting applies
     // at once.
@@ -106,7 +113,7 @@ export const makePluginBackgroundFetch = Effect.gen(function* () {
     return state;
   });
 
-  return Effect.fn("PluginBackgroundFetch.run")(function* <E>(
+  const run = Effect.fn("PluginBackgroundFetch.run")(function* <E>(
     root: string,
     interval: Duration.Duration,
     fetch: Effect.Effect<void, E>,
@@ -121,4 +128,31 @@ export const makePluginBackgroundFetch = Effect.gen(function* () {
     const wait = state.waitUntil - (yield* nowMillis);
     if (wait > 0) yield* Deferred.await(done).pipe(Effect.timeoutOption(Duration.millis(wait)));
   });
+
+  /**
+   * Runs `effect` alone in the repository: after the background fetch running there ends, before
+   * the next one, and apart from other exclusive work, so a fetch by prefix knows what it brought.
+   */
+  const exclusive = <A, E, R>(root: string, effect: Effect.Effect<A, E, R>) =>
+    Effect.acquireUseRelease(
+      starting.withPermits(1)(
+        Effect.sync(() => {
+          const state = remember(root);
+          state.held += 1;
+          return state;
+        }),
+      ),
+      (state) =>
+        state.exclusive.withPermits(1)(
+          Effect.suspend(() =>
+            state.running === null ? effect : Effect.andThen(Deferred.await(state.running), effect),
+          ),
+        ),
+      (state) =>
+        Effect.sync(() => {
+          state.held -= 1;
+        }),
+    );
+
+  return { run, exclusive };
 });

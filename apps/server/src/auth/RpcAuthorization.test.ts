@@ -77,10 +77,11 @@ describe("RPC authorization scopes", () => {
     }
   });
 
-  it("lets thread readers observe and refresh checkout branches", () => {
+  it("lets thread readers observe and refresh checkout branches but not report a picked one", () => {
     for (const method of [WS_METHODS.subscribeVcsBranch, WS_METHODS.vcsRefreshBranch]) {
       expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationReadScope);
     }
+    expect(requiredScopeForRpcMethod(WS_METHODS.vcsRefPicked)).toBe(AuthSourceControlWriteScope);
   });
 
   it("lets file readers see a task folder and takes source control to add a repository to it", () => {

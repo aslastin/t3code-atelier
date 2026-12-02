@@ -14,7 +14,7 @@ const interval = Duration.seconds(30);
 
 it.effect("fetches a repository once per interval and backs off after a failure", () =>
   Effect.gen(function* () {
-    const run = yield* makePluginBackgroundFetch;
+    const { run } = yield* makePluginBackgroundFetch;
     let calls = 0;
     let fail = false;
     let background = false;
@@ -56,7 +56,7 @@ it.effect("fetches a repository once per interval and backs off after a failure"
 
 it.effect("keeps to the interval in effect, through failures and setting changes", () =>
   Effect.gen(function* () {
-    const run = yield* makePluginBackgroundFetch;
+    const { run } = yield* makePluginBackgroundFetch;
     const long = Duration.minutes(10);
     let calls = 0;
     let fail = true;
@@ -84,7 +84,7 @@ it.effect(
   "lets status reads wait five seconds from a fetch's start, and starts no second one",
   () =>
     Effect.gen(function* () {
-      const run = yield* makePluginBackgroundFetch;
+      const { run } = yield* makePluginBackgroundFetch;
       const release = yield* Deferred.make<void>();
       let calls = 0;
       const fetch = Effect.suspend(() => {
@@ -109,7 +109,7 @@ it.effect(
 
 it.effect("keeps a status read's five seconds when the wall clock goes back", () =>
   Effect.gen(function* () {
-    const run = yield* makePluginBackgroundFetch;
+    const { run } = yield* makePluginBackgroundFetch;
     const release = yield* Deferred.make<void>();
     yield* Effect.forkChild(run("/repo", interval, Deferred.await(release)));
     yield* TestClock.adjust(Duration.seconds(3));
@@ -141,7 +141,7 @@ it.effect("starts no second fetch while the first one records its end, and frees
             )
           : Reflect.get(target, key, target),
     });
-    const run = yield* makePluginBackgroundFetch;
+    const { run } = yield* makePluginBackgroundFetch;
     let calls = 0;
     const fetch = Effect.sync(() => {
       calls++;
@@ -166,7 +166,7 @@ it.effect("starts no second fetch while the first one records its end, and frees
 
 it.effect("frees a repository whose fetch was interrupted", () =>
   Effect.gen(function* () {
-    const run = yield* makePluginBackgroundFetch;
+    const { run } = yield* makePluginBackgroundFetch;
     let calls = 0;
     let fetchFiber: Fiber.Fiber<unknown, unknown> | undefined;
     const fetch = Effect.suspend(() => {
@@ -189,7 +189,7 @@ it.effect(
   "runs two fetches at a time, leaving the rest to the next poll, and counts from the end",
   () =>
     Effect.gen(function* () {
-      const run = yield* makePluginBackgroundFetch;
+      const { run } = yield* makePluginBackgroundFetch;
       const release = yield* Deferred.make<void>();
       const started: string[] = [];
       const fetch = (root: string) =>
@@ -220,4 +220,61 @@ it.effect(
       yield* run("/c", interval, fetch("/c"));
       assert.deepEqual(started, ["/a", "/b", "/c", "/c"]);
     }),
+);
+
+it.effect("runs exclusive work after the running fetch, alone, and skips polls meanwhile", () =>
+  Effect.gen(function* () {
+    const { run, exclusive } = yield* makePluginBackgroundFetch;
+    const started = yield* Deferred.make<void>();
+    const fetched = yield* Deferred.make<void>();
+    const order: string[] = [];
+    const reader = yield* Effect.forkChild(
+      run(
+        "/repo",
+        interval,
+        Deferred.succeed(started, undefined).pipe(
+          Effect.andThen(Deferred.await(fetched)),
+          Effect.andThen(Effect.sync(() => order.push("background"))),
+        ),
+      ),
+    );
+    yield* Deferred.await(started);
+    const firstRuns = yield* Deferred.make<void>();
+    const finish = yield* Deferred.make<void>();
+    const first = yield* Effect.forkChild(
+      exclusive(
+        "/repo",
+        Effect.sync(() => order.push("first")).pipe(
+          Effect.andThen(Deferred.succeed(firstRuns, undefined)),
+          Effect.andThen(Deferred.await(finish)),
+        ),
+      ),
+    );
+    const second = yield* Effect.forkChild(
+      exclusive(
+        "/repo",
+        Effect.sync(() => order.push("second")),
+      ),
+    );
+    yield* Deferred.succeed(fetched, undefined);
+    yield* Fiber.join(reader);
+    yield* Deferred.await(firstRuns);
+    assert.deepEqual(order, ["background", "first"]);
+    // A poll past the interval while exclusive work runs fetches nothing.
+    yield* TestClock.adjust(interval);
+    yield* run(
+      "/repo",
+      interval,
+      Effect.sync(() => order.push("skipped")),
+    );
+    yield* Deferred.succeed(finish, undefined);
+    yield* Fiber.join(first);
+    yield* Fiber.join(second);
+    yield* run(
+      "/repo",
+      interval,
+      Effect.sync(() => order.push("next")),
+    );
+    assert.deepEqual(order, ["background", "first", "second", "next"]);
+  }),
 );

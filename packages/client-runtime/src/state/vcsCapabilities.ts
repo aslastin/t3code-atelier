@@ -24,7 +24,8 @@ export type VcsCapability =
   | "switchRef"
   | "partialCommit"
   | "startFromRemote"
-  | "fetchRefs";
+  | "fetchRefs"
+  | "refForget";
 
 type CapabilityStatus = Pick<VcsStatusLocalResult, "capabilities"> | null | undefined;
 type Capabilities = NonNullable<VcsStatusLocalResult["capabilities"]>;
@@ -37,7 +38,7 @@ const offersReviewSource = (
 export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): boolean {
   const capabilities = status?.capabilities;
   // Git fetches every remote branch in the background, so only a plugin fetches by prefix.
-  if (capabilities === undefined) return capability !== "fetchRefs";
+  if (capabilities === undefined) return capability !== "fetchRefs" && capability !== "refForget";
   switch (capability) {
     case "commit":
       return capabilities.supportsCommit;
@@ -78,6 +79,9 @@ export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): 
       return capabilities.kind === GIT_VCS_KIND || capabilities.supportsFetchBase === true;
     case "fetchRefs":
       return capabilities.supportsFetchRefs === true;
+    // The plugin forgets what a fetch by prefix brought once the user picks one of its branches.
+    case "refForget":
+      return capabilities.supportsRefForget === true;
     // A plugin whose commit takes no file list commits every change.
     case "partialCommit":
       return capabilities.supportsPartialCommit !== false;

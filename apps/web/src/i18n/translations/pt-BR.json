@@ -2071,6 +2071,7 @@
   "d91537cb9c815d62": "Mini PC",
   "102025507f853a25": "Estação de trabalho",
   "1c8a272c9f3de870": "Não foi possível buscar as branches que começam com \"{prefix}\"",
+  "8dcbd3981e7ba7a2": "Não foi possível esquecer as branches buscadas",
   "e15665af1eca8d8f": [
     "Buscando branches que começam com \"",
     {
