@@ -2056,6 +2056,24 @@
       }
     ]
   ],
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["호스트 작성 안내를 ", ["count"], "번 읽음"]
+      }
+    ]
+  ],
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["호스트 작성 안내 읽기를 ", ["count"], "번 시도함"]
+      }
+    ]
+  ],
   "b3ac1bafdfdf800b": [
     [
       "count",
@@ -3698,6 +3716,20 @@
         "inProgress": "검토 가이드 작성 중",
         "other": "검토 가이드 작성 중",
         "stopped": "검토 가이드 작성 중지됨"
+      }
+    ]
+  ],
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "호스트 작성 안내 읽기 완료",
+        "declined": "호스트 작성 안내 읽기 거부됨",
+        "failed": "호스트 작성 안내 읽기 실패",
+        "inProgress": "호스트 작성 안내 읽기 중",
+        "other": "호스트 작성 안내 읽기 중",
+        "stopped": "호스트 작성 안내 읽기 중지됨"
       }
     ]
   ],

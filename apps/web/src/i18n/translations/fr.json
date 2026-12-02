@@ -2367,6 +2367,26 @@
       }
     ]
   ],
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Consignes de rédaction de l’hébergeur lues",
+        "other": ["Consignes de rédaction de l’hébergeur lues ", ["count"], " fois"]
+      }
+    ]
+  ],
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Tentative de lecture des consignes de rédaction de l’hébergeur",
+        "other": [["count"], " tentatives de lecture des consignes de rédaction de l’hébergeur"]
+      }
+    ]
+  ],
   "b3ac1bafdfdf800b": [
     [
       "count",
@@ -4145,6 +4165,20 @@
         "inProgress": "Rédaction des guides de revue",
         "other": "Rédaction des guides de revue",
         "stopped": "Arrêt de la rédaction des guides de revue"
+      }
+    ]
+  ],
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Consignes de rédaction de l’hébergeur lues",
+        "declined": "Refus de lire les consignes de rédaction de l’hébergeur",
+        "failed": "Impossible de lire les consignes de rédaction de l’hébergeur",
+        "inProgress": "Lecture des consignes de rédaction de l’hébergeur",
+        "other": "Lecture des consignes de rédaction de l’hébergeur",
+        "stopped": "Arrêt de la lecture des consignes de rédaction de l’hébergeur"
       }
     ]
   ],

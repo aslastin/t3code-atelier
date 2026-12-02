@@ -1592,6 +1592,7 @@ it.effect(
           ["childToken", scopeFor("childToken", true)],
           ["noForgeToken", scopeFor("noForgeToken", false)],
           ["readyOnlyToken", scopeFor("readyOnlyToken", false)],
+          ["createOnlyToken", scopeFor("createOnlyToken", false)],
         ]);
         const serverLayer = McpHttpServer.layerMcpTransport(
           McpHttpServer.layerPullRequestsToolkit,
@@ -1611,8 +1612,10 @@ it.effect(
                 servesProject: (projectId) =>
                   Effect.succeed(
                     projectId === "project-readyOnlyToken"
-                      ? { actions: ["ready"] }
-                      : projectId !== "project-noForgeToken",
+                      ? { actions: ["ready"], creates: false, authoringHint: false }
+                      : projectId === "project-createOnlyToken"
+                        ? { actions: [], creates: true, authoringHint: true }
+                        : projectId !== "project-noForgeToken",
                   ),
               }),
               Layer.mock(GitManager.GitManager)({}),
@@ -1684,6 +1687,9 @@ it.effect(
             "ci_rerun",
           ]),
         );
+        expect(parentTools).toContain("pull_request_create");
+        // Only a host plugin has a hint for writing bodies.
+        expect(parentTools).not.toContain("pull_request_authoring_hint");
         const noForgeTools = yield* listedTools("noForgeToken");
         expect(noForgeTools).toEqual(
           expect.arrayContaining(["link_pull_request", "watch_pull_request"]),
@@ -1698,6 +1704,13 @@ it.effect(
             .filter((name) => name.startsWith("pull_request_") || name.startsWith("ci_"))
             .sort(),
         ).toEqual(["pull_request_read", "pull_request_update"]);
+        // One that only creates opens a change request, after its hint, and reads none.
+        const createOnlyTools = yield* listedTools("createOnlyToken");
+        expect(
+          createOnlyTools
+            .filter((name) => name.startsWith("pull_request_") || name.startsWith("ci_"))
+            .sort(),
+        ).toEqual(["pull_request_authoring_hint", "pull_request_create"]);
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

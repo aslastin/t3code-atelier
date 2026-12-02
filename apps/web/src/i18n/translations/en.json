@@ -2322,6 +2322,26 @@
       }
     ]
   ],
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Read the host's writing hint",
+        "other": ["Read the host's writing hint ", ["count"], " times"]
+      }
+    ]
+  ],
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Tried to read the host's writing hint",
+        "other": ["Tried to read the host's writing hint ", ["count"], " times"]
+      }
+    ]
+  ],
   "b3ac1bafdfdf800b": [
     [
       "count",
@@ -4017,6 +4037,20 @@
         "inProgress": "Writing review guides",
         "other": "Writing review guides",
         "stopped": "Stopped writing review guides"
+      }
+    ]
+  ],
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Read the host's writing hint",
+        "declined": "Declined to read the host's writing hint",
+        "failed": "Failed to read the host's writing hint",
+        "inProgress": "Reading the host's writing hint",
+        "other": "Reading the host's writing hint",
+        "stopped": "Stopped reading the host's writing hint"
       }
     ]
   ],

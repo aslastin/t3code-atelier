@@ -400,8 +400,9 @@ such as `github`, or another installed plugin's.
   request"; any other name reads as "pull request" there.
 - `body.authoringHint` names a Markdown file in the plugin folder, at most 16 KB, that says how
   to write in the host's format. T3 Code gives it to the model that writes a pull request's
-  title and body, next to the repository's own template. T3 Code knows no place to read a
-  pull request template from for a plugin host, so describe the expected shape in the hint.
+  title and body, next to the repository's own template, and agents read it before writing one
+  with `pull_request_create`. T3 Code knows no place to read a pull request template from for a
+  plugin host, so describe the expected shape in the hint.
 - `merge.methods` lists the methods `mergeChangeRequest` takes, from `merge`, `squash`, `rebase`
   and `fast-forward`. In the app, **Merge** uses **Default merge method** when the host takes
   it, else the method last chosen on that device, else the first listed; an agent's merge that
@@ -457,6 +458,12 @@ as one merged before it was linked does not; one T3 Code found open or created s
 removes a worktree whose branch is in the default branch, or whose pull request from the
 worktree's branch was merged into the default branch with `headSha` the worktree's commit: print
 `headSha` for a merged pull request too, or a squash or rebase merge is not recognized there.
+
+With `createChangeRequest`, agents open the thread's pull request with `pull_request_create`, as on
+a built-in host, and a draft when the command takes `{draft}`. A pull request already open for the
+branch is returned as it is, even when the agent asked for a draft. Optionally, when the branch
+already has an open pull request, `createChangeRequest` can print its `number` and `url` instead of
+failing: T3 Code then returns that one and links it to the thread.
 
 `markReady` and `mergeChangeRequest` give the thread's pull request row the **Ready** and
 **Merge** buttons built-in hosts have there, and the same actions among the quick actions shown

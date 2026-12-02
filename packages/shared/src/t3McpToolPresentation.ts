@@ -79,6 +79,7 @@ export type T3McpToolSummaryAction =
   | "unlink-issue"
   | "list-thread-issues"
   | "read-pr"
+  | "read-pr-hint"
   | "list-repo-prs"
   | "search-repo-prs"
   | "create-pr"
@@ -192,6 +193,11 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   pull_request_list: tool(
     ["List", "Listing", "Listed", "pull requests"],
     "list-repo-prs",
+    "pull-request",
+  ),
+  pull_request_authoring_hint: tool(
+    ["Read", "Reading", "Read", "the host's writing hint"],
+    "read-pr-hint",
     "pull-request",
   ),
   pull_request_create: tool(

@@ -1210,6 +1210,25 @@ const make = Effect.gen(function* () {
         };
       }),
     ),
+    pull_request_authoring_hint: McpToolAccess.reads(() =>
+      Effect.gen(function* () {
+        const thread = yield* requireThread(PullRequestForgeError, undefined);
+        const project = yield* projectOf(thread, PullRequestForgeError);
+        if (project === undefined) {
+          return yield* new PullRequestProjectNotFoundError({ repository: "" });
+        }
+        // The folder pull_request_create opens from, so the hint is that host's.
+        const hint = yield* git
+          .pullRequestAuthoringHint({ cwd: yield* pullRequestCwd(thread, project) })
+          .pipe(Effect.mapError(forgeFailure));
+        if (hint === null) {
+          return yield* new PullRequestForgeError({
+            detail: "This thread's host has no hint for writing a PR body.",
+          });
+        }
+        return hint;
+      }),
+    ),
     pull_request_create: McpToolAccess.writesWithCapability((input) =>
       Effect.gen(function* () {
         const thread = yield* requireThread(PullRequestForgeError, undefined);

@@ -2019,6 +2019,24 @@
       }
     ]
   ],
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已读取主机的撰写提示 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["尝试读取主机的撰写提示 ", ["count"], " 次"]
+      }
+    ]
+  ],
   "b3ac1bafdfdf800b": [
     [
       "count",
@@ -3579,6 +3597,20 @@
         "inProgress": "正在编写审查导览",
         "other": "正在编写审查导览",
         "stopped": "已停止编写审查导览"
+      }
+    ]
+  ],
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已读取主机的撰写提示",
+        "declined": "已拒绝读取主机的撰写提示",
+        "failed": "读取主机的撰写提示失败",
+        "inProgress": "正在读取主机的撰写提示",
+        "other": "正在读取主机的撰写提示",
+        "stopped": "已停止读取主机的撰写提示"
       }
     ]
   ],

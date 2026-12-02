@@ -207,6 +207,7 @@ function makeService(input: {
   readonly resolveHandle?: SourceControlProviderRegistry.SourceControlProviderRegistry["Service"]["resolveHandle"];
   readonly resolveRepositoryIdentity?: RepositoryIdentityResolver.RepositoryIdentityResolver["Service"]["resolve"];
   readonly onProjectRead?: () => void;
+  readonly hostPluginCreates?: PullRequestProviderRegistry.PullRequestProviderRegistry["Service"]["hostPluginCreates"];
 }) {
   // Build in the test scope; per-call Effect.provide would close the marks database on service acquisition.
   return Effect.flatMap(
@@ -215,10 +216,12 @@ function makeService(input: {
         Layer.mock(ServerSettingsService.ServerSettingsService)({
           getSettings: Effect.succeed(input.settings ?? DEFAULT_SERVER_SETTINGS),
         }),
-        Layer.succeed(
-          PullRequestProviderRegistry.PullRequestProviderRegistry,
-          PullRequestProviderRegistry.fromProviders(input.providers),
-        ),
+        Layer.succeed(PullRequestProviderRegistry.PullRequestProviderRegistry, {
+          ...PullRequestProviderRegistry.fromProviders(input.providers),
+          ...(input.hostPluginCreates === undefined
+            ? {}
+            : { hostPluginCreates: input.hostPluginCreates }),
+        }),
         Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
           resolveLink: () => undefined,
           resolveHandle:
@@ -448,7 +451,7 @@ it.effect("reads nothing from a host with no implementation, but reports it", ()
   }),
 );
 
-it.effect("lists no host whose provider only acts, but gives agents its actions", () =>
+it.effect("lists no host whose provider only acts, but gives agents its actions and creates", () =>
   Effect.gen(function* () {
     const reference = { projectId: "p1" as ProjectId, repository: "acme/web", number: 41 };
     let head = "aaaaaaaaaa";
@@ -490,7 +493,24 @@ it.effect("lists no host whose provider only acts, but gives agents its actions"
     );
     assert.deepStrictEqual(yield* service.servesProject("p1" as ProjectId), {
       actions: ["merge", "ready", "draft", "close", "reopen"],
+      creates: false,
+      authoringHint: false,
     });
+    // A host plugin that only creates has no provider, and agents still open change requests.
+    const creating = (creates: boolean) =>
+      makeService({
+        projects: [
+          project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" }),
+        ],
+        providers: [],
+        hostPluginCreates: () => ({ creates, authoringHint: creates }),
+      }).pipe(Effect.flatMap((created) => created.servesProject("p1" as ProjectId)));
+    assert.deepStrictEqual(yield* creating(true), {
+      actions: [],
+      creates: true,
+      authoringHint: true,
+    });
+    assert.isFalse(yield* creating(false));
 
     // Its thread links read the change request again at once after an action, and after a
     // refused one, whose refusal is news to a row that offered it.

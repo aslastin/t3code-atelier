@@ -2934,6 +2934,27 @@
       }
     ]
   ],
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Przeczytano wskazówki hosta dotyczące pisania",
+        "other": ["Przeczytano wskazówki hosta dotyczące pisania ", ["count"], " razy"]
+      }
+    ]
+  ],
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Podjęto ", ["count"], " próby przeczytania wskazówek hosta dotyczących pisania"],
+        "one": "Podjęto próbę przeczytania wskazówek hosta dotyczących pisania",
+        "other": ["Podjęto ", ["count"], " prób przeczytania wskazówek hosta dotyczących pisania"]
+      }
+    ]
+  ],
   "b3ac1bafdfdf800b": [
     [
       "count",
@@ -4813,6 +4834,20 @@
         "inProgress": "Tworzenie przewodników przeglądu",
         "other": "Tworzenie przewodników przeglądu",
         "stopped": "Zatrzymano tworzenie przewodników przeglądu"
+      }
+    ]
+  ],
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Przeczytano wskazówki hosta dotyczące pisania",
+        "declined": "Odrzucono czytanie wskazówek hosta dotyczących pisania",
+        "failed": "Nie udało się przeczytać wskazówek hosta dotyczących pisania",
+        "inProgress": "Czytanie wskazówek hosta dotyczących pisania",
+        "other": "Czytanie wskazówek hosta dotyczących pisania",
+        "stopped": "Zatrzymano czytanie wskazówek hosta dotyczących pisania"
       }
     ]
   ],

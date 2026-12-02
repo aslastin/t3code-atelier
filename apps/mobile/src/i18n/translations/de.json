@@ -6853,6 +6853,26 @@
       }
     ]
   ],
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Schreibhinweis des Hosts gelesen",
+        "other": ["Schreibhinweis des Hosts ", ["count"], "-mal gelesen"]
+      }
+    ]
+  ],
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Versucht, den Schreibhinweis des Hosts zu lesen",
+        "other": [["count"], "-mal versucht, den Schreibhinweis des Hosts zu lesen"]
+      }
+    ]
+  ],
   "b3ac1bafdfdf800b": [
     [
       "count",
@@ -8616,6 +8636,20 @@
         "inProgress": "Review-Leitfäden werden geschrieben",
         "other": "Review-Leitfäden werden geschrieben",
         "stopped": "Schreiben von Review-Leitfäden abgebrochen"
+      }
+    ]
+  ],
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Schreibhinweis des Hosts gelesen",
+        "declined": "Lesen des Schreibhinweises des Hosts abgelehnt",
+        "failed": "Schreibhinweis des Hosts konnte nicht gelesen werden",
+        "inProgress": "Schreibhinweis des Hosts wird gelesen",
+        "other": "Schreibhinweis des Hosts wird gelesen",
+        "stopped": "Lesen des Schreibhinweises des Hosts abgebrochen"
       }
     ]
   ],

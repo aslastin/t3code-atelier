@@ -2348,6 +2348,29 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "read-pr-hint": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: "Read the host's writing hint",
+                other: part`Read the host's writing hint ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: "Tried to read the host's writing hint",
+                other: part`Tried to read the host's writing hint ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "create-pr": {
       // An open PR for the branch is returned rather than duplicated.
       const existing = selected.filter((call) => call.output?.created === false).length;

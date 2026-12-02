@@ -367,6 +367,16 @@ export class GitManager extends Context.Service<
     >;
     /** Atelier fork: what a VCS plugin's status found, so a changed state is synced at once. */
     readonly notePullRequestState: (pr: NotedPullRequestState) => Effect.Effect<void>;
+    /**
+     * Atelier fork: the hint for writing a change request's body from the host plugin a create
+     * at `cwd` goes to, when that plugin creates. Null for any other host.
+     */
+    readonly pullRequestAuthoringHint: (input: {
+      readonly cwd: string;
+    }) => Effect.Effect<
+      { readonly host: string; readonly hint: string } | null,
+      GitManagerServiceError
+    >;
   }
 >()("t3/git/GitManager") {}
 
@@ -3714,6 +3724,18 @@ export const make = Effect.gen(function* () {
     return createRepository(handle);
   });
 
+  const pullRequestAuthoringHint: GitManager["Service"]["pullRequestAuthoringHint"] = Effect.fn(
+    "GitManager.pullRequestAuthoringHint",
+  )(function* (input) {
+    if (hostPlugins === undefined || hostPlugins.entries().length === 0) return null;
+    // The host the create itself goes to, as `ensureHostPluginCreates` reads it.
+    const kind = (yield* createHandle(input.cwd)).provider.kind;
+    const hint = changeRequestAuthoringHint(kind);
+    return hint === undefined || pluginChangeRequests?.hostCreates(kind) !== true
+      ? null
+      : { host: hostPluginLabel(kind), hint };
+  });
+
   // Atelier fork: a VCS plugin's repository opens its change request through its host plugin,
   // whose commands know only the checked-out branch and no private change request.
   const openPluginPullRequest = Effect.fn("GitManager.openPluginPullRequest")(function* (
@@ -5414,6 +5436,7 @@ export const make = Effect.gen(function* () {
       Effect.map((subscription) => Stream.fromSubscription(subscription)),
     ),
     notePullRequestState: noteLookupState,
+    pullRequestAuthoringHint,
   });
 });
 

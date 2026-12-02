@@ -3944,6 +3944,23 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       expect(actions).toMatchObject([
         { repository: "pingdotgg/codething-mvp", number: 7, action: "draft" },
       ]);
+      // A host plugin's open PR is returned as it is: the plugin drafts only when it opens one.
+      const pluginRetry = yield* makeManager({
+        hostAuthoringHint: "",
+        providerScenario: { prListSequence: [[open]] },
+        pullRequests: {
+          summary: () => Effect.die("A host plugin's PR is not read to draft it."),
+        },
+      });
+      expect(
+        yield* pluginRetry.manager.createPullRequest({
+          cwd: repoDir,
+          projectId: ProjectId.make("project-1"),
+          title: "Feature",
+          body: "Body",
+          draft: true,
+        }),
+      ).toMatchObject({ status: "opened_existing", number: 7 });
 
       // A draft of a PR the host does not list yet is still an opened PR, with the reason.
       const unlisted = yield* makeManager({
@@ -4342,6 +4359,10 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       const generated = generatedInputs[0]!;
       // A host plugin's writing guidance goes with the repository's template.
       expect.soft(generated.changeRequestAuthoringHint).toBe("Write notes as {% note %}.");
+      // An agent reads the same guidance before writing a body itself.
+      expect
+        .soft(yield* manager.pullRequestAuthoringHint({ cwd: worktreePath }))
+        .toEqual({ host: "Host", hint: "Write notes as {% note %}." });
       expect.soft(generated.commitSummary).toContain("Feature commit");
       expect.soft(generated.commitSummary).not.toContain("Upstream release commit");
       expect.soft(generated.commitSummary).not.toContain("Fork release commit");

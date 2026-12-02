@@ -2359,6 +2359,26 @@
       }
     ]
   ],
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Läste värdens skrivtips",
+        "other": ["Läste värdens skrivtips ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Försökte läsa värdens skrivtips",
+        "other": ["Försökte läsa värdens skrivtips ", ["count"], " gånger"]
+      }
+    ]
+  ],
   "b3ac1bafdfdf800b": [
     [
       "count",
@@ -4087,6 +4107,20 @@
         "inProgress": "Skriver granskningsguider",
         "other": "Skriver granskningsguider",
         "stopped": "Slutade skriva granskningsguider"
+      }
+    ]
+  ],
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Läste värdens skrivtips",
+        "declined": "Avböjde att läsa värdens skrivtips",
+        "failed": "Kunde inte läsa värdens skrivtips",
+        "inProgress": "Läser värdens skrivtips",
+        "other": "Läser värdens skrivtips",
+        "stopped": "Slutade läsa värdens skrivtips"
       }
     ]
   ],

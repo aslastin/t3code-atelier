@@ -6860,6 +6860,26 @@
       }
     ]
   ],
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Leu a orientação de escrita do host",
+        "other": ["Leu a orientação de escrita do host ", ["count"], " vezes"]
+      }
+    ]
+  ],
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Tentou ler a orientação de escrita do host",
+        "other": ["Tentou ler a orientação de escrita do host ", ["count"], " vezes"]
+      }
+    ]
+  ],
   "b3ac1bafdfdf800b": [
     [
       "count",
@@ -8577,6 +8597,20 @@
         "inProgress": "Escrevendo guias de revisão",
         "other": "Escrevendo guias de revisão",
         "stopped": "Parou de escrever guias de revisão"
+      }
+    ]
+  ],
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Leu a orientação de escrita do host",
+        "declined": "Recusou-se a ler a orientação de escrita do host",
+        "failed": "Falha ao ler a orientação de escrita do host",
+        "inProgress": "Lendo a orientação de escrita do host",
+        "other": "Lendo a orientação de escrita do host",
+        "stopped": "Parou de ler a orientação de escrita do host"
       }
     ]
   ],

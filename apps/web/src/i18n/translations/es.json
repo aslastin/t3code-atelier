@@ -2358,6 +2358,26 @@
       }
     ]
   ],
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Leyó la guía de redacción del host",
+        "other": ["Leyó la guía de redacción del host ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Intentó leer la guía de redacción del host",
+        "other": ["Intentó leer la guía de redacción del host ", ["count"], " veces"]
+      }
+    ]
+  ],
   "b3ac1bafdfdf800b": [
     [
       "count",
@@ -4116,6 +4136,20 @@
         "inProgress": "Escribiendo guías de revisión",
         "other": "Escribiendo guías de revisión",
         "stopped": "Se dejó de escribir guías de revisión"
+      }
+    ]
+  ],
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Leyó la guía de redacción del host",
+        "declined": "Se rechazó leer la guía de redacción del host",
+        "failed": "No se pudo leer la guía de redacción del host",
+        "inProgress": "Leyendo la guía de redacción del host",
+        "other": "Leyendo la guía de redacción del host",
+        "stopped": "Se dejó de leer la guía de redacción del host"
       }
     ]
   ],
