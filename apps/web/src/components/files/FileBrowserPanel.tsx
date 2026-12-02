@@ -186,14 +186,15 @@ function buildTreeEntries(
   searchEntries: readonly ProjectEntry[],
   searchPending: boolean,
   query: string,
-  // Atelier fork: a search over changed files only; folders browsed before would match too.
+  // Atelier fork: where the tree is never walked, search covers changed files only, so folders
+  // browsed before would match too. While a search runs, the previous one's matches stay.
   searchOnly = false,
 ) {
-  const searching = query.trim() !== "" && !searchPending;
+  const searching = query.trim() !== "";
   const result = new Map(
     searching && searchOnly ? [] : directoryEntries.map((entry) => [entry.path, entry]),
   );
-  if (searching) {
+  if (searching && (searchOnly || !searchPending)) {
     for (const entry of searchEntries) {
       if (!result.has(entry.path)) result.set(entry.path, entry);
       const segments = entry.path.split("/");
@@ -266,7 +267,7 @@ export default function FileBrowserPanel({
       pathSearch.entries,
       pathSearch.isPending,
       query,
-      pathSearch.localChangesOnly,
+      treeWalkUnavailable || pathSearch.localChangesOnly,
     );
   const entryKindsRef = useRef(entryKinds);
   const previousTreePathsRef = useRef<readonly string[] | null>(null);

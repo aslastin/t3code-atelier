@@ -438,10 +438,24 @@ export const make = Effect.gen(function* () {
   // In a VCS plugin's repository, search covers the files its working copy changed, as the
   // plugin lists them. Keyed by the physical project folder: the working copy and its subfolder.
   const constructedRegistry = yield* Effect.serviceOption(VcsDriverRegistry);
+  // One spelling per folder: macOS's `/System/Volumes/Data` prefix goes when it names the same
+  // folder on disk, as firmlinked `/Users/…` does.
   const realFolder = (cwd: string) =>
-    Effect.promise(() => NodeFSP.realpath(cwd).catch(() => path.resolve(cwd))).pipe(
-      Effect.map((real) => (platform === "darwin" ? withoutDataVolume(real) : real)),
-    );
+    Effect.promise(async () => {
+      const real = await NodeFSP.realpath(cwd).catch(() => path.resolve(cwd));
+      const plain = platform === "darwin" ? withoutDataVolume(real) : real;
+      if (plain === real) return real;
+      const [prefixed, unprefixed] = await Promise.all([
+        NodeFSP.stat(real).catch(() => null),
+        NodeFSP.stat(plain).catch(() => null),
+      ]);
+      return prefixed !== null &&
+        unprefixed !== null &&
+        prefixed.dev === unprefixed.dev &&
+        prefixed.ino === unprefixed.ino
+        ? plain
+        : real;
+    });
   const installedMarkers = Effect.fnUntraced(function* () {
     const current = Option.isSome(constructedPlugins)
       ? constructedPlugins
@@ -503,11 +517,13 @@ export const make = Effect.gen(function* () {
     realFolder(cwd).pipe(
       Effect.flatMap((changed) =>
         localChanges.invalidate((key) => {
+          // A folder whose first listing is still running has no root yet, so it goes too.
           const root = localChangesRoots.get(key);
           return (
+            root === undefined ||
+            isSameOrInside(root, changed) ||
             isSameOrInside(changed, key) ||
-            isSameOrInside(key, changed) ||
-            (root !== undefined && isSameOrInside(root, changed))
+            isSameOrInside(key, changed)
           );
         }),
       ),

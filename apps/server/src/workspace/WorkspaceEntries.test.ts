@@ -1292,8 +1292,8 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
         expect(plugin.calls()).toBe(1);
         expect(first).toEqual({
           entries: [
-            { path: "src/changed.ts", kind: "file", source: "local" },
-            { path: "src", kind: "directory", source: "local" },
+            { path: "src/changed.ts", kind: "file" },
+            { path: "src", kind: "directory" },
           ],
           truncated: false,
           scope: "localChanges",
@@ -1323,7 +1323,6 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
               lineNumber: 1,
               lineContent: "const needle = 1;",
               matchRanges: [{ start: 6, end: 12 }],
-              source: "local",
             },
           ],
           truncated: false,

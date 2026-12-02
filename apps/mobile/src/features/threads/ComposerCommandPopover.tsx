@@ -317,9 +317,10 @@ export const ComposerCommandPopover = memo(function ComposerCommandPopover(
           </Text>
         </View>
       ) : null}
-      {props.notice ? (
+      {/* Atelier fork: an error shows above other matches too, such as threads and models. */}
+      {props.items.length > 0 && (props.error ?? props.notice) ? (
         <View className="px-3.5 pb-1">
-          <Text className="text-xs text-foreground-tertiary">{props.notice}</Text>
+          <Text className="text-xs text-foreground-tertiary">{props.error ?? props.notice}</Text>
         </View>
       ) : null}
       {props.items.length > 0 ? (
@@ -341,7 +342,7 @@ export const ComposerCommandPopover = memo(function ComposerCommandPopover(
       ) : (
         <View className="px-3.5 py-2.5">
           <Text className="text-xs text-foreground-tertiary">
-            {props.error ?? emptyText(props.triggerKind, props.isLoading, m)}
+            {props.error ?? props.notice ?? emptyText(props.triggerKind, props.isLoading, m)}
           </Text>
         </View>
       )}

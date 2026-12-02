@@ -106,8 +106,8 @@ describe("searchLocalContents", () => {
   it.effect("reads only the listed files, as the built-in search matches", () =>
     Effect.gen(function* () {
       const cwd = NodeFS.mkdtempSync(`${NodeOS.tmpdir()}/t3-local-contents-`);
-      // Whole words past a file's first hundred lines that only contain the word.
-      NodeFS.writeFileSync(`${cwd}/a.ts`, `${"testing\n".repeat(150)}a test here\r\n`);
+      // Whole words past many lines that only contain the word, beyond any per-file cap.
+      NodeFS.writeFileSync(`${cwd}/a.ts`, `${"testing\n".repeat(1_100)}a test here\r\n`);
       NodeFS.writeFileSync(`${cwd}/unlisted.ts`, "a test here\n");
       NodeFS.writeFileSync(`${cwd}/binary.bin`, Buffer.from([0x74, 0x65, 0x73, 0x74, 0, 1]));
       const words = yield* search(cwd, ["a.ts", "binary.bin", "gone.ts"], {
@@ -118,14 +118,26 @@ describe("searchLocalContents", () => {
         matches: [
           {
             path: "a.ts",
-            lineNumber: 151,
+            lineNumber: 1_101,
             lineContent: "a test here",
             matchRanges: [{ start: 2, end: 6 }],
-            source: "local",
           },
         ],
         truncated: false,
       });
+      // An empty match finds a blank line, and a leading inline flag works as a flag.
+      NodeFS.writeFileSync(`${cwd}/d.ts`, "first\n\nTODO later\n");
+      const blank = yield* search(cwd, ["d.ts"], { query: "^$", useRegex: true });
+      expect(blank.matches.map((match) => [match.lineNumber, match.matchRanges])).toEqual([
+        [2, []],
+      ]);
+      const inline = yield* search(cwd, ["d.ts"], {
+        query: "(?i)todo",
+        useRegex: true,
+        caseSensitive: true,
+      });
+      expect(inline.matches.map((match) => match.lineNumber)).toEqual([3]);
+      expect(inline.regexFallbackError).toBeUndefined();
       // An invalid pattern is searched as plain text, and says why.
       NodeFS.writeFileSync(`${cwd}/b.ts`, "call(x\n");
       const invalid = yield* search(cwd, ["b.ts"], { query: "call(", useRegex: true });

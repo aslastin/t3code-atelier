@@ -11,7 +11,6 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 
 import {
-  PROJECT_SEARCH_SOURCE_LOCAL,
   type ProjectContentMatch,
   type ProjectEntry,
   type ProjectEntryKind,
@@ -45,9 +44,7 @@ const LOCAL_CONTENT_MAX_FILE_BYTES = 1024 * 1024;
 const LOCAL_CONTENT_MAX_FILES = 1_000;
 const LOCAL_CONTENT_MAX_TOTAL_BYTES = 32 * 1024 * 1024;
 // A user's pattern runs in a vm context, which can stop one that backtracks without end.
-const LOCAL_CONTENT_TIME_BUDGET_MS = 2_000;
-// Raw matching lines kept per file before whole-word filtering.
-const LOCAL_CONTENT_RAW_LINES_MAX = 1_000;
+const LOCAL_CONTENT_TIME_BUDGET_MS = 1_000;
 // As Git's -I: a NUL byte near the start marks a binary file.
 const BINARY_PROBE_BYTES = 8_000;
 
@@ -164,34 +161,51 @@ export const readLocalChanges = Effect.fn("LocalChanges.read")(function* (
     }
     const entries = new Map<string, ProjectEntry>();
     for (const file of files) {
-      entries.set(file, { path: file, kind: "file", source: PROJECT_SEARCH_SOURCE_LOCAL });
+      entries.set(file, { path: file, kind: "file" });
       for (let parent = parentOf(file); parent; parent = parentOf(parent)) {
         if (entries.has(parent)) break;
-        entries.set(parent, {
-          path: parent,
-          kind: "directory",
-          source: PROJECT_SEARCH_SOURCE_LOCAL,
-        });
+        entries.set(parent, { path: parent, kind: "directory" });
       }
     }
     return { entries: [...entries.values()], files: [...files], truncated };
   });
 });
 
-// Runs in a vm context: every match of `pattern` per line, up to a cap of lines.
+// Runs in a vm context, once per file: the lines of `text` that match, as the built-in search
+// reports them, at most `maxPerFile`. `isWholeWord` is the built-in search's own check.
 const MATCH_LINES_SCRIPT = `(() => {
   const re = new RegExp(pattern, flags);
+  const unicode = flags.includes("u");
   const lines = text.split("\\n");
+  // The newline that ends the last line starts no line of its own.
+  if (lines.at(-1) === "") lines.pop();
   const found = [];
-  for (let index = 0; index < lines.length && found.length < maxLines; index += 1) {
-    const line = lines[index];
+  for (let index = 0; index < lines.length && found.length < maxPerFile; index += 1) {
+    const line = lines[index].endsWith("\\r") ? lines[index].slice(0, -1) : lines[index];
+    const content = line.slice(0, lineMax);
     const ranges = [];
+    let matched = false;
     re.lastIndex = 0;
     for (let match = re.exec(line); match !== null; match = re.exec(line)) {
-      if (match[0].length === 0) { re.lastIndex += 1; continue; }
-      ranges.push([match.index, match.index + match[0].length]);
+      const start = match.index;
+      const end = start + match[0].length;
+      if (end === start) {
+        // An empty match, as \`^$\` on a blank line, matches the line without a range.
+        matched ||= !wholeWord;
+        re.lastIndex = start + (unicode && line.codePointAt(start) > 0xffff ? 2 : 1);
+        continue;
+      }
+      // Past the shown part of a long line a match has no range, and no word to check.
+      if (end > content.length) {
+        matched ||= !wholeWord;
+        continue;
+      }
+      const range = { start, end };
+      if (wholeWord && !isWholeWord(content, range)) continue;
+      matched = true;
+      ranges.push(range);
     }
-    if (ranges.length > 0) found.push([index + 1, line, ranges]);
+    if (matched) found.push([index + 1, content, ranges]);
   }
   return found;
 })()`;
@@ -229,74 +243,82 @@ export const searchLocalContents = Effect.fn("LocalChanges.searchContents")(func
     let flags = `gu${caseFlag}`;
     let regexFallbackError: string | undefined;
     if (input.useRegex) {
+      // A leading inline flag group, as `(?i)error` in the built-in search, becomes a flag.
+      const inline = /^\(\?([ims]+)\)/.exec(input.query);
+      const source = inline ? input.query.slice(inline[0].length) : input.query;
+      const extra = [...new Set(inline?.[1] ?? "")].filter((flag) => flag !== caseFlag).join("");
       // Unicode mode first; a pattern only the legacy syntax accepts, such as `\_`, still runs.
-      const valid = [`gu${caseFlag}`, `g${caseFlag}`].find(
-        (candidate) => regexError(input.query, candidate) === undefined,
+      const valid = [`gu${caseFlag}${extra}`, `g${caseFlag}${extra}`].find(
+        (candidate) => regexError(source, candidate) === undefined,
       );
       if (valid === undefined) {
-        regexFallbackError = regexError(input.query, "u") ?? "Invalid regex";
+        regexFallbackError = regexError(source, "u") ?? "Invalid regex";
       } else {
-        pattern = input.query;
+        pattern = source;
         flags = valid;
       }
     }
-    const deadline = performance.now() + LOCAL_CONTENT_TIME_BUDGET_MS;
+    const context = NodeVM.createContext({
+      pattern,
+      flags,
+      wholeWord: input.wholeWord,
+      maxPerFile: CONTENT_SEARCH_MAX_MATCHES_PER_FILE,
+      lineMax: CONTENT_LINE_MAX_LENGTH,
+      isWholeWord: isWholeWordRange,
+      text: "",
+    });
+    const root = await NodeFSP.realpath(cwd).catch(() => cwd);
+    const rootDevice = (await NodeFSP.stat(root).catch(() => null))?.dev;
+    // Only matching counts against the budget: reads on a slow mount do not.
+    let matchingMs = 0;
     const matches: Array<ProjectContentMatch> = [];
     let truncated = changes.truncated || changes.files.length > LOCAL_CONTENT_MAX_FILES;
     let bytesRead = 0;
     for (const file of changes.files.slice(0, LOCAL_CONTENT_MAX_FILES)) {
       if (matches.length > input.limit) break;
-      const target = path.join(cwd, file);
-      const info = await NodeFSP.lstat(target).catch(() => null);
-      if (!info?.isFile() || info.size > LOCAL_CONTENT_MAX_FILE_BYTES) continue;
+      // Checked again at read time: a folder above may have become a link since it was listed.
+      const target = await NodeFSP.realpath(path.join(cwd, file)).catch(() => null);
+      const fromRoot = target === null ? ".." : path.relative(root, target);
+      if (fromRoot === ".." || fromRoot.startsWith(`..${path.sep}`) || path.isAbsolute(fromRoot))
+        continue;
+      const info = await NodeFSP.stat(target!).catch(() => null);
+      if (!info?.isFile() || info.dev !== rootDevice || info.size > LOCAL_CONTENT_MAX_FILE_BYTES)
+        continue;
       if (bytesRead + info.size > LOCAL_CONTENT_MAX_TOTAL_BYTES) {
         truncated = true;
         break;
       }
       bytesRead += info.size;
-      const bytes = await NodeFSP.readFile(target).catch(() => null);
+      const bytes = await NodeFSP.readFile(target!).catch(() => null);
       if (bytes === null || bytes.subarray(0, BINARY_PROBE_BYTES).includes(0)) continue;
-      const remaining = Math.ceil(deadline - performance.now());
-      if (remaining <= 0) return TIMED_OUT;
-      let found: Array<[number, string, Array<[number, number]>]>;
+      const remaining = Math.ceil(LOCAL_CONTENT_TIME_BUDGET_MS - matchingMs);
+      let found: Array<[number, string, Array<{ start: number; end: number }>]> | undefined;
+      const startedAt = performance.now();
       try {
-        found = matchLinesScript.runInNewContext(
-          {
-            pattern,
-            flags,
-            text: bytes.toString("utf8"),
-            maxLines: LOCAL_CONTENT_RAW_LINES_MAX,
-          },
-          { timeout: remaining },
-        );
+        context.text = bytes.toString("utf8");
+        found =
+          remaining > 0
+            ? matchLinesScript.runInContext(context, { timeout: remaining })
+            : undefined;
       } catch (error) {
-        if ((error as { code?: string }).code === "ERR_SCRIPT_EXECUTION_TIMEOUT") return TIMED_OUT;
-        throw error;
+        if ((error as { code?: string }).code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw error;
+      } finally {
+        matchingMs += performance.now() - startedAt;
+        context.text = "";
       }
-      let inFile = 0;
-      for (const [lineNumber, rawLine, ranges] of found) {
-        if (inFile >= CONTENT_SEARCH_MAX_MATCHES_PER_FILE) break;
-        const lineContent = (rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine).slice(
-          0,
-          CONTENT_LINE_MAX_LENGTH,
-        );
-        const matchRanges = ranges
-          .map(([start, end]) => ({ start, end }))
-          .filter(
-            (range) =>
-              range.end <= lineContent.length &&
-              (!input.wholeWord || isWholeWordRange(lineContent, range)),
-          );
-        if (input.wholeWord && matchRanges.length === 0) continue;
-        inFile += 1;
+      // Out of time: what was found so far, or a failure when nothing was.
+      if (found === undefined) {
+        if (matches.length === 0) return TIMED_OUT;
+        truncated = true;
+        break;
+      }
+      for (const [lineNumber, lineContent, ranges] of found)
         matches.push({
           path: file,
           lineNumber,
           lineContent,
-          matchRanges,
-          source: PROJECT_SEARCH_SOURCE_LOCAL,
+          matchRanges: ranges.map(({ start, end }) => ({ start, end })),
         });
-      }
     }
     return {
       matches: matches.slice(0, input.limit),
@@ -419,10 +441,10 @@ export const makeLocalChangesCache = Effect.fn("LocalChanges.makeCache")(functio
       }
       const generation = slot.generation;
       const pending = slot.pending ?? (yield* start(key, slot, scope));
-      const changes = yield* Deferred.await(pending);
-      // Invalidated while it waited, as by a checkout: the list may predate it, so list again.
+      const exit = yield* Effect.exit(Deferred.await(pending));
+      // Invalidated while it waited, as by a checkout: the list, or its failure, may predate it.
       if (slot.generation !== generation) return yield* get(key);
-      return changes;
+      return yield* exit;
     },
   );
 
