@@ -212,6 +212,8 @@ const PluginPath = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength
 
 export const VcsPluginStatusOutput = Schema.Struct({
   ref: Schema.NullOr(TrimmedNonEmptyString),
+  /** The checked-out revision, so search also lists what the branch's commits changed. */
+  revision: Schema.optionalKey(TrimmedNonEmptyString),
   /** The checked-out ref is the repository's default one. */
   default: Schema.optionalKey(Schema.Boolean),
   hasPrimaryRemote: Schema.optionalKey(Schema.Boolean),

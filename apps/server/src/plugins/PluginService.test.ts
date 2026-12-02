@@ -748,15 +748,18 @@ describe("ManifestVcsDriver", () => {
       const local = yield* bare.driver!.listLocalChanges!(bare.repository);
       assert.deepStrictEqual(sorted(local), ["new.txt"]);
       assert.isFalse(local.includesCommits);
-      // Without listChangedFiles, what status lists: a new folder as one entry, as Kite reports it.
+      // Without listChangedFiles, what status lists, a new folder as one entry as Kite reports
+      // it, and the commits since the base from status's revision.
       const plain = yield* setup({ omitCommands: ["listChangedFiles"] });
+      NodeFS.writeFileSync(`${plain.repository}/sub/b.txt`, "edited\n");
+      yield* plain.driver!.workflow!.commit!({ cwd: plain.repository, commitMessage: "Edit b" });
       NodeFS.mkdirSync(`${plain.repository}/fresh`);
       NodeFS.writeFileSync(`${plain.repository}/fresh/c.txt`, "c\n");
       NodeFS.rmSync(`${plain.repository}/a.txt`);
       const fromStatus = yield* plain.driver!.listLocalChanges!(plain.repository);
       // A deleted path stays listed here; search drops it when it is not on disk.
-      assert.deepStrictEqual(sorted(fromStatus), ["a.txt", "fresh"]);
-      assert.isFalse(fromStatus.includesCommits);
+      assert.deepStrictEqual(sorted(fromStatus), ["a.txt", "fresh", "sub/b.txt"]);
+      assert.isTrue(fromStatus.includesCommits);
     }).pipe(Effect.provide(layer), Effect.scoped),
   );
 

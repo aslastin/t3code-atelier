@@ -924,34 +924,47 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
 
   // Search's list in a tree that is never walked: the working copy's changes, from
   // `listChangedFiles` when the plugin has it (it skips `status`'s branch counts, which can take
-  // seconds), and with the commands for it, what the branch's commits changed since it left the
-  // default branch.
+  // seconds), or `status`; and with a revision from either and the commands for it, what the
+  // branch's commits changed since it left the default branch.
   const listLocalChanges = Effect.fn("ManifestVcsDriver.listLocalChanges")(function* (cwd: string) {
     const root = yield* repositoryRoot(cwd).pipe(Effect.mapError(toCommandError("status", cwd)));
-    if (!runner.has("listChangedFiles")) {
-      const out = yield* json("status", VcsPluginStatusOutput, cwd);
-      return { root, paths: (out.files ?? []).map((file) => file.path), includesCommits: false };
-    }
-    const changed = yield* runner
-      .runJson("listChangedFiles", VcsPluginListChangedFilesOutput, {
-        cwd,
-        values: { repositoryRoot: root },
-        timeoutMs: PATCH_TIMEOUT_MS,
-        maxOutputBytes: CHANGED_FILES_MAX_BYTES,
-      })
-      .pipe(Effect.mapError(toCommandError("listChangedFiles", cwd)));
-    const paths = new Set(
-      changed.files.filter((file) => file.status !== "deleted").map((file) => file.path),
-    );
+    const working = runner.has("listChangedFiles")
+      ? yield* runner
+          .runJson("listChangedFiles", VcsPluginListChangedFilesOutput, {
+            cwd,
+            values: { repositoryRoot: root },
+            timeoutMs: PATCH_TIMEOUT_MS,
+            maxOutputBytes: CHANGED_FILES_MAX_BYTES,
+          })
+          .pipe(
+            Effect.mapError(toCommandError("listChangedFiles", cwd)),
+            Effect.map((out) => ({
+              revision: out.revision,
+              paths: out.files.filter((file) => file.status !== "deleted").map((file) => file.path),
+            })),
+          )
+      : yield* json("status", VcsPluginStatusOutput, cwd).pipe(
+          Effect.map((out) => ({
+            revision: out.revision,
+            paths: (out.files ?? []).map((file) => file.path),
+          })),
+        );
+    const paths = new Set(working.paths);
+    const revision = working.revision;
     const local = { root, paths: [...paths], includesCommits: false };
-    if (!runner.has("findMergeBase") || !runner.has("listRevisionFiles") || !runner.has("listRefs"))
+    if (
+      revision === undefined ||
+      !runner.has("findMergeBase") ||
+      !runner.has("listRevisionFiles") ||
+      !runner.has("listRefs")
+    )
       return local;
     const baseRef = pickDefaultBaseRef(yield* listRefNames(cwd));
     if (baseRef === null) return local;
     const refuse = (command: string, detail: string) =>
       new GitCommandError({ vcs: kind, operation: `${kind}.${command}`, command, cwd, detail });
     // A plugin CLI could read a value that starts with a dash as one of its options.
-    if (baseRef.startsWith("-") || changed.revision.startsWith("-"))
+    if (baseRef.startsWith("-") || revision.startsWith("-"))
       return yield* refuse("listRevisionFiles", 'A branch or revision cannot start with "-".');
     const mergeBase = (yield* text("findMergeBase", cwd, { baseRef })).trim();
     if (mergeBase === "" || mergeBase.startsWith("-"))
@@ -959,7 +972,7 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     const listed = yield* runner
       .runJson("listRevisionFiles", VcsPluginListRevisionFilesOutput, {
         cwd,
-        values: { repositoryRoot: root, fromRevision: mergeBase, toRevision: changed.revision },
+        values: { repositoryRoot: root, fromRevision: mergeBase, toRevision: revision },
         timeoutMs: PATCH_TIMEOUT_MS,
         maxOutputBytes: CHANGED_FILES_MAX_BYTES,
       })
