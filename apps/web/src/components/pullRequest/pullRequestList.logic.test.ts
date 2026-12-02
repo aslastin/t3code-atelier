@@ -257,7 +257,7 @@ describe("ranking what a search found", () => {
 
     expect(entries.map((entry) => entry.number)).toEqual([1]);
 
-    // Rows read without the typed filters were never narrowed by the host: all of them apply.
+    // Rows read without the typed qualifiers were never narrowed by the host for them.
     const searched = pullRequestGroups({
       ...input,
       known: [],
@@ -267,6 +267,17 @@ describe("ranking what a search found", () => {
       baselineEmpty: false,
     });
     expect(searched.entries).toEqual([]);
+    // Filters the baseline was read with, from the menu, stay the host's to apply.
+    const fromMenu = pullRequestGroups({
+      ...input,
+      known: [],
+      baseline: [perch(3, ["bug"])],
+      baselineFilters: input.localFilters,
+      text: "page",
+      answeredLocally: true,
+      baselineEmpty: false,
+    });
+    expect(fromMenu.entries.map((entry) => entry.number)).toEqual([3]);
   });
 });
 

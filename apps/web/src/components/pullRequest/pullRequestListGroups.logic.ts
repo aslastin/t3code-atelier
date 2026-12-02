@@ -33,6 +33,7 @@ export function pullRequestGroups({
   involvement,
   localFilters,
   hasLocalFilters,
+  baselineFilters = {},
   text,
   answeredLocally,
   baselineEmpty,
@@ -49,6 +50,8 @@ export function pullRequestGroups({
   involvement: PullRequestInvolvement;
   localFilters: PullRequestListFilters;
   hasLocalFilters: boolean;
+  /** The filters the baseline was read with, which a host plugin applied to it. */
+  baselineFilters?: PullRequestListFilters;
   text: string;
   answeredLocally: boolean;
   baselineEmpty: boolean;
@@ -65,14 +68,18 @@ export function pullRequestGroups({
       provider.appliesFilters === undefined ? [] : [[provider.host, provider.appliesFilters]],
     ),
   );
-  // Rows a host answered under these filters may match them only by its meaning; rows read
-  // without them, such as the baseline, are checked against every filter.
-  const matchesLocalFilters = (entry: EnvironmentPullRequestEntry, answered = true) =>
-    matchesPullRequestFilters(
+  // A host plugin's rows may match the filters it applied only by its meaning. The baseline
+  // was read without the typed qualifiers, so only those it was read with are left to the host.
+  const readWith = (name: keyof PullRequestListFilters) =>
+    JSON.stringify(localFilters[name]) === JSON.stringify(baselineFilters[name]);
+  const matchesLocalFilters = (entry: EnvironmentPullRequestEntry, answered = true) => {
+    const applied = appliedByHost.get(entry.host);
+    return matchesPullRequestFilters(
       entry,
-      answered ? pullRequestFiltersLeft(localFilters, appliedByHost.get(entry.host)) : localFilters,
+      pullRequestFiltersLeft(localFilters, answered ? applied : applied?.filter(readWith)),
       pullRequestEntryViewer(entry, viewers),
     );
+  };
 
   const narrowRows = (rows: ReadonlyArray<EnvironmentPullRequestEntry>, answered = true) => {
     const involvementEntries = filterPullRequestsByInvolvement(rows, viewers, involvement);

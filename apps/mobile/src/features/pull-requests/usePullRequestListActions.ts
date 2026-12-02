@@ -20,7 +20,7 @@ import {
   pullRequestActionLabel,
 } from "./pullRequestActions";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { changeRequestOpensInBrowser } from "@t3tools/client-runtime/change-request-links";
+import { listedChangeRequestOpensInBrowser } from "@t3tools/client-runtime/change-request-links";
 import { changeRequestTermKind } from "../../lib/changeRequestTerm";
 import { scopedPullRequestListKey, type EnvironmentPullRequestListEntry } from "./pullRequestList";
 import { copyPullRequestLink, sharePullRequestLink } from "./pullRequestLink";
@@ -193,7 +193,7 @@ export function usePullRequestListActions(
         image: "safari",
       },
     ];
-    if (changeRequestOpensInBrowser(entry.url, entry.provider)) return link;
+    if (listedChangeRequestOpensInBrowser(entry)) return link;
     return [
       {
         id: "open",

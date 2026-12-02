@@ -2,7 +2,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { heldPullRequestListEntriesAtom } from "@t3tools/client-runtime/state/pull-requests";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { changeRequestOpensInBrowser } from "@t3tools/client-runtime/change-request-links";
+import { listedChangeRequestOpensInBrowser } from "@t3tools/client-runtime/change-request-links";
 import { applyPullRequestDraftFilterChange } from "@t3tools/client-runtime/pull-request-query";
 import { Spinner } from "~/components/ui/spinner";
 import { useOpenLink } from "~/browser/useOpenLink";
@@ -787,6 +787,7 @@ export function PullRequestsPage() {
     involvement: search.involvement,
     localFilters,
     hasLocalFilters,
+    baselineFilters: menuFilters,
     text: typedParsed.text,
     answeredLocally: querySettled && !showingCarried,
     baselineEmpty,
@@ -1195,7 +1196,8 @@ export function PullRequestsPage() {
   // Atelier fork: a host plugin's pull request has no panel yet, so its row opens the host and
   // hovering it reads nothing ahead.
   const opensInBrowser = (entry: PullRequestRowTarget) =>
-    entry.url !== undefined && changeRequestOpensInBrowser(entry.url, entry.provider);
+    entry.url !== undefined &&
+    listedChangeRequestOpensInBrowser({ url: entry.url, provider: entry.provider });
   const intendEntry = (entry: PullRequestRowTarget | null) =>
     prefetchEntry(entry !== null && opensInBrowser(entry) ? null : entry);
   const selectEntry = (entry: PullRequestRowTarget) => {

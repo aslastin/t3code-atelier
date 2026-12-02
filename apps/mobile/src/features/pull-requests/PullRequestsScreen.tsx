@@ -25,7 +25,7 @@ import { useWorkspaceState } from "../../state/workspace";
 import { useProjects } from "../../state/entities";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { PullRequestListRow } from "./PullRequestListRow";
-import { changeRequestOpensInBrowser } from "@t3tools/client-runtime/change-request-links";
+import { listedChangeRequestOpensInBrowser } from "@t3tools/client-runtime/change-request-links";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import * as Dialog from "../../components/ui/Dialog";
 import { changeRequestTermKind } from "../../lib/changeRequestTerm";
@@ -139,7 +139,7 @@ export function PullRequestsScreen(
   const selectPullRequest = (item: EnvironmentPullRequestListEntry) => {
     Keyboard.dismiss();
     // Atelier fork: a host plugin's pull request has no screen yet, so its row opens the host.
-    if (changeRequestOpensInBrowser(item.url, item.provider)) {
+    if (listedChangeRequestOpensInBrowser(item)) {
       void tryOpenExternalUrl(item.url, "pull-request").then((opened) => {
         if (opened) return;
         const term = changeRequestTermKind(sourceControlClients.get(item.provider).changeRequest);
