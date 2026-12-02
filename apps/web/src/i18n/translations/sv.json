@@ -2071,6 +2071,7 @@
   "d91537cb9c815d62": "Mini-PC",
   "102025507f853a25": "Arbetsstation",
   "1c8a272c9f3de870": "Det gick inte att hämta grenar som börjar med ”{prefix}”",
+  "8dcbd3981e7ba7a2": "Det gick inte att ta bort hämtade grenar",
   "e15665af1eca8d8f": [
     "Hämtar grenar som börjar med ”",
     {

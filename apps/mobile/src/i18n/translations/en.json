@@ -4296,6 +4296,7 @@
   "70a6342814614ba1": "Reconnect now",
   "24ab73837f60e592": "Could not switch branch",
   "ae508eab4195971a": "The branch could not be checked out.",
+  "8dcbd3981e7ba7a2": "Could not forget fetched branches",
   "b5be5c92de4bd8bf": "Choose the repositories this thread works on.",
   "293c5bc86b26c23d": "Each gets its own worktree on the thread's branch.",
   "99e0f614982890b9": "Loading repositories…",

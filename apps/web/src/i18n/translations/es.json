@@ -2071,6 +2071,7 @@
   "d91537cb9c815d62": "Mini PC",
   "102025507f853a25": "Estación de trabajo",
   "1c8a272c9f3de870": "No se pudieron obtener las ramas que empiezan por \"{prefix}\"",
+  "8dcbd3981e7ba7a2": "No se pudieron olvidar las ramas obtenidas",
   "e15665af1eca8d8f": [
     "Obteniendo ramas que empiezan por \"",
     {

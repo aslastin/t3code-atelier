@@ -340,6 +340,12 @@ export function createVcsEnvironmentAtoms<R, E>(
       tag: WS_METHODS.vcsFetchRefs,
       onSettled: invalidateRefs,
     }),
+    // A pick can forget the other branches its fetch brought, so ref lists read again.
+    refPicked: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:vcs:ref-picked",
+      tag: WS_METHODS.vcsRefPicked,
+      onSettled: invalidateRefs,
+    }),
     refreshStatus: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:vcs:refresh-status",
       tag: WS_METHODS.vcsRefreshStatus,

@@ -118,6 +118,9 @@ import { createGitDiffFileContentsLoader } from "../lib/diffFileContents";
 import { observeIntersection } from "~/lib/observeIntersection";
 import { useReviewFilePatches } from "./diffs/useReviewFilePatches";
 import { BranchNameTooltip } from "./BranchNameTooltip";
+import { RefName } from "./RefName";
+import { MiddleTruncate } from "./ui/middle-truncate";
+import { collapsesRefFolders } from "./RefName.logic";
 import { FetchRefsPickerItem, useFetchRefsByPrefix } from "./FetchRefsPickerItem";
 import { DiffFileLoadingBoundary } from "./diffs/DiffFileLoadingBoundary";
 import { DiffFileStatus } from "./diffs/DiffFileStatus";
@@ -728,6 +731,14 @@ export default function DiffPanel({
     remoteBranchRefs.data?.refs ?? [],
   );
   const matchingBaseRefChoices = filterBaseRefChoices(baseRefChoices, baseRefQuery);
+  const baseRefName = (choice: (typeof baseRefChoices)[number]) => ({
+    name: choice.label,
+    remoteName: choice.local ? undefined : choice.remote?.remoteName,
+  });
+  const collapseBaseRefFolders = collapsesRefFolders(
+    matchingBaseRefChoices.map(baseRefName),
+    baseRefQuery,
+  );
   const valueForBaseRefChoice = (choice: (typeof baseRefChoices)[number]) =>
     selectedBaseRef && selectedBaseRef === choice.remote?.name
       ? selectedBaseRef
@@ -984,6 +995,9 @@ export default function DiffPanel({
   };
   const selectBranchBaseRef = (baseRef: string | null) => {
     if (!routeThreadRef) return;
+    // The list and the row's remote switch both pick here.
+    if (baseRef !== null && baseRefChoices.some((choice) => choice.remote?.name === baseRef))
+      fetchRefsByPrefix.reportPick({ name: baseRef, isRemote: true });
     useDiffPanelStore.getState().selectBranchBaseRef(routeThreadRef, baseRef);
   };
   const selectGitRepository = (value: string) => {
@@ -1368,7 +1382,7 @@ export default function DiffPanel({
                     base: comparisonBaseRef,
                   })}
                 >
-                  <span className="min-w-0 truncate">{comparisonBaseRef}</span>
+                  <MiddleTruncate value={comparisonBaseRef} showTitle={false} />
                   <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
                 </ComboboxTrigger>
               </BranchNameTooltip>
@@ -1435,7 +1449,12 @@ export default function DiffPanel({
                       >
                         <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_2rem] items-center overflow-hidden">
                           <BranchNameTooltip name={choice.label}>
-                            <span className="block min-w-0 truncate pe-2">{choice.label}</span>
+                            <RefName
+                              {...baseRefName(choice)}
+                              query={baseRefQuery}
+                              collapse={collapseBaseRefFolders}
+                              className="pe-2"
+                            />
                           </BranchNameTooltip>
                           {hasBoth ? (
                             <div

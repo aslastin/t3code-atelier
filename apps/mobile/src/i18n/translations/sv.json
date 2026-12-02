@@ -4294,6 +4294,7 @@
   "70a6342814614ba1": "Återanslut nu",
   "24ab73837f60e592": "Kunde inte byta gren",
   "ae508eab4195971a": "Grenen kunde inte checkas ut.",
+  "8dcbd3981e7ba7a2": "Det gick inte att ta bort hämtade grenar",
   "b5be5c92de4bd8bf": "Välj vilka repon den här tråden arbetar i.",
   "293c5bc86b26c23d": "Varje repo får en egen worktree på trådens gren.",
   "99e0f614982890b9": "Läser in repon…",

@@ -2070,6 +2070,7 @@
   "d91537cb9c815d62": "Mini-PC",
   "102025507f853a25": "Workstation",
   "1c8a272c9f3de870": "Zweige, die mit „{prefix}“ beginnen, konnten nicht abgerufen werden",
+  "8dcbd3981e7ba7a2": "Abgerufene Zweige konnten nicht entfernt werden",
   "e15665af1eca8d8f": [
     "Zweige, die mit „",
     {

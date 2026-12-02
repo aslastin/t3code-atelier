@@ -235,6 +235,7 @@ switch (command) {
     break;
   }
   case "refs": {
+    if (fs.existsSync(path.join(kite, "refs-broken"))) fail("Kite cannot list branches");
     const head = fs.readFileSync(path.join(kite, "HEAD"), "utf8").trim();
     const names = [...new Set(["main", ...readRefs()])];
     out({
@@ -255,6 +256,14 @@ switch (command) {
     const folder = command === "fetch-refs" ? prefix.slice(0, prefix.lastIndexOf("/") + 1) : "release/";
     const brought = readJson("server.json").filter((name) => name.startsWith(folder));
     fs.writeFileSync(path.join(kite, "fetched.json"), JSON.stringify([...new Set([...readJson("fetched.json"), ...brought])]));
+    // As a VCS that fetches the prefix's folder, then finds nothing in it that starts with it.
+    if (fs.existsSync(path.join(kite, "no-match"))) fail("No branches start with " + prefix);
+    break;
+  }
+  // Forgets fetched branches from the checkout's list; the server keeps them.
+  case "ref-forget": {
+    const names = new Set(fs.readFileSync(args[0], "utf8").split("\n").filter(Boolean));
+    fs.writeFileSync(path.join(kite, "fetched.json"), JSON.stringify(readJson("fetched.json").filter((name) => !names.has(name))));
     break;
   }
   case "worktree-list":
@@ -543,6 +552,7 @@ export function writeFakeVcsPlugin(directory: string, options: FakeVcsPluginOpti
             fetchBase: [kite, "fetch-base", "{ref}"],
             fetchRemote: [kite, "fetch-remote"],
             fetchRefs: [kite, "fetch-refs", "{refPrefix}"],
+            refForget: [kite, "ref-forget", "{refsFile}"],
             branchDiff: [kite, "branch-diff", "{baseRef}", "{ignoreWhitespace}"],
             commitList: [kite, "commit-list", "{baseRef}"],
             commitDiff: [kite, "commit-diff", "{revision}", "{ignoreWhitespace}"],

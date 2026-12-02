@@ -80,6 +80,7 @@ import { ComboboxItem, ComboboxTrigger } from "./ui/combobox";
 import { ComposerControl } from "./chat/ComposerControl";
 import { MiddleTruncate } from "./ui/middle-truncate";
 import { BranchPicker, BranchPickerRefItem } from "./BranchPicker";
+import { collapsesRefFolders } from "./RefName.logic";
 import { FetchRefsPickerItem, useFetchRefsByPrefix } from "./FetchRefsPickerItem";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 
@@ -361,6 +362,10 @@ export function BranchToolbarBranchSelector({
             fetchRefsItemValue,
           }),
         );
+  const collapseFolders = collapsesRefFolders(
+    filteredBranchPickerItems.flatMap((itemValue) => branchByName.get(itemValue) ?? []),
+    branchQuery,
+  );
   const hasNextPage =
     branchRefState.data?.nextCursor !== null && branchRefState.data?.nextCursor !== undefined;
   const isFetchingNextPage = branchRefState.isFetchingNextPage;
@@ -502,6 +507,8 @@ export function BranchToolbarBranchSelector({
     let latest = readLatestThreadState();
     if (isSelectingWorktreeBase) {
       if (latest.worktreePath) return;
+      // A switch reports itself on the server; a base waits in the draft until the launch.
+      fetchRefsByPrefix.reportPick(listedRef);
       setThreadBranch(listedRef.name, null);
       setIsBranchMenuOpen(false);
       onComposerFocusRequest?.();
@@ -841,6 +848,8 @@ export function BranchToolbarBranchSelector({
         projectCwd={activeProjectCwd}
         index={index}
         value={itemValue}
+        query={branchQuery}
+        collapse={collapseFolders}
         disabled={
           !canUpdateThreadBranch ||
           (!canWriteSourceControl &&

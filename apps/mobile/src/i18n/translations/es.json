@@ -4287,6 +4287,7 @@
   "70a6342814614ba1": "Reconectar ahora",
   "24ab73837f60e592": "No se pudo cambiar de rama",
   "ae508eab4195971a": "No se pudo hacer checkout de la rama.",
+  "8dcbd3981e7ba7a2": "No se pudieron olvidar las ramas obtenidas",
   "b5be5c92de4bd8bf": "Elige los repositorios en los que trabaja este hilo.",
   "293c5bc86b26c23d": "Cada uno obtiene su propio worktree en la rama del hilo.",
   "99e0f614982890b9": "Cargando repositorios…",
