@@ -43,6 +43,7 @@ const LOCAL_CHANGES_MAX_FILES = 5_000;
 const LOCAL_CONTENT_MAX_FILE_BYTES = 1024 * 1024;
 const LOCAL_CONTENT_MAX_FILES = 1_000;
 const LOCAL_CONTENT_MAX_TOTAL_BYTES = 32 * 1024 * 1024;
+const LOCAL_CONTENT_READ_CONCURRENCY = 16;
 // A user's pattern runs in a vm context, which can stop one that backtracks without end.
 const LOCAL_CONTENT_TIME_BUDGET_MS = 1_000;
 // As Git's -I: a NUL byte near the start marks a binary file.
@@ -274,23 +275,40 @@ export const searchLocalContents = Effect.fn("LocalChanges.searchContents")(func
     const matches: Array<ProjectContentMatch> = [];
     let truncated = changes.truncated || changes.files.length > LOCAL_CONTENT_MAX_FILES;
     let bytesRead = 0;
-    for (const file of changes.files.slice(0, LOCAL_CONTENT_MAX_FILES)) {
-      if (matches.length > input.limit) break;
-      // Checked again at read time: a folder above may have become a link since it was listed.
+    // Checked again at read time: a folder above may have become a link since it was listed.
+    const load = async (file: string) => {
       const target = await NodeFSP.realpath(path.join(cwd, file)).catch(() => null);
       const fromRoot = target === null ? ".." : path.relative(root, target);
       if (fromRoot === ".." || fromRoot.startsWith(`..${path.sep}`) || path.isAbsolute(fromRoot))
-        continue;
+        return null;
       const info = await NodeFSP.stat(target!).catch(() => null);
       if (!info?.isFile() || info.dev !== rootDevice || info.size > LOCAL_CONTENT_MAX_FILE_BYTES)
-        continue;
-      if (bytesRead + info.size > LOCAL_CONTENT_MAX_TOTAL_BYTES) {
+        return null;
+      const bytes = await NodeFSP.readFile(target!).catch(() => null);
+      return bytes === null || bytes.subarray(0, BINARY_PROBE_BYTES).includes(0) ? null : bytes;
+    };
+    const candidates = changes.files.slice(0, LOCAL_CONTENT_MAX_FILES);
+    // A few reads at a time: on a mount each first read of a file can wait on the network.
+    let batch: Array<{ readonly file: string; readonly bytes: Promise<Buffer | null> }> = [];
+    let next = 0;
+    const refill = () => {
+      while (batch.length < LOCAL_CONTENT_READ_CONCURRENCY && next < candidates.length) {
+        const file = candidates[next++]!;
+        batch.push({ file, bytes: load(file) });
+      }
+    };
+    refill();
+    while (batch.length > 0) {
+      if (matches.length > input.limit) break;
+      const { file, bytes: pending } = batch.shift()!;
+      refill();
+      const bytes = await pending;
+      if (bytes === null) continue;
+      if (bytesRead + bytes.length > LOCAL_CONTENT_MAX_TOTAL_BYTES) {
         truncated = true;
         break;
       }
-      bytesRead += info.size;
-      const bytes = await NodeFSP.readFile(target!).catch(() => null);
-      if (bytes === null || bytes.subarray(0, BINARY_PROBE_BYTES).includes(0)) continue;
+      bytesRead += bytes.length;
       const remaining = Math.ceil(LOCAL_CONTENT_TIME_BUDGET_MS - matchingMs);
       let found: Array<[number, string, Array<{ start: number; end: number }>]> | undefined;
       const startedAt = performance.now();
