@@ -492,7 +492,7 @@ export function createVcsActionManager<R, E>(
     const target = targetKey === null ? null : parseVcsActionTargetKey(targetKey);
     const stateAtom = targetKey === null ? EMPTY_VCS_ACTION_ATOM : vcsActionStateAtom(targetKey);
     // Each live call keeps its own progress; the target shows the newest one, and a call that
-    // ends hands the progress back to the next live one instead of clearing it.
+    // ends hands the progress to the next live one instead of clearing it.
     const claimsByRegistry = new WeakMap<AtomRegistry.AtomRegistry, Array<StackedActionClaim>>();
     const liveClaims = (registry: AtomRegistry.AtomRegistry) => {
       let claims = claimsByRegistry.get(registry);
@@ -600,25 +600,30 @@ export function createVcsActionManager<R, E>(
       Effect.Error<ReturnType<typeof queued.run>>
     > = {
       label: queued.label,
-      run: (registry, input) => {
-        const claim: StackedActionClaim = {
-          actionId: input.actionId,
-          state: EMPTY_VCS_ACTION_STATE,
-        };
-        // Published inside onExit, so an interrupt right after it still settles the claim.
-        return Effect.suspend(() => {
-          if (target !== null) {
-            claim.state = beginVcsActionState({
-              operation: "run_change_request",
-              label: RUN_ACTION_LABEL,
-              actionId: claim.actionId,
-            });
-            liveClaims(registry).push(claim);
-            registry.set(stateAtom, claim.state);
-          }
-          return queued.run(registry, { input, claim });
-        }).pipe(Effect.onExit((exit) => Effect.sync(() => settleClaim(registry, claim, exit))));
-      },
+      run: (registry, input) =>
+        Effect.suspend(() => {
+          const claim: StackedActionClaim = {
+            actionId: input.actionId,
+            state: EMPTY_VCS_ACTION_STATE,
+          };
+          // Published inside onExit, so an interrupt right after it still settles the claim.
+          return Effect.suspend(() => {
+            if (target !== null) {
+              const claims = liveClaims(registry);
+              const current = registry.get(stateAtom);
+              // A running tracked operation keeps the progress; this call shows once it ends.
+              const shown = !current.isRunning || claims.some((live) => live.state === current);
+              claim.state = beginVcsActionState({
+                operation: "run_change_request",
+                label: RUN_ACTION_LABEL,
+                actionId: claim.actionId,
+              });
+              claims.push(claim);
+              if (shown) registry.set(stateAtom, claim.state);
+            }
+            return queued.run(registry, { input, claim });
+          }).pipe(Effect.onExit((exit) => Effect.sync(() => settleClaim(registry, claim, exit))));
+        }),
     };
     return command;
   };

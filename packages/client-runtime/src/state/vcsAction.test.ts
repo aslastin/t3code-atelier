@@ -18,7 +18,6 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Scheduler from "effect/Scheduler";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
@@ -37,6 +36,7 @@ import type { RpcSession } from "../rpc/session.ts";
 import { runAtomCommand, type AtomCommandResult } from "./runtime.ts";
 import {
   applyVcsActionProgressEvent,
+  type BeginVcsActionInput,
   beginVcsActionState,
   consumeVcsActionProgress,
   createVcsActionManager,
@@ -47,6 +47,7 @@ import {
   VcsActionMissingTerminalEventError,
   VcsActionRemoteFailureError,
   VcsActionTargetKeyParseError,
+  type VcsActionState,
 } from "./vcsAction.ts";
 import { vcsCommandConcurrency, vcsCommandScheduler } from "./vcsCommandScheduler.ts";
 import { vcsRefsCacheStateAtom } from "./vcsRefInvalidation.ts";
@@ -235,6 +236,10 @@ const queuedActionLane = Effect.gen(function* () {
           release: Deferred.succeed(gate.finish, undefined),
         };
       }),
+    subscribe: (listener: (state: VcsActionState) => void) =>
+      registry.subscribe(manager.stateAtom(targetKey), listener),
+    track: <A, E>(input: BeginVcsActionInput, run: () => Promise<AtomCommandResult<A, E>>) =>
+      manager.track(registry, targetKey, input, run),
     run: (id: string) =>
       manager.runStackedAction(targetKey).run(registry, { actionId: id, action }),
     start: (id: string) =>
@@ -732,6 +737,20 @@ describe("vcsActionState", () => {
       expect(yield* Fiber.join(secondTry)).toEqual(result);
       expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
 
+      const releaseReruns = yield* lane.holdStatus;
+      const reused = lane.run("reused");
+      const fork = <A, E>(effect: Effect.Effect<A, E>) =>
+        effect.pipe(Effect.forkChild({ startImmediately: true }));
+      const firstRun = yield* fork(reused);
+      const between = yield* lane.start("between");
+      const secondRun = yield* fork(reused);
+      yield* Fiber.interrupt(secondRun);
+      expect(lane.state()).toMatchObject({ isRunning: true, actionId: "between" });
+      yield* releaseReruns;
+      yield* Fiber.join(firstRun);
+      yield* Fiber.join(between);
+      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
+
       const commit = yield* lane.holdFinish("running");
       const running = yield* lane.start("running");
       yield* commit.entered;
@@ -764,16 +783,40 @@ describe("vcsActionState", () => {
     Effect.gen(function* () {
       const lane = yield* queuedActionLane;
       const releaseLane = yield* lane.holdStatus;
-      // Yielding after every step lets the interrupt land between showing the progress and queueing.
-      const fiber = yield* lane
-        .run("interrupted")
-        .pipe(
-          Effect.forkChild({ startImmediately: true }),
-          Effect.provideService(Scheduler.MaxOpsBeforeYield, 1),
-        );
-      yield* Fiber.interrupt(fiber);
+      const shownRunning = new Array<boolean>();
+      let fiber: Fiber.Fiber<GitRunStackedActionResult, unknown> | undefined;
+      const unsubscribe = lane.subscribe((state) => {
+        shownRunning.push(state.isRunning);
+        if (state.isRunning) fiber?.interruptUnsafe();
+      });
+      fiber = yield* lane.run("interrupted").pipe(Effect.forkChild);
       const exit = yield* Fiber.await(fiber);
+      unsubscribe();
       expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true);
+      expect(shownRunning).toEqual([true, false]);
+      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
+      yield* releaseLane;
+    }),
+  );
+
+  it.effect("keeps a running tracked operation's progress while a stacked action waits", () =>
+    Effect.gen(function* () {
+      const lane = yield* queuedActionLane;
+      const releaseLane = yield* lane.holdStatus;
+      let finishPull!: () => void;
+      const pull = lane.track(
+        { operation: "pull", label: "Pulling latest changes" },
+        () =>
+          new Promise<AtomCommandResult<void, never>>((resolve) => {
+            finishPull = () => resolve(AsyncResult.success(undefined));
+          }),
+      );
+      const queued = yield* lane.start("queued");
+      expect(lane.state()).toMatchObject({ isRunning: true, operation: "pull" });
+      yield* Fiber.interrupt(queued);
+      expect(lane.state()).toMatchObject({ isRunning: true, operation: "pull" });
+      finishPull();
+      yield* Effect.promise(() => pull);
       expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
       yield* releaseLane;
     }),
