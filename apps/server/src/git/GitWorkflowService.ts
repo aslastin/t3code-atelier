@@ -763,11 +763,11 @@ export const make = Effect.gen(function* () {
    * go side by side, so one that waits on a hung fetch holds up no other. A plugin's failure also
    * goes to `onFailure`, for a pick someone waits on to show.
    */
-  const forgetGroups = (
+  const forgetGroups = Effect.fn("GitWorkflowService.forgetGroups")(function* (
     groups: ReadonlyArray<ForgetGroup>,
     onFailure: (error: GitCommandError) => Effect.Effect<void> = () => Effect.void,
-  ) =>
-    Effect.forEach(
+  ) {
+    yield* Effect.forEach(
       groups,
       (group) =>
         Effect.gen(function* () {
@@ -797,6 +797,7 @@ export const make = Effect.gen(function* () {
         ),
       { discard: true, concurrency: "unbounded" },
     );
+  });
 
   /**
    * A remote branch used for work: recorded now, so an acknowledged action keeps it, returning
