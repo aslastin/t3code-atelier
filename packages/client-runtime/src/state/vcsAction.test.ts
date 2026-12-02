@@ -815,10 +815,20 @@ describe("vcsActionState", () => {
       expect(lane.state()).toMatchObject({ isRunning: true, operation: "pull" });
       yield* Fiber.interrupt(queued);
       expect(lane.state()).toMatchObject({ isRunning: true, operation: "pull" });
+      const commit = yield* lane.holdFinish("next");
+      const next = yield* lane.start("next");
       finishPull();
       yield* Effect.promise(() => pull);
-      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
       yield* releaseLane;
+      yield* commit.entered;
+      expect(lane.state()).toMatchObject({
+        isRunning: true,
+        actionId: "next",
+        currentLabel: "Committing...",
+      });
+      yield* commit.release;
+      yield* Fiber.join(next);
+      expect(lane.state()).toEqual(EMPTY_VCS_ACTION_STATE);
     }),
   );
 
