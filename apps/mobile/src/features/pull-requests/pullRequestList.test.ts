@@ -226,6 +226,47 @@ describe("all-environment PR list", () => {
       [1, mbp],
     ]);
   });
+  it("leaves a host plugin the filters it applies itself, and checks the rest", () => {
+    const perch = (number: number, labels: ReadonlyArray<string>) =>
+      entry(number, {
+        host: "perch.example",
+        author: { login: "robin", name: null, avatarUrl: null },
+        labels: labels.map((name) => ({ name, color: null })),
+      });
+    const merged = mergeEnvironmentPullRequestPages([
+      {
+        environmentId: cups,
+        pages: pullRequestListHead(null, {
+          ...page([perch(1, []), perch(2, ["docs"])]),
+          viewers: { "perch.example": "octocat" },
+          providers: [
+            {
+              host: "perch.example",
+              kind: SourceControlProviderKind.make("perch"),
+              searchesOnHost: false,
+              projectCount: 1,
+              configured: true,
+              detail: null,
+              appliesFilters: ["author", "labels"],
+            },
+          ],
+        }),
+      },
+    ]);
+    const rows = filterPullRequestList(
+      merged.entries,
+      {
+        ...DEFAULT_PR_LIST_CONTROLS,
+        filters: { author: "octocat", labels: [["bug"]], excludedLabels: ["docs"] },
+      },
+      merged.viewers,
+      "",
+      merged.localSearchHosts,
+      undefined,
+      merged.hostFilters,
+    );
+    expect(rows.map((row) => row.number)).toEqual([1]);
+  });
   it("scopes a project to its owning environment even if another has the same project id", () => {
     const merged = mergeEnvironmentPullRequestPages([
       { environmentId: cups, pages: pullRequestListHead(null, page([entry(1)])) },

@@ -38,6 +38,7 @@ import {
   setFakeChangeRequestFields,
   setFakeChangeRequestState,
   setFakeChangeRequestTitle,
+  setFakeListedChangeRequests,
   writeFakeHostPlugin,
   writeFakeVcsPlugin,
   removeFakeChangeRequestBranch,
@@ -265,6 +266,22 @@ describe("host plugins", () => {
             "commands.mergeChangeRequest: needs commands.findByNumber.",
           ],
         );
+        // A list reads the page's state and involvement; what it applies reaches it as a file.
+        assert.deepStrictEqual(
+          yield* errors({
+            extraManifest: {
+              commands: { listChangeRequests: ["./bin/perch.mjs", "list", "{state}"] },
+              list: { filters: ["author"] },
+            },
+          }),
+          [
+            "commands.listChangeRequests: must take {state} and {involvement}.",
+            "commands.listChangeRequests: must take {filtersFile} to apply list.filters or list.search.",
+          ],
+        );
+        assert.deepStrictEqual(yield* errors({ extraManifest: { list: { search: true } } }), [
+          "list: needs commands.listChangeRequests.",
+        ]);
         // A group that could never be a placeholder, a host T3 Code ships, and templates whose
         // own links would not read back.
         for (const group of ["repo_id", "репозиторий"])
@@ -585,6 +602,7 @@ describe("host plugins", () => {
           kind: PERCH,
           label: "Perch",
           instance: entry.instance!,
+          account: () => null,
           resolveContext: (cwd) =>
             providers.resolveHandle({ cwd }).pipe(
               Effect.map((handle) => handle.context),
@@ -682,6 +700,216 @@ describe("host plugins", () => {
         yield* plugins.recheck("perch");
         assert.isUndefined(perch()?.actions);
         assert.deepStrictEqual(perch()?.merge?.methods, ["squash", "merge"]);
+      }),
+    ),
+  );
+
+  it.live("lists change requests through the plugin's command under each involvement", () =>
+    run(
+      Effect.gen(function* () {
+        const { hosts, installed, providers, repository } = yield* setup({ list: true });
+        setFakeListedChangeRequests(installed, [
+          {
+            number: 7,
+            // Links come from the manifest, as for every other command.
+            url: "https://elsewhere.example/7",
+            title: "Add feeds",
+            state: "open",
+            author: { login: "wren", name: "Wren", avatarUrl: "https://perch.example/a/wren.png" },
+            head: "feeds",
+            base: "main",
+            updatedAt: "2026-07-05T10:00:00+02:00",
+            createdAt: "2026-07-01T00:00:00Z",
+            draft: true,
+            review: "approved",
+            checks: "passing",
+            labels: [{ name: "feature", color: "0e8a16" }],
+          },
+          {
+            number: 8,
+            url: "https://perch.example/nest/review/8",
+            title: "Tidy nest",
+            state: "open",
+            author: { login: "robin" },
+            head: "tidy",
+            base: "main",
+            updatedAt: "2026-07-04T00:00:00Z",
+            reviewRequested: true,
+            review: "none",
+            coauthors: ["wren"],
+          },
+          {
+            number: 9,
+            url: "https://perch.example/nest/review/9",
+            title: "Old work",
+            state: "merged",
+            author: { login: "robin" },
+            head: "old",
+            base: "main",
+            updatedAt: "2026-07-03T00:00:00Z",
+          },
+          {
+            number: 10,
+            url: "https://perch.example/nest/review/10",
+            title: "Fix search",
+            state: "open",
+            author: { login: "jay" },
+            head: "search",
+            base: "main",
+            updatedAt: "2026-07-02T00:00:00Z",
+            reviewers: ["wren"],
+          },
+        ]);
+        const entry = hosts.entries().find((candidate) => candidate.kind === PERCH)!;
+        const provider = (account: string | null) =>
+          makePluginPullRequestProvider({
+            kind: PERCH,
+            label: "Perch",
+            instance: entry.instance!,
+            account: () => account,
+            resolveContext: (cwd) =>
+              providers.resolveHandle({ cwd }).pipe(
+                Effect.map((handle) => handle.context),
+                Effect.orElseSucceed(() => null),
+              ),
+          });
+        const perch = provider(entry.account);
+        assert.strictEqual(yield* perch.getViewer({ cwd: repository }), "wren");
+        assert.deepStrictEqual(perch.hostPlugin, {
+          lists: true,
+          appliesFilters: ["draft", "author"],
+        });
+        assert.isTrue(perch.capabilities.search);
+        const list = (input: Partial<Parameters<typeof perch.listChangeRequests>[0]> = {}) =>
+          perch.listChangeRequests({
+            cwd: repository,
+            repository: "nest",
+            host: "perch.example",
+            state: "open",
+            involvement: "all",
+            viewer: "wren",
+            limit: 50,
+            ...input,
+          });
+        const numbers = (page: { readonly items: ReadonlyArray<{ readonly number: number }> }) =>
+          page.items.map((item) => item.number);
+
+        const open = yield* list();
+        assert.deepStrictEqual(numbers(open), [7, 8, 10]);
+        // A full row, and one with only the fields a row needs: those columns stay empty.
+        assert.deepStrictEqual(open.items.slice(0, 2), [
+          {
+            number: 7,
+            title: "Add feeds",
+            url: "https://perch.example/nest/review/7",
+            author: { login: "wren", name: "Wren", avatarUrl: "https://perch.example/a/wren.png" },
+            headBranch: "feeds",
+            baseBranch: "main",
+            state: "open",
+            isDraft: true,
+            mergeability: "unknown",
+            additions: 0,
+            deletions: 0,
+            createdAt: "2026-07-01T00:00:00.000Z",
+            updatedAt: "2026-07-05T08:00:00.000Z",
+            reviewRequestLogins: [],
+            labels: [{ name: "feature", color: "0e8a16" }],
+            reviewDecision: "approved",
+            checksState: "passing",
+          },
+          {
+            number: 8,
+            title: "Tidy nest",
+            url: "https://perch.example/nest/review/8",
+            author: { login: "robin", name: null, avatarUrl: null },
+            headBranch: "tidy",
+            baseBranch: "main",
+            state: "open",
+            isDraft: false,
+            mergeability: "unknown",
+            additions: 0,
+            deletions: 0,
+            createdAt: "2026-07-04T00:00:00.000Z",
+            updatedAt: "2026-07-04T00:00:00.000Z",
+            reviewRequestLogins: ["wren"],
+            labels: [],
+            reviewDecision: null,
+          },
+        ]);
+        assert.isFalse(open.truncated);
+        // The command reads the state and involvement; the account is the one `check` reports.
+        // A row listed as waiting for the account's review is one, whether or not it says so.
+        const reviewing = yield* list({ involvement: "reviewing" });
+        assert.deepStrictEqual(numbers(reviewing), [8, 10]);
+        assert.deepStrictEqual(reviewing.items[1]?.reviewRequestLogins, ["wren"]);
+        assert.deepStrictEqual(numbers(yield* list({ involvement: "authored" })), [7]);
+        assert.deepStrictEqual(numbers(yield* list({ state: "merged" })), [9]);
+        assert.deepStrictEqual(numbers(yield* list({ state: "all" })), [7, 8, 9, 10]);
+
+        // The filters reach it as a file, `@me` as the account, so it applies those it names with
+        // the host's meaning: its author filter also matches a coauthor.
+        const filtersSent = () =>
+          NodeFS.readFileSync(`${installed}/calls.log`, "utf8")
+            .split("\n")
+            .filter((line) => line.startsWith('["list-filters"'))
+            .map((line) => JSON.parse(line)[1]);
+        assert.deepStrictEqual(numbers(yield* list({ filters: { author: "@me" } })), [7, 8]);
+        assert.deepStrictEqual(numbers(yield* list({ query: "search" })), [10]);
+        assert.deepStrictEqual(
+          numbers(yield* list({ filters: { draft: "hide", labels: [["feature"]] } })),
+          [8, 10],
+        );
+        assert.deepStrictEqual(filtersSent().slice(-3), [
+          { author: "wren" },
+          { query: "search" },
+          { draft: "hide", labels: [["feature"]] },
+        ]);
+
+        // A page names where the next one starts, and gets it back.
+        const first = yield* list({ limit: 2 });
+        assert.deepStrictEqual(numbers(first), [7, 8]);
+        assert.deepInclude(first, { truncated: true, continues: true, resumeAfter: "2" });
+        const second = yield* list({
+          limit: 2,
+          cursor: { updatedBefore: "2026-07-04T00:00:00.000Z", delivered: 2, resumeAfter: "2" },
+        });
+        assert.deepStrictEqual(numbers(second), [10]);
+        assert.isFalse(second.truncated);
+
+        // Without an account from `check`, the list cannot say whose pull requests are whose.
+        const signedOut = yield* provider(null).getViewer({ cwd: repository }).pipe(Effect.flip);
+        assert.strictEqual(signedOut.reason, "unauthenticated");
+      }),
+    ),
+  );
+
+  it.live("leaves a host off the page while its plugin has no list command", () =>
+    run(
+      Effect.gen(function* () {
+        const { hosts, repository } = yield* setup({ findByNumber: true, actions: true });
+        const entry = hosts.entries().find((candidate) => candidate.kind === PERCH)!;
+        assert.isNull(entry.instance!.listChangeRequests);
+        const provider = makePluginPullRequestProvider({
+          kind: PERCH,
+          label: "Perch",
+          instance: entry.instance!,
+          account: () => entry.account,
+          resolveContext: () => Effect.succeed(null),
+        });
+        assert.deepStrictEqual(provider.hostPlugin, { lists: false, appliesFilters: [] });
+        assert.isFalse(provider.capabilities.search);
+        const refused = yield* provider
+          .listChangeRequests({
+            cwd: repository,
+            repository: "nest",
+            host: "perch.example",
+            state: "open",
+            involvement: "all",
+            viewer: "wren",
+            limit: 50,
+          })
+          .pipe(Effect.flip);
+        assert.include(refused.detail, "does not offer this");
       }),
     ),
   );

@@ -217,6 +217,45 @@ describe("ranking what a search found", () => {
 
     expect(entries.map((entry) => entry.number)).toEqual([1, 2, 3]);
   });
+
+  it("leaves a host plugin the filters it applies itself, and checks the rest", () => {
+    const perch = (number: number, labels: ReadonlyArray<string>) =>
+      row({
+        number,
+        host: "perch.example",
+        // The host's author filter also matches coauthors, and its rows may carry no labels.
+        author: { login: "robin", name: null, avatarUrl: null },
+        labels: labels.map((name) => ({ name, color: null })),
+      });
+    const { entries } = pullRequestGroups({
+      known: [perch(1, []), perch(2, ["docs"])],
+      baseline: undefined,
+      providers: [
+        {
+          host: "perch.example",
+          kind: SourceControlProviderKind.make("perch"),
+          searchesOnHost: false,
+          projectCount: 1,
+          configured: true,
+          detail: null,
+          appliesFilters: ["author", "labels"],
+        },
+      ],
+      viewers: VIEWERS,
+      involvement: "all",
+      localFilters: { author: "octocat", labels: [["bug"]], excludedLabels: ["docs"] },
+      hasLocalFilters: true,
+      text: "",
+      answeredLocally: false,
+      baselineEmpty: true,
+      held: undefined,
+      authored: undefined,
+      reviewing: undefined,
+      partitionsWanted: false,
+    });
+
+    expect(entries.map((entry) => entry.number)).toEqual([1]);
+  });
 });
 
 describe("default merge-readiness ranking", () => {

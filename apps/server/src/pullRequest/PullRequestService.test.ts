@@ -602,6 +602,48 @@ it.effect("reads nothing from a host its provider does not serve, but reports it
   }),
 );
 
+it.effect("leaves a host plugin's list the filters it applies, and applies the rest", () =>
+  Effect.gen(function* () {
+    const sent: Array<unknown> = [];
+    const coauthored = (number: number, labels: ReadonlyArray<string>) => ({
+      ...changeRequest(number, `2026-07-0${number}T00:00:00Z`),
+      // The host's author filter also matches coauthors, so the row names someone else.
+      author: { login: "wren", name: null, avatarUrl: null },
+      labels: labels.map((name) => ({ name, color: null })),
+    });
+    const service = yield* makeService({
+      projects: [project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" })],
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          hostPlugin: { lists: true, appliesFilters: ["author"] },
+          listChangeRequests: (input) => {
+            sent.push(input.filters);
+            return Effect.succeed({
+              items: [coauthored(1, ["bug"]), coauthored(2, [])],
+              truncated: false,
+              continues: false,
+            });
+          },
+        }),
+      ],
+    });
+
+    const filters = { author: "octocat", labels: [["bug"]] };
+    const result = yield* service.list({ state: "open", filters });
+    assert.deepStrictEqual(sent, [filters]);
+    assert.deepStrictEqual(
+      result.entries.map((entry) => entry.number),
+      [1],
+    );
+    assert.deepStrictEqual(yield* service.servesProject("p1" as ProjectId), {
+      actions: ["merge", "ready", "draft", "close", "reopen"],
+      creates: false,
+      lists: true,
+      authoringHint: false,
+    });
+  }),
+);
+
 it.effect("lists no host whose provider only acts, but gives agents its actions and creates", () =>
   Effect.gen(function* () {
     const reference = { projectId: "p1" as ProjectId, repository: "acme/web", number: 41 };
@@ -610,7 +652,7 @@ it.effect("lists no host whose provider only acts, but gives agents its actions 
       projects: [project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" })],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
-          actionsOnly: true,
+          hostPlugin: { lists: false, appliesFilters: [] },
           getViewer: () =>
             Effect.fail(
               new PullRequestProviderError({
@@ -645,6 +687,7 @@ it.effect("lists no host whose provider only acts, but gives agents its actions 
     assert.deepStrictEqual(yield* service.servesProject("p1" as ProjectId), {
       actions: ["merge", "ready", "draft", "close", "reopen"],
       creates: false,
+      lists: false,
       authoringHint: false,
     });
     // A host plugin that only creates has no provider, and agents still open change requests.
@@ -659,6 +702,7 @@ it.effect("lists no host whose provider only acts, but gives agents its actions 
     assert.deepStrictEqual(yield* creating(true), {
       actions: [],
       creates: true,
+      lists: false,
       authoringHint: true,
     });
     assert.isFalse(yield* creating(false));

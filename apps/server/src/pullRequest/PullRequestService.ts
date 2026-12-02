@@ -18,6 +18,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import {
   PullRequestOperationError,
   PullRequestUnavailableError,
+  pullRequestFiltersLeft,
   resolvePullRequestAuthorFilter,
   type OrchestrationProjectShell,
   type ProjectId,
@@ -258,14 +259,15 @@ export class PullRequestService extends Context.Service<
     readonly changes: (input: PullRequestRef) => Stream.Stream<void>;
     /**
      * Whether the project's checkout is on a forge T3 reads change requests from. Atelier fork:
-     * a host plugin's forge says which actions it takes, whether it opens change requests, and
-     * whether it has a hint for writing their bodies.
+     * a host plugin's forge says which actions it takes, whether it opens and lists change
+     * requests, and whether it has a hint for writing their bodies.
      */
     readonly servesProject: (projectId: ProjectId) => Effect.Effect<
       | boolean
       | {
           readonly actions: ReadonlyArray<PullRequestAction>;
           readonly creates: boolean;
+          readonly lists: boolean;
           readonly authoringHint: boolean;
         }
     >;
@@ -573,7 +575,7 @@ function withRateLimitBackoff(
       ? {}
       : { readsPublicHostWithoutCheckout: api.readsPublicHostWithoutCheckout }),
     ...(api.batchesReads === undefined ? {} : { batchesReads: api.batchesReads }),
-    ...(api.actionsOnly === undefined ? {} : { actionsOnly: api.actionsOnly }),
+    ...(api.hostPlugin === undefined ? {} : { hostPlugin: api.hostPlugin }),
     getViewer:
       options?.viewerAllowsPause === true
         ? interactive("getViewer", api.getViewer)
@@ -1053,10 +1055,12 @@ export const make = Effect.gen(function* () {
       }),
     );
 
-  // Atelier fork: a host plugin acts on one change request but cannot list them yet, so pages
-  // show its host as one they cannot browse.
+  // Atelier fork: a host plugin without a list command acts on one change request only, so
+  // pages show its host as one they cannot browse.
   const browsable = (workspace: WorkspaceProjects): WorkspaceProjects => {
-    const actionsOnly = workspace.supported.filter((project) => project.api.actionsOnly === true);
+    const actionsOnly = workspace.supported.filter(
+      (project) => project.api.hostPlugin?.lists === false,
+    );
     if (actionsOnly.length === 0) return workspace;
     const unimplemented = new Map(workspace.unimplemented);
     for (const { host, api } of actionsOnly) {
@@ -1069,7 +1073,7 @@ export const make = Effect.gen(function* () {
     const hosts = new Set(actionsOnly.map((project) => project.host));
     return {
       ...workspace,
-      supported: workspace.supported.filter((project) => project.api.actionsOnly !== true),
+      supported: workspace.supported.filter((project) => project.api.hostPlugin?.lists !== false),
       unimplemented,
       viewerRoots: new Map([...workspace.viewerRoots].filter(([host]) => !hosts.has(host))),
     };
@@ -1197,7 +1201,7 @@ export const make = Effect.gen(function* () {
   const servesProject: PullRequestService["Service"]["servesProject"] = (projectId) =>
     listWorkspaceProjects({ projectId }).pipe(
       Effect.map(({ supported, unimplemented }) => {
-        if (supported.some((project) => project.api.actionsOnly !== true)) return true;
+        if (supported.some((project) => project.api.hostPlugin === undefined)) return true;
         // A host plugin may create without acting on one, and then has no provider here.
         const plugins = [
           ...supported.map((project) => project.api.kind),
@@ -1207,10 +1211,12 @@ export const make = Effect.gen(function* () {
           ...new Set(supported.flatMap((project) => project.api.capabilities.actions)),
         ];
         const creates = plugins.some((plugin) => plugin.creates);
-        if (actions.length === 0 && !creates) return false;
+        const lists = supported.some((project) => project.api.hostPlugin?.lists === true);
+        if (actions.length === 0 && !creates && !lists) return false;
         return {
           actions,
           creates,
+          lists,
           authoringHint: plugins.some((plugin) => plugin.authoringHint),
         };
       }),
@@ -1387,6 +1393,15 @@ export const make = Effect.gen(function* () {
     );
   };
 
+  // Atelier fork: a host plugin's list applies the filters it names with the host's meaning.
+  const filtersLeftFor = (
+    project: SupportedProject,
+    filters: PullRequestListFilters | undefined,
+  ): PullRequestListFilters | undefined =>
+    filters === undefined
+      ? undefined
+      : pullRequestFiltersLeft(filters, project.api.hostPlugin?.appliesFilters);
+
   const toEntry = (input: {
     readonly project: SupportedProject;
     readonly item: ProviderChangeRequest;
@@ -1456,8 +1471,9 @@ export const make = Effect.gen(function* () {
 
     const providers: ReadonlyArray<PullRequestProviderSummary> = [
       ...viewerResults.map((result) => {
-        const capabilities = projects.find((project) => project.host === result.host)?.api
-          .capabilities;
+        const api = projects.find((project) => project.host === result.host)?.api;
+        const capabilities = api?.capabilities;
+        const applied = api?.hostPlugin?.appliesFilters;
         return {
           host: result.host,
           kind: result.kind,
@@ -1467,6 +1483,7 @@ export const make = Effect.gen(function* () {
           projectIds: refinedProjectIdsByHost.get(result.host),
           configured: result.viewer !== null,
           detail: result.error === null ? null : providerDetail(requirementOf, result.error),
+          ...(applied === undefined || applied.length === 0 ? {} : { appliesFilters: applied }),
         };
       }),
       ...[...unimplemented].map(([host, { kind, projectCount }]) => ({
@@ -1565,10 +1582,11 @@ export const make = Effect.gen(function* () {
                         item.updatedAt !== cursor.updatedBefore ||
                         !cursor.seenAt.includes(item.number),
                     );
+              const left = filtersLeftFor(project, input.filters);
               return {
                 key,
                 entries: items
-                  .filter((item) => matchesRowFilters(item, input.filters, viewer))
+                  .filter((item) => matchesRowFilters(item, left, viewer))
                   .map((item) => toEntry({ project, item, viewer, observedAt })),
                 errors: [],
                 truncated: page.truncated,
@@ -2429,7 +2447,7 @@ export const make = Effect.gen(function* () {
                 Effect.mapError(toPullRequestError("runAction")),
                 Effect.flatMap(Effect.fromResult),
               )
-          : project.api.actionsOnly === true
+          : project.api.hostPlugin !== undefined
             ? // Atelier fork: thread links read a host plugin's change request themselves, and
               // show what an action left or a refused one found, keyed as the link names it.
               operation.pipe(

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - A dev helper that writes folders and prints paths.
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off - A dev helper that writes folders and prints paths.
 /**
  * Writes the Kite and Perch test plugins and a Kite repository for trying VCS and host plugins
  * in a dev app: `vp run --filter t3 kite-plugin <folder>`, then import `<folder>/plugin` and
@@ -10,6 +10,7 @@ import * as NodePath from "node:path";
 
 import {
   makeFakeRepository,
+  setFakeListedChangeRequests,
   writeFakeHostPlugin,
   writeFakeVcsPlugin,
 } from "../src/plugins/testing/fakeVcsPlugin.ts";
@@ -30,7 +31,47 @@ for (const path of [plugin, hostPlugin, repo]) {
   }
 }
 writeFakeVcsPlugin(plugin, { remotes: true });
-writeFakeHostPlugin(hostPlugin, { findByNumber: true, actions: true });
+writeFakeHostPlugin(hostPlugin, { findByNumber: true, actions: true, list: true });
+// What Perch's list prints for the Pull requests page; its check signs in as wren.
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+const demoRow = (
+  number: number,
+  title: string,
+  login: string,
+  fields: Record<string, unknown> = {},
+) => ({
+  number,
+  url: `https://perch.example/demo/review/${number}`,
+  title,
+  state: "open" as const,
+  author: { login },
+  head: `feature/${number}`,
+  base: "main",
+  updatedAt: daysAgo(number % 7),
+  ...fields,
+});
+setFakeListedChangeRequests(hostPlugin, [
+  demoRow(101, "Add a nest index", "wren", {
+    draft: true,
+    labels: [{ name: "feature", color: "0e8a16" }],
+    checks: "pending",
+  }),
+  demoRow(102, "Tidy the perch config", "robin", {
+    reviewRequested: true,
+    review: "review-required",
+    checks: "failing",
+    coauthors: ["wren"],
+  }),
+  demoRow(103, "Faster feather sync", "jay", {
+    author: { login: "jay", name: "Jay Bird" },
+    review: "approved",
+    checks: "passing",
+    labels: [{ name: "performance", color: "1d76db" }],
+  }),
+  demoRow(104, "Fix branch search", "robin", { reviewRequested: true }),
+  demoRow(105, "Old migration", "wren", { state: "merged" }),
+  demoRow(106, "Abandoned idea", "jay", { state: "closed" }),
+]);
 makeFakeRepository(repo, {
   "README.md": "# Kite demo\n",
   "src/index.ts": 'export const greeting = "hello";\n',

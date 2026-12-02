@@ -18,6 +18,7 @@ import type {
   PullRequestCommit,
   PullRequestInvolvement,
   PullRequestLabel,
+  PullRequestListFilterName,
   PullRequestListFilters,
   PullRequestListState,
   PullRequestMergeCapabilities,
@@ -387,9 +388,13 @@ export interface PullRequestProviderApi {
   readonly batchesReads?: boolean;
   /**
    * Atelier fork: a host plugin's provider, which reads one change request and runs actions but
-   * cannot list them or show one in the app yet. Pages and agents leave its host out of the rest.
+   * cannot show one in the app yet. Without `lists`, pages and agents leave its host out of
+   * listings. Its list applies `appliesFilters` itself; the caller applies the rest.
    */
-  readonly actionsOnly?: boolean;
+  readonly hostPlugin?: {
+    readonly lists: boolean;
+    readonly appliesFilters: ReadonlyArray<PullRequestListFilterName>;
+  };
   /**
    * Absent means every host detected as this kind is read. A host it refuses is listed as one that
    * cannot be browsed here, and nothing is sent for it.

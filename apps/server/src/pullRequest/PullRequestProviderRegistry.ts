@@ -48,13 +48,18 @@ export const make = Effect.gen(function* () {
     yield* Effect.serviceOption(SourceControlProviderRegistry),
   );
   if (hostPlugins === undefined || sourceControl === undefined) return builtIn;
-  // Atelier fork: a host plugin whose commands turn on an action serves it here. Plugins come and
-  // go while the server runs, so each lookup asks for the current one.
+  // Atelier fork: a host plugin whose commands turn on an action or a list serves them here.
+  // Plugins come and go while the server runs, so each lookup asks for the current one.
   const built = new WeakMap<HostPluginDriverInstance, PullRequestProviderApi>();
   const pluginProvider = (kind: SourceControlProviderKind) => {
     const entry = hostPlugins.entries().find((candidate) => candidate.kind === kind);
     const instance = entry?.instance;
-    if (entry === undefined || instance == null || instance.actions.length === 0) return null;
+    if (
+      entry === undefined ||
+      instance == null ||
+      (instance.actions.length === 0 && instance.listChangeRequests === null)
+    )
+      return null;
     const held = built.get(instance);
     if (held !== undefined) return held;
     const provider = makePluginPullRequestProvider({
@@ -66,6 +71,9 @@ export const make = Effect.gen(function* () {
           Effect.map((handle) => (handle.provider.kind === kind ? handle.context : null)),
           Effect.orElseSucceed(() => null),
         ),
+      // A later check may report another account without building a new driver.
+      account: () =>
+        hostPlugins.entries().find((candidate) => candidate.kind === kind)?.account ?? null,
     });
     built.set(instance, provider);
     return provider;

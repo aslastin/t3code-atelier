@@ -710,6 +710,36 @@ switch (command) {
     fs.writeFileSync(store, JSON.stringify(changes));
     break;
   }
+  case "list": {
+    // Rows a test or the demo wrote to listed.json, as the host's own list would print them.
+    const [state, involvement, limit, filtersFile, cursor] = args;
+    const account = "wren";
+    const filters = filtersFile ? JSON.parse(fs.readFileSync(filtersFile, "utf8")) : {};
+    fs.appendFileSync(path.join(dir, "calls.log"), JSON.stringify(["list-filters", filters]) + "\n");
+    const listed = path.join(dir, "listed.json");
+    const rows = (fs.existsSync(listed) ? JSON.parse(fs.readFileSync(listed, "utf8")) : [])
+      .filter((row) => state === "all" || row.state === state)
+      .filter((row) =>
+        involvement === "authored"
+          ? row.author.login === account
+          : involvement === "reviewing"
+            ? (row.reviewRequested === true || (row.reviewers ?? []).includes(account)) &&
+              row.author.login !== account
+            : true,
+      )
+      // Perch applies the draft and author filters and the search itself.
+      .filter((row) => filters.draft === undefined || (row.draft === true) === (filters.draft === "only"))
+      .filter((row) => filters.author === undefined || row.author.login === filters.author || (row.coauthors ?? []).includes(filters.author))
+      .filter((row) => filters.query === undefined || row.title.toLowerCase().includes(filters.query.toLowerCase()))
+      .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const offset = cursor ? Number(cursor) : 0;
+    const end = offset + Number(limit);
+    out({
+      items: rows.slice(offset, end).map(({ coauthors, reviewers, ...row }) => row),
+      next: end < rows.length ? String(end) : null,
+    });
+    break;
+  }
   default:
     process.stderr.write("unknown command " + command + "\n");
     process.exit(1);
@@ -731,6 +761,8 @@ export interface FakeHostPluginOptions {
    * a host that writes merge commits from the description.
    */
   readonly actions?: boolean;
+  /** Adds `listChangeRequests`, which applies the draft and author filters and the search. */
+  readonly list?: boolean;
   readonly extraManifest?: Record<string, unknown>;
 }
 
@@ -787,7 +819,21 @@ export function writeFakeHostPlugin(directory: string, options: FakeHostPluginOp
                 mergeChangeRequest: [perch, "merge", "{number}", "{method}", "{headSha}"],
               }
             : {}),
+          ...(options.list
+            ? {
+                listChangeRequests: [
+                  perch,
+                  "list",
+                  "{state}",
+                  "{involvement}",
+                  "{limit}",
+                  "{filtersFile}",
+                  "{cursor}",
+                ],
+              }
+            : {}),
         },
+        ...(options.list ? { list: { filters: ["draft", "author"], search: true } } : {}),
         ...(options.actions
           ? { merge: { methods: ["squash", "merge"], messageFromBody: true } }
           : {}),
@@ -798,6 +844,32 @@ export function writeFakeHostPlugin(directory: string, options: FakeHostPluginOp
     ),
   );
   return directory;
+}
+
+/**
+ * A row as the fake host's list prints it. `coauthors` also match its author filter, and
+ * `reviewers` put it under `reviewing` without printing `reviewRequested`.
+ */
+export interface FakeListedChangeRequest {
+  readonly number: number;
+  readonly url: string;
+  readonly title: string;
+  readonly state: "open" | "merged" | "closed";
+  readonly author: { readonly login: string; readonly name?: string; readonly avatarUrl?: string };
+  readonly head: string;
+  readonly base: string;
+  readonly updatedAt: string;
+  readonly coauthors?: ReadonlyArray<string>;
+  readonly reviewers?: ReadonlyArray<string>;
+  readonly [field: string]: unknown;
+}
+
+/** Sets what the fake host's `list` command prints, before its own filters and paging. */
+export function setFakeListedChangeRequests(
+  pluginDirectory: string,
+  rows: ReadonlyArray<FakeListedChangeRequest>,
+) {
+  NodeFS.writeFileSync(NodePath.join(pluginDirectory, "listed.json"), JSON.stringify(rows));
 }
 
 /** What the fake host keeps for `branch` in the installed plugin folder, or undefined. */

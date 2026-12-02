@@ -2,8 +2,10 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { heldPullRequestListEntriesAtom } from "@t3tools/client-runtime/state/pull-requests";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { changeRequestOpensInBrowser } from "@t3tools/client-runtime/change-request-links";
 import { applyPullRequestDraftFilterChange } from "@t3tools/client-runtime/pull-request-query";
 import { Spinner } from "~/components/ui/spinner";
+import { useOpenLink } from "~/browser/useOpenLink";
 import type { PullRequestSpeedActionResult } from "~/components/pullRequest/PullRequestSpeedActions";
 import { usePullRequestCloseBatch } from "~/components/pullRequest/usePullRequestActions";
 import { SidebarPointerSensor } from "~/components/Sidebar.pointer";
@@ -1189,7 +1191,18 @@ export function PullRequestsPage() {
   const prefetchEntry = usePullRequestIntentPrefetch((entry) =>
     listedPullRequestsBySurface.has(pullRequestListEntryId(entry)),
   );
+  const openLink = useOpenLink(null);
+  // Atelier fork: a host plugin's pull request has no panel yet, so its row opens the host and
+  // hovering it reads nothing ahead.
+  const opensInBrowser = (entry: PullRequestRowTarget) =>
+    entry.url !== undefined && changeRequestOpensInBrowser(entry.url, entry.provider);
+  const intendEntry = (entry: PullRequestRowTarget | null) =>
+    prefetchEntry(entry !== null && opensInBrowser(entry) ? null : entry);
   const selectEntry = (entry: PullRequestRowTarget) => {
+    if (entry.url !== undefined && opensInBrowser(entry)) {
+      void openLink(entry.url).catch(console.error);
+      return;
+    }
     if (rightPanelRef === null) return;
     useRightPanelStore.getState().openPullRequest(rightPanelRef, entry);
     updateSearch({
@@ -1301,7 +1314,7 @@ export function PullRequestsPage() {
           showProvider={showProvider}
           statsRef={registerStatsRow}
           onSelect={selectEntry}
-          onIntent={prefetchEntry}
+          onIntent={intendEntry}
           hostActionsOf={hostActionsOf}
           onActed={onSpeedAction}
           closingKeys={closingKeys}

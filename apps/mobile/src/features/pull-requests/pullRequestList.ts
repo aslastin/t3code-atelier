@@ -2,10 +2,12 @@ import { pullRequestFilterProjects } from "@t3tools/client-runtime/pull-request-
 import { parsePullRequestQuery } from "@t3tools/client-runtime/pull-request-query";
 import {
   ProjectId,
+  pullRequestFiltersLeft,
   resolvePullRequestAuthorFilter,
   type EnvironmentId,
   type PullRequestDiffStat,
   type PullRequestListEntry,
+  type PullRequestListFilterName,
   type PullRequestListInput,
   type PullRequestListResult,
   type PullRequestListStatsInput,
@@ -216,20 +218,25 @@ export function mergeEnvironmentPullRequestPages(
 ) {
   const viewers: Record<string, string> = {};
   const localSearchHosts = new Set<string>();
+  const hostFilters = new Map<string, ReadonlyArray<PullRequestListFilterName>>();
   const entries: EnvironmentPullRequestListEntry[] = [];
   const errors = [];
   for (const { environmentId, pages } of sources) {
     entries.push(...pages.entries.map((entry) => ({ ...entry, environmentId })));
     for (const [host, viewer] of Object.entries(pages.head.viewers))
       viewers[`${environmentId} ${host}`] = viewer;
-    for (const provider of pages.head.providers)
+    for (const provider of pages.head.providers) {
       if (!provider.searchesOnHost) localSearchHosts.add(`${environmentId} ${provider.host}`);
+      if (provider.appliesFilters !== undefined)
+        hostFilters.set(`${environmentId} ${provider.host}`, provider.appliesFilters);
+    }
     errors.push(...pages.head.errors.map((error) => ({ ...error, environmentId })));
   }
   return {
     entries,
     viewers,
     localSearchHosts,
+    hostFilters,
     errors,
     continued: sources.some(({ pages }) => pages.continued),
   };
@@ -408,11 +415,13 @@ export function filterPullRequestList<
   query: string,
   localSearchHosts: ReadonlySet<string>,
   connectedEnvironmentIds?: ReadonlySet<string>,
+  /** Atelier fork: by environment and host, the filters a host applies itself. */
+  hostFilters?: ReadonlyMap<string, ReadonlyArray<PullRequestListFilterName>>,
 ) {
   const normalize = (value: string) => value.toLowerCase();
   const parsed = parsePullRequestQuery(query);
   const words = parsed.text.toLowerCase().split(/\s+/).filter(Boolean);
-  const filters = { ...controls.filters, ...parsed.filters };
+  const allFilters = { ...controls.filters, ...parsed.filters };
   const filtered = entries.filter((entry) => {
     if (controls.state !== "all" && entry.state !== controls.state) return false;
     if (controls.projectId && entry.projectId !== controls.projectId) return false;
@@ -420,6 +429,7 @@ export function filterPullRequestList<
       return false;
     const viewerKey = entry.environmentId ? `${entry.environmentId} ${entry.host}` : entry.host;
     const viewer = viewers[viewerKey];
+    const filters = pullRequestFiltersLeft(allFilters, hostFilters?.get(viewerKey));
     if (controls.involvement === "reviewing" && !entry.viewerReviewRequested) return false;
     if (
       controls.involvement === "authored" &&

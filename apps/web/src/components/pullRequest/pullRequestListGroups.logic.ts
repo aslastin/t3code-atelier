@@ -1,7 +1,8 @@
-import type {
-  PullRequestInvolvement,
-  PullRequestListFilters,
-  PullRequestListResult,
+import {
+  pullRequestFiltersLeft,
+  type PullRequestInvolvement,
+  type PullRequestListFilters,
+  type PullRequestListResult,
 } from "@t3tools/contracts";
 
 import type { PullRequestTabStatusSeed } from "~/components/RightPanelTabs";
@@ -59,14 +60,21 @@ export function pullRequestGroups({
   const searchingHosts = new Set(
     providers.flatMap((provider) => (provider.searchesOnHost ? [provider.host] : [])),
   );
+  const appliedByHost = new Map(
+    providers.flatMap((provider) =>
+      provider.appliesFilters === undefined ? [] : [[provider.host, provider.appliesFilters]],
+    ),
+  );
+  const matchesLocalFilters = (entry: EnvironmentPullRequestEntry) =>
+    matchesPullRequestFilters(
+      entry,
+      pullRequestFiltersLeft(localFilters, appliedByHost.get(entry.host)),
+      pullRequestEntryViewer(entry, viewers),
+    );
 
   const narrowRows = (rows: ReadonlyArray<EnvironmentPullRequestEntry>) => {
     const involvementEntries = filterPullRequestsByInvolvement(rows, viewers, involvement);
-    return hasLocalFilters
-      ? involvementEntries.filter((entry) =>
-          matchesPullRequestFilters(entry, localFilters, pullRequestEntryViewer(entry, viewers)),
-        )
-      : involvementEntries;
+    return hasLocalFilters ? involvementEntries.filter(matchesLocalFilters) : involvementEntries;
   };
 
   const entries = (() => {
@@ -105,11 +113,7 @@ export function pullRequestGroups({
       return groupPullRequestsByInvolvement(entries, viewers);
     }
     const narrow = (rows: ReadonlyArray<EnvironmentPullRequestEntry> | undefined) =>
-      rows === undefined || !hasLocalFilters
-        ? rows
-        : rows.filter((entry) =>
-            matchesPullRequestFilters(entry, localFilters, pullRequestEntryViewer(entry, viewers)),
-          );
+      rows === undefined || !hasLocalFilters ? rows : rows.filter(matchesLocalFilters);
     const narrowedAuthored = narrow(partitionsWanted ? (authored ?? held?.authored) : undefined);
     const narrowedReviewing = narrow(partitionsWanted ? (reviewing ?? held?.reviewing) : undefined);
     if (narrowedAuthored === undefined || narrowedReviewing === undefined) {
