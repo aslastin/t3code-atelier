@@ -369,6 +369,8 @@ interface PullRequestInfo extends OpenPrInfo, PullRequestHeadRemoteInfo {
 
 interface NotedPullRequestState extends Pick<PullRequestInfo, "url" | "number" | "state"> {
   readonly isDraft?: boolean | undefined;
+  readonly mergeable?: boolean | undefined;
+  readonly mergeBlockedReason?: string | undefined;
 }
 
 const pullRequestUpdatedAtDescOrder: Order.Order<PullRequestInfo> = Order.mapInput(
@@ -1565,9 +1567,16 @@ export const make = Effect.gen(function* () {
     return prLookupFailureTtl(streak);
   };
   const pullRequestStateChanges = yield* PubSub.sliding<ThreadPullRequestKey>(64);
+  // Atelier fork: a host plugin's mergeability is noted too, so a row offers Merge once a
+  // status read sees it, without waiting for the next sweep.
   const lookupStates = new Map<
     string,
-    { readonly state: PullRequestInfo["state"]; readonly isDraft: boolean }
+    {
+      readonly state: PullRequestInfo["state"];
+      readonly isDraft: boolean;
+      readonly mergeable: boolean | undefined;
+      readonly mergeBlockedReason: string | undefined;
+    }
   >();
   const noteLookupState = (pr: NotedPullRequestState) =>
     Effect.suspend(() => {
@@ -1581,9 +1590,16 @@ export const make = Effect.gen(function* () {
         const oldest = lookupStates.keys().next().value;
         if (oldest !== undefined) lookupStates.delete(oldest);
       }
-      lookupStates.set(id, { state: pr.state, isDraft: pr.isDraft === true });
+      lookupStates.set(id, {
+        state: pr.state,
+        isDraft: pr.isDraft === true,
+        mergeable: pr.mergeable,
+        mergeBlockedReason: pr.mergeBlockedReason,
+      });
       return (previous?.state ?? "open") === pr.state &&
-        (previous?.isDraft === true) === (pr.isDraft === true)
+        (previous?.isDraft === true) === (pr.isDraft === true) &&
+        previous?.mergeable === pr.mergeable &&
+        previous?.mergeBlockedReason === pr.mergeBlockedReason
         ? Effect.void
         : PubSub.publish(pullRequestStateChanges, key);
     });
