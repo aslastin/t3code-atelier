@@ -493,6 +493,7 @@ describe("VcsStatusBroadcaster", () => {
         localInvalidationCalls: 0,
         remoteInvalidationCalls: 0,
         fileSystem: FileSystem.makeNoop({
+          exists: () => Effect.succeed(true),
           realPath: (cwd) => Effect.succeed(cwd === "/alias" ? "/repo" : cwd),
         }),
       };
@@ -750,6 +751,24 @@ describe("VcsStatusBroadcaster", () => {
         { cwd: "/repo", refName: "main" },
         { cwd: "/repo", refName: "union" },
       ]);
+
+      // No branch tells a removed folder from one made again; a folder made again is read again.
+      const fileSystem = yield* FileSystem.FileSystem;
+      const parent = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-gone-" });
+      const gone = `${yield* fileSystem.realPath(parent)}/wt`;
+      const nonRepository = { ...baseLocalStatus, isRepo: false, refName: null };
+      state.currentLocalStatus = { ...nonRepository, nonRepositoryReason: "folderMissing" };
+      yield* broadcaster.getStatus({ cwd: gone });
+      yield* fileSystem.makeDirectory(gone);
+      state.currentLocalStatus = nonRepository;
+      const recreated = yield* broadcaster
+        .streamStatus({ cwd: gone, includeRemote: false })
+        .pipe(Stream.take(1), Stream.runCollect);
+      assert.deepStrictEqual(recreated[0], {
+        _tag: "snapshot",
+        local: nonRepository,
+        remote: null,
+      });
     }).pipe(Effect.provide(layerTestFor(state)));
   });
 

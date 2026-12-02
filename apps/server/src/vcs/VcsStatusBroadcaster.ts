@@ -477,7 +477,16 @@ export const make = Effect.gen(function* () {
     function* (cwd: string) {
       const cached = yield* getCachedStatus(cwd);
       if (cached?.local) {
-        if (cached.local.includesBranchChanges || !wantsBranchChanges(cwd)) {
+        // Atelier fork: a missing folder and a plain one share a null branch; a non-repository
+        // stays cached only while the folder is still gone, or still there.
+        const folderStillAsCached =
+          cached.local.value.isRepo ||
+          (cached.local.value.nonRepositoryReason === "folderMissing") ===
+            !(yield* fs.exists(cwd).pipe(Effect.orElseSucceed(() => true)));
+        if (
+          folderStillAsCached &&
+          (cached.local.includesBranchChanges || !wantsBranchChanges(cwd))
+        ) {
           const branch = yield* workflow.currentBranch(cwd);
           if (branch === cached.local.value.refName) return cached.local.value;
         }

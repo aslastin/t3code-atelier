@@ -351,6 +351,23 @@ describe("applyGitStatusStreamEvent", () => {
       behindCount: 1,
       pr: null,
     });
+
+    const missing: VcsStatusResult = {
+      isRepo: false,
+      nonRepositoryReason: "folderMissing",
+      hasPrimaryRemote: false,
+      isDefaultRef: false,
+      refName: null,
+      hasWorkingTreeChanges: false,
+      workingTree: { files: [], insertions: 0, deletions: 0 },
+      hasUpstream: false,
+      aheadCount: 0,
+      behindCount: 0,
+      pr: null,
+    };
+    expect(
+      applyGitStatusStreamEvent(missing, { _tag: "remoteUpdated", remote: null }),
+    ).toMatchObject({ isRepo: false, nonRepositoryReason: "folderMissing" });
   });
 });
 
