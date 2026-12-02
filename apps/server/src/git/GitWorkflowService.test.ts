@@ -24,6 +24,8 @@ import * as GitManager from "./GitManager.ts";
 import * as GitWorkflowService from "./GitWorkflowService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
+import * as VcsProvisioningService from "../vcs/VcsProvisioningService.ts";
+import { VcsPluginDrivers } from "../plugins/VcsPluginDrivers.ts";
 import { testVcsDriver } from "../vcs/testing/testVcsDriver.ts";
 import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
 import * as PluginRefBatches from "../plugins/PluginRefBatches.ts";
@@ -62,6 +64,71 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           Layer.provideMerge(VcsProcess.layer),
           Layer.provideMerge(
             ServerConfig.layerTest(process.cwd(), { prefix: "t3-ref-named-" }).pipe(
+              Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+            ),
+          ),
+          Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("tells a removed folder and an unreadable plugin checkout from a plain one", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-non-repo-" });
+      const plain = `${root}/plain`;
+      const checkout = `${root}/kite`;
+      yield* fileSystem.makeDirectory(plain);
+      yield* fileSystem.makeDirectory(`${checkout}/.kite`, { recursive: true });
+      yield* fileSystem.writeFileString(`${checkout}/.kite/HEAD`, "main\n");
+      yield* fileSystem.makeDirectory(`${checkout}/app`);
+      const workflow = yield* GitWorkflowService.GitWorkflowService;
+      const reasons = yield* Effect.forEach([plain, `${root}/removed`, `${checkout}/app`], (cwd) =>
+        Effect.all([workflow.status({ cwd }), workflow.localStatus({ cwd })]).pipe(
+          Effect.map((statuses) =>
+            statuses.map((status) => [status.isRepo, status.nonRepositoryReason]),
+          ),
+        ),
+      );
+      assert.deepEqual(reasons, [
+        [
+          [false, undefined],
+          [false, undefined],
+        ],
+        [
+          [false, "folderMissing"],
+          [false, "folderMissing"],
+        ],
+        [
+          [false, "pluginCheckout"],
+          [false, "pluginCheckout"],
+        ],
+      ]);
+      const provisioning = yield* VcsProvisioningService.VcsProvisioningService;
+      const refused = yield* provisioning.initRepository({ cwd: checkout }).pipe(Effect.flip);
+      assert.include(refused.message, "VCS plugin's checkout");
+      assert.isFalse(yield* fileSystem.exists(`${checkout}/.git`));
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(GitWorkflowService.layer, VcsProvisioningService.layer).pipe(
+          Layer.provide(VcsDriverRegistry.layer),
+          Layer.provide(Layer.mock(GitManager.GitManager)({})),
+          Layer.provide(
+            // The plugin is installed but failed its check: none of its drivers is available.
+            Layer.succeed(VcsPluginDrivers, {
+              current: Effect.succeed(new Map()),
+              hasAny: () => true,
+              markers: () => [],
+              installedMarkers: () => [".kite/HEAD"],
+              available: () => [],
+            } as unknown as VcsPluginDrivers["Service"]),
+          ),
+          Layer.provideMerge(GitVcsDriver.layer),
+          Layer.provideMerge(VcsProcess.layer),
+          Layer.provideMerge(
+            ServerConfig.layerTest(process.cwd(), { prefix: "t3-non-repo-" }).pipe(
               Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
             ),
           ),
@@ -153,6 +220,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
             }),
         },
       });
+      let detections = 0;
       const handle = {
         kind,
         driver,
@@ -172,7 +240,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           Layer.mergeAll(
             Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({
               hasAdditionalDrivers: true,
-              detect: () => Effect.succeed(handle),
+              detect: () =>
+                Effect.sync(() => {
+                  detections += 1;
+                  return handle;
+                }),
               resolve: () => Effect.succeed(handle),
             }),
             Layer.mock(GitVcsDriver.GitVcsDriver)({}),
@@ -206,6 +278,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       yield* workflow.fetchRefs({ cwd, refPrefix: "users/alice/" });
       assert.deepEqual(fetchedPrefixes, ["users/alice/"]);
       assert.equal(yield* workflow.currentBranch(cwd), "trunk");
+      // The branch and its owner come from one detection, so they cannot disagree.
+      const detectionsBefore = detections;
+      assert.deepEqual(yield* workflow.headRef(cwd), { refName: "trunk", kind });
+      assert.equal(detections, detectionsBefore + 1);
       assert.deepEqual(yield* workflow.upstreamDivergence(cwd), {
         refName: "trunk",
         aheadCount: 1,

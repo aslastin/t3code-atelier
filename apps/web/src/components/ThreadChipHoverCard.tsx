@@ -1,6 +1,6 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
-import { CircleAlertIcon, GitBranchIcon } from "lucide-react";
+import { CircleAlertIcon } from "lucide-react";
 import { useGT } from "gt-react";
 
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
@@ -12,6 +12,7 @@ import { ProjectFavicon } from "./ProjectFavicon";
 import { ThreadHoverCard } from "./ThreadHoverCard";
 import { ThreadPullRequestsMiniList } from "./ThreadStatusIndicators";
 import { MiddleTruncate } from "./ui/middle-truncate";
+import { CheckoutBranchIcon } from "./VcsKindIcon";
 
 type ChipProject = NonNullable<ReturnType<typeof useProject>>;
 
@@ -60,7 +61,11 @@ export function ThreadChipHoverCard(props: {
       ) : null}
       {shell?.branch ? (
         <div className="flex min-w-0 items-center gap-2">
-          <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
+          <CheckoutBranchIcon
+            environmentId={shell.environmentId}
+            cwd={shell.worktreePath ?? props.project?.workspaceRoot}
+            className="stroke-muted-foreground"
+          />
           <MiddleTruncate value={shell.branch} className="flex" />
         </div>
       ) : null}

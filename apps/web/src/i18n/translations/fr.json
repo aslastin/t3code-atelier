@@ -2198,6 +2198,7 @@
   "59bb4331e9a8536d": "Publier",
   "f22254f79a6d8ae3": "Publier le dépôt...",
   "895e269833827873": "En retard sur l’upstream. Faites d’abord un pull ou un rebase.",
+  "f7286f832c419d45": "Ce dossier n’existe plus",
   "f1f3d81d2a97f0ed": "Initialisation...",
   "463a465f7da99e88": "Initialiser Git",
   "f138b297bd462725": "Options des actions Git",
