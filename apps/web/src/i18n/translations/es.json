@@ -10580,6 +10580,7 @@
     ")"
   ],
   "29271645ae45d161": ["Dejar de seguir #", ["number"]],
+  "86d592f24f521dbb": ["Aún no se puede fusionar: ", ["reason"]],
   "4d9d14fdf6313400": [
     "¿Fusionar la ",
     [
@@ -17799,7 +17800,12 @@
   "f3615838d74a4416": "Restablecer el pull automático predeterminado al valor predeterminado",
   "0cea10482d460bc6": "Restablecer el pull automático a desactivado",
   "4151c479194b4590": "Pull automático predeterminado",
-  "afcc7d5b90debb54": "Quita las líneas de crédito de agentes reconocidas de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes.",
+  "fdb6ecfc6978df4c": "Quita las líneas de crédito de agentes reconocidas de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes. En un host de plugin que escribe el commit de fusión a partir de la descripción, se omiten de la descripción de los pull requests que abre T3 Code.",
+  "25f579c5af0af5fd": [
+    "No se aplica a ",
+    ["hosts"],
+    ": su plugin no indica cómo escribe el host los commits de fusión."
+  ],
   "ad503706e1739f5f": "Restablecer la eliminación de créditos del agente al valor predeterminado",
   "657c5f528413deee": "Mantener créditos de agentes",
   "e2c145d54ad3df58": "Quitar créditos de agentes al fusionar",

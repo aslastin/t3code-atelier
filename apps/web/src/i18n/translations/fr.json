@@ -10657,6 +10657,7 @@
     ")"
   ],
   "29271645ae45d161": ["Arrêter de surveiller #", ["number"]],
+  "86d592f24f521dbb": ["Ne peut pas encore être fusionnée : ", ["reason"]],
   "4d9d14fdf6313400": [
     "Fusionner la ",
     [
@@ -17897,7 +17898,12 @@
   "f3615838d74a4416": "Réinitialiser le pull automatique par défaut à la valeur par défaut",
   "0cea10482d460bc6": "Désactiver le pull automatique",
   "4151c479194b4590": "Pull automatique par défaut",
-  "afcc7d5b90debb54": "Retire les lignes de crédit d’agent reconnues des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants.",
+  "fdb6ecfc6978df4c": "Retire les lignes de crédit d’agent reconnues des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants. Sur un hébergeur de plugin qui rédige le commit de fusion à partir de la description, ils sont omis de la description des pull requests ouvertes par T3 Code.",
+  "25f579c5af0af5fd": [
+    "Ne s’applique pas à ",
+    ["hosts"],
+    " : son plugin n’indique pas comment l’hébergeur écrit les commits de fusion."
+  ],
   "ad503706e1739f5f": "Réinitialiser la suppression des crédits d’agent à la valeur par défaut",
   "657c5f528413deee": "Garder les crédits d’agent",
   "e2c145d54ad3df58": "Retirer les crédits d’agent lors de la fusion",

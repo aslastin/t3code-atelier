@@ -59,6 +59,9 @@ export const ChangeRequest = Schema.Struct({
   headRepositoryNameWithOwner: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   headRepositoryOwnerLogin: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   changes: Schema.optional(ChangeRequestChanges),
+  /** Atelier fork: whether a host plugin says it would merge now, and why not. */
+  mergeable: Schema.optional(Schema.Boolean),
+  mergeBlockedReason: Schema.optional(Schema.String),
 });
 export type ChangeRequest = typeof ChangeRequest.Type;
 

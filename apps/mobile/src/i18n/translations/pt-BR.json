@@ -12100,6 +12100,12 @@
   ],
   "9a37cdfacc43fef7": [["subtitle"], " ", ["reason"]],
   "3df28e6504fad0c4": "Use o filtro acima para selecionar um ambiente conectado.",
+  "25f579c5af0af5fd": [
+    "Não se aplica a ",
+    ["hosts"],
+    ": o plugin não informa como o host escreve os commits de merge."
+  ],
+  "cd1abb3d8c14bcfb": "Remove os créditos de agentes reconhecidos das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes. Em um host de plugin que escreve o commit de merge a partir da descrição, eles ficam de fora da descrição dos pull requests que o T3 Code abre.",
   "5debd2174f396089": "Os checkouts de projeto selecionados usam valores diferentes",
   "2e07ac73a545eb58": "Os ambientes selecionados usam valores diferentes",
   "3c65f5fcf5915911": "Misto",

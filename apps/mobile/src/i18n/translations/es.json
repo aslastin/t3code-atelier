@@ -12125,6 +12125,12 @@
   ],
   "9a37cdfacc43fef7": [["subtitle"], " ", ["reason"]],
   "3df28e6504fad0c4": "Usa el filtro de arriba para seleccionar un entorno conectado.",
+  "25f579c5af0af5fd": [
+    "No se aplica a ",
+    ["hosts"],
+    ": su plugin no indica cómo escribe el host los commits de fusión."
+  ],
+  "cd1abb3d8c14bcfb": "Quita los créditos de agentes reconocidos de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes. En un host de plugin que escribe el commit de fusión a partir de la descripción, se omiten de la descripción de los pull requests que abre T3 Code.",
   "5debd2174f396089": "Los checkouts de proyecto seleccionados usan valores distintos",
   "2e07ac73a545eb58": "Los entornos seleccionados usan valores distintos",
   "3c65f5fcf5915911": "Mixto",

@@ -477,6 +477,10 @@ describe("pull request quick actions", () => {
       provider: SourceControlProviderKind.make("gitlab"),
     });
     expect(pullRequestQuickActions({ state: "open", isDraft: false }, gitlab)).toEqual([]);
+    // A host plugin that says it would not merge now gets no Merge.
+    expect(
+      pullRequestQuickActions({ state: "open", isDraft: false, mergeable: false }, github),
+    ).toEqual(["close"]);
   });
 });
 

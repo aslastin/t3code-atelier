@@ -13118,6 +13118,12 @@
   ],
   "9a37cdfacc43fef7": [["subtitle"], " ", ["reason"]],
   "3df28e6504fad0c4": "Użyj filtru powyżej, aby wybrać połączone środowisko.",
+  "25f579c5af0af5fd": [
+    "Nie dotyczy ",
+    ["hosts"],
+    ": wtyczka nie podaje, jak host tworzy commity scalenia."
+  ],
+  "cd1abb3d8c14bcfb": "Usuwa rozpoznane informacje o autorstwie agentów z komunikatów scalenia i squasha na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje automatyczne scalanie. Nie obejmuje kolejek scalania, scalania stosów i istniejących commitów. Na hoście wtyczki, który tworzy commit scalenia z opisu, są pomijane w opisie pull requestów otwieranych przez T3 Code.",
   "5debd2174f396089": "Wybrane checkouty projektu używają różnych wartości",
   "2e07ac73a545eb58": "Wybrane środowiska używają różnych wartości",
   "3c65f5fcf5915911": "Mieszane",

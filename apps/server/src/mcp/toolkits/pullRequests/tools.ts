@@ -679,7 +679,7 @@ const ReadPullRequestTool = Tool.make("pull_request_read", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForge);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForgeRead);
 
 const ListPullRequestsTool = Tool.make("pull_request_list", {
   description: "List PRs in this thread's repository, recently updated first.",
@@ -758,7 +758,7 @@ const UpdatePullRequestTool = Tool.make("pull_request_update", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForge);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForgeAction("ready"));
 
 const RespondToPullRequestTool = Tool.make("pull_request_respond", {
   description:
@@ -841,7 +841,7 @@ const MergePullRequestTool = Tool.make("pull_request_merge", {
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
   .annotate(Tool.OpenWorld, true)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForge);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForgeAction("merge"));
 
 export const CheckLogsResult = Schema.Struct({
   ...PullRequestIdentity,

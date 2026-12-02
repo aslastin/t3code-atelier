@@ -1591,6 +1591,7 @@ it.effect(
           ["parentToken", scopeFor("parentToken", false)],
           ["childToken", scopeFor("childToken", true)],
           ["noForgeToken", scopeFor("noForgeToken", false)],
+          ["readyOnlyToken", scopeFor("readyOnlyToken", false)],
         ]);
         const serverLayer = McpHttpServer.layerMcpTransport(
           McpHttpServer.layerPullRequestsToolkit,
@@ -1607,7 +1608,12 @@ it.effect(
               Layer.mock(ProjectService.ProjectService)({}),
               Layer.mock(PullRequestReviewGuideService.PullRequestReviewGuideService)({}),
               Layer.mock(PullRequestService.PullRequestService)({
-                servesProject: (projectId) => Effect.succeed(projectId !== "project-noForgeToken"),
+                servesProject: (projectId) =>
+                  Effect.succeed(
+                    projectId === "project-readyOnlyToken"
+                      ? { actions: ["ready"] }
+                      : projectId !== "project-noForgeToken",
+                  ),
               }),
               Layer.mock(GitManager.GitManager)({}),
               Layer.mock(WorkspaceFolders.WorkspaceFolders)({}),
@@ -1685,6 +1691,13 @@ it.effect(
         expect(
           noForgeTools.filter((name) => name.startsWith("pull_request_") || name.startsWith("ci_")),
         ).toEqual([]);
+        // A host plugin's forge reads a change request and takes only the actions it names.
+        const readyOnlyTools = yield* listedTools("readyOnlyToken");
+        expect(
+          readyOnlyTools
+            .filter((name) => name.startsWith("pull_request_") || name.startsWith("ci_"))
+            .sort(),
+        ).toEqual(["pull_request_read", "pull_request_update"]);
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

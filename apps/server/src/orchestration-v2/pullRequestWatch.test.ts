@@ -874,4 +874,27 @@ describe("evaluatePullRequestWatch", () => {
       ["no-checks"],
     );
   });
+
+  it("stops waiting on a host whose placeholder stands for checks it never lists", () => {
+    // Atelier fork: a host plugin's checks are never listed, which is not a failed read.
+    const neverListed = {
+      ...check("Perch checks", "neutral"),
+      placeholder: true,
+      neverListed: true,
+    };
+    let current = watch({ headSha: "aaaaaaaaaa" });
+    for (const minute of [0, 20]) {
+      current = evaluate(
+        current,
+        detail({
+          headSha: "bbbbbbbbbb",
+          capabilities: capabilities(false),
+          checks: [neverListed],
+        }),
+        noRemarks,
+        minute * 60_000,
+      ).next;
+    }
+    assert.isFalse(current.checksPending);
+  });
 });

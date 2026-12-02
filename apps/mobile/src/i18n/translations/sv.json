@@ -12017,6 +12017,12 @@
   ],
   "9a37cdfacc43fef7": [["subtitle"], " ", ["reason"]],
   "3df28e6504fad0c4": "Använd filtret ovan för att välja en ansluten miljö.",
+  "25f579c5af0af5fd": [
+    "Gäller inte ",
+    ["hosts"],
+    ": pluginet anger inte hur värden skriver merge-commits."
+  ],
+  "cd1abb3d8c14bcfb": "Ta bort igenkända agentmedförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits. Hos en pluginvärd som skriver merge-commiten utifrån beskrivningen utelämnas de från beskrivningen av pull requests som T3 Code öppnar.",
   "5debd2174f396089": "Valda projektutcheckningar använder olika värden",
   "2e07ac73a545eb58": "Valda miljöer använder olika värden",
   "3c65f5fcf5915911": "Blandat",

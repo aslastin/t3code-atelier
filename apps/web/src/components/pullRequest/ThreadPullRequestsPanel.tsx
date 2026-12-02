@@ -158,6 +158,10 @@ function LinkRowImpl({
           environmentId: threadRef.environmentId,
           state: status.state,
           isDraft,
+          // Atelier fork: a host plugin's merge waits for the host to say it would merge now.
+          ...(linkHost.changeRequestsOpenInBrowser === true
+            ? { mergeable: snapshot?.mergeability === "mergeable" }
+            : {}),
           ...(link.stack === null ? {} : { stack: link.stack }),
         }
       : null;

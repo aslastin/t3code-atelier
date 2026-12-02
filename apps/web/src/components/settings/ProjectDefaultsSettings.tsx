@@ -1,4 +1,6 @@
 import { managedRuntimeModeDenial } from "@t3tools/client-runtime/contract-labels";
+import { sourceControlClientsAtom } from "@t3tools/client-runtime/source-control-clients";
+import { useAtomValue } from "@effect/atom-react";
 import {
   DEFAULT_SERVER_SETTINGS,
   type ModelSelection,
@@ -16,6 +18,7 @@ import {
 } from "../../modelSelection";
 import { providerInstanceEntriesFor } from "../../providerInstances";
 import { useEnvironmentProviders, useEnvironments } from "../../state/environments";
+import { useProjects } from "../../state/entities";
 import { firstManagedDenial } from "../../state/managedPolicy";
 import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
 import { resolveEnvModeLabel, WORKTREE_SUBMODULES_LABELS } from "../BranchToolbar.logic";
@@ -110,6 +113,25 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
   const mixedWorkspace = useScopedSettingsMixed(["defaultThreadEnvMode"]);
   const mixedAutoPull = useScopedSettingsMixed(["defaultAutoPull"]);
   const mixedAgentCredits = useScopedSettingsMixed(["removeAgentCreditsOnMerge"]);
+  // Atelier fork: a host plugin removes credits only where its host writes the merge commit
+  // from the description, so the row names the plugin hosts of these projects it skips.
+  const allProjects = useProjects();
+  const sourceControlClients = useAtomValue(sourceControlClientsAtom);
+  const creditsSkippedHosts = [
+    ...new Set(
+      targets.flatMap((candidate) => {
+        const provider = allProjects.find(
+          (project) =>
+            project.id === candidate.projectId && project.environmentId === candidate.environmentId,
+        )?.repositoryIdentity?.provider;
+        const host = provider === undefined ? undefined : sourceControlClients.find(provider);
+        return host?.changeRequestsOpenInBrowser === true &&
+          host.pluginMerge?.messageFromBody !== true
+          ? [host.label]
+          : [];
+      }),
+    ),
+  ];
   const mixedMergeMethod = useScopedSettingsMixed(["pullRequestMergeMethod"]);
   const modelSource = useScopedSettingSource(["defaultModelSelection"]);
   const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
@@ -473,7 +495,12 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
             settingKeys={["removeAgentCreditsOnMerge"]}
             mixed={mixedAgentCredits}
             {...searchableSetting("remove-agent-credits-on-merge")}
-            description={gt`Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.`}
+            description={gt`Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits. On a plugin host that writes the merge commit from the description, they are left out of the description of pull requests T3 Code opens.`}
+            status={
+              isProjectScope && creditsSkippedHosts.length > 0
+                ? gt`Does not apply to ${{ hosts: creditsSkippedHosts.join(", ") }}: its plugin does not say how the host writes merge commits.`
+                : undefined
+            }
             resetAction={
               settings.removeAgentCreditsOnMerge ? (
                 <SettingResetButton

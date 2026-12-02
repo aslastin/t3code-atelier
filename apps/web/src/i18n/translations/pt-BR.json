@@ -10604,6 +10604,7 @@
     ")"
   ],
   "29271645ae45d161": ["Parar de acompanhar #", ["number"]],
+  "86d592f24f521dbb": ["Ainda não pode ser mesclado: ", ["reason"]],
   "4d9d14fdf6313400": [
     "Mesclar ",
     [
@@ -17820,7 +17821,12 @@
   "f3615838d74a4416": "Redefinir o pull automático padrão para o padrão",
   "0cea10482d460bc6": "Redefinir pull automático para desativado",
   "4151c479194b4590": "Pull automático padrão",
-  "afcc7d5b90debb54": "Remove as linhas de crédito de agentes reconhecidas das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes.",
+  "fdb6ecfc6978df4c": "Remove as linhas de crédito de agentes reconhecidas das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes. Em um host de plugin que escreve o commit de merge a partir da descrição, eles ficam de fora da descrição dos pull requests que o T3 Code abre.",
+  "25f579c5af0af5fd": [
+    "Não se aplica a ",
+    ["hosts"],
+    ": o plugin não informa como o host escreve os commits de merge."
+  ],
   "ad503706e1739f5f": "Redefinir a remoção de créditos de agentes para o padrão",
   "657c5f528413deee": "Manter créditos de agentes",
   "e2c145d54ad3df58": "Remover créditos de agentes ao mesclar",

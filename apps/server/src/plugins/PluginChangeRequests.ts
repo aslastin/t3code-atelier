@@ -145,6 +145,11 @@ const branchPullRequestOf = (found: ChangeRequest): GitBranchPullRequest => {
     mergedAt: found.mergedAt ?? null,
     headSha: found.headSha ?? null,
     changes: found.changes,
+    ...(found.isDraft === undefined ? {} : { isDraft: found.isDraft }),
+    ...(found.mergeable === undefined ? {} : { mergeable: found.mergeable }),
+    ...(found.mergeBlockedReason === undefined
+      ? {}
+      : { mergeBlockedReason: found.mergeBlockedReason }),
     // As a project's key for a plugin host: the repository under the host's web address.
     repositoryKey: link === undefined ? null : `${link.host}/${link.repository}`,
   };

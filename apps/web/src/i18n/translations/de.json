@@ -10718,6 +10718,7 @@
     ]
   ],
   "29271645ae45d161": ["Beobachtung von #", ["number"], " beenden"],
+  "86d592f24f521dbb": ["Kann noch nicht zusammengeführt werden: ", ["reason"]],
   "4d9d14fdf6313400": [
     [
       "term",
@@ -17877,7 +17878,12 @@
   "f3615838d74a4416": "Standardmäßiges automatisches Pullen auf Standard zurücksetzen",
   "0cea10482d460bc6": "Automatisches Pullen auf Aus zurücksetzen",
   "4151c479194b4590": "Standard für automatisches Pullen",
-  "afcc7d5b90debb54": "Erkannte Agenten-Credits aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits.",
+  "fdb6ecfc6978df4c": "Erkannte Agenten-Credits aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits. Bei einem Plugin-Host, der den Merge-Commit aus der Beschreibung schreibt, bleiben sie aus der Beschreibung von Pull-Requests weg, die T3 Code öffnet.",
+  "25f579c5af0af5fd": [
+    "Gilt nicht für ",
+    ["hosts"],
+    ": Das Plugin gibt nicht an, wie der Host Merge-Commits schreibt."
+  ],
   "ad503706e1739f5f": "Entfernen der Agenten-Credits auf Standard zurücksetzen",
   "657c5f528413deee": "Agenten-Credits behalten",
   "e2c145d54ad3df58": "Agenten-Credits beim Mergen entfernen",

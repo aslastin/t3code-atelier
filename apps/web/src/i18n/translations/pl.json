@@ -11568,6 +11568,7 @@
     ")"
   ],
   "29271645ae45d161": ["Zakończ obserwację #", ["number"]],
+  "86d592f24f521dbb": ["Nie można jeszcze scalić: ", ["reason"]],
   "4d9d14fdf6313400": [
     "Scalić ",
     [
@@ -19223,7 +19224,12 @@
   "f3615838d74a4416": "Resetuj domyślny automatyczny pull do wartości domyślnej",
   "0cea10482d460bc6": "Resetuj automatyczny pull do wyłączenia",
   "4151c479194b4590": "Domyślny automatyczny pull",
-  "afcc7d5b90debb54": "Usuwa rozpoznane linie wkładu agenta z wiadomości merge i squash na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje auto-merge. Nie obejmuje kolejek merge, stack merge ani istniejących commitów.",
+  "fdb6ecfc6978df4c": "Usuwa rozpoznane linie wkładu agenta z wiadomości merge i squash na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje auto-merge. Nie obejmuje kolejek merge, stack merge ani istniejących commitów. Na hoście wtyczki, który tworzy commit scalenia z opisu, są pomijane w opisie pull requestów otwieranych przez T3 Code.",
+  "25f579c5af0af5fd": [
+    "Nie dotyczy ",
+    ["hosts"],
+    ": wtyczka nie podaje, jak host tworzy commity scalenia."
+  ],
   "ad503706e1739f5f": "Resetuj usuwanie wkładu agentów do wartości domyślnej",
   "657c5f528413deee": "Zachowuj wkład agentów",
   "e2c145d54ad3df58": "Usuń wkład agentów przy scalaniu",

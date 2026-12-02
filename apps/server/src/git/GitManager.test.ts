@@ -1035,6 +1035,66 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
     }),
   );
 
+  it.effect(
+    "branch PR lookup notifies linked threads when a host plugin's mergeability changes",
+    () =>
+      Effect.gen(function* () {
+        const repoDir = yield* makeTempDir("t3code-git-manager-");
+        yield* initRepo(repoDir);
+        yield* runGit(repoDir, ["checkout", "-b", "feature/mergeability"]);
+        const remoteDir = yield* createBareRemote();
+        yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
+        yield* runGit(repoDir, ["push", "-u", "origin", "feature/mergeability"]);
+        const pullRequest: FakeChangeRequest = {
+          number: 1,
+          title: "Mergeability",
+          url: "https://github.com/pingdotgg/codething-mvp/pull/1",
+          baseRefName: "main",
+          headRefName: "feature/mergeability",
+          state: "open",
+        };
+        // A host plugin's lookup also says whether it would merge now, and why not.
+        const blocked = { ...pullRequest, mergeable: false, mergeBlockedReason: "Needs a ship" };
+        const { manager } = yield* makeManager({
+          providerScenario: {
+            prListSequence: [
+              [pullRequest],
+              [blocked],
+              [blocked],
+              [{ ...pullRequest, mergeable: true }],
+              [
+                {
+                  ...pullRequest,
+                  number: 2,
+                  url: "https://github.com/pingdotgg/codething-mvp/pull/2",
+                  state: "merged",
+                },
+              ],
+            ],
+          },
+        });
+        const changes = yield* manager.subscribePullRequestStateChanges;
+        // The last read finds a different PR, which ends collection without a background consumer.
+        for (let read = 0; read < 5; read++) {
+          yield* manager.branchPullRequest(
+            { cwd: repoDir, branch: "feature/mergeability" },
+            { refresh: true },
+          );
+        }
+        const events = yield* Stream.runCollect(
+          changes.pipe(Stream.takeUntil((event) => event.number === 2, { excludeLast: true })),
+        );
+        // Blocked, then mergeable: the first read and the repeated one are no news.
+        expect(events).toEqual(
+          Array.from({ length: 2 }, () => ({
+            host: "github.com",
+            repository: "pingdotgg/codething-mvp",
+            number: 1,
+          })),
+        );
+      }),
+  );
+
   // A worktree folder can outlive its .git, or be gone.
   it.effect.each([{ folder: "without .git" }, { folder: "gone" }])(
     "a thread's branch PR is read in the project folder once its worktree is $folder",

@@ -448,6 +448,76 @@ it.effect("reads nothing from a host with no implementation, but reports it", ()
   }),
 );
 
+it.effect("lists no host whose provider only acts, but gives agents its actions", () =>
+  Effect.gen(function* () {
+    const reference = { projectId: "p1" as ProjectId, repository: "acme/web", number: 41 };
+    let head = "aaaaaaaaaa";
+    const service = yield* makeService({
+      projects: [project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" })],
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          actionsOnly: true,
+          getViewer: () =>
+            Effect.fail(
+              new PullRequestProviderError({
+                provider: SourceControlProviderKind.make("github"),
+                operation: "getViewer",
+                reason: "failed",
+                detail: "An actions-only host has no viewer.",
+              }),
+            ),
+          getChangeRequest: () =>
+            Effect.sync(() => ({ ...hostedChangeRequest("Body"), headSha: head })),
+          runAction: ({ number }) =>
+            number === 42
+              ? Effect.fail(
+                  new PullRequestProviderError({
+                    provider: SourceControlProviderKind.make("github"),
+                    operation: "runAction",
+                    reason: "failed",
+                    detail: "Required checks have not started",
+                  }),
+                )
+              : Effect.void,
+        }),
+      ],
+    });
+
+    const result = yield* service.list({ state: "open" });
+    assert.deepStrictEqual(
+      result.providers.map(({ host, configured, detail }) => ({ host, configured, detail })),
+      [{ host: "github.com", configured: false, detail: "This host cannot be browsed here yet." }],
+    );
+    assert.deepStrictEqual(yield* service.servesProject("p1" as ProjectId), {
+      actions: ["merge", "ready", "draft", "close", "reopen"],
+    });
+
+    // Its thread links read the change request again at once after an action, and after a
+    // refused one, whose refusal is news to a row that offered it.
+    const changes = yield* service.subscribeStateChanges;
+    yield* service.runAction({ ...reference, host: "github.com", action: "ready" });
+    const refusedRef = { ...reference, host: "github.com", number: 42 };
+    assert.strictEqual((yield* service.detail(refusedRef)).headSha, "aaaaaaaaaa");
+    head = "bbbbbbbbbb";
+    yield* Effect.flip(service.runAction({ ...refusedRef, action: "ready" }));
+    // A refusal can come from a change on the host, such as a new head, so it is read again.
+    assert.strictEqual((yield* service.detail(refusedRef)).headSha, "bbbbbbbbbb");
+    yield* service.reportState({
+      reference: { ...reference, host: "github.com", number: 2 },
+      state: "open",
+    });
+    const events = yield* Stream.runCollect(
+      changes.pipe(Stream.takeUntil((event) => event.number === 2, { excludeLast: true })),
+    );
+    assert.deepStrictEqual(events, [
+      { host: "github.com", repository: "acme/web", number: 41 },
+      { host: "github.com", repository: "acme/web", number: 42 },
+      // The read after the refusal saw the new head.
+      { host: "github.com", repository: "acme/web", number: 42 },
+    ]);
+  }),
+);
+
 it.effect("says where each repository carries on, and from nothing it has run out of", () =>
   Effect.gen(function* () {
     const service = yield* makeService({

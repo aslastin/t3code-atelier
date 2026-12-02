@@ -10420,6 +10420,7 @@
     ")"
   ],
   "29271645ae45d161": ["Stop watching #", ["number"]],
+  "86d592f24f521dbb": ["Cannot be merged yet: ", ["reason"]],
   "4d9d14fdf6313400": [
     "Merge ",
     [
@@ -17576,7 +17577,12 @@
   "f3615838d74a4416": "Reset default automatic pull to default",
   "0cea10482d460bc6": "Reset automatic pull to off",
   "4151c479194b4590": "Default automatic pull",
-  "afcc7d5b90debb54": "Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.",
+  "fdb6ecfc6978df4c": "Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits. On a plugin host that writes the merge commit from the description, they are left out of the description of pull requests T3 Code opens.",
+  "25f579c5af0af5fd": [
+    "Does not apply to ",
+    ["hosts"],
+    ": its plugin does not say how the host writes merge commits."
+  ],
   "ad503706e1739f5f": "Reset agent credit removal to default",
   "657c5f528413deee": "Keep agent credits",
   "e2c145d54ad3df58": "Remove agent credits when merging",
