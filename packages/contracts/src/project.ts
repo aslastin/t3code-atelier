@@ -365,6 +365,8 @@ export const ProjectSearchContentsResult = Schema.Struct({
   truncated: Schema.Boolean,
   regexFallbackError: Schema.optional(Schema.String),
   scope: Schema.optionalKey(TrimmedNonEmptyString),
+  /** Atelier fork: listed files the search ran out of time to read; searching again reads them. */
+  unreadFiles: Schema.optionalKey(NonNegativeInt),
 });
 export type ProjectSearchContentsResult = typeof ProjectSearchContentsResult.Type;
 

@@ -247,7 +247,12 @@ function OpenContentSearchDialog(props: {
             </span>
           ) : search.localChangesOnly ? (
             // Atelier fork: a VCS plugin's repository, where only the changed files are searched.
-            search.truncated ? (
+            search.unreadFiles > 0 ? (
+              gt("{results} results so far, {files} changed files not read yet", {
+                results: matches.length.toLocaleString(),
+                files: search.unreadFiles.toLocaleString(),
+              })
+            ) : search.truncated ? (
               gt("{results}+ results in {files} changed files", {
                 results: matches.length.toLocaleString(),
                 files: fileCount.toLocaleString(),
@@ -279,9 +284,13 @@ function OpenContentSearchDialog(props: {
             : !search.canReadFiles
               ? search.error
               : search.hasQuery && !search.isPending && !search.error
-                ? search.localChangesOnly
-                  ? gt("No results in changed files. Only changed files are searched here.")
-                  : gt("No results found.")
+                ? search.unreadFiles > 0
+                  ? gt("No results so far. {files} changed files not read yet.", {
+                      files: search.unreadFiles.toLocaleString(),
+                    })
+                  : search.localChangesOnly
+                    ? gt("No results in changed files. Only changed files are searched here.")
+                    : gt("No results found.")
                 : gt("Type to search across your project.")}
         </div>
       ) : (

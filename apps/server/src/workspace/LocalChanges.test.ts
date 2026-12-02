@@ -91,16 +91,23 @@ describe("searchLocalContents", () => {
     cwd: string,
     files: ReadonlyArray<string>,
     input: Partial<Parameters<typeof searchLocalContents>[3]> & { readonly query: string },
+    readBudgetMs?: number,
   ) =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
-      return yield* searchLocalContents(path, cwd, listed(files), {
-        limit: 50,
-        caseSensitive: false,
-        wholeWord: false,
-        useRegex: false,
-        ...input,
-      });
+      return yield* searchLocalContents(
+        path,
+        cwd,
+        listed(files),
+        {
+          limit: 50,
+          caseSensitive: false,
+          wholeWord: false,
+          useRegex: false,
+          ...input,
+        },
+        readBudgetMs,
+      );
     }).pipe(Effect.provide(NodeServices.layer));
 
   it.effect("reads only the listed files, as the built-in search matches", () =>
@@ -124,6 +131,12 @@ describe("searchLocalContents", () => {
           },
         ],
         truncated: false,
+      });
+      // Out of time to read, the search answers with what it has and what it left unread.
+      expect(yield* search(cwd, ["a.ts", "binary.bin"], { query: "test" }, 0)).toEqual({
+        matches: [],
+        truncated: true,
+        unreadFiles: 2,
       });
       // An empty match finds a blank line, and a leading inline flag works as a flag.
       NodeFS.writeFileSync(`${cwd}/d.ts`, "first\n\nTODO later\n");

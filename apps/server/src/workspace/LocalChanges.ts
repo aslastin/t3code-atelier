@@ -1,5 +1,6 @@
-// @effect-diagnostics nodeBuiltinImport:off - lstat, opendir and reads of listed paths, vm timeouts
+// @effect-diagnostics nodeBuiltinImport:off - lstat, opendir and reads of listed paths, vm and read timeouts
 import * as NodeFSP from "node:fs/promises";
+import * as NodeTimersPromises from "node:timers/promises";
 import * as NodeVM from "node:vm";
 
 import * as Clock from "effect/Clock";
@@ -44,6 +45,9 @@ const LOCAL_CONTENT_MAX_FILE_BYTES = 1024 * 1024;
 const LOCAL_CONTENT_MAX_FILES = 1_000;
 const LOCAL_CONTENT_MAX_TOTAL_BYTES = 32 * 1024 * 1024;
 const LOCAL_CONTENT_READ_CONCURRENCY = 16;
+// Reads that run longer, as a first read of many files on a mount, end the search with what was
+// found; the reads still running finish behind it, so searching again goes further.
+const LOCAL_CONTENT_READ_BUDGET_MS = 3_000;
 // A user's pattern runs in a vm context, which can stop one that backtracks without end.
 const LOCAL_CONTENT_TIME_BUDGET_MS = 1_000;
 // As Git's -I: a NUL byte near the start marks a binary file.
@@ -218,6 +222,7 @@ export class LocalContentSearchTimedOut extends Schema.TaggedError<LocalContentS
 ) {}
 
 const TIMED_OUT = Symbol("timed out");
+const OUT_OF_READ_TIME = Symbol("out of read time");
 
 /** Why `source` does not compile with `flags`, or nothing when it does. */
 function regexError(source: string, flags: string): string | undefined {
@@ -237,8 +242,10 @@ export const searchLocalContents = Effect.fn("LocalChanges.searchContents")(func
   cwd: string,
   changes: LocalChanges,
   input: Omit<ProjectSearchContentsInput, "cwd">,
+  readBudgetMs = LOCAL_CONTENT_READ_BUDGET_MS,
 ) {
   const result = yield* Effect.promise(async () => {
+    const startedReading = performance.now();
     const caseFlag = input.caseSensitive ? "" : "i";
     let pattern = escapeRegExp(input.query);
     let flags = `gu${caseFlag}`;
@@ -298,49 +305,69 @@ export const searchLocalContents = Effect.fn("LocalChanges.searchContents")(func
       }
     };
     refill();
-    while (batch.length > 0) {
-      if (matches.length > input.limit) break;
-      const { file, bytes: pending } = batch.shift()!;
-      refill();
-      const bytes = await pending;
-      if (bytes === null) continue;
-      if (bytesRead + bytes.length > LOCAL_CONTENT_MAX_TOTAL_BYTES) {
-        truncated = true;
-        break;
+    let unreadFiles = 0;
+    const readTimer = new AbortController();
+    const outOfReadTime = NodeTimersPromises.setTimeout<typeof OUT_OF_READ_TIME>(
+      Math.max(0, readBudgetMs - (performance.now() - startedReading)),
+      OUT_OF_READ_TIME,
+      { signal: readTimer.signal },
+    ).catch((): typeof OUT_OF_READ_TIME => OUT_OF_READ_TIME);
+    try {
+      while (batch.length > 0) {
+        if (matches.length > input.limit) break;
+        const { file, bytes: pending } = batch.shift()!;
+        refill();
+        const bytes =
+          performance.now() - startedReading >= readBudgetMs
+            ? OUT_OF_READ_TIME
+            : await Promise.race([pending, outOfReadTime]);
+        if (bytes === OUT_OF_READ_TIME) {
+          unreadFiles = 1 + batch.length + (candidates.length - next);
+          truncated = true;
+          break;
+        }
+        if (bytes === null) continue;
+        if (bytesRead + bytes.length > LOCAL_CONTENT_MAX_TOTAL_BYTES) {
+          truncated = true;
+          break;
+        }
+        bytesRead += bytes.length;
+        const remaining = Math.ceil(LOCAL_CONTENT_TIME_BUDGET_MS - matchingMs);
+        let found: Array<[number, string, Array<{ start: number; end: number }>]> | undefined;
+        const startedAt = performance.now();
+        try {
+          context.text = bytes.toString("utf8");
+          found =
+            remaining > 0
+              ? matchLinesScript.runInContext(context, { timeout: remaining })
+              : undefined;
+        } catch (error) {
+          if ((error as { code?: string }).code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw error;
+        } finally {
+          matchingMs += performance.now() - startedAt;
+          context.text = "";
+        }
+        // Out of time: what was found so far, or a failure when nothing was.
+        if (found === undefined) {
+          if (matches.length === 0) return TIMED_OUT;
+          truncated = true;
+          break;
+        }
+        for (const [lineNumber, lineContent, ranges] of found)
+          matches.push({
+            path: file,
+            lineNumber,
+            lineContent,
+            matchRanges: ranges.map(({ start, end }) => ({ start, end })),
+          });
       }
-      bytesRead += bytes.length;
-      const remaining = Math.ceil(LOCAL_CONTENT_TIME_BUDGET_MS - matchingMs);
-      let found: Array<[number, string, Array<{ start: number; end: number }>]> | undefined;
-      const startedAt = performance.now();
-      try {
-        context.text = bytes.toString("utf8");
-        found =
-          remaining > 0
-            ? matchLinesScript.runInContext(context, { timeout: remaining })
-            : undefined;
-      } catch (error) {
-        if ((error as { code?: string }).code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw error;
-      } finally {
-        matchingMs += performance.now() - startedAt;
-        context.text = "";
-      }
-      // Out of time: what was found so far, or a failure when nothing was.
-      if (found === undefined) {
-        if (matches.length === 0) return TIMED_OUT;
-        truncated = true;
-        break;
-      }
-      for (const [lineNumber, lineContent, ranges] of found)
-        matches.push({
-          path: file,
-          lineNumber,
-          lineContent,
-          matchRanges: ranges.map(({ start, end }) => ({ start, end })),
-        });
+    } finally {
+      readTimer.abort();
     }
     return {
       matches: matches.slice(0, input.limit),
       truncated: truncated || matches.length > input.limit,
+      ...(unreadFiles > 0 ? { unreadFiles } : {}),
       ...(regexFallbackError !== undefined ? { regexFallbackError } : {}),
     };
   });

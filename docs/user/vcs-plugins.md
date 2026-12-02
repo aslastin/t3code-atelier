@@ -41,7 +41,8 @@ working copy changed instead, inside the project folder, and say so. The list co
 `listChangedFiles`, or from `status` without it. With the revision either reports,
 `findMergeBase`, `listRevisionFiles` and a branch `listRefs` marks `default`, it also has what the
 branch's commits changed since it left that branch. Text search reads only listed files up to
-1 MB. A failing command shows its error there.
+1 MB. When a first read of many files on a mount takes over a few seconds, it shows what it has
+found so far and keeps reading. A failing command shows its error there.
 
 While the plugin is off or its installed copy is invalid (until it is removed), in a project
 folder outside Git that holds a plugin's checkout a level or two down, and in any project folder

@@ -23,6 +23,7 @@ vi.mock("react", async (importOriginal) => ({
   useCallback: <A>(callback: A) => callback,
   useEffect: () => {},
   useMemo: <A>(factory: () => A) => factory(),
+  useRef: <A>(current: A) => ({ current }),
   useState: <A>(value: A) => [value, vi.fn()],
 }));
 vi.mock("./session", () => ({
