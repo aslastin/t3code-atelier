@@ -107,6 +107,8 @@ interface ComposerCommandPopoverProps {
   readonly triggerKind: ComposerTriggerKind | null;
   readonly isLoading: boolean;
   readonly error?: string | null;
+  /** Atelier fork: a line above the list, such as what a file search covered. */
+  readonly notice?: string | null;
   /** The model whose effort levels are listed; Back returns to the matches. */
   readonly effortStep?: {
     readonly model: Extract<ComposerCommandItem, { type: "model" }>;
@@ -313,6 +315,11 @@ export const ComposerCommandPopover = memo(function ComposerCommandPopover(
           <Text className="text-3xs font-t3-bold tracking-[0.8px] uppercase text-foreground-muted">
             {label}
           </Text>
+        </View>
+      ) : null}
+      {props.notice ? (
+        <View className="px-3.5 pb-1">
+          <Text className="text-xs text-foreground-tertiary">{props.notice}</Text>
         </View>
       ) : null}
       {props.items.length > 0 ? (

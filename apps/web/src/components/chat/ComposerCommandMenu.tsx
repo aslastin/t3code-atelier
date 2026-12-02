@@ -131,6 +131,8 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
   triggerKind: ComposerTriggerKind | null;
   /** Shown above the list; replaces the trigger's listbox label when set. */
   header?: { readonly node: ReactNode; readonly label: string } | undefined;
+  /** Atelier fork: a line above the list, such as what a file search covered. */
+  notice?: string | null;
   emptyStateText?: string;
   activeItemId: string | null;
   onHighlightedItemChange: (itemId: string | null) => void;
@@ -165,6 +167,9 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
         data-composer-command-drawer="true"
       >
         {props.header?.node}
+        {props.notice ? (
+          <p className="px-5 pt-2.5 text-secondary-label text-xs">{props.notice}</p>
+        ) : null}
         {props.items.length > 0 ? (
           <CommandList
             id={props.listId}

@@ -1102,6 +1102,11 @@ export default function FileBrowserPanel({
           <T>More matches available. Refine your search.</T>
         </div>
       ) : null}
+      {query.trim() && pathSearch.localChangesOnly && !hasNoSearchMatches ? (
+        <div className="px-3 py-1 text-xs text-muted-foreground">
+          <T>Only changed files are searched here.</T>
+        </div>
+      ) : null}
       {(!ready || pathSearch.isPending) && (
         <div
           role="status"
@@ -1123,7 +1128,9 @@ export default function FileBrowserPanel({
             onContextMenu={showBlankAreaContextMenu}
           >
             {pathSearch.unavailable ? (
-              <T>File search isn't available in this repository yet. Open folders to browse it.</T>
+              <T>File search isn't available in this folder. Open folders to browse it.</T>
+            ) : pathSearch.localChangesOnly ? (
+              <T>No matching changed files. Only changed files are searched here.</T>
             ) : (
               <T>No matching files.</T>
             )}

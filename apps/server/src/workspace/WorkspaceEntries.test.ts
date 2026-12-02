@@ -12,8 +12,10 @@ import * as TestClock from "effect/testing/TestClock";
 import { vi } from "vite-plus/test";
 
 import * as ServerConfig from "../config.ts";
+import { GitCommandError, VcsDriverKind } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { VcsPluginDrivers } from "../plugins/VcsPluginDrivers.ts";
+import { VcsDriverRegistry } from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as WorkspaceEntries from "./WorkspaceEntries.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
@@ -1235,6 +1237,146 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
           limit: 10,
         }).pipe(inPlugin);
         expect(inside.entries.map((entry) => entry.path)).toContain("lib/tool.ts");
+      }),
+    );
+
+    // A plugin whose `listLocalChanges` answers with `paths`, repository-relative, or fails.
+    const withPluginChanges = (
+      root: string,
+      list: () => Effect.Effect<ReadonlyArray<string>, GitCommandError>,
+    ) => {
+      let calls = 0;
+      const driver = {
+        listLocalChanges: () =>
+          Effect.suspend(() => {
+            calls += 1;
+            return list();
+          }).pipe(Effect.map((paths) => ({ root, paths, includesCommits: true }))),
+      };
+      const provide = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        effect.pipe(
+          Effect.provideService(VcsPluginDrivers, {
+            installedMarkers: () => [".kite/HEAD"],
+          } as unknown as VcsPluginDrivers["Service"]),
+          Effect.provideService(VcsDriverRegistry, {
+            detect: () =>
+              Effect.succeed({ kind: VcsDriverKind.make("kite"), repository: {}, driver }),
+          } as unknown as VcsDriverRegistry["Service"]),
+        );
+      return { provide, calls: () => calls };
+    };
+
+    it.effect("searches only the changed files the plugin lists, inside the project", () =>
+      Effect.gen(function* () {
+        const create = vi.spyOn(FileFinder, "create");
+        const temp = yield* makeTempDir();
+        const root = yield* Effect.promise(() => NodeFSP.realpath(temp));
+        yield* writeTextFile(root, ".kite/HEAD", "main\n");
+        yield* writeTextFile(root, "x/src/changed.ts", "const needle = 1;\n");
+        yield* writeTextFile(root, "x/src/untouched.ts", "const needle = 2;\n");
+        yield* writeTextFile(root, "xy/other.ts", "const needle = 3;\n");
+        const plugin = withPluginChanges(root, () =>
+          Effect.succeed(["x/src/changed.ts", "x/gone.ts", "xy/other.ts"]),
+        );
+        const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
+        const x = `${root}/x`;
+
+        // Two clients with a cold cache: one listing serves both.
+        const [first, second] = yield* Effect.all(
+          [
+            searchWorkspaceEntries({ cwd: x, query: "", limit: 10 }),
+            searchWorkspaceEntries({ cwd: x, query: "chg", limit: 10 }),
+          ],
+          { concurrency: "unbounded" },
+        ).pipe(plugin.provide);
+        expect(plugin.calls()).toBe(1);
+        expect(first).toEqual({
+          entries: [
+            { path: "src/changed.ts", kind: "file", source: "local" },
+            { path: "src", kind: "directory", source: "local" },
+          ],
+          truncated: false,
+          scope: "localChanges",
+        });
+        expect(second.entries.map((entry) => entry.path)).toEqual(["src/changed.ts"]);
+        // A sibling project's change never shows in this one.
+        expect(
+          (yield* searchWorkspaceEntries({ cwd: x, query: "other", limit: 10 }).pipe(
+            plugin.provide,
+          )).entries,
+        ).toEqual([]);
+
+        const contents = yield* workspaceEntries
+          .searchContents({
+            cwd: x,
+            query: "needle",
+            limit: 10,
+            caseSensitive: false,
+            wholeWord: true,
+            useRegex: false,
+          })
+          .pipe(plugin.provide);
+        expect(contents).toEqual({
+          matches: [
+            {
+              path: "src/changed.ts",
+              lineNumber: 1,
+              lineContent: "const needle = 1;",
+              matchRanges: [{ start: 6, end: 12 }],
+              source: "local",
+            },
+          ],
+          truncated: false,
+          scope: "localChanges",
+        });
+        // Still the same list, until a known change.
+        expect(plugin.calls()).toBe(1);
+        yield* workspaceEntries.refresh(root);
+        yield* searchWorkspaceEntries({ cwd: x, query: "", limit: 10 }).pipe(plugin.provide);
+        expect(plugin.calls()).toBe(2);
+        expect(create).not.toHaveBeenCalled();
+      }),
+    );
+
+    it.effect("shows a failing plugin command in search, and never walks the tree", () =>
+      Effect.gen(function* () {
+        const create = vi.spyOn(FileFinder, "create");
+        const root = yield* makeTempDir();
+        yield* writeTextFile(root, ".kite/HEAD", "main\n");
+        yield* writeTextFile(root, "src/index.ts", "needle\n");
+        const plugin = withPluginChanges(root, () =>
+          Effect.fail(
+            new GitCommandError({
+              vcs: VcsDriverKind.make("kite"),
+              operation: "kite.status",
+              command: "status",
+              cwd: root,
+              detail: "Kite cannot read the checkout",
+            }),
+          ),
+        );
+        const readdir = vi.mocked(NodeFSP.readdir);
+        readdir.mockClear();
+        const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
+        const failed = yield* searchWorkspaceEntries({ cwd: root, query: "index", limit: 10 }).pipe(
+          plugin.provide,
+          Effect.flip,
+        );
+        expect(failed._tag).toBe("WorkspaceEntriesLocalChangesError");
+        expect(failed.message).toContain("Kite cannot read the checkout");
+        const contents = yield* workspaceEntries
+          .searchContents({
+            cwd: root,
+            query: "needle",
+            limit: 10,
+            caseSensitive: false,
+            wholeWord: false,
+            useRegex: false,
+          })
+          .pipe(plugin.provide, Effect.flip);
+        expect(contents._tag).toBe("WorkspaceEntriesLocalChangesError");
+        expect(create).not.toHaveBeenCalled();
+        expect(readdir).not.toHaveBeenCalled();
       }),
     );
 

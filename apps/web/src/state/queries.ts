@@ -17,6 +17,7 @@ import {
 import {
   ProjectSearchContentsError,
   PROJECT_SEARCH_CONTENTS_QUERY_MAX_LENGTH,
+  PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
   PROJECT_SEARCH_UNAVAILABLE_DETAIL,
   THREAD_SEARCH_QUERY_MAX_LENGTH,
 } from "@t3tools/contracts";
@@ -359,6 +360,8 @@ export function useProjectPathSearch(
     searchedQuery: debouncedTarget.query ?? "",
     truncated: result.data?.truncated ?? false,
     unavailable: hasTarget && result.data?.unavailable === true,
+    // Atelier fork: a VCS plugin's repository, where only the changed files are searched.
+    localChangesOnly: hasTarget && result.data?.scope === PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
     refresh: result.refresh,
   };
 }
@@ -460,6 +463,7 @@ export function useProjectContentSearch(
       (canReadFiles && hasQuery && !queryTooLong && (query !== debouncedQuery || result.isPending)),
     hasQuery,
     truncated: result.data?.truncated ?? false,
+    localChangesOnly: result.data?.scope === PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
     invalidRegex: target.useRegex && result.data?.regexFallbackError !== undefined,
   };
 }

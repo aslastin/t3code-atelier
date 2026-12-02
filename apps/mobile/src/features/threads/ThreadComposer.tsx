@@ -848,6 +848,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
               triggerKind={composerMenu.trigger?.kind ?? null}
               isLoading={composerMenu.isLoading}
               error={composerMenu.error}
+              notice={composerMenu.notice}
               effortStep={composerMenu.effortStep}
               onSelect={composerMenu.onSelect}
             />

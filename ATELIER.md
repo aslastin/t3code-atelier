@@ -40,10 +40,11 @@ appears in the app version as `+atelier.<N>`.
 7. **[Telemetry controls](./docs/user/telemetry.md).** Choose product analytics, T3 Connect tracing, or your own OpenTelemetry receiver per environment and pause all exports with one switch.
 8. **[VCS and host plugins](./docs/user/vcs-plugins.md).** Import a plugin folder in **Settings →
    Source control & issues** to work with a version control system T3 Code does not ship:
-   branches, commits, push and pull, worktrees, and each turn's diff and rollback. File search
-   stays off in its repositories and in folders with a mount below, so a large or mounted checkout
-   is never read in full. A host plugin adds a pull request host: create a pull request, see when
-   a branch's one merged, mark it ready or merge it from the thread, and open it in the browser.
+   branches, commits, push and pull, worktrees, and each turn's diff and rollback. In its
+   repositories, file search covers the files the working copy and its branch changed, so a large
+   or mounted checkout is never read in full. A host plugin adds a pull request host: create a
+   pull request, see when a branch's one merged, mark it ready or merge it from the thread, and
+   open it in the browser.
 9. **[Diff panel views for VCS plugins](./docs/user/vcs-plugins.md#operations).** A plugin
    that declares the commands gets the diff panel's Uncommitted, Changes (against a base you pick)
    and Commits views, and the unchanged lines around a change expand as with Git.

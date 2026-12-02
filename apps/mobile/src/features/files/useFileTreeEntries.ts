@@ -1,7 +1,12 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useAtomMount, useAtomSubscribe } from "@effect/atom-react";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
-import { ProjectListEntriesError, type EnvironmentId, type ProjectEntry } from "@t3tools/contracts";
+import {
+  PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
+  ProjectListEntriesError,
+  type EnvironmentId,
+  type ProjectEntry,
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -570,6 +575,8 @@ export function useFileTreeEntries(input: {
         (searching && (query !== debouncedQuery || search.isPending))),
     searchTruncated: !missingRoot && searching && (search.data?.truncated ?? false),
     searchUnavailable: !missingRoot && searching && search.data?.unavailable === true,
+    searchLocalChangesOnly:
+      !missingRoot && searching && search.data?.scope === PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
     loadedDirectories: new Set(directories.entries.keys()),
     loadingDirectories: directories.loading,
     loadDirectory: (path: string, retry = false) =>

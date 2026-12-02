@@ -462,7 +462,7 @@ export function useComposerMenuItems({
     }
     if (composerTriggerKind === "path" && workspaceEntries.unavailable) {
       return gt(
-        "File search isn't available in this repository yet. Type two or more letters to find threads or models.",
+        "File search isn't available in this folder. Type two or more letters to find threads or models.",
       );
     }
     return composerTriggerKind === "path"
@@ -470,5 +470,11 @@ export function useComposerMenuItems({
       : gt("No matching command.");
   })();
 
-  return { items, isLoading, emptyState };
+  // Atelier fork: in a VCS plugin's repository, an empty list does not mean there is no such file.
+  const notice =
+    composerTriggerKind === "path" && workspaceEntries.localChangesOnly
+      ? gt("Only changed files are searched here.")
+      : null;
+
+  return { items, isLoading, emptyState, notice };
 }

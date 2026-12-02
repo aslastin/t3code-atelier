@@ -6,6 +6,7 @@ import {
   GitCommandError,
   VcsPluginListChangedFilesOutput,
   VcsPluginListCommitsOutput,
+  VcsPluginListRevisionFilesOutput,
   VcsPluginCommitOutput,
   VcsPluginPullOutput,
   VcsPluginPushOutput,
@@ -41,6 +42,7 @@ import { pluginMarksBeforeGit, withoutFirmlink } from "./VcsPluginDrivers.ts";
 import { makePluginCommandRunner, type PluginCommandRunner } from "./pluginCommandRunner.ts";
 import {
   makePluginReview,
+  pickDefaultBaseRef,
   pluginExpandableReviewSources,
   pluginReviewSources,
 } from "./pluginReview.ts";
@@ -920,6 +922,54 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     listRefs: listRefNames,
   });
 
+  // Search's list in a tree that is never walked: the working copy's changes, from
+  // `listChangedFiles` when the plugin has it (it skips `status`'s branch counts, which can take
+  // seconds), and with the commands for it, what the branch's commits changed since it left the
+  // default branch.
+  const listLocalChanges = Effect.fn("ManifestVcsDriver.listLocalChanges")(function* (cwd: string) {
+    const root = yield* repositoryRoot(cwd).pipe(Effect.mapError(toCommandError("status", cwd)));
+    if (!runner.has("listChangedFiles")) {
+      const out = yield* json("status", VcsPluginStatusOutput, cwd);
+      return { root, paths: (out.files ?? []).map((file) => file.path), includesCommits: false };
+    }
+    const changed = yield* runner
+      .runJson("listChangedFiles", VcsPluginListChangedFilesOutput, {
+        cwd,
+        values: { repositoryRoot: root },
+        timeoutMs: PATCH_TIMEOUT_MS,
+        maxOutputBytes: CHANGED_FILES_MAX_BYTES,
+      })
+      .pipe(Effect.mapError(toCommandError("listChangedFiles", cwd)));
+    const paths = new Set(
+      changed.files.filter((file) => file.status !== "deleted").map((file) => file.path),
+    );
+    const local = { root, paths: [...paths], includesCommits: false };
+    if (!runner.has("findMergeBase") || !runner.has("listRevisionFiles") || !runner.has("listRefs"))
+      return local;
+    const baseRef = pickDefaultBaseRef(yield* listRefNames(cwd));
+    if (baseRef === null) return local;
+    const refuse = (command: string, detail: string) =>
+      new GitCommandError({ vcs: kind, operation: `${kind}.${command}`, command, cwd, detail });
+    // A plugin CLI could read a value that starts with a dash as one of its options.
+    if (baseRef.startsWith("-") || changed.revision.startsWith("-"))
+      return yield* refuse("listRevisionFiles", 'A branch or revision cannot start with "-".');
+    const mergeBase = (yield* text("findMergeBase", cwd, { baseRef })).trim();
+    if (mergeBase === "" || mergeBase.startsWith("-"))
+      return yield* refuse("findMergeBase", `findMergeBase printed no revision for ${baseRef}.`);
+    const listed = yield* runner
+      .runJson("listRevisionFiles", VcsPluginListRevisionFilesOutput, {
+        cwd,
+        values: { repositoryRoot: root, fromRevision: mergeBase, toRevision: changed.revision },
+        timeoutMs: PATCH_TIMEOUT_MS,
+        maxOutputBytes: CHANGED_FILES_MAX_BYTES,
+      })
+      .pipe(Effect.mapError(toCommandError("listRevisionFiles", cwd)));
+    // What only a pull or a rebase brought is not the branch's work.
+    for (const file of listed.files)
+      if (file.status !== "deleted" && file.external !== true) paths.add(file.path);
+    return { root, paths: [...paths], includesCommits: true };
+  });
+
   const checkpoints = yield* makePluginCheckpoints({
     runner,
     strategies: checkpointStrategies(manifest),
@@ -1018,6 +1068,7 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     initRepository: Effect.fn("ManifestVcsDriver.initRepository")(function* () {
       return yield* unsupported("initRepository", "Plugins cannot create repositories.");
     }),
+    listLocalChanges,
   });
 });
 

@@ -34,16 +34,20 @@ marker in the project folder and every folder above it. When a Git repository is
 one closer to the project folder wins; in the same folder, the plugin wins. Avoid installing two
 plugins whose markers can sit in the same folder: only one of them owns it.
 
-In a plugin's repository, even while the plugin is off or its installed copy is invalid (until it
-is removed), in a project folder outside Git that holds one a level or two down, and in any
-project folder with another file system mounted at any depth below it, T3 Code does not walk or
-index the project's files: a large repository or a network mount could make that slow or
-download every file. File mentions (`@`), the file tree's filter, and text search (`Ctrl+Shift+F` / `⌘⇧F`) say
-file search is not available, though `@` still finds threads and models by name. Opening a link by
-file name finds nothing. Browsing the file tree one folder at a time still works, though not
-expanding every folder at once, and a Git
-repository inside keeps its own search. Searching through the plugin is planned in
-[#26](https://github.com/aslastin/t3code-atelier/issues/26).
+In a plugin's repository T3 Code does not walk or index the project's files: a large repository
+or a network mount could make that slow or download every file. File mentions (`@`), the file
+tree's filter, text search (`Ctrl+Shift+F` / `⌘⇧F`) and links by file name cover the files the
+working copy changed instead, inside the project folder, and say so. The list comes from
+`listChangedFiles`, or from `status` without it. With `listChangedFiles`, `findMergeBase`,
+`listRevisionFiles` and a branch `listRefs` marks `default`, it also has what the branch's commits
+changed since it left that branch. Text search reads only listed files up to 1 MB. A failing
+command shows its error there.
+
+While the plugin is off or its installed copy is invalid (until it is removed), in a project
+folder outside Git that holds a plugin's checkout a level or two down, and in any project folder
+with another file system mounted at any depth below it, file search is not available, though `@`
+still finds threads and models by name. Browsing the file tree one folder at a time still works,
+though not expanding every folder at once, and a Git repository inside keeps its own search.
 
 ## Write a VCS plugin
 

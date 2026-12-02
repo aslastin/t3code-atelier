@@ -305,18 +305,30 @@ export const ProjectSearchEntriesInput = Schema.Struct({
 });
 export type ProjectSearchEntriesInput = typeof ProjectSearchEntriesInput.Type;
 
+/**
+ * Atelier fork: where a search result came from. Open-ended, so a source added later still
+ * decodes in older clients; absent means the local checkout, as everywhere outside a VCS plugin's
+ * repository.
+ */
+export const PROJECT_SEARCH_SOURCE_LOCAL = "local";
+/** Atelier fork: a search that covered only the files the working copy changed. */
+export const PROJECT_SEARCH_SCOPE_LOCAL_CHANGES = "localChanges";
+
 export const ProjectEntry = Schema.Struct({
   path: TrimmedNonEmptyString,
   kind: ProjectEntryKind,
   ignored: Schema.optional(Schema.Boolean),
+  source: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type ProjectEntry = typeof ProjectEntry.Type;
 
 export const ProjectSearchEntriesResult = Schema.Struct({
   entries: Schema.Array(ProjectEntry),
   truncated: Schema.Boolean,
-  /** Atelier fork: set when file search is off here, as in a VCS plugin's repository. */
+  /** Atelier fork: set when file search is off here, as in a folder holding a VCS plugin's checkout. */
   unavailable: Schema.optionalKey(Schema.Boolean),
+  /** Atelier fork: what the search covered when not the whole project, such as `localChanges`. */
+  scope: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type ProjectSearchEntriesResult = typeof ProjectSearchEntriesResult.Type;
 
@@ -345,6 +357,7 @@ export const ProjectContentMatch = Schema.Struct({
   lineNumber: PositiveInt,
   lineContent: Schema.String,
   matchRanges: Schema.Array(ProjectContentMatchRange),
+  source: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type ProjectContentMatch = typeof ProjectContentMatch.Type;
 
@@ -352,6 +365,7 @@ export const ProjectSearchContentsResult = Schema.Struct({
   matches: Schema.Array(ProjectContentMatch),
   truncated: Schema.Boolean,
   regexFallbackError: Schema.optional(Schema.String),
+  scope: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type ProjectSearchContentsResult = typeof ProjectSearchContentsResult.Type;
 

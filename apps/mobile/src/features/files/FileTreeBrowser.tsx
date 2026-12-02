@@ -115,8 +115,10 @@ export function FileTreeBrowser(props: {
   readonly searchQuery: string;
   readonly searchResultPaths: ReadonlySet<string> | null;
   readonly searchTruncated: boolean;
-  /** Atelier fork: file search is off in this repository, as in a VCS plugin's. */
+  /** Atelier fork: file search is off in this folder, as in one holding a VCS plugin's checkout. */
   readonly searchUnavailable?: boolean;
+  /** Atelier fork: search covered only the changed files, as in a VCS plugin's repository. */
+  readonly searchLocalChangesOnly?: boolean;
   readonly selectedPath: string | null;
   readonly loadingDirectories: ReadonlySet<string>;
   readonly onLoadDirectory: (path: string, retry?: boolean) => void;
@@ -285,7 +287,9 @@ export function FileTreeBrowser(props: {
             <>
               <Text className="text-sm font-t3-bold text-foreground">
                 {props.searchUnavailable ? (
-                  <T>File search isn't available here yet</T>
+                  <T>File search isn't available here</T>
+                ) : props.searchLocalChangesOnly ? (
+                  <T>No changed files found</T>
                 ) : (
                   <T>No files found</T>
                 )}
@@ -293,9 +297,11 @@ export function FileTreeBrowser(props: {
               <Text className="mt-1 text-xs leading-normal text-foreground-muted">
                 {props.searchUnavailable
                   ? gt("Clear the search and open folders to browse this repository.")
-                  : props.searchQuery.trim().length > 0
-                    ? gt("Try a different search.")
-                    : gt("The workspace is empty.")}
+                  : props.searchLocalChangesOnly
+                    ? gt("Only changed files are searched here.")
+                    : props.searchQuery.trim().length > 0
+                      ? gt("Try a different search.")
+                      : gt("The workspace is empty.")}
               </Text>
             </>
           )}

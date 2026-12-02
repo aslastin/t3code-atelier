@@ -1183,6 +1183,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     items: triggerMenuItems,
     isLoading: isComposerMenuLoading,
     emptyState: composerMenuEmptyState,
+    notice: composerMenuNotice,
   } = useComposerMenuItems({
     composerTrigger,
     environmentId,
@@ -3826,6 +3827,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                           }
                         : undefined
                     }
+                    notice={composerMenuNotice}
                     emptyStateText={composerMenuEmptyState}
                     activeItemId={activeComposerMenuItem?.id ?? null}
                     onHighlightedItemChange={onComposerMenuItemHighlightedStable}

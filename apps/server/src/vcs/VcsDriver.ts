@@ -221,6 +221,17 @@ export interface VcsWorkflowOps {
   readonly switchRef?: WorkflowOperation<VcsSwitchRefInput, VcsSwitchRefResult>;
 }
 
+/**
+ * Atelier fork: what a VCS plugin's working copy changed, for search in a repository whose tree
+ * is never walked. Paths are relative to `root`; deleted ones may still be listed.
+ */
+export interface VcsLocalChanges {
+  readonly root: string;
+  readonly paths: ReadonlyArray<string>;
+  /** Whether the paths include what the branch's commits changed, not only uncommitted edits. */
+  readonly includesCommits: boolean;
+}
+
 /** Atelier fork: the diff panel's working-tree, branch and commit views, for a VCS plugin. */
 export interface VcsReviewOps {
   readonly getBranchCommits: (
@@ -258,5 +269,7 @@ export class VcsDriver extends Context.Service<
       relativePaths: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyArray<string>, VcsError>;
     readonly initRepository: (input: VcsInitInput) => Effect.Effect<void, VcsError>;
+    /** Atelier fork: a VCS plugin's changed files, for search; drivers whose tree is walked leave it out. */
+    readonly listLocalChanges?: (cwd: string) => Effect.Effect<VcsLocalChanges, GitCommandError>;
   }
 >()("t3/vcs/VcsDriver") {}

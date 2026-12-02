@@ -245,6 +245,19 @@ function OpenContentSearchDialog(props: {
             <span className="text-destructive">
               <T>Invalid regular expression</T>
             </span>
+          ) : search.localChangesOnly ? (
+            // Atelier fork: a VCS plugin's repository, where only the changed files are searched.
+            search.truncated ? (
+              gt("{results}+ results in {files} changed files", {
+                results: matches.length.toLocaleString(),
+                files: fileCount.toLocaleString(),
+              })
+            ) : (
+              gt("{results} results in {files} changed files", {
+                results: matches.length.toLocaleString(),
+                files: fileCount.toLocaleString(),
+              })
+            )
           ) : search.truncated ? (
             gt("{results}+ results in {files} files", {
               results: matches.length.toLocaleString(),
@@ -266,7 +279,9 @@ function OpenContentSearchDialog(props: {
             : !search.canReadFiles
               ? search.error
               : search.hasQuery && !search.isPending && !search.error
-                ? gt("No results found.")
+                ? search.localChangesOnly
+                  ? gt("No results in changed files. Only changed files are searched here.")
+                  : gt("No results found.")
                 : gt("Type to search across your project.")}
         </div>
       ) : (
