@@ -13,7 +13,6 @@ import * as Schema from "effect/Schema";
 
 import {
   PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
-  PROJECT_SEARCH_SOURCE_LOCAL,
   type FilesystemBrowseInput,
   type FilesystemBrowseResult,
   type ProjectEntry,
@@ -440,22 +439,39 @@ export const make = Effect.gen(function* () {
   // plugin lists them. Keyed by the physical project folder: the working copy and its subfolder.
   const constructedRegistry = yield* Effect.serviceOption(VcsDriverRegistry);
   const realFolder = (cwd: string) =>
-    Effect.promise(() => NodeFSP.realpath(cwd).catch(() => path.resolve(cwd)));
-  const loadLocalChanges = Effect.fn("WorkspaceEntries.loadLocalChanges")(function* (cwd: string) {
+    Effect.promise(() => NodeFSP.realpath(cwd).catch(() => path.resolve(cwd))).pipe(
+      Effect.map((real) => (platform === "darwin" ? withoutDataVolume(real) : real)),
+    );
+  const installedMarkers = Effect.fnUntraced(function* () {
+    const current = Option.isSome(constructedPlugins)
+      ? constructedPlugins
+      : yield* Effect.serviceOption(VcsPluginDrivers);
+    return Option.isSome(current) ? current.value.installedMarkers() : [];
+  });
+  // Asked on every search, so a plugin turned off stops search over its cached list at once.
+  const localChangesDriver = Effect.fnUntraced(function* (cwd: string) {
     const registry = Option.isSome(constructedRegistry)
       ? constructedRegistry
       : yield* Effect.serviceOption(VcsDriverRegistry);
     const handle = Option.isSome(registry)
       ? yield* registry.value.detect({ cwd }).pipe(Effect.orElseSucceed(() => null))
       : null;
-    const list = handle?.driver.listLocalChanges;
+    return handle?.driver.listLocalChanges;
+  });
+  // The repository root each cached project folder belongs to: a change anywhere in it, such as
+  // a branch switch from a sibling project, lists every project in it again.
+  const localChangesRoots = new Map<string, string>();
+  const loadLocalChanges = Effect.fn("WorkspaceEntries.loadLocalChanges")(function* (cwd: string) {
+    const list = yield* localChangesDriver(cwd);
     if (list === undefined) return yield* new WorkspaceEntriesSearchUnavailableError({ cwd });
     const changes = yield* list(cwd).pipe(
       Effect.mapError(
         (cause) => new WorkspaceEntriesLocalChangesError({ cwd, detail: cause.message, cause }),
       ),
     );
-    const projectPath = path.relative(yield* realFolder(changes.root), cwd);
+    const root = yield* realFolder(changes.root);
+    localChangesRoots.set(cwd, root);
+    const projectPath = path.relative(root, cwd);
     if (
       projectPath === ".." ||
       projectPath.startsWith(`..${path.sep}`) ||
@@ -469,19 +485,30 @@ export const make = Effect.gen(function* () {
       path,
       cwd,
       LocalChanges.pathsInProject(changes.paths, projectPath.split(path.sep).join("/")),
+      yield* installedMarkers(),
     );
   });
   const localChanges = yield* LocalChanges.makeLocalChangesCache(loadLocalChanges);
-  const readLocalChanges = (cwd: string) => realFolder(cwd).pipe(Effect.flatMap(localChanges.get));
+  const isSameOrInside = (parent: string, child: string) =>
+    child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
+  const readLocalChanges = Effect.fnUntraced(function* (cwd: string) {
+    const key = yield* realFolder(cwd);
+    if ((yield* localChangesDriver(key)) === undefined) {
+      yield* localChanges.invalidate((cached) => cached === key);
+      return yield* new WorkspaceEntriesSearchUnavailableError({ cwd: key });
+    }
+    return yield* localChanges.get(key);
+  });
   const forgetLocalChanges: WorkspaceEntries["Service"]["forgetLocalChanges"] = (cwd) =>
     realFolder(cwd).pipe(
       Effect.flatMap((changed) =>
         localChanges.invalidate((key) => {
-          // A change in the working copy can move what a project inside it, or around it, lists.
-          const inside = (parent: string, child: string) =>
-            child === parent ||
-            child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
-          return inside(changed, key) || inside(key, changed);
+          const root = localChangesRoots.get(key);
+          return (
+            isSameOrInside(changed, key) ||
+            isSameOrInside(key, changed) ||
+            (root !== undefined && isSameOrInside(root, changed))
+          );
         }),
       ),
     );
@@ -720,48 +747,22 @@ export const make = Effect.gen(function* () {
       .map((candidate): ProjectEntry => ({ path: candidate, kind: "file" }));
   });
 
-  // Reads only the listed files that are still regular files within the size limit.
+  // Reads only the listed files, each within the size limit.
   const searchLocalContents = Effect.fn("WorkspaceEntries.searchLocalContents")(function* (
     cwd: string,
     input: ProjectSearchContentsInput,
   ) {
     const changes = yield* readLocalChanges(cwd);
-    const readable = yield* Effect.promise(async () => {
-      const files: string[] = [];
-      for (const file of changes.files) {
-        if (files.length >= LocalChanges.LOCAL_CONTENT_MAX_FILES) break;
-        const info = await NodeFSP.lstat(path.join(cwd, file)).catch(() => null);
-        if (info?.isFile() && info.size <= LocalChanges.LOCAL_CONTENT_MAX_FILE_BYTES)
-          files.push(file);
-      }
-      return files;
-    });
-    const scope = PROJECT_SEARCH_SCOPE_LOCAL_CHANGES;
-    const cappedFiles =
-      changes.truncated || changes.files.length > LocalChanges.LOCAL_CONTENT_MAX_FILES;
-    if (readable.length === 0) return { matches: [], truncated: cappedFiles, scope };
-    const found = yield* WorkspaceSearchIndex.grepContents({
-      vcsProcess,
-      cwd,
-      input,
-      files: readable,
-    });
-    if (Option.isNone(found))
-      return yield* new WorkspaceEntriesLocalChangesError({
-        cwd,
-        detail: input.useRegex
-          ? "Text search needs Git with Perl-compatible regular expressions for a regex."
-          : "Text search needs Git.",
-      });
-    return {
-      ...found.value,
-      matches: found.value.matches.map((match) => ({
-        ...match,
-        source: PROJECT_SEARCH_SOURCE_LOCAL,
-      })),
-      truncated: found.value.truncated || cappedFiles,
-      scope,
-    };
+    const found = yield* LocalChanges.searchLocalContents(path, cwd, changes, input).pipe(
+      Effect.mapError(
+        () =>
+          new WorkspaceEntriesLocalChangesError({
+            cwd,
+            detail: "The search took too long. Try a simpler pattern.",
+          }),
+      ),
+    );
+    return { ...found, scope: PROJECT_SEARCH_SCOPE_LOCAL_CHANGES };
   });
 
   const searchContents: WorkspaceEntries["Service"]["searchContents"] = Effect.fn(

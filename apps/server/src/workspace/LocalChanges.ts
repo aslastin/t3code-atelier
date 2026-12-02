@@ -1,21 +1,32 @@
-// @effect-diagnostics nodeBuiltinImport:off - lstat and readdir with file types, per listed path
+// @effect-diagnostics nodeBuiltinImport:off - lstat, opendir and reads of listed paths, vm timeouts
 import * as NodeFSP from "node:fs/promises";
+import * as NodeVM from "node:vm";
 
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import type * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 
 import {
   PROJECT_SEARCH_SOURCE_LOCAL,
+  type ProjectContentMatch,
   type ProjectEntry,
   type ProjectEntryKind,
+  type ProjectSearchContentsInput,
   type ProjectSearchEntriesResult,
 } from "@t3tools/contracts";
 import { isProjectFaviconPath } from "@t3tools/shared/projectFavicon";
 import { scoreQueryMatch } from "@t3tools/shared/searchRanking";
+
+import {
+  CONTENT_LINE_MAX_LENGTH,
+  CONTENT_SEARCH_MAX_MATCHES_PER_FILE,
+  escapeRegExp,
+  isWholeWordRange,
+} from "./WorkspaceSearchIndex.ts";
 
 /**
  * Atelier fork: search in a VCS plugin's repository covers only the files its working copy
@@ -29,9 +40,16 @@ const STALE_MAX_MS = 60_000;
 // A folder the VCS reports as one new entry is read for its files, up to this many in all.
 const EXPANDED_ENTRIES_MAX = 1_000;
 const LOCAL_CHANGES_MAX_FILES = 5_000;
-// Text search reads files up to this size, and this many per search.
-export const LOCAL_CONTENT_MAX_FILE_BYTES = 1024 * 1024;
-export const LOCAL_CONTENT_MAX_FILES = 1_000;
+// Text search reads files up to this size, this many per search, and this much in all.
+const LOCAL_CONTENT_MAX_FILE_BYTES = 1024 * 1024;
+const LOCAL_CONTENT_MAX_FILES = 1_000;
+const LOCAL_CONTENT_MAX_TOTAL_BYTES = 32 * 1024 * 1024;
+// A user's pattern runs in a vm context, which can stop one that backtracks without end.
+const LOCAL_CONTENT_TIME_BUDGET_MS = 2_000;
+// Raw matching lines kept per file before whole-word filtering.
+const LOCAL_CONTENT_RAW_LINES_MAX = 1_000;
+// As Git's -I: a NUL byte near the start marks a binary file.
+const BINARY_PROBE_BYTES = 8_000;
 
 export interface LocalChanges {
   /** Changed files and the folders that hold them, relative to the project folder. */
@@ -43,7 +61,8 @@ export interface LocalChanges {
 /**
  * The repository-relative `paths` inside the project folder, relative to it. `projectPath` is the
  * project's folder relative to the repository root, `""` at the root; a sibling that only starts
- * with the same name stays out.
+ * with the same name stays out. A listed folder that holds the project, as a VCS reports a new
+ * folder, lists the whole project as `""`.
  */
 export function pathsInProject(
   paths: ReadonlyArray<string>,
@@ -53,12 +72,15 @@ export function pathsInProject(
   const inside = new Set<string>();
   for (const raw of paths) {
     const entry = raw.replace(/\/+$/, "");
-    if (entry === "" || !entry.startsWith(prefix) || entry.length === prefix.length) continue;
-    const relative = entry.slice(prefix.length);
-    if (
-      relative.split("/").some((segment) => segment === "" || segment === "." || segment === "..")
-    )
+    if (entry === "" || entry.split("/").some((segment) => segment === "." || segment === ".."))
       continue;
+    if (projectPath !== "" && (entry === projectPath || prefix.startsWith(`${entry}/`))) {
+      inside.add("");
+      continue;
+    }
+    if (!entry.startsWith(prefix) || entry.length === prefix.length) continue;
+    const relative = entry.slice(prefix.length);
+    if (relative.split("/").some((segment) => segment === "")) continue;
     inside.add(relative);
   }
   return [...inside];
@@ -69,51 +91,76 @@ const parentOf = (entryPath: string) => {
   return index === -1 ? undefined : entryPath.slice(0, index);
 };
 
+const joinEntry = (folder: string, name: string) => (folder === "" ? name : `${folder}/${name}`);
+
 /**
- * Keeps the listed paths that are still on disk, deleted ones dropped, and reads a listed folder,
- * as a VCS reports a new folder, for its files: never another file system or a repository below.
+ * Keeps the listed paths that are still on disk inside the project folder, deleted ones dropped,
+ * and reads a listed folder, as a VCS reports a new folder, for its files: within the project's
+ * own file system, never into a repository or a plugin's checkout below it.
  */
 export const readLocalChanges = Effect.fn("LocalChanges.read")(function* (
   path: Path.Path,
   cwd: string,
   relativePaths: ReadonlyArray<string>,
+  markers: ReadonlyArray<string>,
 ) {
   return yield* Effect.promise(async (): Promise<LocalChanges> => {
     const files = new Set<string>();
-    let expanded = 0;
+    let budget = EXPANDED_ENTRIES_MAX;
     let truncated = false;
     const add = (file: string) => {
       if (files.size >= LOCAL_CHANGES_MAX_FILES) truncated = true;
       else files.add(file);
     };
+    const root = await NodeFSP.realpath(cwd).catch(() => cwd);
+    const rootDevice = (await NodeFSP.stat(root).catch(() => null))?.dev;
+    const exists = (target: string) =>
+      NodeFSP.access(target).then(
+        () => true,
+        () => false,
+      );
+    const holdsCheckout = async (folder: string) => {
+      for (const marker of [".git", ...markers])
+        if (await exists(path.join(cwd, folder, marker))) return true;
+      return false;
+    };
     for (const relative of relativePaths.toSorted()) {
-      const info = await NodeFSP.lstat(path.join(cwd, relative)).catch(() => null);
+      const absolute = path.join(cwd, relative);
+      const info = await NodeFSP.lstat(absolute).catch(() => null);
       if (info === null) continue;
+      // A link among the folders above it could lead out of the project.
+      const parent =
+        relative === "" ? root : await NodeFSP.realpath(path.dirname(absolute)).catch(() => null);
+      const fromRoot = parent === null ? ".." : path.relative(root, parent);
+      if (fromRoot === ".." || fromRoot.startsWith(`..${path.sep}`) || path.isAbsolute(fromRoot))
+        continue;
       if (!info.isDirectory()) {
         add(relative);
         continue;
       }
+      if (info.dev !== rootDevice || (relative !== "" && (await holdsCheckout(relative)))) continue;
       const pending = [relative];
-      while (pending.length > 0) {
+      while (pending.length > 0 && budget > 0) {
         const folder = pending.shift()!;
-        const children = await NodeFSP.readdir(path.join(cwd, folder), {
-          withFileTypes: true,
-        }).catch(() => []);
-        if (children.some((child) => child.name === ".git")) continue;
-        for (const child of children) {
-          if (expanded >= EXPANDED_ENTRIES_MAX) {
-            truncated = true;
-            break;
+        const dir = await NodeFSP.opendir(path.join(cwd, folder)).catch(() => null);
+        if (dir === null) continue;
+        try {
+          for await (const child of dir) {
+            if (budget === 0) break;
+            budget -= 1;
+            const childPath = joinEntry(folder, child.name);
+            if (!child.isDirectory()) add(childPath);
+            else {
+              const childInfo = await NodeFSP.lstat(path.join(cwd, childPath)).catch(() => null);
+              if (childInfo?.dev === rootDevice && !(await holdsCheckout(childPath)))
+                pending.push(childPath);
+            }
           }
-          expanded += 1;
-          const childPath = `${folder}/${child.name}`;
-          if (!child.isDirectory()) add(childPath);
-          else {
-            const childInfo = await NodeFSP.lstat(path.join(cwd, childPath)).catch(() => null);
-            if (childInfo?.dev === info.dev) pending.push(childPath);
-          }
+        } finally {
+          await dir.close().catch(() => undefined);
         }
       }
+      if (budget === 0) truncated = true;
     }
     const entries = new Map<string, ProjectEntry>();
     for (const file of files) {
@@ -129,6 +176,136 @@ export const readLocalChanges = Effect.fn("LocalChanges.read")(function* (
     }
     return { entries: [...entries.values()], files: [...files], truncated };
   });
+});
+
+// Runs in a vm context: every match of `pattern` per line, up to a cap of lines.
+const MATCH_LINES_SCRIPT = `(() => {
+  const re = new RegExp(pattern, flags);
+  const lines = text.split("\\n");
+  const found = [];
+  for (let index = 0; index < lines.length && found.length < maxLines; index += 1) {
+    const line = lines[index];
+    const ranges = [];
+    re.lastIndex = 0;
+    for (let match = re.exec(line); match !== null; match = re.exec(line)) {
+      if (match[0].length === 0) { re.lastIndex += 1; continue; }
+      ranges.push([match.index, match.index + match[0].length]);
+    }
+    if (ranges.length > 0) found.push([index + 1, line, ranges]);
+  }
+  return found;
+})()`;
+const matchLinesScript = new NodeVM.Script(MATCH_LINES_SCRIPT);
+
+export class LocalContentSearchTimedOut extends Schema.TaggedError<LocalContentSearchTimedOut>()(
+  "LocalContentSearchTimedOut",
+  {},
+) {}
+
+const TIMED_OUT = Symbol("timed out");
+
+/** Why `source` does not compile with `flags`, or nothing when it does. */
+function regexError(source: string, flags: string): string | undefined {
+  try {
+    return RegExp(source, flags) instanceof RegExp ? undefined : "Invalid regex";
+  } catch (error) {
+    return error instanceof Error ? error.message : "Invalid regex";
+  }
+}
+
+/**
+ * Text search over the listed files, reading nothing else: as the built-in search, with case,
+ * whole word and regular expressions, an invalid pattern searched as plain text.
+ */
+export const searchLocalContents = Effect.fn("LocalChanges.searchContents")(function* (
+  path: Path.Path,
+  cwd: string,
+  changes: LocalChanges,
+  input: Omit<ProjectSearchContentsInput, "cwd">,
+) {
+  const result = yield* Effect.promise(async () => {
+    const caseFlag = input.caseSensitive ? "" : "i";
+    let pattern = escapeRegExp(input.query);
+    let flags = `gu${caseFlag}`;
+    let regexFallbackError: string | undefined;
+    if (input.useRegex) {
+      // Unicode mode first; a pattern only the legacy syntax accepts, such as `\_`, still runs.
+      const valid = [`gu${caseFlag}`, `g${caseFlag}`].find(
+        (candidate) => regexError(input.query, candidate) === undefined,
+      );
+      if (valid === undefined) {
+        regexFallbackError = regexError(input.query, "u") ?? "Invalid regex";
+      } else {
+        pattern = input.query;
+        flags = valid;
+      }
+    }
+    const deadline = performance.now() + LOCAL_CONTENT_TIME_BUDGET_MS;
+    const matches: Array<ProjectContentMatch> = [];
+    let truncated = changes.truncated || changes.files.length > LOCAL_CONTENT_MAX_FILES;
+    let bytesRead = 0;
+    for (const file of changes.files.slice(0, LOCAL_CONTENT_MAX_FILES)) {
+      if (matches.length > input.limit) break;
+      const target = path.join(cwd, file);
+      const info = await NodeFSP.lstat(target).catch(() => null);
+      if (!info?.isFile() || info.size > LOCAL_CONTENT_MAX_FILE_BYTES) continue;
+      if (bytesRead + info.size > LOCAL_CONTENT_MAX_TOTAL_BYTES) {
+        truncated = true;
+        break;
+      }
+      bytesRead += info.size;
+      const bytes = await NodeFSP.readFile(target).catch(() => null);
+      if (bytes === null || bytes.subarray(0, BINARY_PROBE_BYTES).includes(0)) continue;
+      const remaining = Math.ceil(deadline - performance.now());
+      if (remaining <= 0) return TIMED_OUT;
+      let found: Array<[number, string, Array<[number, number]>]>;
+      try {
+        found = matchLinesScript.runInNewContext(
+          {
+            pattern,
+            flags,
+            text: bytes.toString("utf8"),
+            maxLines: LOCAL_CONTENT_RAW_LINES_MAX,
+          },
+          { timeout: remaining },
+        );
+      } catch (error) {
+        if ((error as { code?: string }).code === "ERR_SCRIPT_EXECUTION_TIMEOUT") return TIMED_OUT;
+        throw error;
+      }
+      let inFile = 0;
+      for (const [lineNumber, rawLine, ranges] of found) {
+        if (inFile >= CONTENT_SEARCH_MAX_MATCHES_PER_FILE) break;
+        const lineContent = (rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine).slice(
+          0,
+          CONTENT_LINE_MAX_LENGTH,
+        );
+        const matchRanges = ranges
+          .map(([start, end]) => ({ start, end }))
+          .filter(
+            (range) =>
+              range.end <= lineContent.length &&
+              (!input.wholeWord || isWholeWordRange(lineContent, range)),
+          );
+        if (input.wholeWord && matchRanges.length === 0) continue;
+        inFile += 1;
+        matches.push({
+          path: file,
+          lineNumber,
+          lineContent,
+          matchRanges,
+          source: PROJECT_SEARCH_SOURCE_LOCAL,
+        });
+      }
+    }
+    return {
+      matches: matches.slice(0, input.limit),
+      truncated: truncated || matches.length > input.limit,
+      ...(regexFallbackError !== undefined ? { regexFallbackError } : {}),
+    };
+  });
+  if (result === TIMED_OUT) return yield* new LocalContentSearchTimedOut();
+  return result;
 });
 
 const nameOf = (entryPath: string) => entryPath.slice(entryPath.lastIndexOf("/") + 1);
@@ -226,21 +403,28 @@ export const makeLocalChangesCache = Effect.fn("LocalChanges.makeCache")(functio
     );
   };
 
-  const get = Effect.fn("LocalChanges.get")(function* (key: string) {
-    const now = yield* Clock.currentTimeMillis;
-    let slot = slots.get(key);
-    if (slot === undefined) {
-      slot = { value: undefined, pending: undefined, generation: 0 };
-      slots.set(key, slot);
-    }
-    const value = slot.value;
-    if (value !== undefined && now - value.at < STALE_MAX_MS) {
-      if (now - value.at >= FRESH_MS && slot.pending === undefined) yield* start(key, slot, scope);
-      return value.changes;
-    }
-    const pending = slot.pending ?? (yield* start(key, slot, scope));
-    return yield* Deferred.await(pending);
-  });
+  const get: (key: string) => Effect.Effect<LocalChanges, E> = Effect.fn("LocalChanges.get")(
+    function* (key: string) {
+      const now = yield* Clock.currentTimeMillis;
+      let slot = slots.get(key);
+      if (slot === undefined) {
+        slot = { value: undefined, pending: undefined, generation: 0 };
+        slots.set(key, slot);
+      }
+      const value = slot.value;
+      if (value !== undefined && now - value.at < STALE_MAX_MS) {
+        if (now - value.at >= FRESH_MS && slot.pending === undefined)
+          yield* start(key, slot, scope);
+        return value.changes;
+      }
+      const generation = slot.generation;
+      const pending = slot.pending ?? (yield* start(key, slot, scope));
+      const changes = yield* Deferred.await(pending);
+      // Invalidated while it waited, as by a checkout: the list may predate it, so list again.
+      if (slot.generation !== generation) return yield* get(key);
+      return changes;
+    },
+  );
 
   /** Drops the lists of `matches` keys; a refresh already running is not kept. */
   const invalidate = (matches: (key: string) => boolean) =>

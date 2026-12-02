@@ -471,10 +471,12 @@ export function useComposerMenuItems({
   })();
 
   // Atelier fork: in a VCS plugin's repository, an empty list does not mean there is no such file.
+  // A failing VCS plugin command shows too, rather than reading as no matching files.
   const notice =
-    composerTriggerKind === "path" && workspaceEntries.localChangesOnly
-      ? gt("Only changed files are searched here.")
-      : null;
+    composerTriggerKind !== "path"
+      ? null
+      : (workspaceEntries.error ??
+        (workspaceEntries.localChangesOnly ? gt("Only changed files are searched here.") : null));
 
   return { items, isLoading, emptyState, notice };
 }

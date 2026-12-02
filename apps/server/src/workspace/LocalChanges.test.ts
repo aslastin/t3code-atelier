@@ -14,6 +14,7 @@ import {
   makeLocalChangesCache,
   pathsInProject,
   readLocalChanges,
+  searchLocalContents,
   type LocalChanges,
 } from "./LocalChanges.ts";
 
@@ -26,7 +27,8 @@ const listed = (files: ReadonlyArray<string>): LocalChanges => ({
 describe("pathsInProject", () => {
   it("keeps the project's own paths, relative to it, and none of a sibling's", () => {
     const paths = ["x/a.ts", "xy/b.ts", "y/c.ts", "x/new/", "x", "top.ts"];
-    expect(pathsInProject(paths, "x")).toEqual(["a.ts", "new"]);
+    // `x` itself, listed as one new entry, is the whole project.
+    expect(pathsInProject(paths, "x")).toEqual(["a.ts", "new", ""]);
     expect(pathsInProject(paths, "xy")).toEqual(["b.ts"]);
     expect(pathsInProject(paths, "")).toEqual([
       "x/a.ts",
@@ -37,6 +39,8 @@ describe("pathsInProject", () => {
       "top.ts",
     ]);
     expect(pathsInProject(["x/../y/c.ts", "x/./a.ts"], "x")).toEqual([]);
+    // A new folder reported as one entry holds a project below it: the whole project is new.
+    expect(pathsInProject(["fresh", "freshly/b.ts"], "fresh/app")).toEqual([""]);
   });
 });
 
@@ -49,14 +53,22 @@ describe("readLocalChanges", () => {
       NodeFS.writeFileSync(`${cwd}/src/edited.ts`, "");
       NodeFS.writeFileSync(`${cwd}/src/new/a.ts`, "");
       NodeFS.writeFileSync(`${cwd}/src/new/deep/b.ts`, "");
-      // A repository inside a new folder is its own, so it is not read.
+      // A repository or a plugin's checkout inside a new folder is its own, so it is not read.
       NodeFS.mkdirSync(`${cwd}/src/new/vendor/.git`, { recursive: true });
       NodeFS.writeFileSync(`${cwd}/src/new/vendor/c.ts`, "");
-      const changes = yield* readLocalChanges(path, cwd, [
-        "src/edited.ts",
-        "src/gone.ts",
-        "src/new",
-      ]);
+      NodeFS.mkdirSync(`${cwd}/src/new/kite/.kite`, { recursive: true });
+      NodeFS.writeFileSync(`${cwd}/src/new/kite/.kite/HEAD`, "main\n");
+      NodeFS.writeFileSync(`${cwd}/src/new/kite/d.ts`, "");
+      // A path through a link that leaves the project is not read.
+      const outside = NodeFS.mkdtempSync(`${NodeOS.tmpdir()}/t3-local-outside-`);
+      NodeFS.writeFileSync(`${outside}/secret.ts`, "");
+      NodeFS.symlinkSync(outside, `${cwd}/link`);
+      const changes = yield* readLocalChanges(
+        path,
+        cwd,
+        ["src/edited.ts", "src/gone.ts", "src/new", "link/secret.ts"],
+        [".kite/HEAD"],
+      );
       expect(changes.files.toSorted()).toEqual([
         "src/edited.ts",
         "src/new/a.ts",
@@ -69,7 +81,64 @@ describe("readLocalChanges", () => {
           .toSorted(),
       ).toEqual(["src", "src/new", "src/new/deep"]);
       NodeFS.rmSync(cwd, { recursive: true, force: true });
+      NodeFS.rmSync(outside, { recursive: true, force: true });
     }).pipe(Effect.provide(NodeServices.layer)),
+  );
+});
+
+describe("searchLocalContents", () => {
+  const search = (
+    cwd: string,
+    files: ReadonlyArray<string>,
+    input: Partial<Parameters<typeof searchLocalContents>[3]> & { readonly query: string },
+  ) =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      return yield* searchLocalContents(path, cwd, listed(files), {
+        limit: 50,
+        caseSensitive: false,
+        wholeWord: false,
+        useRegex: false,
+        ...input,
+      });
+    }).pipe(Effect.provide(NodeServices.layer));
+
+  it.effect("reads only the listed files, as the built-in search matches", () =>
+    Effect.gen(function* () {
+      const cwd = NodeFS.mkdtempSync(`${NodeOS.tmpdir()}/t3-local-contents-`);
+      // Whole words past a file's first hundred lines that only contain the word.
+      NodeFS.writeFileSync(`${cwd}/a.ts`, `${"testing\n".repeat(150)}a test here\r\n`);
+      NodeFS.writeFileSync(`${cwd}/unlisted.ts`, "a test here\n");
+      NodeFS.writeFileSync(`${cwd}/binary.bin`, Buffer.from([0x74, 0x65, 0x73, 0x74, 0, 1]));
+      const words = yield* search(cwd, ["a.ts", "binary.bin", "gone.ts"], {
+        query: "TEST",
+        wholeWord: true,
+      });
+      expect(words).toEqual({
+        matches: [
+          {
+            path: "a.ts",
+            lineNumber: 151,
+            lineContent: "a test here",
+            matchRanges: [{ start: 2, end: 6 }],
+            source: "local",
+          },
+        ],
+        truncated: false,
+      });
+      // An invalid pattern is searched as plain text, and says why.
+      NodeFS.writeFileSync(`${cwd}/b.ts`, "call(x\n");
+      const invalid = yield* search(cwd, ["b.ts"], { query: "call(", useRegex: true });
+      expect(invalid.matches.map((match) => match.lineContent)).toEqual(["call(x"]);
+      expect(invalid.regexFallbackError).toBeDefined();
+      // A pattern that backtracks without end stops instead of holding the server.
+      NodeFS.writeFileSync(`${cwd}/c.ts`, `${"a".repeat(40)}!\n`);
+      const slow = yield* search(cwd, ["c.ts"], { query: "(a+)+$", useRegex: true }).pipe(
+        Effect.flip,
+      );
+      expect(slow._tag).toBe("LocalContentSearchTimedOut");
+      NodeFS.rmSync(cwd, { recursive: true, force: true });
+    }),
   );
 });
 
@@ -100,6 +169,26 @@ describe("makeLocalChangesCache", () => {
       yield* cache.invalidate((key) => key.startsWith("/repo"));
       expect((yield* cache.get("/repo/x")).files).toEqual(["file-2.ts"]);
       expect(loads).toBe(2);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("lists again for a read that waited through an invalidation", () =>
+    Effect.gen(function* () {
+      const release = yield* Deferred.make<void>();
+      let loads = 0;
+      const cache = yield* makeLocalChangesCache((_key: string) =>
+        Effect.gen(function* () {
+          loads += 1;
+          if (loads === 1) yield* Deferred.await(release);
+          return listed([`file-${loads}.ts`]);
+        }),
+      );
+      const waiting = yield* Effect.forkChild(cache.get("/repo"));
+      yield* Effect.yieldNow;
+      // A checkout lands while the first listing runs.
+      yield* cache.invalidate(() => true);
+      yield* Deferred.succeed(release, undefined);
+      expect((yield* Fiber.join(waiting)).files).toEqual(["file-2.ts"]);
     }).pipe(Effect.scoped),
   );
 

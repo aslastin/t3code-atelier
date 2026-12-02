@@ -1334,6 +1334,27 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
         yield* workspaceEntries.refresh(root);
         yield* searchWorkspaceEntries({ cwd: x, query: "", limit: 10 }).pipe(plugin.provide);
         expect(plugin.calls()).toBe(2);
+        // A change from one project, such as a branch switch, lists its sibling again too.
+        const xy = `${root}/xy`;
+        yield* searchWorkspaceEntries({ cwd: xy, query: "", limit: 10 }).pipe(plugin.provide);
+        yield* workspaceEntries.forgetLocalChanges(x);
+        yield* searchWorkspaceEntries({ cwd: xy, query: "", limit: 10 }).pipe(plugin.provide);
+        expect(plugin.calls()).toBe(4);
+        // Turned off, the plugin's cached list no longer answers.
+        const off = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+          effect.pipe(
+            Effect.provideService(VcsPluginDrivers, {
+              installedMarkers: () => [".kite/HEAD"],
+            } as unknown as VcsPluginDrivers["Service"]),
+            Effect.provideService(VcsDriverRegistry, {
+              detect: () => Effect.succeed(null),
+            } as unknown as VcsDriverRegistry["Service"]),
+          );
+        expect(yield* searchWorkspaceEntries({ cwd: x, query: "", limit: 10 }).pipe(off)).toEqual({
+          entries: [],
+          truncated: false,
+          unavailable: true,
+        });
         expect(create).not.toHaveBeenCalled();
       }),
     );
