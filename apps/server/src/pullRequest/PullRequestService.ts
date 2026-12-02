@@ -256,9 +256,10 @@ export class PullRequestService extends Context.Service<
     ) => Effect.Effect<PullRequestActivity, PullRequestError>;
     /** Emits when the host reports a change; empty where the host has no event feed. */
     readonly changes: (input: PullRequestRef) => Stream.Stream<void>;
-    /** Whether the project's checkout is on a forge T3 reads change requests from. */
-    /** "actions" for a host plugin that can only act on a change request it is given. */
-    /** Atelier fork: a host plugin's forge, which only takes some actions, says which. */
+    /**
+     * Whether the project's checkout is on a forge T3 reads change requests from. Atelier fork:
+     * a host plugin that only acts on a change request it is given lists those actions instead.
+     */
     readonly servesProject: (
       projectId: ProjectId,
     ) => Effect.Effect<boolean | { readonly actions: ReadonlyArray<PullRequestAction> }>;
