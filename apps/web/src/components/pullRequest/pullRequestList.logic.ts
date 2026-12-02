@@ -945,7 +945,10 @@ export function pullRequestHostActions(
 }
 
 export function pullRequestQuickActions(
-  entry: Pick<EnvironmentPullRequestEntry, "state" | "isDraft">,
+  entry: Pick<EnvironmentPullRequestEntry, "state" | "isDraft"> & {
+    /** Atelier fork: false when a host plugin says it would not merge now. */
+    readonly mergeable?: boolean | undefined;
+  },
   hostActions: ReadonlySet<PullRequestAction>,
 ): ReadonlyArray<PullRequestQuickAction> {
   const forState: ReadonlyArray<PullRequestQuickAction> =
@@ -956,7 +959,9 @@ export function pullRequestQuickActions(
         : entry.isDraft
           ? ["close", "ready"]
           : ["close", "merge"];
-  return forState.filter((action) => hostActions.has(action));
+  return forState.filter(
+    (action) => hostActions.has(action) && (action !== "merge" || entry.mergeable !== false),
+  );
 }
 
 export function largestPullRequestReadCount(

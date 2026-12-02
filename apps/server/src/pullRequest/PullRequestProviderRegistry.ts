@@ -1,10 +1,15 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import type { SourceControlProviderKind } from "@t3tools/contracts";
 
 import * as BuiltInDrivers from "../sourceControl/builtInDrivers.ts";
 import type { PullRequestProviderApi } from "@t3tools/source-control-core/server/PullRequestProvider";
+import { HostPluginDrivers } from "../plugins/HostPluginDrivers.ts";
+import type { HostPluginDriverInstance } from "../plugins/ManifestSourceControlDriver.ts";
+import { makePluginPullRequestProvider } from "../plugins/PluginPullRequestProvider.ts";
+import { SourceControlProviderRegistry } from "../sourceControl/SourceControlProviderRegistry.ts";
 
 export class PullRequestProviderRegistry extends Context.Service<
   PullRequestProviderRegistry,
@@ -27,7 +32,38 @@ export function fromProviders(
 /** @public */
 export const make = Effect.gen(function* () {
   const drivers = yield* BuiltInDrivers.SourceControlDrivers;
-  return fromProviders(drivers.flatMap(({ instance }) => instance.pullRequests ?? []));
+  const builtIn = fromProviders(drivers.flatMap(({ instance }) => instance.pullRequests ?? []));
+  const hostPlugins = Option.getOrUndefined(yield* Effect.serviceOption(HostPluginDrivers));
+  const sourceControl = Option.getOrUndefined(
+    yield* Effect.serviceOption(SourceControlProviderRegistry),
+  );
+  if (hostPlugins === undefined || sourceControl === undefined) return builtIn;
+  // Atelier fork: a host plugin whose commands turn on an action serves it here. Plugins come and
+  // go while the server runs, so each lookup asks for the current one.
+  const built = new WeakMap<HostPluginDriverInstance, PullRequestProviderApi>();
+  const pluginProvider = (kind: SourceControlProviderKind) => {
+    const entry = hostPlugins.entries().find((candidate) => candidate.kind === kind);
+    const instance = entry?.instance;
+    if (entry === undefined || instance == null || instance.actions.length === 0) return null;
+    const held = built.get(instance);
+    if (held !== undefined) return held;
+    const provider = makePluginPullRequestProvider({
+      kind,
+      label: entry.data.label,
+      instance,
+      resolveContext: (cwd) =>
+        sourceControl.resolveHandle({ cwd, refresh: true }).pipe(
+          Effect.map((handle) => (handle.provider.kind === kind ? handle.context : null)),
+          Effect.orElseSucceed(() => null),
+        ),
+    });
+    built.set(instance, provider);
+    return provider;
+  };
+  return {
+    get: (kind) => builtIn.get(kind) ?? pluginProvider(kind),
+    kinds: builtIn.kinds,
+  } satisfies PullRequestProviderRegistry["Service"];
 });
 
 export const layer = Layer.effect(PullRequestProviderRegistry, make).pipe(

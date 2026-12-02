@@ -27,6 +27,7 @@ import {
   buildAskAboutPullRequestHandoff,
   buildExplainPullRequestHandoff,
   buildResolveConflictsPrompt,
+  resolvePluginPullRequestAction,
   resolveThreadPanelPullRequestAction,
   buildPullRequestCommentContext,
   buildFixFindingHandoff,
@@ -1793,6 +1794,29 @@ describe("the compact row's single action slot", () => {
     ).toBeNull();
     expect(resolveThreadPanelPullRequestAction(openDetail({ state: "merged" }))).toBeNull();
     expect(resolveThreadPanelPullRequestAction(null)).toBeNull();
+  });
+
+  it("offers a host plugin's merge only once its host says it would merge now", () => {
+    const both = new Set(["ready", "merge"] as const);
+    const link = { state: "open", isDraft: false, mergeability: "mergeable" } as const;
+    expect(resolvePluginPullRequestAction(link, both, ["squash"])).toBe("merge");
+    expect(resolvePluginPullRequestAction({ ...link, isDraft: true }, both, ["squash"])).toBe(
+      "ready",
+    );
+    for (const mergeability of ["unknown", undefined] as const)
+      expect(
+        resolvePluginPullRequestAction({ ...link, mergeability }, both, ["squash"]),
+      ).toBeNull();
+    // Each action needs its command; a merge also needs a method.
+    expect(resolvePluginPullRequestAction(link, new Set(["ready"]), ["squash"])).toBeNull();
+    expect(resolvePluginPullRequestAction(link, both, [])).toBeNull();
+    expect(
+      resolvePluginPullRequestAction({ ...link, isDraft: true }, new Set(["merge"]), ["squash"]),
+    ).toBeNull();
+    expect(
+      resolvePluginPullRequestAction({ ...link, state: "merged" }, both, ["squash"]),
+    ).toBeNull();
+    expect(resolvePluginPullRequestAction(null, both, ["squash"])).toBeNull();
   });
 });
 

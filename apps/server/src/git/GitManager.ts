@@ -125,6 +125,9 @@ export type GitBranchPullRequest = NonNullable<VcsStatusResult["pr"]> & {
   readonly headSha?: string | null;
   /** Atelier fork: what a host plugin's lookup says the change request changes. */
   readonly changes?: ChangeRequestChanges | undefined;
+  /** Atelier fork: whether a host plugin says it would merge now, and why not. */
+  readonly mergeable?: boolean | undefined;
+  readonly mergeBlockedReason?: string | undefined;
 };
 
 /**
@@ -359,10 +362,15 @@ interface PullRequestInfo extends OpenPrInfo, PullRequestHeadRemoteInfo {
   headSha?: string | undefined;
   /** Atelier fork: what a host plugin's lookup says it changes. */
   changes?: ChangeRequestChanges | undefined;
+  /** Atelier fork: whether a host plugin says it would merge now, and why not. */
+  mergeable?: boolean | undefined;
+  mergeBlockedReason?: string | undefined;
 }
 
 interface NotedPullRequestState extends Pick<PullRequestInfo, "url" | "number" | "state"> {
   readonly isDraft?: boolean | undefined;
+  readonly mergeable?: boolean | undefined;
+  readonly mergeBlockedReason?: string | undefined;
 }
 
 const pullRequestUpdatedAtDescOrder: Order.Order<PullRequestInfo> = Order.mapInput(
@@ -604,6 +612,10 @@ function toPullRequestInfo(summary: ChangeRequest): PullRequestInfo {
       ? { headRepositoryOwnerLogin: summary.headRepositoryOwnerLogin }
       : {}),
     ...(summary.changes !== undefined ? { changes: summary.changes } : {}),
+    ...(summary.mergeable !== undefined ? { mergeable: summary.mergeable } : {}),
+    ...(summary.mergeBlockedReason !== undefined
+      ? { mergeBlockedReason: summary.mergeBlockedReason }
+      : {}),
   };
 }
 
@@ -1555,9 +1567,16 @@ export const make = Effect.gen(function* () {
     return prLookupFailureTtl(streak);
   };
   const pullRequestStateChanges = yield* PubSub.sliding<ThreadPullRequestKey>(64);
+  // Atelier fork: a host plugin's mergeability is noted too, so a row offers Merge once a
+  // status read sees it, without waiting for the next sweep.
   const lookupStates = new Map<
     string,
-    { readonly state: PullRequestInfo["state"]; readonly isDraft: boolean }
+    {
+      readonly state: PullRequestInfo["state"];
+      readonly isDraft: boolean;
+      readonly mergeable: boolean | undefined;
+      readonly mergeBlockedReason: string | undefined;
+    }
   >();
   const noteLookupState = (pr: NotedPullRequestState) =>
     Effect.suspend(() => {
@@ -1571,9 +1590,16 @@ export const make = Effect.gen(function* () {
         const oldest = lookupStates.keys().next().value;
         if (oldest !== undefined) lookupStates.delete(oldest);
       }
-      lookupStates.set(id, { state: pr.state, isDraft: pr.isDraft === true });
+      lookupStates.set(id, {
+        state: pr.state,
+        isDraft: pr.isDraft === true,
+        mergeable: pr.mergeable,
+        mergeBlockedReason: pr.mergeBlockedReason,
+      });
       return (previous?.state ?? "open") === pr.state &&
-        (previous?.isDraft === true) === (pr.isDraft === true)
+        (previous?.isDraft === true) === (pr.isDraft === true) &&
+        previous?.mergeable === pr.mergeable &&
+        previous?.mergeBlockedReason === pr.mergeBlockedReason
         ? Effect.void
         : PubSub.publish(pullRequestStateChanges, key);
     });
@@ -3513,6 +3539,10 @@ export const make = Effect.gen(function* () {
       mergedAt: latest.mergedAt ?? null,
       headSha: latest.headSha ?? null,
       ...(latest.changes !== undefined ? { changes: latest.changes } : {}),
+      ...(latest.mergeable !== undefined ? { mergeable: latest.mergeable } : {}),
+      ...(latest.mergeBlockedReason !== undefined
+        ? { mergeBlockedReason: latest.mergeBlockedReason }
+        : {}),
       // Hosting CLIs may target upstream; the PR URL identifies its actual repository.
       repositoryKey: pullRequestRepositoryKey(latest.url),
     };
