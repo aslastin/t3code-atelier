@@ -43,8 +43,8 @@ appears in the app version as `+atelier.<N>`.
    branches, commits, push and pull, worktrees, and each turn's diff and rollback. In its
    repositories, file search covers the files the working copy and its branch changed, so a large
    or mounted checkout is never read in full. A host plugin adds a pull request host: create a
-   pull request, see when a branch's one merged, mark it ready or merge it from the thread, and
-   open it in the browser.
+   pull request, or have the agent open one, see when a branch's one merged, mark it ready or
+   merge it from the thread, and open it in the browser.
 9. **[Diff panel views for VCS plugins](./docs/user/vcs-plugins.md#operations).** A plugin
    that declares the commands gets the diff panel's Uncommitted, Changes (against a base you pick)
    and Commits views, and the unchanged lines around a change expand as with Git.

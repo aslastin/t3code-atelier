@@ -667,8 +667,29 @@ const ListPullRequestsTool = Tool.make("pull_request_list", {
   .annotate(Tool.OpenWorld, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForge);
 
+export const PullRequestAuthoringHintResult = Schema.Struct({
+  host: Schema.String,
+  hint: Schema.String,
+});
+export type PullRequestAuthoringHintResult = typeof PullRequestAuthoringHintResult.Type;
+
+// Atelier fork: a host plugin's `body.authoringHint`, read only when a PR is being written.
+const PullRequestAuthoringHintTool = Tool.make("pull_request_authoring_hint", {
+  description: "Read how this thread's host wants a PR body written.",
+  success: PullRequestAuthoringHintResult,
+  failure: PullRequestToolError,
+  dependencies: [...dependencies, GitManager.GitManager],
+})
+  .annotate(Tool.Title, "Read pull request authoring hint")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutAuthoringHint);
+
 const CreatePullRequestTool = Tool.make("pull_request_create", {
-  description: "Push this thread's branch, then open its PR and link it, or return its open PR.",
+  description:
+    "Push this thread's branch, then open its PR and link it, or return its open PR. If pull_request_authoring_hint is available, read it before writing the body.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     title: TrimmedNonEmptyString,
@@ -685,7 +706,7 @@ const CreatePullRequestTool = Tool.make("pull_request_create", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForge);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForgeCreate);
 
 const UpdateNames = Schema.Array(TrimmedNonEmptyString).check(
   Schema.isMinLength(1),
@@ -877,6 +898,7 @@ export const PullRequestsToolkit = Toolkit.make(
   ReadPullRequestGuideTool,
   ReadPullRequestTool,
   ListPullRequestsTool,
+  PullRequestAuthoringHintTool,
   CreatePullRequestTool,
   UpdatePullRequestTool,
   RespondToPullRequestTool,

@@ -19,6 +19,7 @@ import type {
   GitManagerServiceError,
   VcsStatusInput,
   VcsBranchStatus,
+  VcsDriverKind,
   VcsStatusLocalResult,
   VcsStatusRemoteResult,
   VcsStatusResult,
@@ -243,6 +244,24 @@ export class VcsStatusBroadcaster extends Context.Service<
   }
 >()("t3/vcs/VcsStatusBroadcaster") {}
 
+interface BranchState {
+  readonly refName: string | null;
+  readonly isRepo: boolean;
+  readonly kind: VcsDriverKind | null;
+}
+
+const sameBranchState = (left: BranchState, right: BranchState) =>
+  left.refName === right.refName && left.isRepo === right.isRepo && left.kind === right.kind;
+
+const localBranchState = (local: VcsStatusLocalResult): BranchState => ({
+  refName: local.refName,
+  isRepo: local.isRepo,
+  kind: local.capabilities?.kind ?? null,
+});
+
+const toBranchStatus = ({ refName, isRepo, kind }: BranchState): VcsBranchStatus =>
+  kind === null ? { refName, isRepo } : { refName, isRepo, kind };
+
 function fingerprintStatusPart(status: unknown): string {
   return JSON.stringify(status);
 }
@@ -266,12 +285,7 @@ export const make = Effect.gen(function* () {
     (pubsub) => PubSub.shutdown(pubsub),
   );
   const branchChangesPubSub = yield* Effect.acquireRelease(
-    PubSub.unbounded<{
-      readonly cwd: string;
-      readonly refName: string | null;
-      readonly isRepo: boolean;
-      readonly revision: number;
-    }>(),
+    PubSub.unbounded<BranchState & { readonly cwd: string; readonly revision: number }>(),
     (pubsub) => PubSub.shutdown(pubsub),
   );
   const broadcasterScope = yield* Effect.acquireRelease(Scope.make(), (scope) =>
@@ -280,30 +294,25 @@ export const make = Effect.gen(function* () {
   const detailedSubscribers = new Map<string, number>();
   const branches = new Map<
     string,
-    {
-      readonly refName: string | null;
-      readonly isRepo: boolean;
-      readonly revision: number;
-      readonly observation: number;
-    }
+    BranchState & { readonly revision: number; readonly observation: number }
   >();
   let branchRevision = 0;
   // A slow detailed read must not replace a newer HEAD-only observation.
   let branchObservation = 0;
   const publishBranch = Effect.fn("VcsStatusBroadcaster.publishBranch")(function* (
     cwd: string,
-    { refName, isRepo }: { readonly refName: string | null; readonly isRepo: boolean },
+    branch: BranchState,
     observation: number,
   ) {
     const previous = branches.get(cwd);
     if (previous && previous.observation > observation) return;
-    if (previous?.refName === refName && previous.isRepo === isRepo) {
+    if (previous && sameBranchState(previous, branch)) {
       branches.set(cwd, { ...previous, observation });
       return;
     }
     const revision = ++branchRevision;
-    branches.set(cwd, { refName, isRepo, revision, observation });
-    yield* PubSub.publish(branchChangesPubSub, { cwd, refName, isRepo, revision });
+    branches.set(cwd, { ...branch, revision, observation });
+    yield* PubSub.publish(branchChangesPubSub, { ...branch, cwd, revision });
   });
   const localRefreshLocks = yield* KeyedLock.make<string>();
   const cacheRef = yield* Ref.make(new Map<string, CachedVcsStatus>());
@@ -428,7 +437,7 @@ export const make = Effect.gen(function* () {
           retainCachedStatus(cache, cwd, { local: nextLocal, remote }),
         ] as const;
       });
-      yield* publishBranch(cwd, local, observation);
+      yield* publishBranch(cwd, localBranchState(local), observation);
       if (options?.publish && remoteCleared) {
         yield* PubSub.publish(changesPubSub, {
           cwd,
@@ -477,7 +486,16 @@ export const make = Effect.gen(function* () {
     function* (cwd: string) {
       const cached = yield* getCachedStatus(cwd);
       if (cached?.local) {
-        if (cached.local.includesBranchChanges || !wantsBranchChanges(cwd)) {
+        // Atelier fork: a removed folder, a plain one and a detached checkout share a null branch;
+        // such a status stays cached only while its folder is still gone, or still there.
+        const folderStillAsCached =
+          cached.local.value.refName !== null ||
+          (cached.local.value.nonRepositoryReason === "folderMissing") ===
+            !(yield* fs.exists(cwd).pipe(Effect.orElseSucceed(() => true)));
+        if (
+          folderStillAsCached &&
+          (cached.local.includesBranchChanges || !wantsBranchChanges(cwd))
+        ) {
           const branch = yield* workflow.currentBranch(cwd);
           if (branch === cached.local.value.refName) return cached.local.value;
         }
@@ -999,10 +1017,14 @@ export const make = Effect.gen(function* () {
 
   const readHeadBranch = Effect.fn("VcsStatusBroadcaster.readHeadBranch")(function* (cwd: string) {
     const observation = ++branchObservation;
-    const refName = yield* workflow.currentBranch(cwd);
-    // A null branch is a detached HEAD or a checkout that is gone, such as a removed worktree.
-    const isRepo = refName !== null || (yield* workflow.repositoryRoot(cwd)) !== null;
-    return { observation, refName, isRepo };
+    // Null is a folder outside any repository, such as a removed worktree.
+    const head = yield* workflow.headRef(cwd);
+    const branch: BranchState = {
+      refName: head?.refName ?? null,
+      isRepo: head !== null,
+      kind: head?.kind ?? null,
+    };
+    return { observation, branch };
   });
 
   // Keep cache invalidation serialized with detailed reads and refreshes.
@@ -1013,11 +1035,9 @@ export const make = Effect.gen(function* () {
         Effect.gen(function* () {
           if (detailedSubscribers.has(cwd)) {
             const local = yield* getOrLoadLocalStatusUnlocked(cwd);
-            return (
-              branches.get(cwd) ?? { refName: local.refName, isRepo: local.isRepo, revision: 0 }
-            );
+            return branches.get(cwd) ?? { ...localBranchState(local), revision: 0 };
           }
-          const { observation, refName, isRepo } = yield* readHeadBranch(cwd);
+          const { observation, branch } = yield* readHeadBranch(cwd);
           // HEAD cannot certify working-tree totals, even when it has not moved.
           localRefreshResults.delete(cwd);
           yield* workflow.invalidateLocalStatus(cwd);
@@ -1027,12 +1047,10 @@ export const make = Effect.gen(function* () {
           });
           if (detailedSubscribers.has(cwd)) {
             const local = yield* loadLocalStatus(cwd, { publish: true });
-            return (
-              branches.get(cwd) ?? { refName: local.refName, isRepo: local.isRepo, revision: 0 }
-            );
+            return branches.get(cwd) ?? { ...localBranchState(local), revision: 0 };
           }
-          yield* publishBranch(cwd, { refName, isRepo }, observation);
-          return branches.get(cwd) ?? { refName, isRepo, revision: 0 };
+          yield* publishBranch(cwd, branch, observation);
+          return branches.get(cwd) ?? { ...branch, revision: 0 };
         }),
       ),
   );
@@ -1043,8 +1061,8 @@ export const make = Effect.gen(function* () {
     cwd: string,
   ) {
     if (!detailedSubscribers.has(cwd)) return yield* refreshBranchStatusCore(cwd);
-    const { observation, refName, isRepo } = yield* readHeadBranch(cwd);
-    yield* publishBranch(cwd, { refName, isRepo }, observation);
+    const { observation, branch } = yield* readHeadBranch(cwd);
+    yield* publishBranch(cwd, branch, observation);
   });
 
   const reconcileCheckedOutRef = Effect.fn("VcsStatusBroadcaster.reconcileCheckedOutRef")(
@@ -1206,11 +1224,10 @@ export const make = Effect.gen(function* () {
   )(function* (input) {
     const cwd = yield* withFileSystem(normalizeCwd(input.cwd));
     if (!detailedSubscribers.has(cwd)) {
-      const { refName, isRepo } = yield* refreshBranchStatusCore(cwd);
-      return { refName, isRepo };
+      return toBranchStatus(yield* refreshBranchStatusCore(cwd));
     }
-    const { observation, refName, isRepo } = yield* readHeadBranch(cwd);
-    yield* publishBranch(cwd, { refName, isRepo }, observation);
+    const { observation, branch } = yield* readHeadBranch(cwd);
+    yield* publishBranch(cwd, branch, observation);
     yield* refreshBranchStatusCore(cwd).pipe(
       Effect.catchCause((cause) =>
         Effect.logWarning("VCS branch refresh failed", {
@@ -1220,7 +1237,7 @@ export const make = Effect.gen(function* () {
       ),
       Effect.forkIn(broadcasterScope),
     );
-    return { refName, isRepo };
+    return toBranchStatus(branch);
   });
 
   const streamBranchStatus: VcsStatusBroadcaster["Service"]["streamBranchStatus"] = (input) =>
@@ -1231,16 +1248,11 @@ export const make = Effect.gen(function* () {
         yield* Effect.acquireRelease(retainHeadWatcher(cwd), () => releaseHeadWatcher(cwd));
         const branch = yield* refreshBranchStatusCore(cwd);
         return Stream.concat(
-          Stream.make({ refName: branch.refName, isRepo: branch.isRepo }),
+          Stream.make(branch),
           Stream.fromSubscription(subscription).pipe(
             Stream.filter((event) => event.cwd === cwd && event.revision > branch.revision),
-            Stream.map(({ refName, isRepo }) => ({ refName, isRepo })),
           ),
-        ).pipe(
-          Stream.changesWith(
-            (left, right) => left.refName === right.refName && left.isRepo === right.isRepo,
-          ),
-        );
+        ).pipe(Stream.changesWith(sameBranchState), Stream.map(toBranchStatus));
       }),
     );
 

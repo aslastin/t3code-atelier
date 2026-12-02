@@ -16,8 +16,18 @@ export class PullRequestProviderRegistry extends Context.Service<
   {
     readonly get: (kind: SourceControlProviderKind) => PullRequestProviderApi | null;
     readonly kinds: ReadonlyArray<SourceControlProviderKind>;
+    /**
+     * Atelier fork: whether the host plugin of that kind opens change requests, and gives a hint
+     * for writing their bodies. Undefined for a host T3 Code ships.
+     */
+    readonly hostPluginCreates?: (kind: SourceControlProviderKind) => HostPluginCreates | undefined;
   }
 >()("t3/pullRequest/PullRequestProviderRegistry") {}
+
+export interface HostPluginCreates {
+  readonly creates: boolean;
+  readonly authoringHint: boolean;
+}
 
 export function fromProviders(
   providers: ReadonlyArray<PullRequestProviderApi>,
@@ -63,6 +73,12 @@ export const make = Effect.gen(function* () {
   return {
     get: (kind) => builtIn.get(kind) ?? pluginProvider(kind),
     kinds: builtIn.kinds,
+    hostPluginCreates: (kind) => {
+      const entry = hostPlugins.entries().find((candidate) => candidate.kind === kind);
+      if (entry === undefined) return undefined;
+      const creates = entry.instance !== null && entry.commands.includes("createChangeRequest");
+      return { creates, authoringHint: creates && entry.authoringHint !== null };
+    },
   } satisfies PullRequestProviderRegistry["Service"];
 });
 
