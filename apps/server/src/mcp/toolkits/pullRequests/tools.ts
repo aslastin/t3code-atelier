@@ -689,7 +689,7 @@ const PullRequestAuthoringHintTool = Tool.make("pull_request_authoring_hint", {
 
 const CreatePullRequestTool = Tool.make("pull_request_create", {
   description:
-    "Push this thread's branch, then open its PR and link it, or return its open PR. When pull_request_authoring_hint is listed, read it before writing the body.",
+    "Push this thread's branch, then open its PR and link it, or return its open PR. If pull_request_authoring_hint is available, read it before writing the body.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     title: TrimmedNonEmptyString,

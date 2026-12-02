@@ -422,7 +422,9 @@ such as `github`, or another installed plugin's.
 `createChangeRequest` and `findByBranch` run in the thread's worktree, or in the project folder
 when the thread has none, and `findByNumber` runs in the project folder. With
 `createChangeRequest`, agents open the thread's pull request with `pull_request_create`, as on a
-built-in host, a draft too when the command takes `{draft}`. All three are optional: without
+built-in host, a draft too when the command takes `{draft}`. Optionally, when the branch already
+has an open pull request, `createChangeRequest` can print that one's `number` and `url` instead of
+failing: T3 Code then returns it and links it to the thread. All three are optional: without
 `createChangeRequest` the
 host only finds pull requests, and without `findByBranch` T3 Code does not find a branch's pull
 request: one you link is followed only through `findByNumber`. A `title` longer than 512 characters is cut. `{remoteBranch}` is the branch's name on the remote for Git, and the
