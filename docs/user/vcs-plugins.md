@@ -399,7 +399,8 @@ such as `github`, or another installed plugin's.
   request"; any other name reads as "pull request" there.
 - `body.authoringHint` names a Markdown file in the plugin folder, at most 16 KB, that says how
   to write in the host's format. T3 Code gives it to the model that writes a pull request's
-  title and body, next to the repository's own template. T3 Code knows no place to read a
+  title and body, next to the repository's own template, and agents read it before writing
+  one with `pull_request_create`. T3 Code knows no place to read a
   pull request template from for a plugin host, so describe the expected shape in the hint.
 - `merge.methods` lists the methods `mergeChangeRequest` takes, from `merge`, `squash`, `rebase`
   and `fast-forward`. In the app, **Merge** uses **Default merge method** when the host takes
@@ -419,8 +420,10 @@ such as `github`, or another installed plugin's.
 | `mergeChangeRequest`  | `{number}`, `{method}`, `{headSha}`?                           | Nothing. Merges with one of `merge.methods`, or has the host merge it once it can. Needs `merge` and `findByNumber`.                                                                                                      |
 
 `createChangeRequest` and `findByBranch` run in the thread's worktree, or in the project folder
-when the thread has none, and `findByNumber` runs in the project folder. All three are optional:
-without `createChangeRequest` the
+when the thread has none, and `findByNumber` runs in the project folder. With
+`createChangeRequest`, agents open the thread's pull request with `pull_request_create`, as on a
+built-in host, a draft too when the command takes `{draft}`. All three are optional: without
+`createChangeRequest` the
 host only finds pull requests, and without `findByBranch` T3 Code does not find a branch's pull
 request: one you link is followed only through `findByNumber`. A `title` longer than 512 characters is cut. `{remoteBranch}` is the branch's name on the remote for Git, and the
 branch name T3 Code knows for a VCS plugin: map it in your script if the remote names it

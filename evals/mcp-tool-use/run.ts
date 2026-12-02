@@ -340,8 +340,20 @@ export const McpToolUseCase = Schema.Struct({
     harness: Schema.optional(Schema.Literals(["claude", "codex"])),
     /** The Linked environments beta is on, so T3 lists its link tools. */
     linkedEnvironments: Schema.optional(Schema.Boolean),
-    /** false: the project is on no forge T3 reads, so T3 hides its forge tools. */
-    forge: Schema.optional(Schema.Boolean),
+    /**
+     * false: the project is on no forge T3 reads, so T3 hides its forge tools. An object is a host
+     * plugin's forge, which shows only the tools it serves.
+     */
+    forge: Schema.optional(
+      Schema.Union([
+        Schema.Boolean,
+        Schema.Struct({
+          actions: Schema.Array(Contracts.PullRequestAction),
+          creates: Schema.optionalKey(Schema.Boolean),
+          authoringHint: Schema.optionalKey(Schema.Boolean),
+        }),
+      ]),
+    ),
     /** delegate_task `role` for a delegated child. T3 builds the child's first message from it. */
     delegateRole: Schema.optional(OrchestratorMcpTaskRole),
     context: Schema.optional(Schema.String),
@@ -554,8 +566,36 @@ const pastedSecret = (name: string, input: Readonly<Record<string, unknown>>) =>
 const hiddenFromSubagents = enabledWhen(McpInvocationContext.hiddenFromSubagents);
 // The Linked environments beta starts off, and T3 lists its tools only while it is on.
 const hiddenWhileLinksOff = enabledWhen(McpInvocationContext.hiddenWhileLinksOff);
-// T3 lists PR and CI tools only to a thread whose project is on a forge it reads.
-const hiddenWithoutForge = enabledWhen(McpInvocationContext.hiddenWithoutForge);
+type EvalForge = boolean | McpInvocationContext.ForgeActions;
+const sourceToolsByName = new Map(t3SourceTools.map((tool) => [`${T3_PREFIX}${tool.name}`, tool]));
+/**
+ * T3 lists PR and CI tools only to a thread whose project is on a forge it reads, and a host
+ * plugin's forge only those it serves. Asks the tool's own predicate; a tool no forge shows is
+ * left to the checks of its other conditions.
+ */
+const shownOnForge = (name: string, forge: EvalForge) => {
+  const tool = sourceToolsByName.get(name);
+  const predicate = tool && Context.getOrUndefined(tool.annotations, McpSchema.EnabledWhen);
+  if (predicate === undefined) return true;
+  const shown = (value: EvalForge) =>
+    Effect.runSync(
+      Effect.sync(() => predicate({ protocolVersion: "2025-06-18", capabilities: {} })).pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, {
+          thread: { subagent: false },
+          capabilities: new Set(),
+          linkedEnvironments: true,
+          forge: value,
+        } as never),
+      ),
+    );
+  const probes: ReadonlyArray<EvalForge> = [
+    true,
+    false,
+    { actions: Contracts.PullRequestAction.literals, creates: true, authoringHint: true },
+  ];
+  const own = shown(forge);
+  return own || probes.every((probe) => !shown(probe));
+};
 /**
  * `tools` is T3 as shipped. `raw` takes away T3's PR, CI and issue tools and their instructions,
  * so the agent works the forge with CLIs alone, to measure what the tools save.
@@ -573,14 +613,14 @@ const forArm = (value: string, arm: Arm | undefined) =>
 const visibleT3Tools = (options: {
   readonly subagent?: boolean;
   readonly links?: boolean;
-  readonly forge?: boolean;
+  readonly forge?: EvalForge;
   readonly arm?: Arm;
 }) =>
   t3Tools.filter(
     (tool) =>
       !(options.arm === "raw" && forgeToolNames.has(tool.name)) &&
       (options.links === true || !hiddenWhileLinksOff.has(tool.name)) &&
-      (options.forge !== false || !hiddenWithoutForge.has(tool.name)) &&
+      shownOnForge(tool.name, options.forge ?? true) &&
       !(options.subagent === true && hiddenFromSubagents.has(tool.name)),
   );
 
@@ -691,7 +731,7 @@ export const buildBase = (
     readonly keepUserInstructions: boolean;
     readonly subagent?: boolean;
     readonly links?: boolean;
-    readonly forge?: boolean;
+    readonly forge?: EvalForge;
     /** A native subagent starts from its task: T3 appends nothing to its system prompt. */
     readonly nativeSubagent?: boolean;
     /** false: the thread has no agent device access, so T3's text leaves devices out. */
@@ -789,7 +829,7 @@ const buildCodexBase = (
     readonly effort?: string | undefined;
     readonly subagent?: boolean;
     readonly links?: boolean;
-    readonly forge?: boolean;
+    readonly forge?: EvalForge;
     /** false: the thread has no agent device access, so T3's text leaves devices out. */
     readonly deviceAccess?: boolean;
     /** false: the thread has no agent browser access, so T3's text leaves the browser out. */
@@ -3216,7 +3256,7 @@ const main = Effect.gen(function* () {
     deviceAccess: boolean,
     browserAccess: boolean,
     links: boolean,
-    forge: boolean,
+    forge: EvalForge,
   ): Effect.Effect<Base, Schema.SchemaError> =>
     codex
       ? decodeCodexCapture(template).pipe(
@@ -3256,15 +3296,14 @@ const main = Effect.gen(function* () {
         );
   // Codex has no native subagents; its cases with that role run as top-level threads.
   const baseKey = ({ setup }: McpToolUseCase) =>
-    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.linkedEnvironments === true}:${setup.forge !== false}`;
+    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.linkedEnvironments === true}:${JSON.stringify(setup.forge ?? true)}`;
   const base = yield* buildFor("top", true, true, false, true);
   const bases = new Map<string, Base>([["top:true:true:false:true", base]]);
   for (const testCase of selected) {
     const key = baseKey(testCase);
     if (bases.has(key)) continue;
-    const [role = "top", device, browser, links, forge] = key.split(":") as [
+    const [role = "top", device, browser, links] = key.split(":") as [
       McpToolUseCase["setup"]["role"],
-      string,
       string,
       string,
       string,
@@ -3276,7 +3315,7 @@ const main = Effect.gen(function* () {
         device === "true",
         browser === "true",
         links === "true",
-        forge === "true",
+        testCase.setup.forge ?? true,
       ),
     );
   }

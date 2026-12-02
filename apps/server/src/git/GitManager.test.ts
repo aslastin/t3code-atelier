@@ -5290,6 +5290,10 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       const generated = generatedInputs[0]!;
       // A host plugin's writing guidance goes with the repository's template.
       expect.soft(generated.changeRequestAuthoringHint).toBe("Write notes as {% note %}.");
+      // An agent reads the same guidance before writing a body itself.
+      expect
+        .soft(yield* manager.pullRequestAuthoringHint({ cwd: worktreePath }))
+        .toEqual({ host: "Host", hint: "Write notes as {% note %}." });
       expect.soft(generated.commitSummary).toContain("Feature commit");
       expect.soft(generated.commitSummary).not.toContain("Upstream release commit");
       expect.soft(generated.commitSummary).not.toContain("Fork release commit");

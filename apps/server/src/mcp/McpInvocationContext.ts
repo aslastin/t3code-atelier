@@ -160,7 +160,7 @@ export interface McpInvocationScope {
   readonly origin?: string | undefined;
   /**
    * False when the calling thread's project is on no forge T3 reads; `/mcp` reads it per request.
-   * Atelier fork: a host plugin's forge reads a change request and takes only these actions.
+   * Atelier fork: a host plugin's forge serves only what `ForgeActions` lists.
    */
   readonly forge?: boolean | ForgeActions;
 }
@@ -235,13 +235,33 @@ export const hiddenWithoutForge = (): boolean => {
   return forge === undefined || forge === true;
 };
 
-/** Atelier fork: a host plugin's forge, which reads a change request and takes `actions`. */
+/**
+ * Atelier fork: a host plugin's forge. It reads a change request when it takes `actions`, and
+ * opens one when it `creates`.
+ */
 export interface ForgeActions {
   readonly actions: ReadonlyArray<PullRequestAction>;
+  readonly creates?: boolean;
+  readonly authoringHint?: boolean;
 }
 
 /** `hiddenWithoutForge` for reading a change request, which a host plugin's forge serves too. */
-export const hiddenWithoutForgeRead = (): boolean => currentForge() !== false;
+export const hiddenWithoutForgeRead = (): boolean => {
+  const forge = currentForge();
+  return forge !== false && (typeof forge !== "object" || forge.actions.length > 0);
+};
+
+/** `hiddenWithoutForge` for opening a change request, which a host plugin's forge may serve. */
+export const hiddenWithoutForgeCreate = (): boolean => {
+  const forge = currentForge();
+  return forge === undefined || forge === true || (forge !== false && forge.creates === true);
+};
+
+/** Shown only on a host plugin's forge that creates and has a hint for writing bodies. */
+export const hiddenWithoutAuthoringHint = (): boolean => {
+  const forge = currentForge();
+  return typeof forge === "object" && forge.creates === true && forge.authoringHint === true;
+};
 
 /** `hiddenWithoutForge` for a tool a host plugin's forge serves when it takes `action`. */
 export const hiddenWithoutForgeAction = (action: PullRequestAction) => (): boolean => {
