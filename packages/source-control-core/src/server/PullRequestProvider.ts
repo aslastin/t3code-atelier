@@ -386,6 +386,11 @@ export interface PullRequestProviderApi {
   /** Concurrent summary reads share requests, so callers may keep many in flight. */
   readonly batchesReads?: boolean;
   /**
+   * Atelier fork: a host plugin's provider, which reads one change request and runs actions but
+   * cannot list them or show one in the app yet. Pages and agents leave its host out of the rest.
+   */
+  readonly actionsOnly?: boolean;
+  /**
    * Absent means every host detected as this kind is read. A host it refuses is listed as one that
    * cannot be browsed here, and nothing is sent for it.
    */

@@ -43,7 +43,7 @@ appears in the app version as `+atelier.<N>`.
    branches, commits, push and pull, worktrees, and each turn's diff and rollback. File search
    stays off in its repositories and in folders with a mount below, so a large or mounted checkout
    is never read in full. A host plugin adds a pull request host: create a pull request, see when
-   a branch's one merged, and open it in the browser.
+   a branch's one merged, mark it ready or merge it from the thread, and open it in the browser.
 9. **[Diff panel views for VCS plugins](./docs/user/vcs-plugins.md#operations).** A plugin
    that declares the commands gets the diff panel's Uncommitted, Changes (against a base you pick)
    and Commits views, and the unchanged lines around a change expand as with Git.
@@ -53,7 +53,7 @@ appears in the app version as `+atelier.<N>`.
 11. **[Remote branches for VCS plugins](./docs/user/vcs-plugins.md#operations).** A plugin with
     `fetchRemote` keeps its remote branches current in the background, on the Git fetch interval.
     One with `fetchRefs` adds **Fetch branches starting with "…"** to the ref pickers, so a branch
-    the checkout never fetched can still be picked as a base. One with `refForget` then forgets the
+    the checkout never fetched can still be picked as a base. One with `forgetRefs` then forgets the
     branches such a fetch brought that nobody picked.
 12. **Readable long branch names.** Ref pickers start each name with its path and cut the end of
     its folder first, so the last segment stays whole. A search underlines its match, keeps the

@@ -43,6 +43,7 @@ import {
   CloudDownloadIcon,
   CloudUploadIcon,
   FileDiffIcon,
+  FolderXIcon,
   GitBranchPlusIcon,
   GitCommitIcon,
   InfoIcon,
@@ -129,6 +130,7 @@ import {
   THREAD_DETAILS_PANEL_CHEVRON_CLASS,
   THREAD_DETAILS_PANEL_ICON_CLASS,
   THREAD_DETAILS_PANEL_LABEL_CLASS,
+  THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
   THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,
   THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS,
 } from "./chat/threadDetailsPanelStyles";
@@ -1090,6 +1092,7 @@ function CheckoutGitActionsControl({
   const SourceControlIcon = sourceControlPresentation.Icon;
   const MenuSourceControlIcon = menuSourceControlIcon(sourceControlPresentation);
   const isRepo = gitStatus?.isRepo ?? true;
+  const nonRepositoryReason = gitStatus?.nonRepositoryReason;
   const hasPrimaryRemote = gitStatus?.hasPrimaryRemote ?? false;
   const gitStatusForActions = gitStatus;
   const ignoreWhitespaceSetting = useClientSettings((settings) => settings.diffIgnoreWhitespace);
@@ -1128,7 +1131,7 @@ function CheckoutGitActionsControl({
   // A plugin whose commit takes no file list commits every change: no file is left out.
   const offersPartialCommit = vcsAllows(gitStatusForActions, "partialCommit");
   // A plugin with Uncommitted only: its status may carry no line counts, so the view gives them.
-  const changesSourceKind = vcsAllows(gitStatusForActions, "branchDiff")
+  const changesSourceKind = vcsAllows(gitStatusForActions, "diffBranch")
     ? "branch-range"
     : vcsAllows(gitStatusForActions, "workingTreeDiff")
       ? "working-tree"
@@ -1633,7 +1636,20 @@ function CheckoutGitActionsControl({
 
   return (
     <>
-      {!showActions ? null : !isRepo ? (
+      {!showActions ? null : nonRepositoryReason === "folderMissing" ? (
+        <p
+          className={cn(
+            "flex items-center",
+            THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
+            "text-muted-foreground",
+          )}
+        >
+          <FolderXIcon className="size-3.5 shrink-0" aria-hidden />
+          <span className={cn("ml-0.5", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
+            <T>This folder no longer exists</T>
+          </span>
+        </p>
+      ) : nonRepositoryReason === "pluginCheckout" ? null : !isRepo ? (
         <ThreadDetailsControl
           size="xs"
           variant="ghost"

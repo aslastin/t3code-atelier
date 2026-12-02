@@ -870,6 +870,7 @@ export function ThreadRelationshipsPanel(props: {
     const relationshipTooltip = agent ? (
       <SubagentTooltipContent
         title={threadTitle}
+        environmentId={props.environmentId}
         model={agent.model}
         providerInstanceId={agent.providerInstanceId}
         origin={agent.origin}

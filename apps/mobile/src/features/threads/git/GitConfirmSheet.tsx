@@ -54,7 +54,7 @@ export function GitConfirmSheet(props: GitConfirmSheetProps) {
         })
       : null,
   );
-  // A VCS plugin without branchCreate cannot move the change to a new branch.
+  // A VCS plugin without createBranch cannot move the change to a new branch.
   const { selectedThreadCwd } = useSelectedThreadWorktree();
   const statusCwd = repository?.cwd ?? selectedThreadCwd;
   const vcsStatus = useEnvironmentQuery(

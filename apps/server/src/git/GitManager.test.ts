@@ -1177,6 +1177,16 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         providerScenario: {
           prListSequence: [
             ...drafts.map((isDraft) => [{ ...pullRequest, isDraft }]),
+            // A host plugin's lookup also says whether it would merge now, and why not.
+            [
+              {
+                ...pullRequest,
+                isDraft: true,
+                mergeable: false,
+                mergeBlockedReason: "Needs a ship",
+              },
+            ],
+            [{ ...pullRequest, isDraft: true, mergeable: true }],
             [
               {
                 ...pullRequest,
@@ -1196,6 +1206,12 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         );
         expect(pr?.isDraft === true).toBe(isDraft);
       }
+      for (let read = 0; read < 2; read++) {
+        yield* manager.branchPullRequest(
+          { cwd: repoDir, branch: "feature/draft-status" },
+          { refresh: true },
+        );
+      }
       // A different PR ends collection without waiting on a background stream consumer.
       yield* manager.branchPullRequest(
         { cwd: repoDir, branch: "feature/draft-status" },
@@ -1204,11 +1220,13 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       const events = yield* Stream.runCollect(
         changes.pipe(Stream.takeUntil((event) => event.number === 2, { excludeLast: true })),
       );
-      expect(events).toEqual([
-        { host: "github.com", repository: "pingdotgg/codething-mvp", number: 1 },
-        { host: "github.com", repository: "pingdotgg/codething-mvp", number: 1 },
-        { host: "github.com", repository: "pingdotgg/codething-mvp", number: 1 },
-      ]);
+      expect(events).toEqual(
+        Array.from({ length: 5 }, () => ({
+          host: "github.com",
+          repository: "pingdotgg/codething-mvp",
+          number: 1,
+        })),
+      );
     }),
   );
 

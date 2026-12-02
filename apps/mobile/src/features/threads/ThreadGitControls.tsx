@@ -53,6 +53,9 @@ function compactMenuStatus(gitStatus: VcsStatusResult | null, resolve: MessageRe
   if (!gitStatus) {
     return resolve(msg("Checking status"));
   }
+  if (gitStatus.nonRepositoryReason === "folderMissing") {
+    return resolve(msg("Folder missing"));
+  }
   if (!gitStatus.isRepo) {
     return resolve(msg("Not a repo"));
   }
@@ -168,7 +171,10 @@ function useThreadGitControlModel(props: ThreadGitMenuProps) {
         label: gt("Git unavailable"),
         disabled: true,
         kind: "show_hint" as const,
-        hint: gt("This workspace is not a git repository."),
+        hint:
+          gitStatus?.nonRepositoryReason === "folderMissing"
+            ? gt("This folder no longer exists")
+            : gt("This workspace is not a git repository."),
       };
     }
     const action = limitGitQuickAction(

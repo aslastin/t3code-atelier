@@ -76,7 +76,9 @@ export function evaluatePullRequestWatch(
   // below runs.
   let checksPending = headMoved ? false : (watch.checksPending ?? watch.checksAwaitedSince != null);
   // An unavailable approval read cannot establish success or that no checks exist.
-  const unread = detail.checks.some((check) => check.placeholder === true);
+  const unread = detail.checks.some(
+    (check) => check.placeholder === true && check.neverListed !== true,
+  );
   const checks = detail.checks.filter((check) => check.placeholder !== true);
   const failed = checks.filter(isFailedCheck);
   const awaiting = checks.filter((check) => check.status === "action-required");

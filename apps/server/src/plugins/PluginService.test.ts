@@ -538,7 +538,7 @@ describe("ManifestVcsDriver", () => {
       assert.deepStrictEqual(yield* driver!.workflow!.recentCommitSubjects!({ cwd: repository }), [
         "Change a",
       ]);
-      assert.isTrue(driver!.capabilities?.supportsBranchCreate);
+      assert.isTrue(driver!.capabilities?.supportsCreateBranch);
       yield* driver!.workflow!.createBranch!({ cwd: repository, refName: "feature/next" });
       assert.strictEqual(
         (yield* driver!.workflow!.status!({ cwd: repository })).refName,
@@ -759,12 +759,12 @@ describe("ManifestVcsDriver", () => {
       });
       assert.isUndefined(bare.driver!.review);
       assert.isFalse(bare.driver!.capabilities?.supportsReviewDiff);
-      // A base comes from refList, so the branch view needs it too.
+      // A base comes from listRefs, so the branch view needs it too.
       const unlisted = yield* setup({
         extraManifest: {
           commands: {
             status: ["./bin/kite.mjs", "status"],
-            branchDiff: ["./bin/kite.mjs", "branch-diff", "{baseRef}"],
+            diffBranch: ["./bin/kite.mjs", "branch-diff", "{baseRef}"],
           },
         },
       });
@@ -774,9 +774,9 @@ describe("ManifestVcsDriver", () => {
         extraManifest: {
           commands: {
             status: ["./bin/kite.mjs", "status"],
-            refList: ["./bin/kite.mjs", "refs"],
-            commitList: ["./bin/kite.mjs", "commit-list", "{baseRef}"],
-            commitDiff: ["./bin/kite.mjs", "commit-diff", "{revision}"],
+            listRefs: ["./bin/kite.mjs", "refs"],
+            listCommits: ["./bin/kite.mjs", "commit-list", "{baseRef}"],
+            diffCommit: ["./bin/kite.mjs", "commit-diff", "{revision}"],
           },
         },
       });
@@ -851,7 +851,7 @@ describe("ManifestVcsDriver", () => {
           (result) => result.refs.map((ref) => ref.name),
         );
         assert.isTrue(driver!.capabilities?.supportsFetchRefs);
-        assert.isTrue(driver!.capabilities?.supportsRefForget);
+        assert.isTrue(driver!.capabilities?.supportsForgetRefs);
         // A fetch reports the branches it brought, so they can be forgotten again.
         assert.deepStrictEqual(
           yield* workflow.fetchRefs!({ cwd: `${repository}/sub`, refPrefix: "users/alice/f" }),
@@ -1296,7 +1296,7 @@ describe("ManifestVcsDriver", () => {
       assert.strictEqual(error._tag, "VcsUnsupportedOperationError");
       const detail = error._tag === "VcsUnsupportedOperationError" ? error.detail : "";
       // The turn shows this note; paths and process details stay in the server log.
-      assert.include(detail, "`native`: `checkpointDiff` exited with code 1.");
+      assert.include(detail, "`native`: `diffCheckpoints` exited with code 1.");
       assert.notInclude(detail, repository);
       assert.isFalse(
         yield* driver!.checkpoints.hasCheckpointRef({ cwd: repository, checkpointRef: ref("0") }),

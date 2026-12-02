@@ -9,6 +9,7 @@ import { T, useGT, useMessages, Var } from "gt-react";
 import { ChangeBreakdownGrid } from "../pullRequest/ChangeBreakdownGrid";
 import { PullRequestChangeBreakdownRows } from "../pullRequest/PullRequestChangeBreakdownStat";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
+import { CheckoutBranchIcon } from "../VcsKindIcon";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { HostPluginChangeRequestMark, useChangeRequestMarkHost } from "../HostPluginIcon";
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
@@ -24,7 +25,6 @@ import {
   EyeIcon,
   EyeOffIcon,
   FileDiffIcon,
-  GitBranchIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import { AsyncResult } from "effect/reactivity";
@@ -49,6 +49,7 @@ import {
   classifyPullRequestChecks,
   describePullRequestChecks,
   isPullRequestConflicting,
+  resolvePluginPullRequestAction,
   resolvePullRequestMergeMethod,
   allowedPullRequestMergeMethods,
   resolveThreadPanelPullRequestAction,
@@ -194,9 +195,14 @@ export function ThreadDetailsPrRow({
     checks: detail?.checks ?? [],
   });
 
+  // Atelier fork: a host plugin's commands may still mark its pull request ready or merge it.
+  const pluginActionReference: PullRequestRef | null =
+    supportsPullRequests && project !== null && opensInBrowser && linkedReference
+      ? { ...linkedReference, projectId: project.id as ProjectId }
+      : null;
   const { actionPending, pendingAction, perform } = usePullRequestActionRunner({
     environmentId,
-    reference,
+    reference: reference ?? pluginActionReference,
     terminology,
     onSuccess: () => {
       checksQuery.refresh();
@@ -211,10 +217,17 @@ export function ThreadDetailsPrRow({
   );
   const [confirmingMerge, setConfirmingMerge] = useState(false);
 
+  const pluginMergeMethods = pluginHost?.pluginMerge?.methods ?? [];
   const rowAction =
     pendingAction === "ready" || pendingAction === "merge"
       ? pendingAction
-      : resolveThreadPanelPullRequestAction(detail);
+      : opensInBrowser
+        ? resolvePluginPullRequestAction(
+            pluginActionReference === null ? null : snapshot,
+            pluginHost?.changeRequestActions ?? new Set(),
+            pluginMergeMethods,
+          )
+        : resolveThreadPanelPullRequestAction(detail);
   if (confirmingMerge && rowAction !== "merge") {
     setConfirmingMerge(false);
   }
@@ -222,7 +235,7 @@ export function ThreadDetailsPrRow({
   const checksState = detail === null ? "none" : classifyPullRequestChecks(detail.checks);
   const checksRollup = detail === null ? null : pullRequestChecksState(detail.checks);
   const selectedMergeMethod = resolvePullRequestMergeMethod(
-    allowedPullRequestMergeMethods(detail),
+    opensInBrowser ? pluginMergeMethods : allowedPullRequestMergeMethods(detail),
     null,
     resolveProjectDefaultMergeMethod(),
     lastSelectedMergeMethod,
@@ -369,7 +382,11 @@ export function ThreadDetailsPrRow({
             </div>
             {pluginCard.head ? (
               <div className="flex min-w-0 items-center gap-2">
-                <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
+                <CheckoutBranchIcon
+                  environmentId={environmentId}
+                  cwd={project?.workspaceRoot}
+                  className="stroke-muted-foreground"
+                />
                 <div className="min-w-0 truncate text-foreground/75">
                   {pluginCard.base === UNKNOWN_BASE_BRANCH
                     ? pluginCard.head
@@ -433,7 +450,11 @@ export function ThreadDetailsPrRow({
               <div className="min-w-0 truncate text-foreground/75">{statePresentation.label}</div>
             </div>
             <div className="flex min-w-0 items-center gap-2">
-              <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
+              <CheckoutBranchIcon
+                environmentId={environmentId}
+                cwd={project?.workspaceRoot}
+                className="stroke-muted-foreground"
+              />
               <div className="min-w-0 truncate text-foreground/75">
                 {detail.baseBranch} ← {detail.headBranch}
               </div>
@@ -633,6 +654,33 @@ export function ThreadDetailsPrRow({
     </Tooltip>
   );
 
+  const trailingButton = trailingAction ? (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <ThreadDetailsControl
+            type="button"
+            variant="ghost"
+            size="sm"
+            part="meta"
+            tone={trailingAction.destructive ? "destructive" : "primary"}
+            disabled={actionPending || handoff !== null}
+            onClick={trailingAction.onClick}
+          />
+        }
+      >
+        {trailingAction.pending ? trailingAction.pendingLabel : trailingAction.label}
+        {trailingAction.suffix}
+      </TooltipTrigger>
+      <TooltipPopup side="top">{trailingAction.tooltip}</TooltipPopup>
+    </Tooltip>
+  ) : null;
+  // The host's own words for why it would not merge now, in place of the button.
+  const mergeBlockedReason =
+    opensInBrowser && trailingAction === null && snapshot?.state === "open"
+      ? snapshot.mergeBlockedReason
+      : undefined;
+
   const showChecks = detail !== null && checksRollup !== null && !conflicting && !detail.isDraft;
 
   return (
@@ -654,27 +702,7 @@ export function ThreadDetailsPrRow({
             ) : null}
             {watchControl("icon")}
             <span className="flex-1" />
-            {trailingAction ? (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <ThreadDetailsControl
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      part="meta"
-                      tone={trailingAction.destructive ? "destructive" : "primary"}
-                      disabled={actionPending || handoff !== null}
-                      onClick={trailingAction.onClick}
-                    />
-                  }
-                >
-                  {trailingAction.pending ? trailingAction.pendingLabel : trailingAction.label}
-                  {trailingAction.suffix}
-                </TooltipTrigger>
-                <TooltipPopup side="top">{trailingAction.tooltip}</TooltipPopup>
-              </Tooltip>
-            ) : null}
+            {trailingButton}
           </div>
         </div>
       ) : pluginCard !== null ? (
@@ -688,6 +716,18 @@ export function ThreadDetailsPrRow({
               <HostPluginChangeRequestMark host={markHost} id={markId} className="me-1" />
             ) : null}
             {watchControl("icon")}
+            <span className="flex-1" />
+            {mergeBlockedReason ? (
+              <Tooltip>
+                <TooltipTrigger render={<span className="min-w-0 truncate" />}>
+                  {mergeBlockedReason}
+                </TooltipTrigger>
+                <TooltipPopup side="top">
+                  {gt("Cannot be merged yet: {reason}", { reason: mergeBlockedReason })}
+                </TooltipPopup>
+              </Tooltip>
+            ) : null}
+            {trailingButton}
           </div>
         </div>
       ) : watching ? (

@@ -256,8 +256,13 @@ export class PullRequestService extends Context.Service<
     ) => Effect.Effect<PullRequestActivity, PullRequestError>;
     /** Emits when the host reports a change; empty where the host has no event feed. */
     readonly changes: (input: PullRequestRef) => Stream.Stream<void>;
-    /** Whether the project's checkout is on a forge T3 reads change requests from. */
-    readonly servesProject: (projectId: ProjectId) => Effect.Effect<boolean>;
+    /**
+     * Whether the project's checkout is on a forge T3 reads change requests from. Atelier fork:
+     * a host plugin that only acts on a change request it is given lists those actions instead.
+     */
+    readonly servesProject: (
+      projectId: ProjectId,
+    ) => Effect.Effect<boolean | { readonly actions: ReadonlyArray<PullRequestAction> }>;
     readonly threadComments: (
       input: PullRequestThreadCommentsInput,
     ) => Effect.Effect<PullRequestThreadCommentsResult, PullRequestError>;
@@ -562,6 +567,7 @@ function withRateLimitBackoff(
       ? {}
       : { readsPublicHostWithoutCheckout: api.readsPublicHostWithoutCheckout }),
     ...(api.batchesReads === undefined ? {} : { batchesReads: api.batchesReads }),
+    ...(api.actionsOnly === undefined ? {} : { actionsOnly: api.actionsOnly }),
     getViewer:
       options?.viewerAllowsPause === true
         ? interactive("getViewer", api.getViewer)
@@ -1041,6 +1047,28 @@ export const make = Effect.gen(function* () {
       }),
     );
 
+  // Atelier fork: a host plugin acts on one change request but cannot list them yet, so pages
+  // show its host as one they cannot browse.
+  const browsable = (workspace: WorkspaceProjects): WorkspaceProjects => {
+    const actionsOnly = workspace.supported.filter((project) => project.api.actionsOnly === true);
+    if (actionsOnly.length === 0) return workspace;
+    const unimplemented = new Map(workspace.unimplemented);
+    for (const { host, api } of actionsOnly) {
+      const counted = unimplemented.get(host);
+      unimplemented.set(host, {
+        kind: api.kind,
+        projectCount: (counted?.projectCount ?? 0) + 1,
+      });
+    }
+    const hosts = new Set(actionsOnly.map((project) => project.host));
+    return {
+      ...workspace,
+      supported: workspace.supported.filter((project) => project.api.actionsOnly !== true),
+      unimplemented,
+      viewerRoots: new Map([...workspace.viewerRoots].filter(([host]) => !hosts.has(host))),
+    };
+  };
+
   // Azure derives organization from the checkout; require the matching repository.
   const requireProject = (ref: PullRequestRef): Effect.Effect<SupportedProject, PullRequestError> =>
     listWorkspaceProjects({ projectId: ref.projectId }).pipe(
@@ -1162,7 +1190,17 @@ export const make = Effect.gen(function* () {
   // A failed read keeps the tools: their calls report the failure.
   const servesProject: PullRequestService["Service"]["servesProject"] = (projectId) =>
     listWorkspaceProjects({ projectId }).pipe(
-      Effect.map(({ supported }) => supported.length > 0),
+      Effect.map(({ supported }) =>
+        supported.length === 0
+          ? false
+          : supported.every((project) => project.api.actionsOnly === true)
+            ? {
+                actions: [
+                  ...new Set(supported.flatMap((project) => project.api.capabilities.actions)),
+                ],
+              }
+            : true,
+      ),
       Effect.orElseSucceed(() => true),
     );
 
@@ -1391,7 +1429,7 @@ export const make = Effect.gen(function* () {
       unimplemented,
       viewerRoots,
       refinedProjectIdsByHost,
-    } = yield* listWorkspaceProjects(input);
+    } = browsable(yield* listWorkspaceProjects(input));
     const projectCounts = new Map<string, number>();
     for (const { host } of projects) {
       projectCounts.set(host, (projectCounts.get(host) ?? 0) + 1);
@@ -2378,7 +2416,19 @@ export const make = Effect.gen(function* () {
                 Effect.mapError(toPullRequestError("runAction")),
                 Effect.flatMap(Effect.fromResult),
               )
-          : operation;
+          : project.api.actionsOnly === true
+            ? // Atelier fork: thread links read a host plugin's change request themselves, and
+              // show what an action left or a refused one found, keyed as the link names it.
+              operation.pipe(
+                Effect.ensuring(
+                  PubSub.publish(stateChanges, {
+                    host: input.host ?? project.host,
+                    repository: input.repository.trim(),
+                    number: input.number,
+                  }),
+                ),
+              )
+            : operation;
       }),
     );
 
@@ -2741,7 +2791,7 @@ export const make = Effect.gen(function* () {
   const filterOptions: PullRequestService["Service"]["filterOptions"] = Effect.fn(
     "PullRequestService.filterOptions",
   )(function* (input) {
-    const { supported } = yield* listWorkspaceProjects(input);
+    const { supported } = browsable(yield* listWorkspaceProjects(input));
     // Worktrees of one checkout are separate projects over the same repository.
     const repositories = [
       ...new Map(supported.map((project) => [project.cursorKey, project])).values(),
@@ -3966,6 +4016,8 @@ export const make = Effect.gen(function* () {
     yield* readCache.invalidate(refScope(ref));
     const { repository, summary } = yield* runAction(input).pipe(
       Effect.ensuring(readCache.invalidate(refScope(ref))),
+      // A refusal can come from a change on the host, such as a new head, so readers refresh.
+      Effect.tapError(() => Effect.sync(() => bumpRefEpoch(ref))),
     );
     bumpRefEpoch({ ...ref, repository });
     listingsEpoch = ++epochCounter;
