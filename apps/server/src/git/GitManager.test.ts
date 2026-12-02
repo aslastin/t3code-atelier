@@ -5117,6 +5117,23 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       expect(actions).toMatchObject([
         { repository: "pingdotgg/codething-mvp", number: 7, action: "draft" },
       ]);
+      // A host plugin's open PR is returned as it is: the plugin drafts only when it opens one.
+      const pluginRetry = yield* makeManager({
+        hostAuthoringHint: "",
+        providerScenario: { prListSequence: [[open]] },
+        pullRequests: {
+          summary: () => Effect.die("A host plugin's PR is not read to draft it."),
+        },
+      });
+      expect(
+        yield* pluginRetry.manager.createPullRequest({
+          cwd: repoDir,
+          projectId: ProjectId.make("project-1"),
+          title: "Feature",
+          body: "Body",
+          draft: true,
+        }),
+      ).toMatchObject({ status: "opened_existing", number: 7 });
 
       // A draft of a PR the host does not list yet fails, so a retry drafts it.
       const unlisted = yield* makeManager({

@@ -3183,7 +3183,13 @@ export const make = Effect.gen(function* () {
     const openedAsDraft =
       result.status === "created" &&
       (yield* sourceControlProvider(input.cwd)).createsDraftChangeRequests === true;
-    if (input.draft === true && !openedAsDraft && !(yield* draftOpened(input, result))) {
+    // A host plugin got `{draft}` when it opened the pull request, and cannot draft one later.
+    if (
+      input.draft === true &&
+      heldRepository === undefined &&
+      !openedAsDraft &&
+      !(yield* draftOpened(input, result))
+    ) {
       // A retry finds the open PR and drafts it then.
       return yield* new GitManagerError({
         operation: "createPullRequest",

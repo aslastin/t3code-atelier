@@ -676,9 +676,6 @@ export type PullRequestAuthoringHintResult = typeof PullRequestAuthoringHintResu
 // Atelier fork: a host plugin's `body.authoringHint`, read only when a PR is being written.
 const PullRequestAuthoringHintTool = Tool.make("pull_request_authoring_hint", {
   description: "Read how this thread's host wants a PR body written.",
-  parameters: Schema.Struct({
-    environmentId: OrchestratorMcpEnvironmentTarget,
-  }),
   success: PullRequestAuthoringHintResult,
   failure: PullRequestToolError,
   dependencies: [...dependencies, GitManager.GitManager],
