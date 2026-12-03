@@ -267,9 +267,9 @@ export default function FileBrowserPanel({
       pathSearch.entries,
       pathSearch.isPending,
       query,
-      !hostFolder &&
-        (pathSearch.localChangesOnly || (treeWalkUnavailable && !pathSearch.unavailable)),
+      pathSearch.localChangesOnly,
     );
+  const hidingBrowsedFolders = pathSearch.localChangesOnly && query.trim() !== "";
   const entryKindsRef = useRef(entryKinds);
   const previousTreePathsRef = useRef<readonly string[] | null>(null);
   const syncingSelectionRef = useRef(false);
@@ -826,7 +826,10 @@ export default function FileBrowserPanel({
   useEffect(() => {
     const currentPaths = new Set(directoryPaths);
     for (const path of expandedPathsRef.current) {
-      if (!currentPaths.has(path)) expandedPathsRef.current.delete(path);
+      if (currentPaths.has(path)) continue;
+      expandedPathsRef.current.delete(path);
+      // Atelier fork: a search over changed files hides browsed folders; they reopen after it.
+      if (hidingBrowsedFolders) pendingExpandedPaths.add(path);
     }
     // Restoring calls item.expand(), which notifies subscribers synchronously.
     const loadExpanded = coalesceReentrantCalls(() => {
@@ -857,7 +860,7 @@ export default function FileBrowserPanel({
     });
     loadExpanded();
     return model.subscribe(loadExpanded);
-  }, [directoryPaths, expansionRoot, load, model, pendingExpandedPaths]);
+  }, [directoryPaths, expansionRoot, hidingBrowsedFolders, load, model, pendingExpandedPaths]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes ignored-file status into the imperative Pierre tree model
   useEffect(() => {
     model.setGitStatus(

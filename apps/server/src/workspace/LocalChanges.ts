@@ -154,13 +154,14 @@ export const readLocalChanges = Effect.fn("LocalChanges.read")(function* (
       }
       if (info.dev !== rootDevice || (relative !== "" && (await holdsCheckout(relative)))) continue;
       const pending = [relative];
-      while (pending.length > 0 && budget > 0) {
+      const full = () => truncated && files.size >= LOCAL_CHANGES_MAX_FILES;
+      while (pending.length > 0 && budget > 0 && !full()) {
         const folder = pending.shift()!;
         const dir = await NodeFSP.opendir(path.join(cwd, folder)).catch(() => null);
         if (dir === null) continue;
         try {
           for await (const child of dir) {
-            if (budget === 0) break;
+            if (budget === 0 || full()) break;
             budget -= 1;
             const childPath = joinEntry(folder, child.name);
             if (!child.isDirectory()) add(childPath);

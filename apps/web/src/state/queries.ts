@@ -29,6 +29,7 @@ import type {
   ProjectContentMatch,
   ProjectEntry,
   ProjectEntryKind,
+  ProjectSearchEntriesResult,
   ThreadId,
   TurnItemId,
   VcsListRefsResult,
@@ -346,9 +347,26 @@ export function useProjectPathSearch(
     resolve,
   );
   const hasTarget = searchTarget !== null;
+  // Atelier fork: until a new query answers, changed files found for this folder stay listed, so
+  // what search covers holds steady while typing.
+  const scopeKey = searchTarget ? `${searchTarget.environmentId}\0${searchTarget.input.cwd}` : null;
+  const [localChanges, setLocalChanges] = useState<{
+    readonly key: string;
+    readonly data: ProjectSearchEntriesResult;
+  } | null>(null);
+  if (
+    scopeKey !== null &&
+    result.data?.scope === PROJECT_SEARCH_SCOPE_LOCAL_CHANGES &&
+    (localChanges?.key !== scopeKey || localChanges.data !== result.data)
+  ) {
+    setLocalChanges({ key: scopeKey, data: result.data });
+  }
+  const data =
+    result.data ??
+    (result.isPending && localChanges?.key === scopeKey ? localChanges.data : undefined);
 
   return {
-    entries: result.data?.entries ?? EMPTY_PROJECT_ENTRIES,
+    entries: data?.entries ?? EMPTY_PROJECT_ENTRIES,
     error:
       !hasTarget || fileAccess.isPending
         ? null
@@ -360,10 +378,10 @@ export function useProjectPathSearch(
       (hasTarget && (fileAccess.isPending || result.isPending)),
     searchedTarget: debouncedTarget,
     searchedQuery: debouncedTarget.query ?? "",
-    truncated: result.data?.truncated ?? false,
+    truncated: data?.truncated ?? false,
     unavailable: hasTarget && result.data?.unavailable === true,
     // Atelier fork: a VCS plugin's repository, where only the changed files are searched.
-    localChangesOnly: hasTarget && result.data?.scope === PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
+    localChangesOnly: hasTarget && data?.scope === PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
     refresh: result.refresh,
   };
 }
