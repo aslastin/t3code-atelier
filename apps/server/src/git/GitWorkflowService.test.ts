@@ -929,6 +929,215 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
     }),
   );
 
+  it.effect(
+    "checks a host plugin's change request out from its branch in a VCS plugin's repository",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const cwd = yield* fileSystem
+          .makeTempDirectoryScoped({ prefix: "t3-plugin-pr-checkout-" })
+          .pipe(Effect.flatMap(fileSystem.realPath));
+        const kind = VcsDriverKind.make("kite");
+        const calls: string[] = [];
+        const forgotten: Array<ReadonlyArray<string>> = [];
+        const forgot = yield* Deferred.make<void>();
+        let files: VcsStatusResult["workingTree"]["files"] = [];
+        let localRefs: Array<{ name: string; worktreePath: string | null }> = [];
+        const status = (): VcsStatusResult => ({
+          isRepo: true,
+          isDefaultRef: true,
+          refName: "main",
+          hasPrimaryRemote: true,
+          hasWorkingTreeChanges: files.length > 0,
+          workingTree: { files, insertions: 0, deletions: 0 },
+          hasUpstream: true,
+          aheadCount: 0,
+          behindCount: 0,
+          pr: null,
+        });
+        const handle = {
+          kind,
+          driver: testVcsDriver({
+            capabilities: {
+              kind,
+              supportsWorktrees: true,
+              supportsBookmarks: false,
+              supportsAtomicSnapshot: false,
+              supportsCommit: false,
+              supportsPush: false,
+              supportsPushDefaultRemote: false,
+              supportsReviewDiff: false,
+              supportsSparseCheckout: false,
+              ignoreClassifier: "native",
+              supportsFetchBase: true,
+              supportsFetchRefs: true,
+              supportsForgetRefs: true,
+            },
+            workflow: {
+              status: () => Effect.sync(status),
+              listRefs: () =>
+                Effect.sync(() => ({
+                  refs: localRefs.map((ref) => ({ ...ref, current: false, isDefault: false })),
+                  isRepo: true,
+                  hasPrimaryRemote: true,
+                  nextCursor: null,
+                  totalCount: localRefs.length,
+                })),
+              fetchRefs: () =>
+                Effect.succeed({ brought: ["server/feature/pr", "server/feature/other"] }),
+              forgetRefs: (input) =>
+                Effect.sync(() => {
+                  forgotten.push(input.refNames);
+                  Deferred.doneUnsafe(forgot, Effect.void);
+                }),
+              // As a VCS that names a fetched branch by its remote, as its ref list does.
+              fetchWorktreeBase: (input) =>
+                Effect.sync(() => {
+                  calls.push(`fetchBase ${input.refName}`);
+                  return { baseRef: `server/${input.refName}` };
+                }),
+              createWorktree: (input) =>
+                Effect.gen(function* () {
+                  calls.push(
+                    `createWorktree ${input.refName} ${input.newRefName} ${input.baseRefName}`,
+                  );
+                  const path = `${cwd}-worktree`;
+                  yield* fileSystem.makeDirectory(path, { recursive: true }).pipe(Effect.orDie);
+                  return {
+                    worktree: {
+                      path,
+                      projectPath: path,
+                      refName: input.newRefName ?? input.refName,
+                    },
+                  };
+                }),
+              checkoutBranch: (input) =>
+                Effect.sync(() => {
+                  calls.push(`checkoutBranch ${input.refName} ${input.baseRef}`);
+                }),
+              pull: (input) =>
+                Effect.sync(() => {
+                  calls.push(`pull ${input.cwd}`);
+                  return { status: "pulled" as const, refName: "feature/pr", upstreamRef: null };
+                }),
+            },
+          }),
+          repository: {
+            rootPath: cwd,
+            metadataPath: null,
+            kind,
+            freshness: {
+              source: "live-local" as const,
+              observedAt: yield* DateTime.now,
+              expiresAt: Option.none(),
+            },
+          },
+        };
+        const provider = {
+          kind: "perch",
+          name: "Perch",
+          baseUrl: "https://perch.example",
+        } as never;
+        let state: "open" | "closed" = "open";
+        const workflow = yield* GitWorkflowService.make.pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({
+                hasAdditionalDrivers: true,
+                detect: () => Effect.succeed(handle),
+                resolve: () => Effect.succeed(handle),
+              }),
+              Layer.mock(GitVcsDriver.GitVcsDriver)({}),
+              Layer.mock(GitManager.GitManager)({}),
+              Layer.mock(PluginChangeRequests)({
+                readsByNumber: () => true,
+                handles: () => Effect.succeed(true),
+                hostCreates: () => false,
+                host: () => Effect.succeed({ provider, repository: "perch\0nest", creates: false }),
+                read: (input) =>
+                  Effect.sync(() => ({
+                    provider: "perch" as never,
+                    number: Number(input.reference.replace("#", "")),
+                    title: "Teach kites to land",
+                    url: "https://perch.example/nest/review/41",
+                    baseRefName: "main",
+                    headRefName: "feature/pr",
+                    state,
+                    updatedAt: Option.none(),
+                  })),
+              }),
+            ),
+          ),
+        );
+        // The host reads it by number and the VCS fetches its branch, so both places are offered.
+        assert.deepEqual(
+          (yield* workflow.localStatus({ cwd })).capabilities?.changeRequestCheckout,
+          ["local", "worktree"],
+        );
+        yield* workflow.fetchRefs({ cwd, refPrefix: "feature/" });
+        const created = yield* workflow.preparePullRequestThread({
+          cwd,
+          reference: "#41",
+          mode: "worktree",
+        });
+        assert.deepInclude(created, {
+          branch: "feature/pr",
+          worktreePath: `${cwd}-worktree`,
+          isOnPullRequestHead: true,
+        });
+        assert.deepInclude(created.pullRequest, { number: 41, headBranch: "feature/pr" });
+        assert.deepEqual(calls, [
+          "fetchBase feature/pr",
+          "createWorktree server/feature/pr feature/pr server/feature/pr",
+        ]);
+        // The branch it was created from is used, so the fetch that brought it forgets only the rest.
+        yield* Deferred.await(forgot);
+        assert.deepEqual(forgotten, [["server/feature/other"]]);
+
+        // Again, the branch's worktree is the pull request's, brought up to its head.
+        calls.length = 0;
+        localRefs = [{ name: "feature/pr", worktreePath: `${cwd}-worktree` }];
+        const reused = yield* workflow.preparePullRequestThread({
+          cwd,
+          reference: "41",
+          mode: "worktree",
+        });
+        assert.deepInclude(reused, { worktreePath: `${cwd}-worktree`, isOnPullRequestHead: true });
+        assert.deepEqual(calls, ["fetchBase feature/pr", `pull ${cwd}-worktree`]);
+
+        // In the folder, tracked changes refuse it; untracked files stay, as Git's check does.
+        calls.length = 0;
+        localRefs = [];
+        files = [{ path: "a.txt", insertions: 1, deletions: 0 }];
+        const refused = yield* workflow
+          .preparePullRequestThread({ cwd, reference: "41", mode: "local" })
+          .pipe(Effect.flip);
+        assert.include(refused.message, "uncommitted changes");
+        assert.deepEqual(calls, []);
+        files = [{ path: "notes.txt", insertions: 1, deletions: 0, untracked: true }];
+        const local = yield* workflow.preparePullRequestThread({
+          cwd,
+          reference: "41",
+          mode: "local",
+        });
+        assert.deepInclude(local, { branch: "feature/pr", worktreePath: null });
+        assert.deepEqual(calls, [
+          "fetchBase feature/pr",
+          "checkoutBranch feature/pr server/feature/pr",
+        ]);
+
+        // A closed one's branch may be gone or moved on.
+        state = "closed";
+        const closed = yield* workflow
+          .preparePullRequestThread({ cwd, reference: "41", mode: "worktree" })
+          .pipe(Effect.flip);
+        assert.include(closed.message, "only an open one");
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(PluginRefBatches.layer.pipe(Layer.provide(SqlitePersistence.layerMemory))),
+      ),
+  );
+
   it.effect("reads no HEAD path from a removed worktree without spawning Git", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;

@@ -144,6 +144,7 @@ const readRefs = () => {
   const file = path.join(kite, "refs.json");
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
 };
+const serverBranch = (name) => path.join(kite, "server", name);
 const readJson = (name) => {
   const file = path.join(kite, name);
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
@@ -209,11 +210,13 @@ switch (command) {
     process.stdout.write("not json");
     break;
   case "worktree-add": {
-    const [target, newRef] = args;
-    copyTree(path.join(kite, "base"), target);
+    const [target, newRef, baseRef] = args;
+    // A server branch fetched as the base brings its own files.
+    const source = baseRef && fs.existsSync(serverBranch(baseRef)) ? serverBranch(baseRef) : path.join(kite, "base");
+    copyTree(source, target);
     fs.mkdirSync(path.join(target, ".kite"), { recursive: true });
     fs.writeFileSync(path.join(target, ".kite", "HEAD"), newRef + "\n");
-    copyTree(path.join(kite, "base"), path.join(target, ".kite", "base"));
+    copyTree(source, path.join(target, ".kite", "base"));
     fs.writeFileSync(path.join(kite, "worktrees.json"), JSON.stringify([...readList(), target]));
     fs.writeFileSync(path.join(kite, "refs.json"), JSON.stringify([...readRefs(), newRef]));
     // Nothing to print: the new branch is the one T3 Code asked for.
@@ -375,10 +378,33 @@ switch (command) {
     process.stdout.write(patch(fs.existsSync(start) ? start : path.join(kite, "base"), root, args[1]));
     break;
   }
-  // The remote is the repository itself here: the fetched base is the branch as it is.
-  case "fetch-base":
-    process.stdout.write(args[0] + "\n");
+  // A branch the server holds in .kite/server/<branch>/ is fetched into the remote branches;
+  // any other is the repository's own, as it is. A repository with a server lacks the rest.
+  case "fetch-base": {
+    const [ref] = args;
+    if (fs.existsSync(path.join(kite, "offline"))) fail("Kite cannot reach the server");
+    if (fs.existsSync(serverBranch(ref)))
+      fs.writeFileSync(path.join(kite, "fetched.json"), JSON.stringify([...new Set([...readJson("fetched.json"), ref])]));
+    else if (fs.existsSync(path.join(kite, "server")) && !["main", ...readRefs()].includes(ref))
+      fail("Kite cannot fetch branch " + ref);
+    process.stdout.write(ref + "\n");
     break;
+  }
+  // Switches to a branch, starting it from a fetched server branch, whose files it brings.
+  case "checkout-branch": {
+    const [newRef, baseRef] = args;
+    if (!["main", ...readRefs()].includes(newRef)) {
+      if (fs.existsSync(serverBranch(baseRef))) {
+        for (const file of walk(root)) fs.rmSync(path.join(root, file));
+        fs.rmSync(path.join(kite, "base"), { recursive: true, force: true });
+        copyTree(serverBranch(baseRef), root);
+        copyTree(serverBranch(baseRef), path.join(kite, "base"));
+      }
+      fs.writeFileSync(path.join(kite, "refs.json"), JSON.stringify([...readRefs(), newRef]));
+    }
+    fs.writeFileSync(path.join(kite, "HEAD"), newRef + "\n");
+    break;
+  }
   case "branch-rename": {
     const [oldRef, newRef] = args;
     const head = path.join(kite, "HEAD");
@@ -549,6 +575,7 @@ export function writeFakeVcsPlugin(directory: string, options: FakeVcsPluginOpti
             diff: [kite, "diff", "{ignoreWhitespace}"],
             log: [kite, "log"],
             createBranch: [kite, "branch-create", "{newRef}"],
+            checkoutBranch: [kite, "checkout-branch", "{newRef}", "{baseRef}"],
             renameBranch: [kite, "branch-rename", "{oldRef}", "{newRef}"],
             fetchBase: [kite, "fetch-base", "{ref}"],
             fetchRemote: [kite, "fetch-remote"],
@@ -596,6 +623,19 @@ export function makeFakeRepository(root: string, files: Readonly<Record<string, 
 }
 
 /** Commands the fake CLI ran in the repository at `root`, oldest first. */
+/** A branch the repository's server holds, with its files, for a fetch to bring in. */
+export function setFakeServerBranch(
+  root: string,
+  branch: string,
+  files: Readonly<Record<string, string>>,
+) {
+  for (const [file, contents] of Object.entries(files)) {
+    const target = NodePath.join(root, ".kite", "server", branch, file);
+    NodeFS.mkdirSync(NodePath.dirname(target), { recursive: true });
+    NodeFS.writeFileSync(target, contents);
+  }
+}
+
 export function fakeCalls(root: string): ReadonlyArray<string> {
   const log = NodePath.join(root, ".kite", "calls.log");
   return NodeFS.existsSync(log)
@@ -619,8 +659,9 @@ const dir = process.env.T3_PLUGIN_DIR ?? "";
 const store = path.join(dir, "changes.json");
 const read = () => (fs.existsSync(store) ? JSON.parse(fs.readFileSync(store, "utf8")) : {});
 const out = (value) => process.stdout.write(JSON.stringify(value));
-const printed = ({ number, url, state, title, base, files, updatedAt, mergedAt, closedAt, draft, mergeable, mergeBlockedReason, headSha }) =>
-  ({ number, url, state, title, base, files, updatedAt, mergedAt, closedAt, draft, mergeable, mergeBlockedReason, headSha });
+// The branch is the head; a record whose head is null prints none, as a host may not say.
+const printed = ({ number, url, state, title, base, files, updatedAt, mergedAt, closedAt, draft, mergeable, mergeBlockedReason, headSha, head }, branch) =>
+  ({ number, url, state, title, base, files, updatedAt, mergedAt, closedAt, draft, mergeable, mergeBlockedReason, headSha, head: head === null ? undefined : (head ?? branch) });
 const byNumber = (changes, number) =>
   Object.values(changes).find((change) => change.number === Number(number));
 fs.appendFileSync(path.join(dir, "calls.log"), JSON.stringify([command, ...args]) + "\n");
@@ -673,8 +714,15 @@ switch (command) {
     // A file named remote-on-find changes the repository's remote while the lookup runs.
     const next = path.join(dir, "remote-on-find");
     if (fs.existsSync(next)) fs.renameSync(next, path.join(process.cwd(), ".kite", "remote"));
-    const found = Object.values(read()).find((change) => change.number === Number(args[0]));
-    out(found ? printed(found) : null);
+    const found = Object.entries(read()).find(([, change]) => change.number === Number(args[0]));
+    // The rows the list prints are the host's too, as the demo has them.
+    const listed = path.join(dir, "listed.json");
+    const row = found
+      ? undefined
+      : (fs.existsSync(listed) ? JSON.parse(fs.readFileSync(listed, "utf8")) : []).find(
+          (candidate) => candidate.number === Number(args[0]),
+        );
+    out(found ? printed(found[1], found[0]) : row ? printed(row, row.head) : null);
     break;
   }
   case "ready": {

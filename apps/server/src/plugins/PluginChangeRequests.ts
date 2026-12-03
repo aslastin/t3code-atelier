@@ -79,6 +79,14 @@ export class PluginChangeRequests extends Context.Service<
       /** As `host` gave it: the answer is refused when another repository gave it. */
       readonly repository?: string | undefined;
     }) => Effect.Effect<GitBranchPullRequest | null, SourceControlProviderError>;
+    /**
+     * The change request a number, `#number` or link names, read from the repository's host
+     * plugin with the branch it is from, for checking it out.
+     */
+    readonly read: (input: {
+      readonly cwd: string;
+      readonly reference: string;
+    }) => Effect.Effect<ChangeRequest, SourceControlProviderError>;
     /** Whether the host plugin of that kind reads a change request by its number. */
     readonly readsByNumber: (kind: string) => boolean;
     /**
@@ -283,6 +291,17 @@ const make = Effect.gen(function* () {
     return { found: { ...rest, titled: found.titled } };
   });
 
+  const read: PluginChangeRequests["Service"]["read"] = Effect.fn("PluginChangeRequests.read")(
+    function* (input) {
+      const handle = yield* providers.resolveHandle({ cwd: input.cwd, refresh: true });
+      const found = yield* handle.provider.getChangeRequest(input);
+      // The link names the repository asked; a remote changed meanwhile may have answered.
+      if (!(yield* stillServes(handle, input.cwd)))
+        return yield* remoteChanged(input.cwd, handle.provider.kind);
+      return found;
+    },
+  );
+
   const defaultBranch: PluginChangeRequests["Service"]["defaultBranch"] = Effect.fn(
     "PluginChangeRequests.defaultBranch",
   )(function* (cwd) {
@@ -403,6 +422,7 @@ const make = Effect.gen(function* () {
     hostCreates,
     defaultBranch,
     find,
+    read,
     readsByNumber,
     findByNumber,
     create,

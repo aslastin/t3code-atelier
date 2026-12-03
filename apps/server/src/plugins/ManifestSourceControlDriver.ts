@@ -82,8 +82,9 @@ export type ListedChangeRequest = HostPluginListChangeRequestsOutput["items"][nu
 /** A host plugin's driver, with what only a plugin host can do. */
 export interface HostPluginDriverInstance extends SourceControlDriverInstance {
   /**
-   * Null without `findByNumber`. The answer's `headRefName` is unknown: the host prints none.
-   * `titled` is false when the host printed no title and `title` is a placeholder.
+   * Null without `findByNumber`. The answer's `headRefName` is the `head` the host printed, or
+   * unknown without it. `titled` is false when the host printed no title and `title` is a
+   * placeholder.
    */
   readonly findByNumber:
     | ((input: {
@@ -198,6 +199,22 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
         cwd,
         detail: `The ${manifest.label} plugin's link needs a repository this folder's remote does not name.`,
       });
+
+    /** The number a reference names: digits, or a link to this repository's change request. */
+    const numberOf = (reference: string, context: Context): number | null => {
+      const trimmed = reference.trim().replace(/^#/, "");
+      if (/^\d+$/.test(trimmed)) return Number(trimmed);
+      const link = URL.canParse(trimmed)
+        ? definition.parseChangeRequestUrl(new URL(trimmed))
+        : null;
+      // The link must name the repository this folder's remote does, as its own link would.
+      const own = link === null ? null : linkOf(link.number, context);
+      return link !== null &&
+        own !== null &&
+        definition.parseChangeRequestUrl(new URL(own))?.repository === link.repository
+        ? link.number
+        : null;
+    };
 
     const changeRequestOf = (
       found: FoundChangeRequest,
@@ -333,6 +350,70 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
           : [];
       });
 
+    const findByNumber: HostPluginDriverInstance["findByNumber"] = runner.has("findByNumber")
+      ? Effect.fn("ManifestSourceControlDriver.findByNumber")(function* (request) {
+          const found = yield* runner
+            .runJson("findByNumber", HostPluginFindByBranchOutput, {
+              cwd: request.cwd,
+              values: { ...groupsOf(request.context), number: String(request.number) },
+            })
+            .pipe(Effect.mapError(failed("findByNumber", request.cwd)));
+          if (found === null) return null;
+          // Another number is another change request, whatever the host meant by it.
+          if (found.number !== request.number)
+            return yield* new SourceControlProviderError({
+              provider: kind,
+              operation: "findByNumber",
+              cwd: request.cwd,
+              detail: `The ${manifest.label} plugin answered for ${shortLabel} #${found.number} when asked for #${request.number}.`,
+            });
+          const url = linkOf(found.number, request.context);
+          if (url === null) return yield* noLink("findByNumber", request.cwd);
+          return {
+            ...changeRequestOf(found, url, found.head ?? UNKNOWN_BASE_BRANCH, undefined),
+            titled: titleOf(found.title) !== "",
+          };
+        })
+      : null;
+    // Checking a change request out takes it by number, `#number` or link, and fetches its head.
+    const readChangeRequest = (
+      read: NonNullable<HostPluginDriverInstance["findByNumber"]>,
+    ): SourceControlProvider.SourceControlProvider["Service"]["getChangeRequest"] =>
+      Effect.fn("ManifestSourceControlDriver.getChangeRequest")(function* (request) {
+        const operation = "getChangeRequest";
+        const asked = numberOf(request.reference, request.context);
+        if (asked === null)
+          return yield* new SourceControlProviderError({
+            provider: kind,
+            operation,
+            cwd: request.cwd,
+            detail: `${request.reference} is not a ${manifest.label} ${shortLabel} of this repository.`,
+          });
+        if (request.context === undefined) return yield* noLink(operation, request.cwd);
+        const found = yield* read({
+          cwd: request.cwd,
+          context: request.context,
+          number: asked,
+        });
+        if (found === null)
+          return yield* new SourceControlProviderError({
+            provider: kind,
+            operation,
+            cwd: request.cwd,
+            detail: `${manifest.label} has no ${shortLabel} #${asked}.`,
+          });
+        if (found.headRefName === UNKNOWN_BASE_BRANCH)
+          return yield* new SourceControlProviderError({
+            provider: kind,
+            operation,
+            cwd: request.cwd,
+            detail: `The ${manifest.label} plugin's findByNumber printed no head, the branch to check out.`,
+          });
+        // The host prints a branch name and no repository: the branch is the repository's own.
+        const { titled: _titled, ...changeRequest } = found;
+        return { ...changeRequest, isCrossRepository: false };
+      });
+
     const sourceControl = SourceControlProvider.SourceControlProvider.of({
       kind,
       createsDraftChangeRequests: usesPlaceholder(commands.createChangeRequest, "draft"),
@@ -350,7 +431,10 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
         limit: 2,
       }),
       listChangeRequests,
-      getChangeRequest: (request) => unsupported("getChangeRequest", request.cwd),
+      getChangeRequest:
+        findByNumber === null
+          ? (request) => unsupported("getChangeRequest", request.cwd)
+          : readChangeRequest(findByNumber),
       createChangeRequest: Effect.fn("ManifestSourceControlDriver.createChangeRequest")(
         function* (request) {
           const operation = "createChangeRequest";
@@ -431,32 +515,6 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
       }),
       checkoutChangeRequest: (request) => unsupported("checkoutChangeRequest", request.cwd),
     });
-
-    const findByNumber: HostPluginDriverInstance["findByNumber"] = runner.has("findByNumber")
-      ? Effect.fn("ManifestSourceControlDriver.findByNumber")(function* (request) {
-          const found = yield* runner
-            .runJson("findByNumber", HostPluginFindByBranchOutput, {
-              cwd: request.cwd,
-              values: { ...groupsOf(request.context), number: String(request.number) },
-            })
-            .pipe(Effect.mapError(failed("findByNumber", request.cwd)));
-          if (found === null) return null;
-          // Another number is another change request, whatever the host meant by it.
-          if (found.number !== request.number)
-            return yield* new SourceControlProviderError({
-              provider: kind,
-              operation: "findByNumber",
-              cwd: request.cwd,
-              detail: `The ${manifest.label} plugin answered for ${shortLabel} #${found.number} when asked for #${request.number}.`,
-            });
-          const url = linkOf(found.number, request.context);
-          if (url === null) return yield* noLink("findByNumber", request.cwd);
-          return {
-            ...changeRequestOf(found, url, UNKNOWN_BASE_BRANCH, undefined),
-            titled: titleOf(found.title) !== "",
-          };
-        })
-      : null;
 
     const actions: ReadonlyArray<HostPluginAction> = [
       ...(runner.has("markReady") ? (["ready"] as const) : []),

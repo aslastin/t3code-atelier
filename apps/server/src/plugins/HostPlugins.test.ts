@@ -514,8 +514,13 @@ describe("host plugins", () => {
           (yield* changeRequests.find({ cwd: repository, branch: "feature" }))?.state,
           "open",
         );
-        // Without `findByNumber`, nothing is read by number.
+        // Without `findByNumber`, nothing is read by number, nor checked out.
         assert.isFalse(changeRequests.readsByNumber(PERCH));
+        assert.include(
+          (yield* changeRequests.read({ cwd: repository, reference: "41" }).pipe(Effect.flip))
+            .message,
+          "does not offer this",
+        );
         assert.isNull(
           yield* changeRequests.findByNumber({ cwd: repository, kind: PERCH, number: 41 }),
         );
@@ -559,6 +564,26 @@ describe("host plugins", () => {
           yield* changeRequests.findByNumber({ cwd: repository, kind: PERCH, number: 99 }),
           { found: null },
         );
+        // Checking one out reads it by `#number` or by its link, with the branch it is from.
+        assert.deepInclude(yield* changeRequests.read({ cwd: repository, reference: "#41" }), {
+          number: 41,
+          headRefName: "feature",
+          isCrossRepository: false,
+        });
+        const link = "https://perch.example/nest/review/41";
+        assert.strictEqual(
+          (yield* changeRequests.read({ cwd: repository, reference: link })).number,
+          41,
+        );
+        const unread = (reference: string) =>
+          changeRequests.read({ cwd: repository, reference }).pipe(
+            Effect.flip,
+            Effect.map((error) => error.message),
+          );
+        assert.include(yield* unread("https://perch.example/other/review/41"), "not a Perch RV");
+        assert.include(yield* unread("#99"), "Perch has no RV #99");
+        setFakeChangeRequestFields(installed, "feature", { head: null });
+        assert.include(yield* unread("41"), "printed no head");
         // A host that prints no title or base by number says so: the link keeps its own.
         const store = `${installed}/changes.json`;
         const changes = JSON.parse(NodeFS.readFileSync(store, "utf8"));
@@ -639,6 +664,8 @@ describe("host plugins", () => {
           isDraft: false,
           mergeability: "mergeable",
           headSha: "c0ffee41",
+          // The branch the host names, which an agent starts a worktree from.
+          headBranch: "feature",
         });
         // The host's reason is what the merge is refused with.
         setFakeChangeRequestFields(installed, "feature", {

@@ -6,7 +6,18 @@ import {
   settlePromise,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, PullRequestAction } from "@t3tools/contracts";
+import { StackActions, useNavigation } from "@react-navigation/native";
+import {
+  AuthSourceControlWriteScope,
+  type EnvironmentId,
+  type PullRequestAction,
+} from "@t3tools/contracts";
+import { readEnvironmentScope } from "../../state/session";
+import {
+  createNewTaskDraft,
+  updateComposerDraftSettings,
+  waitForComposerDraftsLoaded,
+} from "../../state/use-composer-drafts";
 import { Atom, AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
 import { use, useRef, useState } from "react";
@@ -39,6 +50,7 @@ export function usePullRequestListActions(
   const registry = use(RegistryContext);
   const gt = useGT();
   const m = useMessages();
+  const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
   const openDetail = useOpenWorkspaceDetail();
   const permissionKey = JSON.stringify(environmentIds);
@@ -159,6 +171,10 @@ export function usePullRequestListActions(
       sharePullRequestLink(entry);
       return;
     }
+    if (action === "checkout") {
+      void checkout(entry);
+      return;
+    }
     const supported = (["close", "reopen", "ready", "draft"] as const).find(
       (value) => value === action,
     );
@@ -177,6 +193,36 @@ export function usePullRequestListActions(
       },
     ]);
   };
+  // Atelier fork: a host plugin's pull request has no screen here, so its row starts the thread
+  // on it, which checks it out in its own worktree when the first message is sent.
+  const checkout = async (entry: EnvironmentPullRequestListEntry) => {
+    if (!readEnvironmentScope(entry.environmentId, AuthSourceControlWriteScope)) {
+      Dialog.alert(
+        gt("Couldn't open a thread"),
+        gt("Checking out requires source control write access."),
+      );
+      return;
+    }
+    await waitForComposerDraftsLoaded();
+    const draftKey = createNewTaskDraft({
+      environmentId: entry.environmentId,
+      projectId: entry.projectId,
+    });
+    updateComposerDraftSettings(draftKey, {
+      workspaceSelection: {
+        mode: "worktree",
+        branch: entry.headBranch,
+        worktreePath: null,
+        startFromOrigin: false,
+        pullRequestReference: entry.url,
+      },
+    });
+    navigation.dispatch(
+      StackActions.push("Thread", {
+        draft: { draftId: draftKey, title: `#${entry.number} · ${entry.title}` },
+      }),
+    );
+  };
   const actions = (entry: EnvironmentPullRequestListEntry): MenuProps["actions"] => {
     const terminology = sourceControlClients.get(entry.provider).changeRequest;
     // Atelier fork: a host plugin's pull request opens on its host and has no actions here yet.
@@ -193,7 +239,17 @@ export function usePullRequestListActions(
         image: "safari",
       },
     ];
-    if (listedChangeRequestOpensInBrowser(entry)) return link;
+    if (listedChangeRequestOpensInBrowser(entry))
+      return entry.state === "open"
+        ? [
+            {
+              id: "checkout",
+              title: gt("Check out in a separate worktree"),
+              image: "arrow.triangle.branch",
+            },
+            ...link,
+          ]
+        : link;
     return [
       {
         id: "open",
