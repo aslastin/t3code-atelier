@@ -438,10 +438,7 @@ function OpenContentSearchDialog(props: {
           <div className="py-2">
             {groups.map((group) => renderGroup(group, openMatch))}
             {showsHost ? (
-              <div
-                className="flex min-h-8 items-center gap-2 border-t px-3 py-1 text-xs text-muted-foreground"
-                data-host-search-results
-              >
+              <div className="flex min-h-8 items-center gap-2 border-t px-3 py-1 text-xs text-muted-foreground">
                 {hostLabel === undefined ? (
                   <span className="flex items-center gap-2">
                     <Spinner size="sm" /> <T>Searching published files…</T>
@@ -501,7 +498,6 @@ function OpenContentSearchDialog(props: {
                   hosted.more !== "ask" && "text-muted-foreground",
                   selectedIndex === moreIndex && "bg-accent text-accent-foreground",
                 )}
-                data-host-search-more={hosted.more}
                 disabled={hosted.more !== "ask" || !hostRowsCurrent}
                 onMouseEnter={() => setSelectedIndex(moreIndex)}
                 onClick={hosted.showMore}

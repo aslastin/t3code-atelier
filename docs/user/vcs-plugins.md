@@ -516,6 +516,13 @@ that last read printed, if the host can refuse to merge another one: a commit pu
 that read and the merge is otherwise merged too. After either action, T3 Code reads the
 pull request again at once, so the row shows the new state.
 
+For a VCS plugin's repository, **Create PR** pushes the branch when it has unpushed work, then
+opens the pull request against the branch `listRefs` marks as default. T3 Code does not read
+the branch's diff for it, so the title and body are written from the thread, the `log`
+subjects, and the changes the same action commits.
+Report `aheadOfDefaultCount` in `status` to offer **Create PR** only when the branch has commits
+of its own; without it, the action is offered on every branch but the default one.
+
 ### List pull requests
 
 With `listChangeRequests`, the **Pull requests** page, the mobile app's list and agents'
@@ -591,6 +598,7 @@ When the index cannot honor an option for a query, such as a regular expression 
 does not take, print `"unsupported": ["regex"]` (or `"caseSensitive"`, `"wholeWord"`) and no
 matches. T3 Code then says the host cannot search with that option and keeps the local results.
 A command that fails shows its last stderr line beside the host's name, and local results stay.
+A search still running after 15 seconds is stopped and counts as failed.
 
 T3 Code never asks the host for a bare `@`, waits for a pause in typing, and sends only the
 newest query of each input field. `search.requestsPerSecond` caps how often it starts one of
@@ -611,10 +619,3 @@ A result opens in one of two ways, so a plugin that searches needs `readFileAtRe
 A plugin with both reads the file and offers the link in the tab. When a search prints no
 `indexRevision`, the matched line may have moved since, so the tab shows the line as indexed
 and **Open current version** reads or opens the file at `ref` without marking a line.
-
-For a VCS plugin's repository, **Create PR** pushes the branch when it has unpushed work, then
-opens the pull request against the branch `listRefs` marks as default. T3 Code does not read
-the branch's diff for it, so the title and body are written from the thread, the `log`
-subjects, and the changes the same action commits.
-Report `aheadOfDefaultCount` in `status` to offer **Create PR** only when the branch has commits
-of its own; without it, the action is offered on every branch but the default one.

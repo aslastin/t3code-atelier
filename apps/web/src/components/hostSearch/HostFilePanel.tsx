@@ -80,7 +80,6 @@ export default function HostFilePanel(props: {
     // show that button's tooltip.
     <div
       className="flex h-full min-h-0 flex-col outline-none"
-      data-host-file-panel
       data-workspace-focus-default
       tabIndex={-1}
     >
