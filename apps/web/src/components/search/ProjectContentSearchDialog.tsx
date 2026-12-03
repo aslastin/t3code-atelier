@@ -265,7 +265,7 @@ function OpenContentSearchDialog(props: {
             key={`${match.path}:${match.lineNumber}:${match.resultIndex}`}
             ref={match.resultIndex === selectedIndex ? scrollSelectedRowIntoView : undefined}
             className={cn(
-              "flex h-7 w-full min-w-0 items-center gap-3 px-3 text-left font-mono text-xs hover:bg-accent/60 disabled:pointer-events-none",
+              "flex min-h-7 w-full min-w-0 items-start gap-3 px-3 py-1.5 text-left font-mono text-xs hover:bg-accent/60 disabled:pointer-events-none",
               match.resultIndex === selectedIndex && "bg-accent text-accent-foreground",
             )}
             disabled={open === openMatch ? !canOpenMatches : !hostRowsCurrent}
@@ -275,7 +275,8 @@ function OpenContentSearchDialog(props: {
             <span className="w-10 shrink-0 text-right tabular-nums text-muted-foreground/70">
               {match.lineNumber}
             </span>
-            <span className="min-w-0 flex-1 truncate whitespace-pre">
+            {/* The whole line, wrapped: a match far into a long line stays in view. */}
+            <span className="min-w-0 flex-1 wrap-anywhere whitespace-pre-wrap">
               <HighlightedSearchLine match={match} path={group.path} theme={renderedAppearance} />
             </span>
           </button>
