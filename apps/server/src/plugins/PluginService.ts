@@ -171,7 +171,13 @@ const hostActionsData = (
     ...(actions.length === 0 ? {} : { actions }),
     ...(manifest.merge === undefined ? {} : { merge: manifest.merge }),
     ...(checked && manifest.commands?.findByNumber !== undefined
-      ? { watch: manifest.commands.listChecks === undefined ? {} : { checks: true } }
+      ? {
+          watch: {
+            ...(manifest.commands.listChecks === undefined ? {} : { checks: true }),
+            ...(manifest.commands.listComments === undefined ? {} : { comments: true }),
+            ...(manifest.lookup?.conflicting === true ? { conflicts: true } : {}),
+          },
+        }
       : {}),
   };
 };

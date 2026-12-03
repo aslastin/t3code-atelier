@@ -1755,7 +1755,12 @@ export const t3Default = (
           url,
           watching: true,
           wasWatching: false,
-          next: pluginWatchNext({ label: HOST_PLUGIN_LABEL, checks: false }),
+          next: pluginWatchNext({
+            label: HOST_PLUGIN_LABEL,
+            checks: false,
+            comments: false,
+            conflicts: false,
+          }),
         };
       }
       sample.linked.add(pr().url);

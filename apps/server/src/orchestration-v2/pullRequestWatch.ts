@@ -23,13 +23,16 @@ export const pluginWatchHost = (link: { readonly url: string }) => {
 };
 
 /**
- * Atelier fork: a host plugin that reports a watch nothing but the state, which the pull request
- * sync already reads into the link's snapshot, so the watch follows the snapshot instead of
- * reading the host. One with `listChecks` is read as built-in hosts are.
+ * Atelier fork: a host plugin whose lookups are all it reports a watch: the state, and conflicts
+ * when they print them. The pull request sync already reads those into the link's snapshot, so
+ * the watch follows the snapshot instead of reading the host. One with `listChecks` or
+ * `listComments` is read as built-in hosts are.
  */
 export const followsSnapshot = (link: { readonly url: string }) => {
   const host = pluginWatchHost(link);
-  return host !== undefined && host.pluginWatch?.checks !== true;
+  return (
+    host !== undefined && host.pluginWatch?.checks !== true && host.pluginWatch?.comments !== true
+  );
 };
 
 export type PullRequestWatchChange =

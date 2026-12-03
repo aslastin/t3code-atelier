@@ -2,9 +2,11 @@ import { resolvePullRequestDetailChecks } from "@t3tools/client-runtime/pull-req
 import { useAtomValue } from "@effect/atom-react";
 import {
   sourceControlClientsAtom,
+  UNKNOWN_SOURCE_CONTROL_CLIENT,
   UNKNOWN_BASE_BRANCH,
 } from "@t3tools/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../pullRequest/changeRequestTerm";
+import { usePluginWatchTooltip } from "../pullRequest/usePluginWatchTooltip";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { ChangeBreakdownGrid } from "../pullRequest/ChangeBreakdownGrid";
 import { PullRequestChangeBreakdownRows } from "../pullRequest/PullRequestChangeBreakdownStat";
@@ -143,6 +145,10 @@ export function ThreadDetailsPrRow({
   const markHost = useChangeRequestMarkHost(url);
   const markId = useId();
   const opensInBrowser = pluginHost?.changeRequestsOpenInBrowser === true;
+  const pluginWatchTooltip = usePluginWatchTooltip(
+    pluginHost ?? UNKNOWN_SOURCE_CONTROL_CLIENT,
+    true,
+  );
   const reference: PullRequestRef | null =
     supportsPullRequests && project !== null && !opensInBrowser
       ? linkedReference
@@ -605,18 +611,7 @@ export function ThreadDetailsPrRow({
           />
         </TooltipTrigger>
         <TooltipPopup side="top">
-          {/* Atelier fork: a host plugin reports a watch its checks at most. */}
-          {opensInBrowser && pluginHost?.pluginWatch?.checks === true ? (
-            gt(
-              "{term, select, mr {Watching: the agent wakes when checks finish or the merge request is merged or closed. Click to stop.} cr {Watching: the agent wakes when checks finish or the change request is merged or closed. Click to stop.} other {Watching: the agent wakes when checks finish or the pull request is merged or closed. Click to stop.}}",
-              { term },
-            )
-          ) : opensInBrowser ? (
-            gt(
-              "{term, select, mr {Watching: the agent wakes when the merge request is merged or closed. Click to stop.} cr {Watching: the agent wakes when the change request is merged or closed. Click to stop.} other {Watching: the agent wakes when the pull request is merged or closed. Click to stop.}}",
-              { term },
-            )
-          ) : (
+          {pluginWatchTooltip ?? (
             <T>
               Watching: the agent wakes when checks finish, someone comments, or the branch
               conflicts. Click to stop.

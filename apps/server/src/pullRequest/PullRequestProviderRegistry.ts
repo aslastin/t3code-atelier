@@ -48,8 +48,8 @@ export const make = Effect.gen(function* () {
     yield* Effect.serviceOption(SourceControlProviderRegistry),
   );
   if (hostPlugins === undefined || sourceControl === undefined) return builtIn;
-  // Atelier fork: a host plugin whose commands turn on an action, a list or listing checks serves
-  // them here.
+  // Atelier fork: a host plugin whose commands turn on an action, a list, or listing checks or
+  // comments serves them here.
   // Plugins come and go while the server runs, so each lookup asks for the current one.
   const built = new WeakMap<HostPluginDriverInstance, PullRequestProviderApi>();
   const pluginProvider = (kind: SourceControlProviderKind) => {
@@ -60,7 +60,8 @@ export const make = Effect.gen(function* () {
       instance == null ||
       (instance.actions.length === 0 &&
         instance.listChangeRequests === null &&
-        instance.listChecks === null)
+        instance.listChecks === null &&
+        instance.listComments === null)
     )
       return null;
     const held = built.get(instance);

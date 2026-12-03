@@ -10,6 +10,7 @@ import {
   resolveThreadPullRequestChains,
   visibleThreadPullRequests,
 } from "@t3tools/client-runtime/thread-pull-requests";
+import { usePluginWatchTooltip } from "./usePluginWatchTooltip";
 import {
   canStartThreadPullRequestWatch,
   hostOffersThreadPullRequestWatch,
@@ -134,6 +135,7 @@ function LinkRowImpl({
   const clients = useAtomValue(sourceControlClientsAtom);
   const linkHost = clients.findByChangeRequestUrl(link.url) ?? UNKNOWN_SOURCE_CONTROL_CLIENT;
   const markHost = useChangeRequestMarkHost(link.url);
+  const pluginWatchTooltip = usePluginWatchTooltip(linkHost, false);
   const linkHostActions = linkHost.changeRequestActions;
   const actionEntry =
     projectId !== null && snapshot !== null && snapshot.state !== "merged"
@@ -231,19 +233,7 @@ function LinkRowImpl({
                       <EyeIcon role="img" aria-label={gt("Watching")} className="size-3.5" />
                     </TooltipTrigger>
                     <TooltipPopup>
-                      {/* Atelier fork: a host plugin reports a watch its checks at most. */}
-                      {linkHost.changeRequestsOpenInBrowser === true &&
-                      linkHost.pluginWatch?.checks === true ? (
-                        gt(
-                          "{term, select, mr {Watching: the agent wakes when checks finish or the merge request is merged or closed} cr {Watching: the agent wakes when checks finish or the change request is merged or closed} other {Watching: the agent wakes when checks finish or the pull request is merged or closed}}",
-                          { term: changeRequestTermKind(linkHost.changeRequest) },
-                        )
-                      ) : linkHost.changeRequestsOpenInBrowser === true ? (
-                        gt(
-                          "{term, select, mr {Watching: the agent wakes when the merge request is merged or closed} cr {Watching: the agent wakes when the change request is merged or closed} other {Watching: the agent wakes when the pull request is merged or closed}}",
-                          { term: changeRequestTermKind(linkHost.changeRequest) },
-                        )
-                      ) : (
+                      {pluginWatchTooltip ?? (
                         <T>
                           Watching: the agent wakes when checks finish, someone comments, or the
                           branch conflicts

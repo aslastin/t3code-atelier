@@ -44,7 +44,7 @@ appears in the app version as `+atelier.<N>`.
    repositories, file search covers the files the working copy and its branch changed, so a large
    or mounted checkout is never read in full. A host plugin adds a pull request host: create a
    pull request, or have the agent open one, see when a branch's one merged, mark it ready or
-   merge it from the thread, watch it so the agent wakes when its checks finish or it is merged or closed, list its pull requests on the Pull requests page, and open
+   merge it from the thread, watch it so the agent wakes for its checks, comments, conflicts, merge or close, list its pull requests on the Pull requests page, and open
    it in the browser. A host plugin that searches its index adds the published files to `@` and
    to text search, and opens them read-only beside the thread.
 9. **[Diff panel views for VCS plugins](./docs/user/vcs-plugins.md#operations).** A plugin

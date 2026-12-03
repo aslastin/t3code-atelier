@@ -3,6 +3,7 @@ import {
   type ChangeRequest,
   type HostPluginListChecksOutput,
   type PullRequestCapabilities,
+  type PullRequestComment,
   type PullRequestListRowField,
   type PullRequestMergeCapabilities,
   type PullRequestViewerPermissions,
@@ -88,7 +89,7 @@ export function makePluginPullRequestProvider(input: {
     /** Reads the remotes again; a list, read again and again, takes the last answer. */
     options?: { readonly refresh: boolean },
   ) => Effect.Effect<SourceControlProvider.SourceControlProviderContext | null>;
-  /** The account the plugin's `check` last reported. */
+  /** The account the plugin's `check` last reported, whose own comments are no news. */
   readonly account: () => string | null;
 }): PullRequestProviderApi {
   const { kind, label, instance } = input;
@@ -173,7 +174,12 @@ export function makePluginPullRequestProvider(input: {
       onNone: () => nowIso,
       onSome: DateTime.formatIso,
     }),
-    mergeability: found.mergeable === true ? "mergeable" : "unknown",
+    mergeability:
+      found.conflicting === true
+        ? "conflicting"
+        : found.mergeable === true
+          ? "mergeable"
+          : "unknown",
     ...(found.changes === undefined
       ? {}
       : {
@@ -359,16 +365,50 @@ export function makePluginPullRequestProvider(input: {
         return summaryOf(found, yield* nowIso);
       },
     ),
-    // Comments are not read through the plugin: none, marked as possibly more.
-    getChangeRequestActivity: () =>
-      Effect.succeed({
-        comments: [],
-        commentCount: 0,
-        commentsTruncated: true,
-        reviewThreads: [],
-        reviewThreadsTruncated: true,
-        commits: [],
-      }),
+    // Without `listComments`, none, marked as possibly more. Line comments come as comments on
+    // their file: a plugin lists no review threads.
+    getChangeRequestActivity: Effect.fn("PluginPullRequestProvider.getChangeRequestActivity")(
+      function* (ref) {
+        if (instance.listComments === null)
+          return {
+            comments: [],
+            commentCount: 0,
+            commentsTruncated: true,
+            reviewThreads: [],
+            reviewThreadsTruncated: true,
+            commits: [],
+          };
+        // The detail read beside this one checks the repository; the host needs no second lookup.
+        const context = yield* input.resolveContext(ref.cwd);
+        if (context === null)
+          return yield* failure(
+            "getChangeRequestActivity",
+            `This folder's repository is not on ${label}.`,
+          );
+        const listed = yield* instance
+          .listComments({ cwd: ref.cwd, context, number: ref.number })
+          .pipe(Effect.mapError(fromPlugin("getChangeRequestActivity")));
+        const comments = listed.map((comment): PullRequestComment => ({
+          id: comment.id,
+          kind: comment.path === undefined ? "issue-comment" : "review-comment",
+          author: { login: comment.author, name: null, avatarUrl: null },
+          body: comment.body,
+          createdAt: comment.createdAt,
+          ...(comment.editedAt == null ? {} : { editedAt: comment.editedAt }),
+          url: comment.url ?? null,
+          path: comment.path ?? null,
+          reviewState: null,
+        }));
+        return {
+          comments,
+          commentCount: comments.length,
+          commentsTruncated: false,
+          reviewThreads: [],
+          reviewThreadsTruncated: false,
+          commits: [],
+        };
+      },
+    ),
     getViewerPermissions: () => Effect.succeed(viewerPermissions),
     ...(listLabels === null
       ? {}

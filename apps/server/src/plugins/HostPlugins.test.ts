@@ -251,11 +251,18 @@ describe("host plugins", () => {
         // A watch reads checks with the change request's state and head.
         assert.deepStrictEqual(
           yield* errors({
-            extraManifest: { commands: { listChecks: ["./bin/perch.mjs", "list-checks"] } },
+            extraManifest: {
+              commands: {
+                listChecks: ["./bin/perch.mjs", "list-checks"],
+                listComments: ["./bin/perch.mjs", "list-comments"],
+              },
+            },
           }),
           [
             "commands.listChecks: must take {number}.",
             "commands.listChecks: needs commands.findByNumber.",
+            "commands.listComments: must take {number}.",
+            "commands.listComments: needs commands.findByNumber.",
           ],
         );
         // Ready and a merge read the change request first; a merge takes a method the host lists.
@@ -1019,17 +1026,23 @@ describe("host plugins", () => {
     ),
   );
 
-  it.live("reads an open change request's checks through listChecks for a watch", () =>
+  it.live("reads an open change request's checks, comments and conflicts for a watch", () =>
     run(
       Effect.gen(function* () {
         const { changeRequests, hosts, installed, providers, repository } = yield* setup({
           findByNumber: true,
           checks: true,
+          comments: true,
+          extraManifest: { lookup: { conflicting: true } },
         });
         NodeFS.writeFileSync(`${repository}/.kite/HEAD`, "feature\n");
         yield* changeRequests.pushAndCreate({ cwd: repository, title: "Land", body: "Body" });
         const entry = hosts.entries().find((candidate) => candidate.kind === PERCH)!;
-        assert.deepStrictEqual(entry.data.watch, { checks: true });
+        assert.deepStrictEqual(entry.data.watch, {
+          checks: true,
+          comments: true,
+          conflicts: true,
+        });
         const provider = makePluginPullRequestProvider({
           kind: PERCH,
           label: "Perch",
@@ -1075,6 +1088,48 @@ describe("host plugins", () => {
           (yield* provider.getChangeRequest(ref)).checks[0]?.description,
           "Perch could not list its checks",
         );
+        // The account its check names is the viewer, whose own comments a watch passes over.
+        assert.strictEqual(yield* provider.getViewer({ cwd: repository }), "wren");
+        setFakeChangeRequestFields(installed, "feature", {
+          comments: [
+            {
+              id: "7",
+              author: "owl",
+              body: "Slow it a little more.",
+              createdAt: "2026-08-28T12:00:00.000Z",
+              path: "src/landing.ts",
+            },
+            { id: "8", author: "wren", body: "Done.", createdAt: "2026-08-28T12:05:00.000Z" },
+          ],
+          conflicting: true,
+        });
+        assert.deepInclude(yield* provider.getChangeRequestActivity(ref), {
+          comments: [
+            {
+              id: "7",
+              kind: "review-comment",
+              author: { login: "owl", name: null, avatarUrl: null },
+              body: "Slow it a little more.",
+              createdAt: "2026-08-28T12:00:00.000Z",
+              url: null,
+              path: "src/landing.ts",
+              reviewState: null,
+            },
+            {
+              id: "8",
+              kind: "issue-comment",
+              author: { login: "wren", name: null, avatarUrl: null },
+              body: "Done.",
+              createdAt: "2026-08-28T12:05:00.000Z",
+              url: null,
+              path: null,
+              reviewState: null,
+            },
+          ],
+          commentsTruncated: false,
+          reviewThreadsTruncated: false,
+        });
+        assert.strictEqual((yield* provider.getChangeRequest(ref)).mergeability, "conflicting");
         // An ended one's checks are not asked for.
         const before = listed();
         setFakeChangeRequestState(installed, "feature", "merged");

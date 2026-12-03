@@ -438,23 +438,24 @@ such as `github`, or another installed plugin's.
   leaves agent credits out of the description of a pull request it opens. Without it the
   setting does nothing for the host, and Settings says so.
 
-| Command               | Placeholders                                                          | Prints                                                                                                                                                                                                                    |
-| --------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check` (required)    |                                                                       | As for a VCS plugin.                                                                                                                                                                                                      |
-| `createChangeRequest` | `{base}`, `{title}`, `{bodyFile}`, `{remoteBranch}`, `{draft}`        | `{ "number", "url" }`. `{bodyFile}` holds the body. `{draft}` is `true` or `false`; without it, drafts are refused.                                                                                                       |
-| `findByBranch`        | `{remoteBranch}`                                                      | `{ "number", "url", "state": "open" \| "merged" \| "closed", "title"?, "base"?, "files"?, "updatedAt"?, "mergedAt"?, "closedAt"?, "draft"?, "mergeable"?, "mergeBlockedReason"?, "headSha"? }` for the branch, or `null`. |
-| `findByNumber`        | `{number}`                                                            | What `findByBranch` prints, for pull request `{number}` in any state, or `null` when the host has none by that number.                                                                                                    |
-| `markReady`           | `{number}`                                                            | Nothing. Marks a draft ready for review. Needs `findByNumber`.                                                                                                                                                            |
-| `mergeChangeRequest`  | `{number}`, `{method}`, `{headSha}`?                                  | Nothing. Merges with one of `merge.methods`, or has the host merge it once it can. Needs `merge` and `findByNumber`.                                                                                                      |
-| `listChangeRequests`  | `{state}`, `{involvement}`, `{limit}`?, `{filtersFile}`?, `{cursor}`? | `{ "items": [...], "next"? }`: up to `{limit}` rows, most recently updated first. It also takes `{path}`?; see [the list](#list-pull-requests).                                                                           |
-| `listLabels`          | `{query}`, `{limit}`?                                                 | `{ "labels": [{ "name", "color"? }] }`: labels whose names match `{query}`, for the label filter. Needs `listChangeRequests`.                                                                                             |
-| `searchEntries`       | `{requestFile}`                                                       | `{ "ref", "indexRevision"?, "truncated"?, "entries": [{ "path" }] }`: files whose name or path matches the query.                                                                                                         |
-| `searchContents`      | `{requestFile}`                                                       | `{ "ref", "indexRevision"?, "truncated"?, "unsupported"?, "matches": [{ "path", "line", "text", "ranges"? }] }`: lines that match the query.                                                                              |
-| `readFileAtRef`       | `{ref}`, `{path}`                                                     | The text of the file at `{path}`, from the repository root, at `{ref}`: an exact revision or a named ref.                                                                                                                 |
-| `listChecks`          | `{number}`                                                            | `[{ "name", "status", "required"?, "url"?, "description"? }]`, the checks of pull request `{number}`'s head. Needs `findByNumber`.                                                                                        |
+| Command               | Placeholders                                                          | Prints                                                                                                                                                                                                                                    |
+| --------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check` (required)    |                                                                       | As for a VCS plugin.                                                                                                                                                                                                                      |
+| `createChangeRequest` | `{base}`, `{title}`, `{bodyFile}`, `{remoteBranch}`, `{draft}`        | `{ "number", "url" }`. `{bodyFile}` holds the body. `{draft}` is `true` or `false`; without it, drafts are refused.                                                                                                                       |
+| `findByBranch`        | `{remoteBranch}`                                                      | `{ "number", "url", "state": "open" \| "merged" \| "closed", "title"?, "base"?, "files"?, "updatedAt"?, "mergedAt"?, "closedAt"?, "draft"?, "mergeable"?, "mergeBlockedReason"?, "headSha"?, "conflicting"? }` for the branch, or `null`. |
+| `findByNumber`        | `{number}`                                                            | What `findByBranch` prints, for pull request `{number}` in any state, or `null` when the host has none by that number.                                                                                                                    |
+| `markReady`           | `{number}`                                                            | Nothing. Marks a draft ready for review. Needs `findByNumber`.                                                                                                                                                                            |
+| `mergeChangeRequest`  | `{number}`, `{method}`, `{headSha}`?                                  | Nothing. Merges with one of `merge.methods`, or has the host merge it once it can. Needs `merge` and `findByNumber`.                                                                                                                      |
+| `listChangeRequests`  | `{state}`, `{involvement}`, `{limit}`?, `{filtersFile}`?, `{cursor}`? | `{ "items": [...], "next"? }`: up to `{limit}` rows, most recently updated first. It also takes `{path}`?; see [the list](#list-pull-requests).                                                                                           |
+| `listLabels`          | `{query}`, `{limit}`?                                                 | `{ "labels": [{ "name", "color"? }] }`: labels whose names match `{query}`, for the label filter. Needs `listChangeRequests`.                                                                                                             |
+| `searchEntries`       | `{requestFile}`                                                       | `{ "ref", "indexRevision"?, "truncated"?, "entries": [{ "path" }] }`: files whose name or path matches the query.                                                                                                                         |
+| `searchContents`      | `{requestFile}`                                                       | `{ "ref", "indexRevision"?, "truncated"?, "unsupported"?, "matches": [{ "path", "line", "text", "ranges"? }] }`: lines that match the query.                                                                                              |
+| `readFileAtRef`       | `{ref}`, `{path}`                                                     | The text of the file at `{path}`, from the repository root, at `{ref}`: an exact revision or a named ref.                                                                                                                                 |
+| `listChecks`          | `{number}`                                                            | `[{ "name", "status", "required"?, "url"?, "description"? }]`, the checks of pull request `{number}`'s head. Needs `findByNumber`.                                                                                                        |
+| `listComments`        | `{number}`                                                            | `[{ "id", "author", "body", "createdAt", "editedAt"?, "url"?, "path"? }]`, pull request `{number}`'s published comments. Needs `findByNumber`.                                                                                            |
 
 `createChangeRequest` and `findByBranch` run in the thread's worktree, or in the project folder
-when the thread has none, and `findByNumber` and `listChecks` run in the project folder. All three are optional:
+when the thread has none, and `findByNumber`, `listChecks` and `listComments` run in the project folder. All three are optional:
 without `createChangeRequest` the
 host only finds pull requests, and without `findByBranch` T3 Code does not find a branch's pull
 request: one you link is followed only through `findByNumber`. A `title` longer than 512 characters is cut. `{remoteBranch}` is the branch's name on the remote for Git, and the
@@ -520,17 +521,27 @@ pull request again at once, so the row shows the new state.
 With `findByNumber`, **Watch for changes** in the row's menu, and `watch_pull_request` for
 agents, watch a host plugin's pull request as on a built-in host, with what the plugin reports.
 The agent wakes once when the pull request is merged or closed. `findByNumber` is what keeps a
-merged pull request found once its branch is gone. Without `listChecks`, a watch follows the
-lookups that keep the row current and runs no command of its own; an agent's watch until checks
-finish is refused.
+merged pull request found once its branch is gone. Each of these adds its event to the watch,
+and the row's tooltip and the agent name only the events the plugin reports:
 
-With `listChecks`, the agent also wakes when checks fail or the required ones pass, and a watch
-can last until checks finish. A watch then runs `findByNumber` and `listChecks` every two minutes
-while a check is `pending`, and every ten minutes otherwise. `status` is `pending`, `success`,
-`failure`, `cancelled`, `skipped` or `neutral`; `required` marks the checks a merge waits for,
-and without any, every check counts. Print `headSha` in `findByNumber` too: without it, a watch cannot tell that a push restarted the checks. Leave out a check the host has not started, and an optional
-one that may stay pending for good: a pending check keeps the thread working. A watch never wakes
-for comments or conflicts.
+- **Conflicts.** Print `conflicting: true` in `findByBranch` and `findByNumber` while an open pull
+  request conflicts with its base, and declare `"lookup": { "conflicting": true }` in the
+  manifest. The row shows the conflict too.
+- **Checks.** `listChecks` wakes the agent when checks fail or the required ones pass, and lets a
+  watch last until checks finish. `status` is `pending`, `success`, `failure`, `cancelled`,
+  `skipped` or `neutral`; `required` marks the checks a merge waits for, and without any, every
+  check counts. Print `headSha` in `findByNumber` too: without it, a watch cannot tell that a push
+  restarted the checks. Leave out a check the host has not started, and an optional one that may
+  stay pending for good: a pending check keeps the thread working.
+- **Comments.** `listComments` wakes the agent for new comments by anyone but the account `check`
+  names. `id` stays the same when a comment is edited; `editedAt` makes an edit news again; `path`
+  is the file of a comment on a line.
+
+With neither `listChecks` nor `listComments`, a watch follows the lookups that keep the row current
+and runs no command of its own; an agent's watch until checks finish is refused. With either, a
+watch runs `findByNumber` and those commands every two minutes while a check is `pending`, and
+every ten minutes otherwise. With `listComments`, also when the lookups show the pull request
+changed, so print `updatedAt` for a comment to be read soon.
 
 For a VCS plugin's repository, **Create PR** pushes the branch when it has unpushed work, then
 opens the pull request against the branch `listRefs` marks as default. T3 Code does not read

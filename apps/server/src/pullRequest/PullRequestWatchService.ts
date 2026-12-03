@@ -52,7 +52,7 @@ export class PullRequestWatchChecksUnreportedError extends Schema.TaggedError<Pu
   { host: Schema.String },
 ) {
   override get message(): string {
-    return `${this.host} tells T3 Code only when a PR merges or closes, not how its checks went, so a watch until checks finish would never end. Watch it without until to be woken when it merges or closes, or with until "merged" to keep this thread working until then.`;
+    return `${this.host} does not report how a PR's checks went, so a watch until checks finish would never end. Watch it without until to be woken for what it reports, or with until "merged" to keep this thread working until it merges or closes.`;
   }
 }
 
@@ -89,8 +89,13 @@ export class PullRequestWatchService extends Context.Service<
         readonly wasWatching: boolean;
         /** Set when the PR already ended, so no watch was registered. */
         readonly state?: "merged" | "closed";
-        /** Atelier fork: the host plugin the watch reads, and whether it reports checks. */
-        readonly pluginHost?: { readonly label: string; readonly checks: boolean };
+        /** Atelier fork: the host plugin the watch reads, and the events it reports. */
+        readonly pluginHost?: {
+          readonly label: string;
+          readonly checks: boolean;
+          readonly comments: boolean;
+          readonly conflicts: boolean;
+        };
       },
       | PullRequestWatchFailedError
       | PullRequestWatchFromSubagentError
@@ -217,7 +222,7 @@ const make = Effect.gen(function* () {
       watching: watchedLink(after)?.watch !== undefined,
       wasWatching,
       ...(plugin?.pluginWatch !== undefined && {
-        pluginHost: { label: plugin.label, checks: plugin.pluginWatch.checks },
+        pluginHost: { label: plugin.label, ...plugin.pluginWatch },
       }),
     };
   });

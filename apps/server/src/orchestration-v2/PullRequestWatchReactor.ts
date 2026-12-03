@@ -615,16 +615,44 @@ export const make = Effect.gen(function* () {
   };
 
   // No check can run on such a host, so the watch never holds its thread for one, even for a
-  // link the sync never reads.
+  // link the sync never reads. As on a built-in host, a conflict there at the first snapshot is
+  // recorded, not reported, and only a clean one clears it.
   const followSnapshot = (group: WatchGroup) =>
     eachTarget(group, (target) => {
-      const snapshot = target.link.snapshot;
+      const { snapshot, watch } = target.link;
       if (snapshot?.state === "merged" || snapshot?.state === "closed") {
         return finished(group.key, target, snapshot);
       }
-      return target.watch.checksPending === false
-        ? Effect.void
-        : record(target, { ...target.watch, checksPending: false });
+      const mergeability = snapshot?.mergeability;
+      const conflicting =
+        mergeability === "conflicting" ||
+        (watch?.conflicting === true && mergeability !== "mergeable");
+      const { awaitingBaseline: _baseline, ...rest } = target.watch;
+      const next: ThreadPullRequestWatch = {
+        ...(snapshot === null ? target.watch : rest),
+        checksPending: false,
+        conflicting,
+      };
+      if (
+        snapshot !== null &&
+        target.watch.awaitingBaseline !== "all" &&
+        conflicting &&
+        !target.watch.conflicting
+      ) {
+        return hold({
+          groupKey: group.key,
+          target,
+          next,
+          wake: pullRequestWatchMessage({
+            number: target.link.number,
+            url: target.link.url,
+            baseBranch: snapshot.baseBranch,
+            headSha: null,
+            report: { changes: [{ kind: "conflicting" }], next, exhausted: false },
+          }),
+        });
+      }
+      return watchesEqual(next, target.watch) ? Effect.void : record(target, next);
     });
 
   const referenceOf = (group: WatchGroup) => {
@@ -653,10 +681,13 @@ export const make = Effect.gen(function* () {
   ) {
     const now = yield* Clock.currentTimeMillis;
     const last = lastReads.get(group.key);
-    // Atelier fork: a host plugin's comments are not read, and only its checks are in flight.
-    const plugin = pluginWatchHost(group.targets[0]!.link) !== undefined;
+    // Atelier fork: a host plugin's comments are read only with `listComments`, and only its
+    // checks are in flight.
+    const pluginWatch = pluginWatchHost(group.targets[0]!.link)?.pluginWatch;
+    const plugin = pluginWatch !== undefined;
+    const noComments = plugin && !pluginWatch.comments;
     const planned = planRead(group, last, fingerprint, now);
-    const plan = plugin ? { ...planned, activity: false } : planned;
+    const plan = noComments ? { ...planned, activity: false } : planned;
     if (!plan.detail) return;
     if (
       last === undefined ||
@@ -753,7 +784,7 @@ export const make = Effect.gen(function* () {
     lastReads.set(group.key, {
       // A host plugin's quiet reread is of the detail alone, so each read restarts its clock.
       at:
-        plugin || plan.activity || last === undefined
+        noComments || plan.activity || last === undefined
           ? (threadTails.get(group.key)?.fetchedAt ?? now)
           : last.at,
       fingerprint: group.fingerprint,
@@ -761,7 +792,7 @@ export const make = Effect.gen(function* () {
         (!plugin && detail.mergeability === "unknown") ||
         detail.checks.some((check) => check.status === "pending"),
       remarksComplete:
-        plugin || (plan.activity ? remarks !== null : (last?.remarksComplete ?? false)),
+        noComments || (plan.activity ? remarks !== null : (last?.remarksComplete ?? false)),
       watches: new Set(group.targets.map(watchKey)),
       status: fingerprint?.status ?? null,
       remarks: fingerprint?.remarks ?? null,
@@ -834,14 +865,14 @@ export const make = Effect.gen(function* () {
     const allGroups = [...byPullRequest].map(([key, members]): WatchGroup => ({
       key,
       targets: members,
-      // Atelier fork: a host plugin's snapshot moves with comments too, which it never reports
-      // a watch, so only its state prompts a read.
+      // Atelier fork: a host plugin's snapshot moves with comments too, so unless it lists them,
+      // only its state and conflicts prompt a read.
       fingerprint: [
         ...new Set(
           members.map((target) =>
-            pluginWatchHost(target.link) === undefined
-              ? snapshotFingerprint(target)
-              : (target.link.snapshot?.state ?? ""),
+            pluginWatchHost(target.link)?.pluginWatch?.comments === false
+              ? `${target.link.snapshot?.state ?? ""} ${target.link.snapshot?.mergeability ?? ""}`
+              : snapshotFingerprint(target),
           ),
         ),
       ]
@@ -920,11 +951,16 @@ export const make = Effect.gen(function* () {
     Effect.withSpan("PullRequestWatchReactor.sweep"),
   );
 
-  const followsNow = (link: ThreadPullRequestLink) =>
-    link.watch !== undefined &&
-    pluginWatchHost(link) !== undefined &&
-    ((link.snapshot !== null && link.snapshot.state !== "open") ||
-      (link.watch.checksPending !== false && followsSnapshot(link)));
+  const followsNow = (link: ThreadPullRequestLink) => {
+    const { snapshot, watch } = link;
+    if (watch === undefined || pluginWatchHost(link) === undefined) return false;
+    if (snapshot !== null && snapshot.state !== "open") return true;
+    return (
+      followsSnapshot(link) &&
+      (watch.checksPending !== false ||
+        (snapshot?.mergeability === "conflicting" && !watch.conflicting))
+    );
+  };
 
   const pullRequestOf = (group: WatchGroup) => threadPullRequestKeyOf(group.targets[0]!.link);
 

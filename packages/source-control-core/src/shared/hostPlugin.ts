@@ -269,7 +269,15 @@ export function definitionFromManifest(data: HostPluginDefinitionData): SourceCo
       ? {}
       : { fileUrl: (target: HostFileTarget) => hostPluginFileUrl(data, target) }),
     ...(data.merge === undefined ? {} : { pluginMerge: data.merge }),
-    ...(data.watch === undefined ? {} : { pluginWatch: { checks: data.watch.checks === true } }),
+    ...(data.watch === undefined
+      ? {}
+      : {
+          pluginWatch: {
+            checks: data.watch.checks === true,
+            comments: data.watch.comments === true,
+            conflicts: data.watch.conflicts === true,
+          },
+        }),
     checkoutCommand: () => null,
     authorProfileUrl: () => null,
     reviewSummaryRequired: () => false,
