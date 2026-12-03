@@ -145,6 +145,11 @@ const readRefs = () => {
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
 };
 const serverBranch = (name) => path.join(kite, "server", name);
+// A worktree is a checkout of the same repository, so it has the same remote.
+const shareRemote = (target) => {
+  const file = path.join(kite, "remote");
+  if (fs.existsSync(file)) fs.copyFileSync(file, path.join(target, ".kite", "remote"));
+};
 const readJson = (name) => {
   const file = path.join(kite, name);
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
@@ -217,6 +222,7 @@ switch (command) {
     fs.mkdirSync(path.join(target, ".kite"), { recursive: true });
     fs.writeFileSync(path.join(target, ".kite", "HEAD"), newRef + "\n");
     copyTree(source, path.join(target, ".kite", "base"));
+    shareRemote(target);
     fs.writeFileSync(path.join(kite, "worktrees.json"), JSON.stringify([...readList(), target]));
     fs.writeFileSync(path.join(kite, "refs.json"), JSON.stringify([...readRefs(), newRef]));
     // Nothing to print: the new branch is the one T3 Code asked for.
@@ -229,6 +235,7 @@ switch (command) {
     fs.mkdirSync(path.join(target, ".kite"), { recursive: true });
     fs.writeFileSync(path.join(target, ".kite", "HEAD"), ref + "\n");
     copyTree(path.join(kite, "base"), path.join(target, ".kite", "base"));
+    shareRemote(target);
     fs.writeFileSync(path.join(kite, "worktrees.json"), JSON.stringify([...readList().filter((p) => p !== target), target]));
     break;
   }
