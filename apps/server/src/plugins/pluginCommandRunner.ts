@@ -200,7 +200,9 @@ export const makePluginCommandRunner = Effect.fn("pluginCommandRunner.make")(fun
         ),
       ),
       Effect.tapError((error) =>
-        error._tag === "VcsPluginOutputError" || error._tag === "VcsUnsupportedOperationError"
+        error._tag === "VcsPluginOutputError" ||
+        error._tag === "VcsUnsupportedOperationError" ||
+        options.reportFailures === false
           ? Effect.void
           : input.reportError(command, error.message),
       ),

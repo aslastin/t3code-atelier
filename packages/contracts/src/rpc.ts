@@ -311,6 +311,11 @@ import {
   ProjectSearchEntriesError,
   ProjectSearchEntriesInput,
   ProjectSearchEntriesResult,
+  ProjectSearchHostInput,
+  ProjectSearchHostResult,
+  ProjectReadHostFileError,
+  ProjectReadHostFileInput,
+  ProjectReadHostFileResult,
   ProjectWriteFileError,
   ProjectWriteFileInput,
   ProjectWriteFileResult,
@@ -502,6 +507,8 @@ export const WS_METHODS = {
   projectsReadFile: "projects.readFile",
   projectsSearchContents: "projects.searchContents",
   projectsSearchEntries: "projects.searchEntries",
+  projectsSearchHost: "projects.searchHost",
+  projectsReadHostFile: "projects.readHostFile",
   projectsWriteFile: "projects.writeFile",
   projectsRemovalPreview: "projects.removalPreview",
   projectsMutate: "projects.mutate",
@@ -1699,6 +1706,19 @@ const WsProjectsSearchContentsRpc = Rpc.make(WS_METHODS.projectsSearchContents, 
   error: Schema.Union([ProjectSearchContentsError, EnvironmentAuthorizationError]),
 });
 
+// Atelier fork: published files through a host plugin's index. A failed search is a result.
+const WsProjectsSearchHostRpc = Rpc.make(WS_METHODS.projectsSearchHost, {
+  payload: ProjectSearchHostInput,
+  success: ProjectSearchHostResult,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsProjectsReadHostFileRpc = Rpc.make(WS_METHODS.projectsReadHostFile, {
+  payload: ProjectReadHostFileInput,
+  success: ProjectReadHostFileResult,
+  error: Schema.Union([ProjectReadHostFileError, EnvironmentAuthorizationError]),
+});
+
 const WsProjectsListEntriesRpc = Rpc.make(WS_METHODS.projectsListEntries, {
   payload: ProjectListEntriesInput,
   success: ProjectListEntriesResult,
@@ -2660,6 +2680,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsReadFileRpc,
   WsProjectsSearchContentsRpc,
   WsProjectsSearchEntriesRpc,
+  WsProjectsSearchHostRpc,
+  WsProjectsReadHostFileRpc,
   WsProjectsEnsureScratchRpc,
   WsProjectsCreateNewRpc,
   WsProjectsCreateFromThreadRpc,

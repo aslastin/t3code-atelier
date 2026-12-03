@@ -265,6 +265,28 @@ describe("host plugins", () => {
             "commands.mergeChangeRequest: needs commands.findByNumber.",
           ],
         );
+        // Index commands read their request from a file, and a file's link names the file.
+        assert.deepStrictEqual(
+          yield* errors({
+            extraManifest: {
+              commands: {
+                searchEntries: ["./bin/perch.mjs", "search-entries", "{query}"],
+                searchContents: ["./bin/perch.mjs", "search-contents"],
+                readFileAtRef: ["./bin/perch.mjs", "read", "{path}"],
+              },
+              fileUrl: "{webUrl}/{owner}/files/{path}?line={line}",
+            },
+          }),
+          [
+            "commands.searchEntries: {query} is not available here.",
+            "commands.searchEntries: must take {requestFile}.",
+            "commands.searchContents: must take {requestFile}.",
+            "commands.readFileAtRef: must take {path} and {ref}.",
+            "fileUrl: {owner} is not available here.",
+            "fileUrl: must start with {webUrl} and contain {path} and {ref}.",
+            "fileUrl: {line} must come after a #.",
+          ],
+        );
         // A group that could never be a placeholder, a host T3 Code ships, and templates whose
         // own links would not read back.
         for (const group of ["repo_id", "репозиторий"])

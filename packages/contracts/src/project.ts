@@ -3,6 +3,7 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Struct from "effect/Struct";
 import { RepositoryIdentity, ThreadEnvMode } from "./environment.ts";
 import { ModelSelection } from "./modelSelection.ts";
+import { HostPluginSearchOption, HostPluginSearchTarget } from "./plugins.ts";
 import {
   CommandId,
   ForwardCompatibleUnion,
@@ -362,6 +363,93 @@ export const ProjectSearchContentsResult = Schema.Struct({
   unreadFiles: Schema.optionalKey(NonNegativeInt),
 });
 export type ProjectSearchContentsResult = typeof ProjectSearchContentsResult.Type;
+
+/**
+ * Atelier fork: a search of the published files through the index of the host serving a VCS
+ * plugin's repository. Asked apart from the local search, so local results never wait for a host.
+ */
+export const ProjectSearchHostInput = Schema.Struct({
+  cwd: TrimmedNonEmptyString,
+  /** Files by path, for `@`, or matching lines. */
+  target: HostPluginSearchTarget,
+  query: Schema.String.check(
+    Schema.isNonEmpty(),
+    Schema.isMaxLength(PROJECT_SEARCH_CONTENTS_QUERY_MAX_LENGTH),
+  ),
+  limit: PositiveInt.check(Schema.isLessThanOrEqualTo(PROJECT_SEARCH_CONTENTS_MAX_LIMIT)),
+  caseSensitive: Schema.optionalKey(Schema.Boolean),
+  wholeWord: Schema.optionalKey(Schema.Boolean),
+  useRegex: Schema.optionalKey(Schema.Boolean),
+  /** The input field asking: its newer query replaces one still waiting for the host. */
+  field: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+});
+export type ProjectSearchHostInput = typeof ProjectSearchHostInput.Type;
+
+/** The host and the state of its index an answer came from. */
+export const ProjectHostSearchSource = Schema.Struct({
+  /** The host plugin's id, which names its label, icon and link template. */
+  provider: TrimmedNonEmptyString,
+  ref: TrimmedNonEmptyString,
+  indexRevision: Schema.optionalKey(TrimmedNonEmptyString),
+  /** The remote's `repository` group and the project's folder in it, for a link to a file. */
+  repository: Schema.optionalKey(Schema.String),
+  projectPath: Schema.String,
+  /** Whether the plugin reads a published file, so it opens inside the app. */
+  readsFiles: Schema.Boolean,
+});
+export type ProjectHostSearchSource = typeof ProjectHostSearchSource.Type;
+
+export const ProjectSearchHostResult = Schema.Struct({
+  /**
+   * `none`: no host index serves this folder. `superseded`: the field asked again meanwhile.
+   * `unsupported`: the host cannot honor `unsupported` for this query. `failed`: see `detail`.
+   */
+  status: Schema.Literals(["ok", "none", "failed", "unsupported", "superseded"]),
+  /** The host that was asked, also when it failed. */
+  provider: Schema.optionalKey(TrimmedNonEmptyString),
+  source: Schema.optionalKey(ProjectHostSearchSource),
+  detail: Schema.optionalKey(Schema.String),
+  unsupported: Schema.optionalKey(Schema.Array(HostPluginSearchOption)),
+  /** Files, relative to the project folder; set for `entries`. */
+  entries: Schema.Array(Schema.Struct({ path: Schema.NonEmptyString })),
+  /** Matching lines, in files relative to the project folder; set for `contents`. */
+  matches: Schema.Array(
+    Schema.Struct({
+      path: Schema.NonEmptyString,
+      lineNumber: PositiveInt,
+      lineContent: Schema.String,
+      matchRanges: Schema.Array(ProjectContentMatchRange),
+    }),
+  ),
+  truncated: Schema.Boolean,
+});
+export type ProjectSearchHostResult = typeof ProjectSearchHostResult.Type;
+
+export const ProjectReadHostFileInput = Schema.Struct({
+  cwd: TrimmedNonEmptyString,
+  /** As a host search result named it, relative to the project folder. */
+  relativePath: Schema.NonEmptyString.check(Schema.isMaxLength(PROJECT_READ_FILE_PATH_MAX_LENGTH)),
+  /** An exact revision or a named ref. */
+  ref: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+});
+export type ProjectReadHostFileInput = typeof ProjectReadHostFileInput.Type;
+
+export const ProjectReadHostFileResult = Schema.Struct({
+  contents: Schema.String,
+  /** The file is larger than a preview holds; `contents` is its start. */
+  truncated: Schema.Boolean,
+});
+export type ProjectReadHostFileResult = typeof ProjectReadHostFileResult.Type;
+
+export class ProjectReadHostFileError extends Schema.TaggedError<ProjectReadHostFileError>()(
+  "ProjectReadHostFileError",
+  {
+    cwd: TrimmedNonEmptyString,
+    relativePath: Schema.String,
+    message: TrimmedNonEmptyString,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {}
 
 export const ProjectListEntriesInput = Schema.Struct({
   cwd: TrimmedNonEmptyString,

@@ -185,6 +185,29 @@ describe("definitionFromManifest", () => {
       hostPluginLinkIconSvg(definitionFromManifest(data({ iconSvg: null })), changeRequest),
     ).toBe(CHANGE_REQUEST_ICON);
   });
+
+  it("builds a published file's link at a revision, with the line only when one is known", () => {
+    const { fileUrl, indexSearch } = definitionFromManifest(
+      data({ fileUrl: "{webUrl}/{repository}/files/{ref}/{path}#L{line}", search: ["entries"] }),
+    );
+    expect(indexSearch).toEqual(new Set(["entries"]));
+    const file = { repository: "team/app", path: "src/a b/#1.ts", ref: "r41" };
+    expect(fileUrl?.({ ...file, line: 12 })).toBe(
+      "https://perch.example/team/app/files/r41/src/a%20b/%231.ts#L12",
+    );
+    // A path-only hit, or an indexed line that may have moved, links to the file alone.
+    expect(fileUrl?.(file)).toBe("https://perch.example/team/app/files/r41/src/a%20b/%231.ts");
+    // A named ref is one segment, and no part of a link climbs out of its place.
+    expect(fileUrl?.({ ...file, ref: "users/wren/main" })).toContain("/files/users%2Fwren%2Fmain/");
+    for (const outside of [
+      { ...file, path: "../secrets.ts" },
+      { ...file, path: "/etc/passwd" },
+      { ...file, repository: "team/../other" },
+      { path: file.path, ref: file.ref },
+    ])
+      expect(fileUrl?.(outside)).toBeNull();
+    expect(definitionFromManifest(data()).fileUrl).toBeUndefined();
+  });
 });
 
 describe("makeHostPluginDefinitionRegistry", () => {

@@ -142,6 +142,9 @@ const hostData = (entry: PluginEntry): HostPluginDefinitionData | null => {
     ...(manifest.changeRequest === undefined ? {} : { changeRequest: manifest.changeRequest }),
     iconSvg: entry.iconSvg,
     changeRequestIconSvg: entry.changeRequestIconSvg,
+    ...(manifest.fileUrl === undefined ? {} : { fileUrl: manifest.fileUrl }),
+    // Only a checked plugin's driver searches, so clients ask no other.
+    ...(entry.host?.index == null ? {} : { search: entry.host.index.targets }),
     ...hostActionsData(manifest, entry.host !== null),
   };
 };
