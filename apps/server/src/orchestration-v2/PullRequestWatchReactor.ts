@@ -613,15 +613,15 @@ export const make = Effect.gen(function* () {
     );
   };
 
-  // No check can run on such a host, so the watch never holds its thread for one. A link not
-  // synced yet waits: a write now would have the sync read the host a second time.
+  // No check can run on such a host, so the watch never holds its thread for one, even for a
+  // link the sync never reads.
   const followSnapshot = (group: WatchGroup) =>
     eachTarget(group, (target) => {
       const snapshot = target.link.snapshot;
       if (snapshot?.state === "merged" || snapshot?.state === "closed") {
         return finished(group.key, target, snapshot);
       }
-      return snapshot === null || target.watch.checksPending === false
+      return target.watch.checksPending === false
         ? Effect.void
         : record(target, { ...target.watch, checksPending: false });
     });
@@ -903,8 +903,8 @@ export const make = Effect.gen(function* () {
 
   const followsNow = (link: ThreadPullRequestLink) =>
     link.watch !== undefined &&
-    link.snapshot !== null &&
-    (link.snapshot.state !== "open" || link.watch.checksPending !== false) &&
+    ((link.snapshot !== null && link.snapshot.state !== "open") ||
+      link.watch.checksPending !== false) &&
     stateOnlyWatchHost(link) !== undefined;
 
   const pullRequestOf = (group: WatchGroup) => threadPullRequestKeyOf(group.targets[0]!.link);

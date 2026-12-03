@@ -5040,13 +5040,11 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           orchestrator.getThreadShell(threadId),
           (thread) => thread?.pullRequests?.[0]?.watch,
         );
-        // Before the sync reads it, a write would only have the sync read it again.
+        // No check will run, so the watch holds its thread only when the agent said "merged",
+        // even before the sync reads the change request, or if it never can.
         yield* reactor.sweep;
-        assert.notProperty(yield* watchNow, "checksPending");
-
-        // No check will run, so the watch holds its thread only when the agent said "merged".
-        yield* publish(yield* snapshot("open", "2026-10-02T12:00:00.000Z"));
         assert.strictEqual(yield* Queue.take(recorded), "kept");
+        yield* snapshot("open", "2026-10-02T12:00:00.000Z");
         assert.deepInclude(yield* watchNow, {
           checksPending: false,
           ...(until === undefined ? {} : { until }),
