@@ -374,6 +374,8 @@ export const ProjectListEntriesResult = Schema.Struct({
   truncated: Schema.Boolean,
   /** Atelier fork: a VCS plugin's repository, whose folders open one at a time, never all. */
   treeWalkUnavailable: Schema.optionalKey(Schema.Boolean),
+  /** Atelier fork: what file search covers in this folder when not all of it, as in search results. */
+  searchScope: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type ProjectListEntriesResult = typeof ProjectListEntriesResult.Type;
 

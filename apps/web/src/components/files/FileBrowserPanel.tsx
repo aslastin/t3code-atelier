@@ -11,6 +11,7 @@ import {
   type EnvironmentId,
   type ProjectEntry,
   type ScopedThreadRef,
+  PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
   projectEntryNameProblem,
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
@@ -252,24 +253,28 @@ export default function FileBrowserPanel({
     isPending,
     loadingDirectories,
     treeWalkUnavailable,
+    searchScope,
   } = useDirectoryEntries(environmentId, cwd);
   const [query, setQuery] = useState("");
   const [expandAll, setExpandAll] = useState(false);
   const pathSearch = useProjectPathSearch(
     { environmentId, cwd: hostFolder ? null : cwd, query: query.slice(0, 256) },
     200,
-    undefined,
+    { holdLocalChanges: true },
     messages,
   );
+  const searchesLocalChanges =
+    pathSearch.localChangesOnly ||
+    (!hostFolder && searchScope === PROJECT_SEARCH_SCOPE_LOCAL_CHANGES && !pathSearch.unavailable);
   const { entries, entryKinds, treePaths, directoryPaths, expandableDirectoryPaths } =
     buildTreeEntries(
       directoryEntries,
       pathSearch.entries,
       pathSearch.isPending,
       query,
-      pathSearch.localChangesOnly,
+      searchesLocalChanges,
     );
-  const hidingBrowsedFolders = pathSearch.localChangesOnly && query.trim() !== "";
+  const hidingBrowsedFolders = searchesLocalChanges && query.trim() !== "";
   const entryKindsRef = useRef(entryKinds);
   const previousTreePathsRef = useRef<readonly string[] | null>(null);
   const syncingSelectionRef = useRef(false);
@@ -831,13 +836,29 @@ export default function FileBrowserPanel({
       // Atelier fork: a search over changed files hides browsed folders; they reopen after it.
       if (hidingBrowsedFolders) pendingExpandedPaths.add(path);
     }
+    const ancestorsExpanded = (path: string) => {
+      const segments = path.split("/").filter(Boolean);
+      return segments.slice(0, -1).every((_, index) => {
+        const ancestor = model.getItem(`${segments.slice(0, index + 1).join("/")}/`);
+        return (
+          ancestor?.isDirectory() === true && "isExpanded" in ancestor && ancestor.isExpanded()
+        );
+      });
+    };
     // Restoring calls item.expand(), which notifies subscribers synchronously.
     const loadExpanded = coalesceReentrantCalls(() => {
       if (model.isSearchOpen()) return;
       let changed = false;
       for (const path of directoryPaths) {
         const item = model.getItem(path);
-        if (item?.isDirectory() && pendingExpandedPaths.delete(path) && "expand" in item) {
+        // A folder keeps its expanded flag under a collapsed parent; expanding it opens the parent.
+        if (
+          item?.isDirectory() &&
+          pendingExpandedPaths.has(path) &&
+          ancestorsExpanded(path) &&
+          "expand" in item
+        ) {
+          pendingExpandedPaths.delete(path);
           item.expand();
         }
         if (item?.isDirectory() && "isExpanded" in item && item.isExpanded()) {

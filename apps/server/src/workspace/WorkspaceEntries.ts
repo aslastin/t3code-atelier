@@ -927,10 +927,12 @@ export const make = Effect.gen(function* () {
         // Asked even when the probe already says so, so the checkout is remembered after the
         // probe's own finding goes away.
         const marked = yield* holdsMarkedFolder(normalizedCwd, entries);
-        const walk =
-          pluginRepository || marked || (yield* containsPluginCheckout(normalizedCwd))
+        const walk = {
+          ...(pluginRepository || marked || (yield* containsPluginCheckout(normalizedCwd))
             ? { treeWalkUnavailable: true }
-            : {};
+            : {}),
+          ...(pluginRepository ? { searchScope: PROJECT_SEARCH_SCOPE_LOCAL_CHANGES } : {}),
+        };
         if (nestedGitRoots.length === 0 && pluginRepository)
           return { entries, truncated: false, ...walk };
         let gitRoot = "";

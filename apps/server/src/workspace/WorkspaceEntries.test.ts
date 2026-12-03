@@ -12,7 +12,11 @@ import * as TestClock from "effect/testing/TestClock";
 import { vi } from "vite-plus/test";
 
 import * as ServerConfig from "../config.ts";
-import { GitCommandError, VcsDriverKind } from "@t3tools/contracts";
+import {
+  GitCommandError,
+  PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
+  VcsDriverKind,
+} from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { VcsPluginDrivers } from "../plugins/VcsPluginDrivers.ts";
 import { VcsDriverRegistry } from "../vcs/VcsDriverRegistry.ts";
@@ -1223,6 +1227,7 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
         expect(folder.entries).toEqual([{ path: "src/index.ts", kind: "file" }]);
         // Clients open its folders one at a time, never all at once.
         expect(folder.treeWalkUnavailable).toBe(true);
+        expect(folder.searchScope).toBe(PROJECT_SEARCH_SCOPE_LOCAL_CHANGES);
         // The Git repository around it lists none of its ignored files.
         yield* writeTextFile(project, "app.log");
         yield* writeTextFile(cwd, ".gitignore", "*.log\n");
@@ -1423,6 +1428,8 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
           .pipe(inPlugin);
         expect(top.entries.map((entry) => entry.path).toSorted()).toEqual([".work", "notes.md"]);
         expect(top.treeWalkUnavailable).toBe(true);
+        // A Git folder around a checkout keeps search of its own, not of changed files.
+        expect(top.searchScope).toBeUndefined();
       }),
     );
 

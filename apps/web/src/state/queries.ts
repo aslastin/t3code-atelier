@@ -312,7 +312,11 @@ function areProjectPathSearchTargetsEqual(
 export function useProjectPathSearch(
   target: ProjectPathSearchTarget,
   limit: number,
-  options?: { readonly allowEmptyQuery?: boolean },
+  options?: {
+    readonly allowEmptyQuery?: boolean;
+    /** Atelier fork: serve the last changed-files result for the folder until a new query answers. */
+    readonly holdLocalChanges?: boolean;
+  },
   resolve: MessageResolver = m,
 ) {
   const allowEmptyQuery = options?.allowEmptyQuery === true;
@@ -347,23 +351,27 @@ export function useProjectPathSearch(
     resolve,
   );
   const hasTarget = searchTarget !== null;
-  // Atelier fork: until a new query answers, changed files found for this folder stay listed, so
-  // what search covers holds steady while typing.
-  const scopeKey = searchTarget ? `${searchTarget.environmentId}\0${searchTarget.input.cwd}` : null;
-  const [localChanges, setLocalChanges] = useState<{
+  const holdKey =
+    options?.holdLocalChanges === true &&
+    searchTarget !== null &&
+    normalizedTarget.environmentId === searchTarget.environmentId &&
+    normalizedTarget.cwd === searchTarget.input.cwd
+      ? `${searchTarget.environmentId}\0${searchTarget.input.cwd}`
+      : null;
+  const [held, setHeld] = useState<{
     readonly key: string;
     readonly data: ProjectSearchEntriesResult;
   } | null>(null);
-  if (
-    scopeKey !== null &&
-    result.data?.scope === PROJECT_SEARCH_SCOPE_LOCAL_CHANGES &&
-    (localChanges?.key !== scopeKey || localChanges.data !== result.data)
-  ) {
-    setLocalChanges({ key: scopeKey, data: result.data });
+  const answered = result.data;
+  if (holdKey !== null && answered) {
+    if (answered.scope === PROJECT_SEARCH_SCOPE_LOCAL_CHANGES) {
+      if (held?.key !== holdKey || held.data !== answered)
+        setHeld({ key: holdKey, data: answered });
+    } else if (held?.key === holdKey) {
+      setHeld(null);
+    }
   }
-  const data =
-    result.data ??
-    (result.isPending && localChanges?.key === scopeKey ? localChanges.data : undefined);
+  const data = result.data ?? (result.isPending && held?.key === holdKey ? held.data : undefined);
 
   return {
     entries: data?.entries ?? EMPTY_PROJECT_ENTRIES,
