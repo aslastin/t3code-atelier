@@ -11204,11 +11204,13 @@
   "21737fd15a710fa9": "Öppna fil",
   "e659068c7ee0070c": ["Läser in ", ["name"]],
   "4e352c9c7d313962": "Rensa sökningen och öppna mappar för att bläddra i det här repot.",
+  "194e0b3767edae58": "Här söks bara ändrade filer.",
   "d7d246c541306dd2": "Prova en annan sökning.",
   "542dfedb71a8bb8d": "Arbetsytan är tom.",
   "b8006d44bea13e81": "Fler sökresultat finns. Förfina sökningen för att se dem.",
   "d7cc941298fa5884": "Filerna är inte tillgängliga",
-  "f71880bc035d075d": "Filsökning är inte tillgänglig här ännu",
+  "87fa641e6dc07947": "Filsökning är inte tillgänglig här",
+  "db02f5642ec71566": "Inga ändrade filer hittades",
   "4d8592f80d61f581": "Inga filer hittades",
   "bbb646ab4aec078f": "Markera text",
   "0894d32c42fe7e31": "Oformaterad text",
@@ -13004,7 +13006,7 @@
   "c222cb94d9e147e5": "genererar om titeln",
   "2dc9aa6d357cd5bd": "Ta bort köat meddelande",
   "e0375d5e1ff83d70": "Standard",
-  "1ef1493d4ad4418a": "Filsökning är inte tillgänglig i det här repot ännu. Skriv minst två bokstäver för att hitta trådar eller modeller.",
+  "1aa5a1aad1c91585": "Filsökning är inte tillgänglig i den här mappen. Skriv minst två bokstäver för att hitta trådar eller modeller.",
   "8354df41546ca2a0": [
     [
       "term",

@@ -718,6 +718,51 @@ describe("ManifestVcsDriver", () => {
     }).pipe(Effect.provide(layer), Effect.scoped),
   );
 
+  it.live("lists for search what status lists and what the branch's commits changed", () =>
+    Effect.gen(function* () {
+      const { driver, repository } = yield* setup();
+      const sorted = (changes: { readonly paths: ReadonlyArray<string> }) =>
+        [...changes.paths].toSorted();
+      NodeFS.writeFileSync(`${repository}/new.txt`, "new\n");
+      NodeFS.rmSync(`${repository}/sub/b.txt`);
+      const before = yield* driver!.listLocalChanges!(`${repository}/sub`);
+      assert.strictEqual(before.root, repository);
+      assert.deepStrictEqual(sorted(before), ["new.txt"]);
+      assert.isTrue(before.includesCommits);
+      NodeFS.writeFileSync(`${repository}/a.txt`, "changed\n");
+      NodeFS.writeFileSync(`${repository}/sub/b.txt`, "two\n");
+      yield* driver!.workflow!.commit!({ cwd: repository, commitMessage: "Add new" });
+      NodeFS.writeFileSync(`${repository}/sub/b.txt`, "edited\n");
+      // Committed on the branch, the new file is still listed, from the commits since the base.
+      assert.deepStrictEqual(sorted(yield* driver!.listLocalChanges!(repository)), [
+        "a.txt",
+        "new.txt",
+        "sub/b.txt",
+      ]);
+
+      // Without findMergeBase, only the working copy's edits.
+      const bare = yield* setup({ omitCommands: ["findMergeBase"] });
+      NodeFS.writeFileSync(`${bare.repository}/a.txt`, "changed\n");
+      yield* bare.driver!.workflow!.commit!({ cwd: bare.repository, commitMessage: "Change a" });
+      NodeFS.writeFileSync(`${bare.repository}/new.txt`, "new\n");
+      const local = yield* bare.driver!.listLocalChanges!(bare.repository);
+      assert.deepStrictEqual(sorted(local), ["new.txt"]);
+      assert.isFalse(local.includesCommits);
+      // Without listChangedFiles, what status lists, a new folder as one entry as Kite reports
+      // it, and the commits since the base from status's revision.
+      const plain = yield* setup({ omitCommands: ["listChangedFiles"] });
+      NodeFS.writeFileSync(`${plain.repository}/sub/b.txt`, "edited\n");
+      yield* plain.driver!.workflow!.commit!({ cwd: plain.repository, commitMessage: "Edit b" });
+      NodeFS.mkdirSync(`${plain.repository}/fresh`);
+      NodeFS.writeFileSync(`${plain.repository}/fresh/c.txt`, "c\n");
+      NodeFS.rmSync(`${plain.repository}/a.txt`);
+      const fromStatus = yield* plain.driver!.listLocalChanges!(plain.repository);
+      // A deleted path stays listed here; search drops it when it is not on disk.
+      assert.deepStrictEqual(sorted(fromStatus), ["a.txt", "fresh", "sub/b.txt"]);
+      assert.isTrue(fromStatus.includesCommits);
+    }).pipe(Effect.provide(layer), Effect.scoped),
+  );
+
   it.live("offers only the diff panel views a plugin has commands for", () =>
     Effect.gen(function* () {
       const { driver, repository } = yield* setup({

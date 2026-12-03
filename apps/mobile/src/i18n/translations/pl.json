@@ -12258,11 +12258,13 @@
   "21737fd15a710fa9": "Otwórz plik",
   "e659068c7ee0070c": ["Wczytywanie ", ["name"]],
   "4e352c9c7d313962": "Wyczyść wyszukiwanie i otwieraj foldery, aby przeglądać to repozytorium.",
+  "194e0b3767edae58": "Przeszukiwane są tu tylko zmienione pliki.",
   "d7d246c541306dd2": "Spróbuj innego wyszukiwania.",
   "542dfedb71a8bb8d": "Obszar roboczy jest pusty.",
   "b8006d44bea13e81": "Więcej wyników wyszukiwania jest dostępnych. Doprecyzuj wyszukiwanie, aby je zobaczyć.",
   "d7cc941298fa5884": "Pliki niedostępne",
-  "f71880bc035d075d": "Wyszukiwanie plików nie jest tu jeszcze dostępne",
+  "87fa641e6dc07947": "Wyszukiwanie plików nie jest tu dostępne",
+  "db02f5642ec71566": "Nie znaleziono zmienionych plików",
   "4d8592f80d61f581": "Nie znaleziono plików",
   "bbb646ab4aec078f": "Zaznacz tekst",
   "0894d32c42fe7e31": "Zwykły tekst",
@@ -14161,7 +14163,7 @@
   "c222cb94d9e147e5": "ponowne generowanie tytułu",
   "2dc9aa6d357cd5bd": "Usuń wiadomość z kolejki",
   "e0375d5e1ff83d70": "Domyślny",
-  "1ef1493d4ad4418a": "Wyszukiwanie plików nie jest jeszcze dostępne w tym repozytorium. Wpisz co najmniej dwie litery, aby znaleźć wątki lub modele.",
+  "1aa5a1aad1c91585": "Wyszukiwanie plików nie jest dostępne w tym folderze. Wpisz co najmniej dwie litery, aby znaleźć wątki lub modele.",
   "8354df41546ca2a0": [
     [
       "term",

@@ -869,8 +869,14 @@ export function useComposerCommandMenu({
           ? gt`Pull requests are unavailable for this project.`
           : pullRequestSearch.error
         : trigger?.kind === "path" && pathSearch.unavailable
-          ? gt`File search isn't available in this repository yet. Type two or more letters to find threads or models.`
-          : null,
+          ? gt`File search isn't available in this folder. Type two or more letters to find threads or models.`
+          : trigger?.kind === "path"
+            ? pathSearch.error
+            : null,
+    notice:
+      trigger?.kind === "path" && pathSearch.localChangesOnly
+        ? gt`Only changed files are searched here.`
+        : null,
     onSelect,
     effortStep: activeModelEffortStep
       ? { model: activeModelEffortStep.model, onBack: () => applyModelEffortSelection(null) }

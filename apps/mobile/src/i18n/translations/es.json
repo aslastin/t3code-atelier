@@ -11289,11 +11289,13 @@
   "21737fd15a710fa9": "Abrir archivo",
   "e659068c7ee0070c": ["Cargando ", ["name"]],
   "4e352c9c7d313962": "Borra la búsqueda y abre las carpetas para explorar este repositorio.",
+  "194e0b3767edae58": "Aquí solo se buscan los archivos modificados.",
   "d7d246c541306dd2": "Prueba otra búsqueda.",
   "542dfedb71a8bb8d": "El espacio de trabajo está vacío.",
   "b8006d44bea13e81": "Hay más resultados de búsqueda. Afina la búsqueda para verlos.",
   "d7cc941298fa5884": "Archivos no disponibles",
-  "f71880bc035d075d": "La búsqueda de archivos aún no está disponible aquí",
+  "87fa641e6dc07947": "La búsqueda de archivos no está disponible aquí",
+  "db02f5642ec71566": "No se encontraron archivos modificados",
   "4d8592f80d61f581": "No se encontraron archivos",
   "bbb646ab4aec078f": "Seleccionar texto",
   "0894d32c42fe7e31": "Texto sin formato",
@@ -13120,7 +13122,7 @@
   "c222cb94d9e147e5": "regenerando título",
   "2dc9aa6d357cd5bd": "Quitar mensaje en cola",
   "e0375d5e1ff83d70": "Predeterminado",
-  "1ef1493d4ad4418a": "La búsqueda de archivos aún no está disponible en este repositorio. Escribe al menos dos letras para encontrar hilos o modelos.",
+  "1aa5a1aad1c91585": "La búsqueda de archivos no está disponible en esta carpeta. Escribe al menos dos letras para encontrar hilos o modelos.",
   "8354df41546ca2a0": [
     [
       "term",

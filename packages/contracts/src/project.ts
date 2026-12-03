@@ -305,6 +305,9 @@ export const ProjectSearchEntriesInput = Schema.Struct({
 });
 export type ProjectSearchEntriesInput = typeof ProjectSearchEntriesInput.Type;
 
+/** Atelier fork: a search that covered only the files the working copy changed. */
+export const PROJECT_SEARCH_SCOPE_LOCAL_CHANGES = "localChanges";
+
 // Paths keep the spaces a file name has, as in the file read and write results.
 export const ProjectEntry = Schema.Struct({
   path: Schema.NonEmptyString,
@@ -316,8 +319,10 @@ export type ProjectEntry = typeof ProjectEntry.Type;
 export const ProjectSearchEntriesResult = Schema.Struct({
   entries: Schema.Array(ProjectEntry),
   truncated: Schema.Boolean,
-  /** Atelier fork: set when file search is off here, as in a VCS plugin's repository. */
+  /** Atelier fork: set when file search is off here, as in a folder holding a VCS plugin's checkout. */
   unavailable: Schema.optionalKey(Schema.Boolean),
+  /** Atelier fork: what the search covered when not the whole project, such as `localChanges`. */
+  scope: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type ProjectSearchEntriesResult = typeof ProjectSearchEntriesResult.Type;
 
@@ -353,6 +358,9 @@ export const ProjectSearchContentsResult = Schema.Struct({
   matches: Schema.Array(ProjectContentMatch),
   truncated: Schema.Boolean,
   regexFallbackError: Schema.optional(Schema.String),
+  scope: Schema.optionalKey(TrimmedNonEmptyString),
+  /** Atelier fork: listed files the search ran out of time to read; searching again reads them. */
+  unreadFiles: Schema.optionalKey(NonNegativeInt),
 });
 export type ProjectSearchContentsResult = typeof ProjectSearchContentsResult.Type;
 
@@ -367,6 +375,8 @@ export const ProjectListEntriesResult = Schema.Struct({
   truncated: Schema.Boolean,
   /** Atelier fork: a VCS plugin's repository, whose folders open one at a time, never all. */
   treeWalkUnavailable: Schema.optionalKey(Schema.Boolean),
+  /** Atelier fork: what file search covers in this folder when not all of it, as in search results. */
+  searchScope: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type ProjectListEntriesResult = typeof ProjectListEntriesResult.Type;
 

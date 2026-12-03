@@ -873,13 +873,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         {!isSubmissionLocked &&
         (composerMenu.effortStep ||
           (composerMenu.trigger &&
-            (composerMenu.items.length > 0 || composerMenu.trigger.kind === "pull-request"))) ? (
+            (composerMenu.items.length > 0 ||
+              composerMenu.trigger.kind === "pull-request" ||
+              composerMenu.error ||
+              composerMenu.notice))) ? (
           <ComposerPopoverAnchor>
             <ComposerCommandPopover
               items={composerMenu.items}
               triggerKind={composerMenu.trigger?.kind ?? null}
               isLoading={composerMenu.isLoading}
               error={composerMenu.error}
+              notice={composerMenu.notice}
               effortStep={composerMenu.effortStep}
               onSelect={composerMenu.onSelect}
             />

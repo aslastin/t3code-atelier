@@ -15,6 +15,7 @@ import { PierreEntryIcon } from "../chat/PierreEntryIcon";
 import { CommandPaletteContent } from "../CommandPaletteContent";
 import { ScrollArea } from "../ui/scroll-area";
 import { Toggle } from "../ui/toggle";
+import { appendNewMatches } from "./ProjectContentSearchDialog.logic";
 import { HighlightedSearchLine } from "./HighlightedSearchLine";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -132,14 +133,33 @@ function OpenContentSearchDialog(props: {
     messages,
   );
   const canOpenMatches = search.canReadFiles && !search.isPending && search.error === null;
-  const matches = search.matches;
-  const [resultsFor, setResultsFor] = useState(matches);
-  if (resultsFor !== matches) {
-    setResultsFor(matches);
-    setSelectedIndex(0);
-    setScrollSelectionIntoView(true);
-    setVisibleCount(VISIBLE_MATCH_WINDOW);
+  const [shown, setShown] = useState({
+    key: search.resultKey,
+    from: search.matches,
+    unreadFiles: search.unreadFiles,
+    matches: search.matches,
+  });
+  if (shown.from !== search.matches) {
+    // Atelier fork: a search that goes on reading changed files keeps the rows it showed, until
+    // its query is cleared or file access is gone.
+    const continued =
+      shown.key === search.resultKey &&
+      shown.unreadFiles > 0 &&
+      search.hasQuery &&
+      search.canReadFiles;
+    setShown({
+      key: search.resultKey,
+      from: search.matches,
+      unreadFiles: search.unreadFiles,
+      matches: continued ? appendNewMatches(shown.matches, search.matches) : search.matches,
+    });
+    if (!continued) {
+      setSelectedIndex(0);
+      setScrollSelectionIntoView(true);
+      setVisibleCount(VISIBLE_MATCH_WINDOW);
+    }
   }
+  const matches = shown.matches;
   if (selectedIndex >= visibleCount) {
     setVisibleCount(selectedIndex + VISIBLE_MATCH_WINDOW);
   }
@@ -248,6 +268,15 @@ function OpenContentSearchDialog(props: {
             <span className="text-destructive">
               <T>Invalid regular expression</T>
             </span>
+          ) : search.localChangesOnly ? (
+            // Atelier fork: a VCS plugin's repository, where only the changed files are searched.
+            search.unreadFiles > 0 ? (
+              gt`${{ results: matches.length.toLocaleString() }} results so far, ${{ files: search.unreadFiles.toLocaleString() }} changed files not read yet`
+            ) : search.truncated ? (
+              gt`${{ results: matches.length.toLocaleString() }}+ results in ${{ files: fileCount.toLocaleString() }} changed files`
+            ) : (
+              gt`${{ results: matches.length.toLocaleString() }} results in ${{ files: fileCount.toLocaleString() }} changed files`
+            )
           ) : search.truncated ? (
             gt`${{ results: matches.length.toLocaleString() }}+ results in ${{ files: fileCount.toLocaleString() }} ${plural({ fileCount }, { one: "file", other: "files" })}`
           ) : (
@@ -263,7 +292,13 @@ function OpenContentSearchDialog(props: {
             : !search.canReadFiles
               ? search.error
               : search.hasQuery && !search.isPending && !search.error
-                ? gt`No results found.`
+                ? search.unreadFiles > 0
+                  ? gt`No results so far. ${{ files: search.unreadFiles.toLocaleString() }} changed files not read yet.`
+                  : search.localChangesOnly
+                    ? search.truncated
+                      ? gt`No results in the changed files searched. The search stopped at its limit.`
+                      : gt`No results in changed files. Only changed files are searched here.`
+                    : gt`No results found.`
                 : gt`Type to search across your project.`}
         </div>
       ) : (

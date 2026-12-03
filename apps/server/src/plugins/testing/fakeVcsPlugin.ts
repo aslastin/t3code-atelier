@@ -198,6 +198,7 @@ switch (command) {
     const ahead = path.join(kite, "ahead");
     out({
       ref: fs.readFileSync(path.join(kite, "HEAD"), "utf8").trim(),
+      revision: baseRevision(),
       default: true,
       files,
       ...(fs.existsSync(ahead) ? { aheadCount: Number(fs.readFileSync(ahead, "utf8")) } : {}),

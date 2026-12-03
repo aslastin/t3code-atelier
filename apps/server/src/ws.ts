@@ -766,6 +766,14 @@ function projectEntriesFailureContext(error: WorkspaceEntries.WorkspaceEntriesEr
         detail: PROJECT_SEARCH_UNAVAILABLE_DETAIL,
         message: error.message,
       };
+    // A VCS plugin's command failed while listing the changed files search covers.
+    case "WorkspaceEntriesLocalChangesError":
+      return {
+        failure: "search_index_search_failed",
+        normalizedCwd: error.cwd,
+        ...(error.detail.trim() ? { detail: error.detail.trim() } : {}),
+        message: error.message,
+      };
     default:
       return unexpectedCompatibilityError(error);
   }
@@ -2105,10 +2113,20 @@ export const layerWsRpc = (
         };
       });
 
+      // A commit, pull or branch change moves what search lists in a VCS plugin's repository.
       const refreshGitStatus = (cwd: string) =>
-        vcsStatusBroadcaster
-          .refreshStatus(cwd)
-          .pipe(Effect.ignoreCause({ log: true }), Effect.forkDetach, Effect.asVoid);
+        workspaceEntries
+          .forgetLocalChanges(cwd)
+          .pipe(
+            Effect.andThen(vcsStatusBroadcaster.refreshStatus(cwd)),
+            Effect.ignoreCause({ log: true }),
+            Effect.forkDetach,
+            Effect.asVoid,
+          );
+      const refreshAfterCheckout = (cwd: string) =>
+        workspaceEntries
+          .forgetLocalChanges(cwd)
+          .pipe(Effect.andThen(vcsStatusBroadcaster.refreshAfterCheckout(cwd)));
 
       const getOrchestrationV2ArchivedShellSnapshot = Effect.gen(function* () {
         const { threads, projects, snapshotSequence } = yield* loadShellSnapshotParts({
@@ -3584,8 +3602,15 @@ export const layerWsRpc = (
           worktreeSetupTracker
             .cancel(input.threadId)
             .pipe(Effect.map((cancelled) => ({ cancelled }))),
+        // A client asks again when it comes back into view, after edits made elsewhere.
         [WS_METHODS.vcsRefreshStatus]: (input) =>
-          vcsStatusBroadcaster.refreshStatus(input.cwd, { localOnly: input.localOnly ?? false }),
+          workspaceEntries.forgetLocalChanges(input.cwd).pipe(
+            Effect.andThen(
+              vcsStatusBroadcaster.refreshStatus(input.cwd, {
+                localOnly: input.localOnly ?? false,
+              }),
+            ),
+          ),
         [WS_METHODS.vcsPull]: (input) =>
           gitWorkflow.pullCurrentBranch(input.cwd).pipe(
             Effect.matchCauseEffect({
@@ -3698,15 +3723,13 @@ export const layerWsRpc = (
           ).pipe(
             Effect.andThen(gitWorkflow.createRef(input)),
             Effect.tap(() =>
-              input.switchRef
-                ? vcsStatusBroadcaster.refreshAfterCheckout(input.cwd)
-                : refreshGitStatus(input.cwd),
+              input.switchRef ? refreshAfterCheckout(input.cwd) : refreshGitStatus(input.cwd),
             ),
           ),
         [WS_METHODS.vcsSwitchRef]: (input) =>
           assertCheckoutIdle("GitWorkflowService.switchRef", input.cwd).pipe(
             Effect.andThen(gitWorkflow.switchRef(input)),
-            Effect.tap(() => vcsStatusBroadcaster.refreshAfterCheckout(input.cwd)),
+            Effect.tap(() => refreshAfterCheckout(input.cwd)),
           ),
         [WS_METHODS.vcsInit]: (input) =>
           vcsProvisioning.initRepository(input).pipe(Effect.tap(() => refreshGitStatus(input.cwd))),

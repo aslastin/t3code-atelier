@@ -11092,11 +11092,13 @@
   "21737fd15a710fa9": "Open file",
   "e659068c7ee0070c": ["Loading ", ["name"]],
   "4e352c9c7d313962": "Clear the search and open folders to browse this repository.",
+  "194e0b3767edae58": "Only changed files are searched here.",
   "d7d246c541306dd2": "Try a different search.",
   "542dfedb71a8bb8d": "The workspace is empty.",
   "b8006d44bea13e81": "More search results available. Refine your search to see them.",
   "d7cc941298fa5884": "Files unavailable",
-  "f71880bc035d075d": "File search isn't available here yet",
+  "87fa641e6dc07947": "File search isn't available here",
+  "db02f5642ec71566": "No changed files found",
   "4d8592f80d61f581": "No files found",
   "bbb646ab4aec078f": "Select text",
   "0894d32c42fe7e31": "Plain text",
@@ -12911,7 +12913,7 @@
   "c222cb94d9e147e5": "regenerating title",
   "2dc9aa6d357cd5bd": "Remove queued message",
   "e0375d5e1ff83d70": "Default",
-  "1ef1493d4ad4418a": "File search isn't available in this repository yet. Type two or more letters to find threads or models.",
+  "1aa5a1aad1c91585": "File search isn't available in this folder. Type two or more letters to find threads or models.",
   "8354df41546ca2a0": [
     [
       "term",

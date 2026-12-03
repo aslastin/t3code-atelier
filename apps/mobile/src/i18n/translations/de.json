@@ -11315,11 +11315,13 @@
   "21737fd15a710fa9": "Datei öffnen",
   "e659068c7ee0070c": [["name"], " wird geladen"],
   "4e352c9c7d313962": "Lösche die Suche und öffne Ordner, um dieses Repository zu durchsuchen.",
+  "194e0b3767edae58": "Hier werden nur geänderte Dateien durchsucht.",
   "d7d246c541306dd2": "Versuch eine andere Suche.",
   "542dfedb71a8bb8d": "Der Arbeitsbereich ist leer.",
   "b8006d44bea13e81": "Weitere Suchergebnisse verfügbar. Verfeinere deine Suche, um sie zu sehen.",
   "d7cc941298fa5884": "Dateien nicht verfügbar",
-  "f71880bc035d075d": "Dateisuche hier noch nicht verfügbar",
+  "87fa641e6dc07947": "Dateisuche hier nicht verfügbar",
+  "db02f5642ec71566": "Keine geänderten Dateien gefunden",
   "4d8592f80d61f581": "Keine Dateien gefunden",
   "bbb646ab4aec078f": "Text auswählen",
   "0894d32c42fe7e31": "Nur Text",
@@ -13156,7 +13158,7 @@
   "c222cb94d9e147e5": "Titel wird neu generiert",
   "2dc9aa6d357cd5bd": "Eingereihte Nachricht entfernen",
   "e0375d5e1ff83d70": "Standard",
-  "1ef1493d4ad4418a": "Die Dateisuche ist in diesem Repository noch nicht verfügbar. Gib mindestens zwei Buchstaben ein, um Threads oder Modelle zu finden.",
+  "1aa5a1aad1c91585": "Die Dateisuche ist in diesem Ordner nicht verfügbar. Gib mindestens zwei Buchstaben ein, um Threads oder Modelle zu finden.",
   "8354df41546ca2a0": [
     [
       "term",

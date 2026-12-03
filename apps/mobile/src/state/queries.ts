@@ -31,7 +31,11 @@ import {
   type ThreadSearchResultsState,
   type ThreadSearchScope,
 } from "@t3tools/client-runtime/state/thread-search";
-import { THREAD_SEARCH_QUERY_MAX_LENGTH, trimAsciiWhitespace } from "@t3tools/contracts";
+import {
+  PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
+  THREAD_SEARCH_QUERY_MAX_LENGTH,
+  trimAsciiWhitespace,
+} from "@t3tools/contracts";
 import { messageSearchTokens } from "@t3tools/shared/paletteSearch";
 import { useAtomValue } from "@effect/atom-react";
 import * as Cause from "effect/Cause";
@@ -544,6 +548,9 @@ export function useComposerPathSearch(target: ComposerPathSearchTarget) {
       normalizedTarget.query !== debouncedTarget.query ||
       (hasTarget && (fileAccess.isPending || result.isPending)),
     unavailable: isSameCheckout && hasTarget && result.data?.unavailable === true,
+    // Atelier fork: a VCS plugin's repository, where only the changed files are searched.
+    localChangesOnly:
+      isSameCheckout && hasTarget && result.data?.scope === PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
     refresh: result.refresh,
   };
 }

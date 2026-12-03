@@ -108,6 +108,8 @@ interface ComposerCommandPopoverProps {
   readonly triggerKind: ComposerTriggerKind | null;
   readonly isLoading: boolean;
   readonly error?: string | null;
+  /** Atelier fork: a line above the list, such as what a file search covered. */
+  readonly notice?: string | null;
   /** The model whose effort levels are listed; Back returns to the matches. */
   readonly effortStep?: {
     readonly model: Extract<ComposerCommandItem, { type: "model" }>;
@@ -316,6 +318,12 @@ export const ComposerCommandPopover = memo(function ComposerCommandPopover(
           </Text>
         </View>
       ) : null}
+      {/* Atelier fork: an error shows above other matches too, such as threads and models. */}
+      {props.items.length > 0 && (props.error ?? props.notice) ? (
+        <View className="px-3.5 pb-1">
+          <Text className="text-xs text-foreground-tertiary">{props.error ?? props.notice}</Text>
+        </View>
+      ) : null}
       {props.items.length > 0 ? (
         <ScrollView
           className="max-h-[180px]"
@@ -335,7 +343,7 @@ export const ComposerCommandPopover = memo(function ComposerCommandPopover(
       ) : (
         <View className="px-3.5 py-2.5">
           <Text className="text-xs text-foreground-tertiary">
-            {props.error ?? emptyText(props.triggerKind, props.isLoading, m)}
+            {props.error ?? props.notice ?? emptyText(props.triggerKind, props.isLoading, m)}
           </Text>
         </View>
       )}

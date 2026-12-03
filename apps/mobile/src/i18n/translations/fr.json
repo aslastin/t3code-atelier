@@ -11339,11 +11339,13 @@
   "21737fd15a710fa9": "Ouvrir le fichier",
   "e659068c7ee0070c": ["Chargement de ", ["name"]],
   "4e352c9c7d313962": "Effacez la recherche et ouvrez les dossiers pour parcourir ce dépôt.",
+  "194e0b3767edae58": "Seuls les fichiers modifiés sont recherchés ici.",
   "d7d246c541306dd2": "Essayez une autre recherche.",
   "542dfedb71a8bb8d": "L’espace de travail est vide.",
   "b8006d44bea13e81": "D’autres résultats sont disponibles. Affinez votre recherche pour les voir.",
   "d7cc941298fa5884": "Fichiers indisponibles",
-  "f71880bc035d075d": "Recherche de fichiers pas encore disponible ici",
+  "87fa641e6dc07947": "Recherche de fichiers non disponible ici",
+  "db02f5642ec71566": "Aucun fichier modifié trouvé",
   "4d8592f80d61f581": "Aucun fichier trouvé",
   "bbb646ab4aec078f": "Sélectionner du texte",
   "0894d32c42fe7e31": "Texte brut",
@@ -13170,7 +13172,7 @@
   "c222cb94d9e147e5": "régénération du titre",
   "2dc9aa6d357cd5bd": "Retirer le message de la file d’attente",
   "e0375d5e1ff83d70": "Par défaut",
-  "1ef1493d4ad4418a": "La recherche de fichiers n’est pas encore disponible dans ce dépôt. Saisissez au moins deux lettres pour trouver des fils ou des modèles.",
+  "1aa5a1aad1c91585": "La recherche de fichiers n’est pas disponible dans ce dossier. Saisissez au moins deux lettres pour trouver des fils ou des modèles.",
   "8354df41546ca2a0": [
     [
       "term",

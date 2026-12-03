@@ -18,6 +18,7 @@ import {
 import {
   ProjectSearchContentsError,
   PROJECT_SEARCH_CONTENTS_QUERY_MAX_LENGTH,
+  PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
   PROJECT_SEARCH_UNAVAILABLE_DETAIL,
   THREAD_SEARCH_QUERY_MAX_LENGTH,
   trimAsciiWhitespace,
@@ -38,7 +39,7 @@ import type {
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { m, type MessageResolver } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -55,6 +56,8 @@ const COMPOSER_PATH_SEARCH_LIMIT = 80;
 const PROJECT_CONTENT_SEARCH_DEBOUNCE_MS = 120;
 const PROJECT_CONTENT_SEARCH_LIMIT = 500;
 const PROJECT_CONTENT_SEARCH_SCAN_RETRY_MS = 30_000;
+// Atelier fork: a VCS plugin's text search that ran out of time to read asks again soon.
+const PROJECT_CONTENT_SEARCH_READ_RETRY_MS = 500;
 const isProjectSearchContentsError = Schema.is(ProjectSearchContentsError);
 const THREAD_SEARCH_DEBOUNCE_MS = 120;
 const THREAD_SEARCH_MULTI_ENV_DEBOUNCE_MS = 180;
@@ -441,6 +444,8 @@ export function useProjectPathSearch(
     searchedQuery: shownTarget.query ?? "",
     truncated: shownData?.truncated ?? false,
     unavailable: hasTarget && shownData?.unavailable === true,
+    // Atelier fork: a VCS plugin's repository, where only the changed files are searched.
+    localChangesOnly: hasTarget && shownData?.scope === PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
     refresh: result.refresh,
   };
 }
@@ -535,6 +540,31 @@ export function useProjectContentSearch(
       window.clearTimeout(timer);
     };
   }, [refresh, settledScanTimeout]);
+  const unreadFiles = result.data?.unreadFiles ?? 0;
+  const settledUnreadFiles = !result.isPending && unreadFiles > 0 ? unreadFiles : null;
+  const searchKey = JSON.stringify([
+    target.environmentId,
+    target.cwd,
+    debouncedQuery,
+    target.caseSensitive,
+    target.wholeWord,
+    target.useRegex,
+  ]);
+  const lastUnreadFiles = useRef<{ readonly key: string; readonly count: number } | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- retry timer: the server reads more of the listed files on each search, until no more come in
+  useEffect(() => {
+    if (settledUnreadFiles === null) return;
+    const previous = lastUnreadFiles.current;
+    // A search that read nothing more than the one before it stops asking.
+    if (previous?.key === searchKey && previous.count <= settledUnreadFiles) return;
+    const timer = window.setTimeout(() => {
+      lastUnreadFiles.current = { key: searchKey, count: settledUnreadFiles };
+      refresh();
+    }, PROJECT_CONTENT_SEARCH_READ_RETRY_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [refresh, searchKey, settledUnreadFiles]);
 
   return {
     canReadFiles,
@@ -551,13 +581,20 @@ export function useProjectContentSearch(
               )
             : isProjectSearchContentsError(result.failure) &&
                 result.failure.detail === PROJECT_SEARCH_UNAVAILABLE_DETAIL
-              ? resolve(msg("Text search is not available in this repository yet."))
+              ? resolve(msg("Text search isn't available in this folder."))
               : result.error,
+    // Atelier fork: a search that goes on reading changed files keeps the matches it has usable.
     isPending:
       isCheckingAccess ||
-      (canReadFiles && hasQuery && !queryTooLong && (query !== debouncedQuery || result.isPending)),
+      (canReadFiles &&
+        hasQuery &&
+        !queryTooLong &&
+        (query !== debouncedQuery || (result.isPending && unreadFiles === 0))),
     hasQuery,
     truncated: shownData?.truncated ?? false,
+    localChangesOnly: shownData?.scope === PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
+    unreadFiles,
+    resultKey: searchKey,
     invalidRegex: target.useRegex && shownData?.regexFallbackError !== undefined,
   };
 }

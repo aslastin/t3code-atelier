@@ -11,18 +11,19 @@ import * as Path from "effect/Path";
 import * as RcMap from "effect/RcMap";
 import * as Schema from "effect/Schema";
 
-import type {
-  FilesystemBrowseInput,
-  FilesystemBrowseResult,
-  ProjectEntry,
-  ProjectListEntriesInput,
-  ProjectListEntriesResult,
-  ProjectListIgnoredFilesInput,
-  ProjectListIgnoredFilesResult,
-  ProjectSearchContentsInput,
-  ProjectSearchContentsResult,
-  ProjectSearchEntriesInput,
-  ProjectSearchEntriesResult,
+import {
+  PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
+  type FilesystemBrowseInput,
+  type FilesystemBrowseResult,
+  type ProjectEntry,
+  type ProjectListEntriesInput,
+  type ProjectListEntriesResult,
+  type ProjectListIgnoredFilesInput,
+  type ProjectListIgnoredFilesResult,
+  type ProjectSearchContentsInput,
+  type ProjectSearchContentsResult,
+  type ProjectSearchEntriesInput,
+  type ProjectSearchEntriesResult,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { isExplicitRelativePath, isNetworkPath, isWindowsAbsolutePath } from "@t3tools/shared/path";
@@ -30,7 +31,9 @@ import { normalizeSearchQuery, PATH_QUERY_PREFIX_PATTERN } from "@t3tools/shared
 
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { VcsPluginDrivers } from "../plugins/VcsPluginDrivers.ts";
+import { VcsDriverRegistry } from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
+import * as LocalChanges from "./LocalChanges.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
 import * as WorkspaceSearchIndex from "./WorkspaceSearchIndex.ts";
 
@@ -79,16 +82,25 @@ export class WorkspaceEntriesReadDirectoryError extends Schema.TaggedError<Works
 }
 
 /**
- * Atelier fork: text search in a VCS plugin's repository. Walking or indexing its tree can be
- * costly, such as downloading every file on a FUSE mount, so it waits for search through the
- * plugin itself.
+ * Atelier fork: text search where the tree is never walked and no plugin lists the changed
+ * files: a folder holding a VCS plugin's checkout, or a repository whose plugin is off.
  */
 export class WorkspaceEntriesSearchUnavailableError extends Schema.TaggedError<WorkspaceEntriesSearchUnavailableError>()(
   "WorkspaceEntriesSearchUnavailableError",
   { cwd: Schema.String },
 ) {
   override get message(): string {
-    return `Text search is not available in a VCS plugin's repository, or a folder holding one, yet: ${this.cwd}.`;
+    return `Text search is not available in a folder holding a VCS plugin's checkout, or a repository whose plugin is off: ${this.cwd}.`;
+  }
+}
+
+/** Atelier fork: a VCS plugin's command failed while listing the changed files search covers. */
+export class WorkspaceEntriesLocalChangesError extends Schema.TaggedError<WorkspaceEntriesLocalChangesError>()(
+  "WorkspaceEntriesLocalChangesError",
+  { cwd: Schema.String, detail: Schema.String, cause: Schema.optional(Schema.Defect()) },
+) {
+  override get message(): string {
+    return this.detail.trim() || "A VCS plugin's command failed while listing changed files.";
   }
 }
 
@@ -109,6 +121,7 @@ export const WorkspaceEntriesError = Schema.Union([
   WorkspaceSearchIndex.WorkspaceSearchIndexScanTimedOut,
   WorkspaceSearchIndex.WorkspaceSearchIndexSearchFailed,
   WorkspaceEntriesSearchUnavailableError,
+  WorkspaceEntriesLocalChangesError,
 ]);
 export type WorkspaceEntriesError = typeof WorkspaceEntriesError.Type;
 
@@ -131,6 +144,8 @@ export class WorkspaceEntries extends Context.Service<
       input: ProjectSearchContentsInput,
     ) => Effect.Effect<ProjectSearchContentsResult, WorkspaceEntriesError>;
     readonly refresh: (cwd: string, mode?: "passive") => Effect.Effect<void>;
+    /** Atelier fork: the next search in a VCS plugin's repository lists its changes again. */
+    readonly forgetLocalChanges: (cwd: string) => Effect.Effect<void>;
   }
 >()("t3/workspace/WorkspaceEntries") {}
 
@@ -440,6 +455,102 @@ export const make = Effect.gen(function* () {
       Effect.flatMap((inside) => (inside ? Effect.succeed(true) : containsPluginCheckout(cwd))),
     );
 
+  // In a VCS plugin's repository, search covers the files its working copy changed, as the
+  // plugin lists them. Keyed by the physical project folder: the working copy and its subfolder.
+  const constructedRegistry = yield* Effect.serviceOption(VcsDriverRegistry);
+  // One spelling per folder: macOS's `/System/Volumes/Data` prefix goes when it names the same
+  // folder on disk, as firmlinked `/Users/…` does.
+  const realFolder = (cwd: string) =>
+    Effect.promise(async () => {
+      const real = await NodeFSP.realpath(cwd).catch(() => path.resolve(cwd));
+      const plain = platform === "darwin" ? withoutDataVolume(real) : real;
+      if (plain === real) return real;
+      const [prefixed, unprefixed] = await Promise.all([
+        NodeFSP.stat(real).catch(() => null),
+        NodeFSP.stat(plain).catch(() => null),
+      ]);
+      return prefixed !== null &&
+        unprefixed !== null &&
+        prefixed.dev === unprefixed.dev &&
+        prefixed.ino === unprefixed.ino
+        ? plain
+        : real;
+    });
+  const installedMarkers = Effect.fnUntraced(function* () {
+    const current = Option.isSome(constructedPlugins)
+      ? constructedPlugins
+      : yield* Effect.serviceOption(VcsPluginDrivers);
+    return Option.isSome(current) ? current.value.installedMarkers() : [];
+  });
+  // Asked on every search, so a plugin turned off stops search over its cached list at once.
+  const localChangesDriver = Effect.fnUntraced(function* (cwd: string) {
+    const registry = Option.isSome(constructedRegistry)
+      ? constructedRegistry
+      : yield* Effect.serviceOption(VcsDriverRegistry);
+    const handle = Option.isSome(registry)
+      ? yield* registry.value.detect({ cwd }).pipe(Effect.orElseSucceed(() => null))
+      : null;
+    return handle?.driver.listLocalChanges;
+  });
+  // The repository root each cached project folder belongs to: a change anywhere in it, such as
+  // a branch switch from a sibling project, lists every project in it again.
+  const localChangesRoots = new Map<string, string>();
+  const loadLocalChanges = Effect.fn("WorkspaceEntries.loadLocalChanges")(function* (cwd: string) {
+    const list = yield* localChangesDriver(cwd);
+    if (list === undefined) return yield* new WorkspaceEntriesSearchUnavailableError({ cwd });
+    const changes = yield* list(cwd).pipe(
+      Effect.mapError(
+        (cause) => new WorkspaceEntriesLocalChangesError({ cwd, detail: cause.message, cause }),
+      ),
+    );
+    const root = yield* realFolder(changes.root);
+    localChangesRoots.set(cwd, root);
+    const projectPath = path.relative(root, cwd);
+    if (
+      projectPath === ".." ||
+      projectPath.startsWith(`..${path.sep}`) ||
+      path.isAbsolute(projectPath)
+    )
+      return yield* new WorkspaceEntriesLocalChangesError({
+        cwd,
+        detail: `${cwd} is not inside the repository at ${changes.root}.`,
+      });
+    return yield* LocalChanges.readLocalChanges(
+      path,
+      cwd,
+      LocalChanges.pathsInProject(changes.paths, projectPath.split(path.sep).join("/")),
+      yield* installedMarkers(),
+    );
+  });
+  const localChanges = yield* LocalChanges.makeLocalChangesCache(loadLocalChanges, (key) =>
+    localChangesRoots.delete(key),
+  );
+  const isSameOrInside = (parent: string, child: string) =>
+    child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
+  const readLocalChanges = Effect.fnUntraced(function* (cwd: string) {
+    const key = yield* realFolder(cwd);
+    if ((yield* localChangesDriver(key)) === undefined) {
+      yield* localChanges.invalidate((cached) => cached === key);
+      return yield* new WorkspaceEntriesSearchUnavailableError({ cwd: key });
+    }
+    return yield* localChanges.get(key);
+  });
+  const forgetLocalChanges: WorkspaceEntries["Service"]["forgetLocalChanges"] = (cwd) =>
+    realFolder(cwd).pipe(
+      Effect.flatMap((changed) =>
+        localChanges.invalidate((key) => {
+          // A folder whose first listing is still running has no root yet, so it goes too.
+          const root = localChangesRoots.get(key);
+          return (
+            root === undefined ||
+            isSameOrInside(root, changed) ||
+            isSameOrInside(changed, key) ||
+            isSameOrInside(key, changed)
+          );
+        }),
+      ),
+    );
+
   const normalizeWorkspaceRoot = Effect.fn("WorkspaceEntries.normalizeWorkspaceRoot")(function* (
     cwd: string,
   ): Effect.fn.Return<string, WorkspaceEntriesError> {
@@ -463,6 +574,7 @@ export const make = Effect.gen(function* () {
       const normalizedCwd = yield* normalizeWorkspaceRoot(cwd).pipe(
         Effect.orElseSucceed(() => cwd),
       );
+      yield* forgetLocalChanges(normalizedCwd);
       let pluginRepository: boolean | undefined;
       for (const variant of WorkspaceSearchIndex.WORKSPACE_SEARCH_INDEX_VARIANTS) {
         const indexKey = WorkspaceSearchIndex.workspaceSearchIndexKey(normalizedCwd, variant);
@@ -583,11 +695,27 @@ export const make = Effect.gen(function* () {
   const search: WorkspaceEntries["Service"]["search"] = Effect.fn("WorkspaceEntries.search")(
     function* (input) {
       const normalizedCwd = yield* normalizeWorkspaceRoot(input.cwd);
-      if (yield* walksPluginRepository(normalizedCwd))
-        return { entries: [], truncated: false, unavailable: true };
       const normalizedQuery = normalizeSearchQuery(input.query, {
         trimLeadingPattern: PATH_QUERY_PREFIX_PATTERN,
       });
+      const unavailable = { entries: [], truncated: false, unavailable: true };
+      if (yield* inPluginRepository(normalizedCwd))
+        return yield* readLocalChanges(normalizedCwd).pipe(
+          Effect.map((changes) => ({
+            ...LocalChanges.searchLocalEntries(
+              changes,
+              normalizedQuery,
+              input.limit,
+              input.kind,
+              input.imageOnly,
+            ),
+            scope: PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
+          })),
+          Effect.catchTags({
+            WorkspaceEntriesSearchUnavailableError: () => Effect.succeed(unavailable),
+          }),
+        );
+      if (yield* containsPluginCheckout(normalizedCwd)) return unavailable;
       const indexKey = WorkspaceSearchIndex.workspaceSearchIndexKey(normalizedCwd, "paths");
       markSearched(indexKey, yield* Clock.currentTimeMillis);
       const result = yield* Effect.gen(function* () {
@@ -682,11 +810,31 @@ export const make = Effect.gen(function* () {
       .map((candidate): ProjectEntry => ({ path: candidate, kind: "file" }));
   });
 
+  // Reads only the listed files, each within the size limit.
+  const searchLocalContents = Effect.fn("WorkspaceEntries.searchLocalContents")(function* (
+    cwd: string,
+    input: ProjectSearchContentsInput,
+  ) {
+    const changes = yield* readLocalChanges(cwd);
+    const found = yield* LocalChanges.searchLocalContents(path, cwd, changes, input).pipe(
+      Effect.mapError(
+        () =>
+          new WorkspaceEntriesLocalChangesError({
+            cwd,
+            detail: "The search took too long. Try a simpler pattern.",
+          }),
+      ),
+    );
+    return { ...found, scope: PROJECT_SEARCH_SCOPE_LOCAL_CHANGES };
+  });
+
   const searchContents: WorkspaceEntries["Service"]["searchContents"] = Effect.fn(
     "WorkspaceEntries.searchContents",
   )(function* (input) {
     const normalizedCwd = yield* normalizeWorkspaceRoot(input.cwd);
-    if (yield* walksPluginRepository(normalizedCwd))
+    if (yield* inPluginRepository(normalizedCwd))
+      return yield* searchLocalContents(normalizedCwd, input);
+    if (yield* containsPluginCheckout(normalizedCwd))
       return yield* new WorkspaceEntriesSearchUnavailableError({ cwd: normalizedCwd });
     const indexKey = WorkspaceSearchIndex.workspaceSearchIndexKey(normalizedCwd, "content");
     markSearched(indexKey, yield* Clock.currentTimeMillis);
@@ -818,10 +966,12 @@ export const make = Effect.gen(function* () {
         // Asked even when the probe already says so, so the checkout is remembered after the
         // probe's own finding goes away.
         const marked = yield* holdsMarkedFolder(normalizedCwd, entries);
-        const walk =
-          pluginRepository || marked || (yield* containsPluginCheckout(normalizedCwd))
+        const walk = {
+          ...(pluginRepository || marked || (yield* containsPluginCheckout(normalizedCwd))
             ? { treeWalkUnavailable: true }
-            : {};
+            : {}),
+          ...(pluginRepository ? { searchScope: PROJECT_SEARCH_SCOPE_LOCAL_CHANGES } : {}),
+        };
         if (nestedGitRoots.length === 0 && pluginRepository)
           return { entries, truncated: false, ...walk };
         let gitRoot = "";
@@ -1050,7 +1200,15 @@ export const make = Effect.gen(function* () {
     };
   });
 
-  return WorkspaceEntries.of({ browse, list, listIgnoredFiles, refresh, search, searchContents });
+  return WorkspaceEntries.of({
+    browse,
+    forgetLocalChanges,
+    list,
+    listIgnoredFiles,
+    refresh,
+    search,
+    searchContents,
+  });
 });
 
 export const layer = Layer.effect(WorkspaceEntries, make).pipe(

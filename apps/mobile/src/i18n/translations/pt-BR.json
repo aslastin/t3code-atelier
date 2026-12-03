@@ -11272,11 +11272,13 @@
   "21737fd15a710fa9": "Abrir arquivo",
   "e659068c7ee0070c": ["Carregando ", ["name"]],
   "4e352c9c7d313962": "Limpe a busca e abra as pastas para navegar por este repositório.",
+  "194e0b3767edae58": "Aqui, apenas os arquivos alterados são pesquisados.",
   "d7d246c541306dd2": "Tente outra pesquisa.",
   "542dfedb71a8bb8d": "O workspace está vazio.",
   "b8006d44bea13e81": "Há mais resultados de pesquisa. Refine sua pesquisa para vê-los.",
   "d7cc941298fa5884": "Arquivos indisponíveis",
-  "f71880bc035d075d": "A busca de arquivos ainda não está disponível aqui",
+  "87fa641e6dc07947": "A busca de arquivos não está disponível aqui",
+  "db02f5642ec71566": "Nenhum arquivo alterado encontrado",
   "4d8592f80d61f581": "Nenhum arquivo encontrado",
   "bbb646ab4aec078f": "Selecionar texto",
   "0894d32c42fe7e31": "Texto simples",
@@ -13105,7 +13107,7 @@
   "c222cb94d9e147e5": "regenerando título",
   "2dc9aa6d357cd5bd": "Remover mensagem da fila",
   "e0375d5e1ff83d70": "Padrão",
-  "1ef1493d4ad4418a": "A busca de arquivos ainda não está disponível neste repositório. Digite pelo menos duas letras para encontrar threads ou modelos.",
+  "1aa5a1aad1c91585": "A busca de arquivos não está disponível nesta pasta. Digite pelo menos duas letras para encontrar threads ou modelos.",
   "8354df41546ca2a0": [
     [
       "term",

@@ -647,6 +647,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
           searchResultPaths={entriesQuery.searchResultPaths}
           searchTruncated={entriesQuery.searchTruncated}
           searchUnavailable={entriesQuery.searchUnavailable}
+          searchLocalChangesOnly={entriesQuery.searchLocalChangesOnly}
           selectedPath={entriesQuery.selectedPath}
           onPreviewFile={handlePreviewFile}
           onRefresh={entriesQuery.refresh}
@@ -1134,6 +1135,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             searchResultPaths={entriesQuery.searchResultPaths}
             searchTruncated={entriesQuery.searchTruncated}
             searchUnavailable={entriesQuery.searchUnavailable}
+            searchLocalChangesOnly={entriesQuery.searchLocalChangesOnly}
             selectedPath={entriesQuery.selectedPath}
             onRefresh={entriesQuery.refresh}
             onSelectFile={(path) => {

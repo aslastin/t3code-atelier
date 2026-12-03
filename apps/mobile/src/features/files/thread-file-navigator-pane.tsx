@@ -78,6 +78,7 @@ export function ThreadFileNavigatorPane(props: {
       searchResultPaths={entriesQuery.searchResultPaths}
       searchTruncated={entriesQuery.searchTruncated}
       searchUnavailable={entriesQuery.searchUnavailable}
+      searchLocalChangesOnly={entriesQuery.searchLocalChangesOnly}
       selectedPath={props.selectedPath ?? entriesQuery.selectedPath}
       onPreviewFile={handlePreviewFile}
       onRefresh={entriesQuery.refresh}
