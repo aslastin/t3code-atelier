@@ -107,8 +107,8 @@ export default function HostFilePanel(props: {
         ) : null}
       </div>
       {showsIndexedLine && surface.snippet ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-6 text-xs">
-          <p className="max-w-prose text-center text-muted-foreground">
+        <div className="flex min-h-0 flex-1 flex-col items-start gap-3 overflow-y-auto p-3 text-xs">
+          <p className="text-muted-foreground">
             <T>
               Line <Var>{surface.snippet.lineNumber}</Var> as <Var>{hostLabel}</Var> indexed it on{" "}
               <Var>{surface.ref}</Var>. The file may have changed since.
