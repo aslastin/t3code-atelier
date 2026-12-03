@@ -281,6 +281,14 @@ function validateHostManifest(manifest: HostPluginManifest): ReadonlyArray<strin
     )
       errors.push(`commands.${command}: must take {requestFile}.`);
   const { readFileAtRef } = manifest.commands ?? {};
+  // A result has to open somewhere: in the app, or on the host's own page.
+  if (
+    (manifest.commands?.searchEntries !== undefined ||
+      manifest.commands?.searchContents !== undefined) &&
+    readFileAtRef === undefined &&
+    manifest.fileUrl === undefined
+  )
+    errors.push("commands: a search command needs commands.readFileAtRef or fileUrl.");
   if (
     readFileAtRef !== undefined &&
     !(usesPlaceholder(readFileAtRef, "path") && usesPlaceholder(readFileAtRef, "ref"))

@@ -14,16 +14,18 @@ const setup = Effect.gen(function* () {
   const queue = yield* makeHostRequestQueue({ pauseMs: PAUSE_MS });
   const started: Array<{ readonly query: string; readonly at: number }> = [];
   const search = (field: string | undefined, query: string, intervalMs = 1_000) =>
-    queue.submit({
-      host: "perch",
-      intervalMs,
-      key: query,
-      ...(field === undefined ? {} : { field }),
-      run: Effect.gen(function* () {
-        started.push({ query, at: yield* Clock.currentTimeMillis });
-        return query;
+    Effect.suspend(() =>
+      queue.submit({
+        host: "perch",
+        intervalMs,
+        key: query,
+        ...(field === undefined ? {} : { ticket: queue.enter(field) }),
+        run: Effect.gen(function* () {
+          started.push({ query, at: yield* Clock.currentTimeMillis });
+          return query;
+        }),
       }),
-    });
+    );
   return { queue, started, search };
 });
 
@@ -91,30 +93,55 @@ describe("host request queue", () => {
   it.effect("drops the answer to a query its field has replaced while the host ran it", () =>
     Effect.gen(function* () {
       const queue = yield* makeHostRequestQueue({ pauseMs: PAUSE_MS });
-      const answer = yield* Deferred.make<string>();
-      const slow = yield* Effect.forkChild(
-        queue.submit({
-          host: "perch",
-          intervalMs: 0,
-          key: "old",
-          field: "a:text",
-          run: Deferred.await(answer),
-        }),
-      );
+      const answer = yield* Deferred.make<string, string>();
+      const ask = (key: string, run: Effect.Effect<string, string>) =>
+        Effect.suspend(() =>
+          queue.submit({ host: "perch", intervalMs: 0, key, ticket: queue.enter("a:text"), run }),
+        );
+      const slow = yield* Effect.forkChild(ask("old", Deferred.await(answer)));
       yield* TestClock.adjust(PAUSE_MS);
-      const newer = yield* Effect.forkChild(
-        queue.submit({
-          host: "perch",
-          intervalMs: 0,
-          key: "new",
-          field: "a:text",
-          run: Effect.succeed("new"),
-        }),
-      );
+      const newer = yield* Effect.forkChild(ask("new", Effect.succeed("new")));
       yield* TestClock.adjust(PAUSE_MS);
       yield* Deferred.succeed(answer, "old");
       assert.strictEqual((yield* Fiber.join(slow))._tag, "Superseded");
       assert.deepStrictEqual(yield* Fiber.join(newer), { _tag: "Done", value: "new" });
+      // The host failing for the replaced query is not the field's failure either.
+      const failing = yield* Deferred.make<string, string>();
+      const failed = yield* Effect.forkChild(ask("down", Deferred.await(failing)));
+      yield* TestClock.adjust(PAUSE_MS);
+      const after = yield* Effect.forkChild(ask("after", Effect.succeed("after")));
+      yield* TestClock.adjust(PAUSE_MS);
+      yield* Deferred.fail(failing, "perch: the index did not answer");
+      assert.strictEqual((yield* Fiber.join(failed))._tag, "Superseded");
+      assert.strictEqual((yield* Fiber.join(after))._tag, "Done");
+    }),
+  );
+
+  it.effect("keeps the order requests arrived in, whatever each waited for before the line", () =>
+    Effect.gen(function* () {
+      const queue = yield* makeHostRequestQueue({ pauseMs: PAUSE_MS });
+      // As a search finds its repository before it is submitted: the older one takes longer.
+      const search = (query: string, discoveryMs: number) =>
+        Effect.suspend(() => {
+          const ticket = queue.enter("a:mention");
+          return Effect.sleep(discoveryMs).pipe(
+            Effect.andThen(
+              queue.submit({
+                host: "perch",
+                intervalMs: 0,
+                key: query,
+                ticket,
+                run: Effect.succeed(query),
+              }),
+            ),
+            Effect.ensuring(Effect.sync(() => queue.leave(ticket))),
+          );
+        });
+      const older = yield* Effect.forkChild(search("ses", 300));
+      const newer = yield* Effect.forkChild(search("session", 0));
+      yield* TestClock.adjust(300 + PAUSE_MS);
+      assert.strictEqual((yield* Fiber.join(older))._tag, "Superseded");
+      assert.deepStrictEqual(yield* Fiber.join(newer), { _tag: "Done", value: "session" });
     }),
   );
 
@@ -124,21 +151,33 @@ describe("host request queue", () => {
       const answer = yield* Deferred.make<string>();
       let calls = 0;
       const ask = (field: string | undefined) =>
-        queue.submit({
-          host: "perch",
-          intervalMs: 1_000,
-          key: "same",
-          ...(field === undefined ? {} : { field }),
-          run: Effect.suspend(() => {
-            calls += 1;
-            return Deferred.await(answer);
+        Effect.suspend(() =>
+          queue.submit({
+            host: "perch",
+            intervalMs: 1_000,
+            key: "same",
+            ...(field === undefined ? {} : { ticket: queue.enter(field) }),
+            run: Effect.suspend(() => {
+              calls += 1;
+              return Deferred.await(answer);
+            }),
           }),
-        });
+        );
       const fibers = yield* Effect.forEach([undefined, "a:text", "b:text", undefined], (field) =>
         Effect.forkChild(ask(field)),
       );
       yield* TestClock.adjust(PAUSE_MS);
+      // Another request holds the line for the host's next start, a second away; one more
+      // asking for the running call joins it without standing behind that request.
+      const other = yield* Effect.forkChild(
+        queue.submit({ host: "perch", intervalMs: 1_000, key: "other", run: Effect.succeed("") }),
+      );
+      const late = yield* Effect.forkChild(ask(undefined));
+      yield* TestClock.adjust(500);
       yield* Deferred.succeed(answer, "text");
+      assert.deepStrictEqual(yield* Fiber.join(late), { _tag: "Done", value: "text" });
+      yield* TestClock.adjust(500);
+      yield* Fiber.join(other);
       const outcomes = yield* Effect.forEach(fibers, Fiber.join);
       assert.strictEqual(calls, 1);
       assert.deepStrictEqual(

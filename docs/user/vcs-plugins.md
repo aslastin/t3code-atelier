@@ -550,7 +550,7 @@ these three commands, across projects and clients of the environment; set it whe
 limits requests. Requests that are the same while one is running share its answer. Listing
 results never reads a file from the host.
 
-A result opens in one of two ways:
+A result opens in one of two ways, so a plugin that searches needs `readFileAtRef` or `fileUrl`:
 
 - With `readFileAtRef`, T3 Code reads the selected file and shows it in a read-only tab, with
   the matched line marked. It asks for `indexRevision` when the search printed one, so the line

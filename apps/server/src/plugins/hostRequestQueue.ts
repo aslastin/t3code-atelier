@@ -8,6 +8,12 @@ import * as Semaphore from "effect/Semaphore";
  * host's limit holds across projects, entry points and clients.
  */
 
+/** A field's place in line, taken the moment its request arrives. */
+export interface HostRequestTicket {
+  readonly field: string;
+  readonly id: number;
+}
+
 export interface HostRequest<A, E> {
   /** The plugin asked: its commands start at least `intervalMs` apart. */
   readonly host: string;
@@ -18,7 +24,7 @@ export interface HostRequest<A, E> {
    * The input field asking, for a search: its newer request replaces this one. A read names
    * none, and always runs.
    */
-  readonly field?: string;
+  readonly ticket?: HostRequestTicket;
   readonly run: Effect.Effect<A, E>;
 }
 
@@ -37,14 +43,27 @@ export const makeHostRequestQueue = Effect.fn("hostRequestQueue.make")(function*
   const latestByField = new Map<string, number>();
   const hosts = new Map<string, { readonly gate: Semaphore.Semaphore; nextStartAt: number }>();
   const running = new Map<string, Deferred.Deferred<unknown, unknown>>();
-  let requests = 0;
+  let tickets = 0;
+
+  /**
+   * Marks a field's request as its newest. Taken before anything is awaited for the request, so
+   * the order is the order requests arrived in, whatever each then waits for.
+   */
+  const enter = (field: string): HostRequestTicket => {
+    const ticket = { field, id: ++tickets };
+    latestByField.set(field, ticket.id);
+    return ticket;
+  };
+  /** Ends a request: the field's newest takes its record along. */
+  const leave = (ticket: HostRequestTicket) => {
+    if (latestByField.get(ticket.field) === ticket.id) latestByField.delete(ticket.field);
+  };
 
   const submit = <A, E>(request: HostRequest<A, E>): Effect.Effect<HostRequestOutcome<A>, E> =>
     Effect.suspend(() => {
-      const id = ++requests;
-      const { field } = request;
-      if (field !== undefined) latestByField.set(field, id);
-      const current = () => field === undefined || latestByField.get(field) === id;
+      const { ticket } = request;
+      const current = () => ticket === undefined || latestByField.get(ticket.field) === ticket.id;
+      const shared = () => running.get(request.key) as Deferred.Deferred<A, E> | undefined;
       let host = hosts.get(request.host);
       if (host === undefined) {
         host = { gate: Semaphore.makeUnsafe(1), nextStartAt: 0 };
@@ -56,11 +75,12 @@ export const makeHostRequestQueue = Effect.fn("hostRequestQueue.make")(function*
       const start = limited.gate.withPermits(1)(
         Effect.gen(function* () {
           if (!current()) return undefined;
-          const shared = running.get(request.key) as Deferred.Deferred<A, E> | undefined;
-          if (shared !== undefined) return shared;
           const wait = limited.nextStartAt - (yield* Clock.currentTimeMillis);
-          if (wait > 0) yield* Effect.sleep(wait);
+          if (wait > 0 && shared() === undefined) yield* Effect.sleep(wait);
           if (!current()) return undefined;
+          // Started by another request while this one stood in line.
+          const joined = shared();
+          if (joined !== undefined) return joined;
           limited.nextStartAt = (yield* Clock.currentTimeMillis) + request.intervalMs;
           const done = Deferred.makeUnsafe<A, E>();
           // Outside the asking fiber: a client that stops waiting leaves the call to the others.
@@ -83,23 +103,19 @@ export const makeHostRequestQueue = Effect.fn("hostRequestQueue.make")(function*
         }),
       );
       return Effect.gen(function* () {
-        if (field !== undefined) {
+        if (ticket !== undefined) {
           yield* Effect.sleep(options.pauseMs);
           if (!current()) return SUPERSEDED;
         }
-        const call = yield* start;
+        // A call already running for the same request is joined without waiting for a start.
+        const call = shared() ?? (yield* start);
         if (call === undefined) return SUPERSEDED;
-        const value = yield* Deferred.await(call);
-        return current() ? { _tag: "Done" as const, value } : SUPERSEDED;
-      }).pipe(
-        // The field's newest request takes its record along; an older one finds none and stops.
-        Effect.ensuring(
-          Effect.sync(() => {
-            if (field !== undefined && latestByField.get(field) === id) latestByField.delete(field);
-          }),
-        ),
-      );
+        const exit = yield* Effect.exit(Deferred.await(call));
+        // Replaced while the host ran it: neither its answer nor its failure is the field's.
+        if (!current()) return SUPERSEDED;
+        return { _tag: "Done" as const, value: yield* exit };
+      });
     });
 
-  return { submit };
+  return { enter, leave, submit };
 });

@@ -33,27 +33,24 @@ export interface HostIndexSearchTarget {
   readonly caseSensitive?: boolean;
   readonly wholeWord?: boolean;
   readonly useRegex?: boolean;
-  /** Whether the local search answered that it covers a VCS plugin's changed files only. */
-  readonly localChangesOnly: boolean;
 }
 
 export function useHostIndexSearch(target: HostIndexSearchTarget) {
   const fieldId = useId();
   const clients = useAtomValue(sourceControlClientsAtom);
   const offered = clients.definitions.some((host) => host.indexSearch?.has(target.target));
-  // A folder the local search found to be a plugin's stays one while its next query is pending.
+  // Asked whatever the local search answers, so a failing or slow one does not hold the host
+  // back. A folder no host index serves, as a Git repository, is asked once and no more.
   const folder =
     target.environmentId === null || target.cwd === null
       ? null
       : `${target.environmentId}\0${target.cwd}`;
-  const [pluginFolder, setPluginFolder] = useState<string | null>(null);
-  if (target.localChangesOnly && folder !== null && pluginFolder !== folder)
-    setPluginFolder(folder);
+  const [unservedFolder, setUnservedFolder] = useState<string | null>(null);
   const query = target.target === "entries" ? hostEntriesQuery(target.query) : target.query;
   const asked =
     offered &&
     folder !== null &&
-    pluginFolder === folder &&
+    unservedFolder !== folder &&
     target.environmentId !== null &&
     target.cwd !== null &&
     query !== null &&
@@ -86,6 +83,8 @@ export function useHostIndexSearch(target: HostIndexSearchTarget) {
     if (replaced) refresh();
   }, [refresh, replaced]);
   const answer = asked ? result.data : null;
+  if (answer?.status === "none" && folder !== null && unservedFolder !== folder)
+    setUnservedFolder(folder);
   // An answer a newer query replaced on the server says nothing about this one.
   const settled = answer !== null && answer.status !== "superseded" ? answer : null;
   const host = settled?.provider === undefined ? undefined : clients.find(settled.provider);

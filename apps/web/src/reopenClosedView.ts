@@ -169,6 +169,7 @@ export async function reopenClosedView(
       break;
     case "host-file":
       panels.openHostFile(ref, surface, surface.revealLine ?? undefined);
+      if (surface.current === true) panels.showCurrentHostFile(ref, surface.id);
       break;
     default:
       panels.open(ref, surface.kind);

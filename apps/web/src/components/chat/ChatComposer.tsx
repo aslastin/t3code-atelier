@@ -2059,6 +2059,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       // One only the host has opens beside the thread, and the draft stays as typed.
       if (gitCwd === null) return;
       void workingCopyHasFile(environmentId, gitCwd, item.path).then((local) => {
+        // Without an answer the suggestion stays where it is, to be chosen again.
+        if (local === null) return;
         if (local) insertPathMention(item);
         else if (
           isPathSuggestionCurrent(

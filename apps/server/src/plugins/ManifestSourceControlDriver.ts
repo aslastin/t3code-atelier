@@ -513,7 +513,10 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
       Effect.acquireUseRelease(
         Effect.gen(function* () {
           const file = path.join(NodeOS.tmpdir(), `t3-plugin-${NodeCrypto.randomUUID()}.json`);
-          yield* fileSystem.writeFileString(file, requestFileText(request)).pipe(Effect.orDie);
+          // The query is the user's text: no other account on the machine reads it.
+          yield* fileSystem
+            .writeFileString(file, requestFileText(request), { mode: 0o600, flag: "wx" })
+            .pipe(Effect.orDie);
           return file;
         }),
         use,

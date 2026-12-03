@@ -163,7 +163,6 @@ export function useComposerMenuItems({
     target: "entries",
     query: isPathTrigger ? workspaceEntries.searchedQuery : null,
     limit: COMPOSER_HOST_ENTRY_LIMIT,
-    localChangesOnly: workspaceEntries.localChangesOnly,
   });
 
   const pullRequestListTargets =

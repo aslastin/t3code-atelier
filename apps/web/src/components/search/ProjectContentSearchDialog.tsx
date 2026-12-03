@@ -177,8 +177,9 @@ function OpenContentSearchDialog(props: {
     caseSensitive,
     wholeWord,
     useRegex,
-    localChangesOnly: search.localChangesOnly,
   });
+  // While a typing pause is pending, the published rows still answer the previous text.
+  const hostRowsCurrent = query === search.searchedQuery && !hosted.isPending;
   const openHostFile = useHostFileOpener();
   const rowCount = matches.length + hosted.matches.length;
   if (selectedIndex >= visibleCount) {
@@ -191,7 +192,8 @@ function OpenContentSearchDialog(props: {
     matches.length,
   );
   const hostLabel = hosted.host?.label;
-  const showsHost = hosted.isPending || hostLabel !== undefined;
+  // Still asking counts only where the local search says the host has something to add.
+  const showsHost = hostLabel !== undefined || (hosted.isPending && search.localChangesOnly);
 
   const observeLoadMoreSentinel = (sentinel: HTMLElement | null) => {
     if (!sentinel) return;
@@ -212,7 +214,7 @@ function OpenContentSearchDialog(props: {
     useRightPanelStore.getState().openFile(target.threadRef, match.path, match.lineNumber);
   };
   const openHostMatch = (match: ProjectContentMatch) => {
-    if (hosted.source === undefined) return;
+    if (hosted.source === undefined || !hostRowsCurrent) return;
     props.onOpenChange(false);
     openHostFile(target.threadRef, hosted.source, {
       path: match.path,
@@ -266,7 +268,7 @@ function OpenContentSearchDialog(props: {
               "flex h-7 w-full min-w-0 items-center gap-3 px-3 text-left font-mono text-xs hover:bg-accent/60 disabled:pointer-events-none",
               match.resultIndex === selectedIndex && "bg-accent text-accent-foreground",
             )}
-            disabled={open === openMatch && !canOpenMatches}
+            disabled={open === openMatch ? !canOpenMatches : !hostRowsCurrent}
             onMouseEnter={() => setSelectedIndex(match.resultIndex)}
             onClick={() => open(match)}
           >

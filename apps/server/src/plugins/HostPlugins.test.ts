@@ -287,6 +287,14 @@ describe("host plugins", () => {
             "fileUrl: {line} must come after a #.",
           ],
         );
+        assert.deepStrictEqual(
+          yield* errors({
+            extraManifest: {
+              commands: { searchContents: ["./bin/perch.mjs", "search-contents", "{requestFile}"] },
+            },
+          }),
+          ["commands: a search command needs commands.readFileAtRef or fileUrl."],
+        );
         // A group that could never be a placeholder, a host T3 Code ships, and templates whose
         // own links would not read back.
         for (const group of ["repo_id", "репозиторий"])

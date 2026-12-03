@@ -20,7 +20,7 @@ import * as Path from "effect/Path";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import { HostPluginDrivers } from "./HostPluginDrivers.ts";
-import { makeHostRequestQueue } from "./hostRequestQueue.ts";
+import { makeHostRequestQueue, type HostRequestTicket } from "./hostRequestQueue.ts";
 import type { HostIndexRequest } from "./ManifestSourceControlDriver.ts";
 import { VcsPluginDrivers } from "./VcsPluginDrivers.ts";
 
@@ -59,6 +59,8 @@ const requestKey = (...parts: ReadonlyArray<string | number | boolean>) => parts
 
 const isSafePath = (candidate: string) =>
   !candidate.startsWith("/") &&
+  // A drive letter makes a path absolute where the plugin runs on Windows.
+  !/^[A-Za-z]:/.test(candidate) &&
   !/[\0\r\n\\]/.test(candidate) &&
   candidate.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
 
@@ -170,98 +172,108 @@ const make = Effect.gen(function* () {
     };
   });
 
-  const search: HostIndexSearch["Service"]["search"] = Effect.fn("HostIndexSearch.search")(
-    function* (input) {
-      // `@` alone, or with only the characters that start a path, asks no host.
-      const query =
-        input.target === "entries" ? input.query.trim().replace(/^[@./]+/, "") : input.query;
-      if (query.trim() === "") return NONE;
-      const located = yield* locate(input.cwd);
-      if (located === null || !located.index.targets.includes(input.target)) return NONE;
-      const { index, kind, context, projectPath } = located;
-      const request: HostIndexRequest = {
-        repositoryRoot: located.root,
-        projectPath,
-        query,
-        limit: input.limit,
-        ...(input.target === "contents"
-          ? {
-              caseSensitive: input.caseSensitive === true,
-              wholeWord: input.wholeWord === true,
-              regex: input.useRegex === true,
-            }
-          : {}),
-      };
-      const source = (printed: { readonly ref: string; readonly indexRevision?: string }) => ({
-        provider: kind,
-        ref: printed.ref,
-        ...(printed.indexRevision === undefined ? {} : { indexRevision: printed.indexRevision }),
-        ...(located.repository === undefined ? {} : { repository: located.repository }),
-        projectPath,
-        readsFiles: index.readFile !== null,
-      });
-      const run: Effect.Effect<ProjectSearchHostResult, { readonly detail: string }> =
-        input.target === "entries"
-          ? index.searchEntries({ cwd: input.cwd, context, request }).pipe(
-              Effect.map((printed) => {
-                const paths = new Set<string>();
-                for (const entry of printed.entries) {
-                  const relative = hostPathInProject(entry.path, projectPath);
-                  if (relative !== null) paths.add(relative);
-                }
-                const entries = [...paths].slice(0, input.limit).map((entry) => ({ path: entry }));
-                return {
-                  status: "ok" as const,
-                  provider: kind,
-                  source: source(printed),
-                  entries,
-                  matches: [],
-                  truncated: printed.truncated === true || paths.size > input.limit,
-                };
-              }),
-            )
-          : index.searchContents({ cwd: input.cwd, context, request }).pipe(
-              Effect.map((printed) =>
-                printed.unsupported !== undefined && printed.unsupported.length > 0
-                  ? {
-                      status: "unsupported" as const,
-                      provider: kind,
-                      unsupported: printed.unsupported,
-                      entries: [],
-                      matches: [],
-                      truncated: false,
-                    }
-                  : {
-                      status: "ok" as const,
-                      provider: kind,
-                      source: source(printed),
-                      entries: [],
-                      matches: hostMatchesInProject(printed.matches, projectPath, input.limit),
-                      truncated: printed.truncated === true || printed.matches.length > input.limit,
-                    },
-              ),
-            );
-      return yield* queue
-        .submit({
-          host: kind,
-          intervalMs: index.intervalMs,
-          key: requestKey(kind, context.remoteUrl, input.target, ...Object.values(request)),
-          field: input.field,
-          run,
-        })
-        .pipe(
-          Effect.map((outcome) => (outcome._tag === "Done" ? outcome.value : SUPERSEDED)),
-          Effect.catch((error) =>
-            Effect.succeed({
-              ...NONE,
-              status: "failed" as const,
-              provider: kind,
-              detail: error.detail,
+  const search: HostIndexSearch["Service"]["search"] = (input) =>
+    Effect.suspend(() => {
+      // The field's place in line is the moment its request arrived, before anything it awaits.
+      const ticket = queue.enter(input.field);
+      return searchWith(input, ticket).pipe(
+        Effect.ensuring(Effect.sync(() => queue.leave(ticket))),
+      );
+    });
+
+  const searchWith = Effect.fn("HostIndexSearch.search")(function* (
+    input: ProjectSearchHostInput,
+    ticket: HostRequestTicket,
+  ) {
+    // `@` alone, or with only the characters that start a path, asks no host.
+    const query =
+      input.target === "entries" ? input.query.trim().replace(/^[@./]+/, "") : input.query;
+    if (query.trim() === "") return NONE;
+    const located = yield* locate(input.cwd);
+    if (located === null || !located.index.targets.includes(input.target)) return NONE;
+    const { index, kind, context, projectPath } = located;
+    const request: HostIndexRequest = {
+      repositoryRoot: located.root,
+      projectPath,
+      query,
+      limit: input.limit,
+      ...(input.target === "contents"
+        ? {
+            caseSensitive: input.caseSensitive === true,
+            wholeWord: input.wholeWord === true,
+            regex: input.useRegex === true,
+          }
+        : {}),
+    };
+    const source = (printed: { readonly ref: string; readonly indexRevision?: string }) => ({
+      provider: kind,
+      ref: printed.ref,
+      ...(printed.indexRevision === undefined ? {} : { indexRevision: printed.indexRevision }),
+      ...(located.repository === undefined ? {} : { repository: located.repository }),
+      projectPath,
+      readsFiles: index.readFile !== null,
+    });
+    const run: Effect.Effect<ProjectSearchHostResult, { readonly detail: string }> =
+      input.target === "entries"
+        ? index.searchEntries({ cwd: input.cwd, context, request }).pipe(
+            Effect.map((printed) => {
+              const paths = new Set<string>();
+              for (const entry of printed.entries) {
+                const relative = hostPathInProject(entry.path, projectPath);
+                if (relative !== null) paths.add(relative);
+              }
+              const entries = [...paths].slice(0, input.limit).map((entry) => ({ path: entry }));
+              return {
+                status: "ok" as const,
+                provider: kind,
+                source: source(printed),
+                entries,
+                matches: [],
+                truncated: printed.truncated === true || paths.size > input.limit,
+              };
             }),
-          ),
-        );
-    },
-  );
+          )
+        : index.searchContents({ cwd: input.cwd, context, request }).pipe(
+            Effect.map((printed) =>
+              printed.unsupported !== undefined && printed.unsupported.length > 0
+                ? {
+                    status: "unsupported" as const,
+                    provider: kind,
+                    unsupported: printed.unsupported,
+                    entries: [],
+                    matches: [],
+                    truncated: false,
+                  }
+                : {
+                    status: "ok" as const,
+                    provider: kind,
+                    source: source(printed),
+                    entries: [],
+                    matches: hostMatchesInProject(printed.matches, projectPath, input.limit),
+                    truncated: printed.truncated === true || printed.matches.length > input.limit,
+                  },
+            ),
+          );
+    return yield* queue
+      .submit({
+        host: kind,
+        intervalMs: index.intervalMs,
+        key: requestKey(kind, context.remoteUrl, input.target, ...Object.values(request)),
+        ticket,
+        run,
+      })
+      .pipe(
+        Effect.map((outcome) => (outcome._tag === "Done" ? outcome.value : SUPERSEDED)),
+        Effect.catch((error) =>
+          Effect.succeed({
+            ...NONE,
+            status: "failed" as const,
+            provider: kind,
+            detail: error.detail,
+          }),
+        ),
+      );
+  });
 
   const readFile: HostIndexSearch["Service"]["readFile"] = Effect.fn("HostIndexSearch.readFile")(
     function* (input) {

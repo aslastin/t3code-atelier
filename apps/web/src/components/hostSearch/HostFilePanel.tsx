@@ -11,6 +11,7 @@ import { useRightPanelStore } from "~/rightPanelStore";
 import { projectHostFile } from "~/state/projects";
 import { useEnvironmentQuery } from "~/state/query";
 
+import { projectFileCacheKey } from "../files/fileContentRevision";
 import { useFileLineReveal } from "../files/FilePreviewPanel";
 import {
   FILE_SURFACE_SUBHEADER_CLASS,
@@ -150,7 +151,9 @@ export default function HostFilePanel(props: {
           <SourceFilePreview
             name={surface.relativePath}
             text={file.data.contents}
-            cacheKey={`host:${surface.id}:${ref}:${file.data.contents.length}`}
+            // By its text too: one path at one ref can hold another file's text in another
+            // repository, or a newer one once the ref moves.
+            cacheKey={`host:${props.environmentId}:${ref}:${projectFileCacheKey(props.cwd, surface.id, file.data.contents)}`}
             onPostRender={onPostRender}
           />
         </>

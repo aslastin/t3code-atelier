@@ -34,8 +34,8 @@ export function useHostFileOpener() {
 }
 
 /**
- * Atelier fork: whether the working copy at `cwd` has the file a host suggested. Asks about that
- * one path, when it is chosen, and about no other.
+ * Atelier fork: whether the working copy at `cwd` has the file a host suggested, or null when
+ * the environment did not say. Asks about that one path, when it is chosen, and about no other.
  */
 export function useWorkingCopyHasFile() {
   const getMetadata = useAtomQueryRunner(filesystemEnvironment.getMetadata, {
@@ -47,6 +47,6 @@ export function useWorkingCopyHasFile() {
       environmentId,
       input: { paths: [joinHostPath(cwd, relativePath)] },
     });
-    return metadata._tag === "Success" && metadata.value.entries[0]?.kind === "file";
+    return metadata._tag === "Success" ? metadata.value.entries[0]?.kind === "file" : null;
   };
 }

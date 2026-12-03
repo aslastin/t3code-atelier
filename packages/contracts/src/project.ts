@@ -427,8 +427,8 @@ export type ProjectSearchHostResult = typeof ProjectSearchHostResult.Type;
 
 export const ProjectReadHostFileInput = Schema.Struct({
   cwd: TrimmedNonEmptyString,
-  /** As a host search result named it, relative to the project folder. */
-  relativePath: Schema.NonEmptyString.check(Schema.isMaxLength(PROJECT_READ_FILE_PATH_MAX_LENGTH)),
+  /** As a host search result named it, relative to the project folder: as long as one may be. */
+  relativePath: Schema.NonEmptyString.check(Schema.isMaxLength(4_096)),
   /** An exact revision or a named ref. */
   ref: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
 });
