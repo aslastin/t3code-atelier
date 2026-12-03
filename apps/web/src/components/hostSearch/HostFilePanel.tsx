@@ -76,7 +76,14 @@ export default function HostFilePanel(props: {
   const openPage = (url: string) => void ensureLocalApi().shell.openExternal(url);
 
   return (
-    <div className="flex h-full min-h-0 flex-col" data-host-file-panel>
+    // The panel's own focus target, so opening the tab does not land on its first button and
+    // show that button's tooltip.
+    <div
+      className="flex h-full min-h-0 flex-col outline-none"
+      data-host-file-panel
+      data-workspace-focus-default
+      tabIndex={-1}
+    >
       <div className={FILE_SURFACE_SUBHEADER_CLASS} data-surface-subheader>
         {host?.iconSvg ? <HostPluginIcon svg={host.iconSvg} className="size-3.5" /> : null}
         <span className="shrink-0 text-xs font-medium text-foreground">{hostLabel}</span>
