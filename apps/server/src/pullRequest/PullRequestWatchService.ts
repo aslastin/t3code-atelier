@@ -14,6 +14,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import { stateOnlyWatchHost } from "../orchestration-v2/pullRequestWatch.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as PullRequestService from "./PullRequestService.ts";
 import {
@@ -45,6 +46,16 @@ export class PullRequestWatchFromSubagentError extends Schema.TaggedError<PullRe
   }
 }
 
+/** Atelier fork: a host that reports no checks, so a watch until they finish would never end. */
+export class PullRequestWatchChecksUnreportedError extends Schema.TaggedError<PullRequestWatchChecksUnreportedError>()(
+  "PullRequestWatchChecksUnreportedError",
+  { host: Schema.String },
+) {
+  override get message(): string {
+    return `${this.host} tells T3 Code only when a PR merges or closes, not how its checks went, so a watch until checks finish would never end. Watch it without until to be woken when it merges or closes, or with until "merged" to keep this thread working until then.`;
+  }
+}
+
 export class PullRequestWatchThreadNotFoundError extends Schema.TaggedError<PullRequestWatchThreadNotFoundError>()(
   "PullRequestWatchThreadNotFoundError",
   { threadId: ThreadId },
@@ -68,9 +79,12 @@ export class PullRequestWatchService extends Context.Service<
         readonly wasWatching: boolean;
         /** Set when the PR already ended, so no watch was registered. */
         readonly state?: "merged" | "closed";
+        /** Atelier fork: the host plugin whose watch reports only a merge or close. */
+        readonly stateOnlyHost?: string;
       },
       | PullRequestWatchFailedError
       | PullRequestWatchFromSubagentError
+      | PullRequestWatchChecksUnreportedError
       | PullRequestWatchThreadNotFoundError
       | PullRequestTargetError
       | PullRequestUnavailableError
@@ -128,9 +142,17 @@ const make = Effect.gen(function* () {
     });
     // A closed snapshot still gets a read below, since the PR may have reopened.
     if (watching && before?.snapshot?.state === "merged") return alreadyEnded("merged");
+    // Atelier fork: the snapshot is all such a watch follows, so it is read in place of the host.
+    const stateOnly = watching ? stateOnlyWatchHost(target) : undefined;
+    if (stateOnly !== undefined) {
+      if (before?.snapshot?.state === "closed") return alreadyEnded("closed");
+      if (input.until === "checks") {
+        return yield* new PullRequestWatchChecksUnreportedError({ host: stateOnly.label });
+      }
+    }
     // A pending rollup has no failure yet, so any failure the first read finds is news.
     let checksPendingAtStart: boolean | undefined;
-    if (watching && !wasWatching) {
+    if (watching && !wasWatching && stateOnly === undefined) {
       const read = yield* pullRequests
         .summary(
           {
@@ -180,6 +202,7 @@ const make = Effect.gen(function* () {
       ...target,
       watching: watchedLink(after)?.watch !== undefined,
       wasWatching,
+      ...(stateOnly !== undefined && { stateOnlyHost: stateOnly.label }),
     };
   });
 

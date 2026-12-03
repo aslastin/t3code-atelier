@@ -228,10 +228,18 @@ function LinkRowImpl({
                       <EyeIcon role="img" aria-label={gt("Watching")} className="size-3.5" />
                     </TooltipTrigger>
                     <TooltipPopup>
-                      <T>
-                        Watching: the agent wakes when checks finish, someone comments, or the
-                        branch conflicts
-                      </T>
+                      {/* Atelier fork: a host plugin reports only its state to a watch. */}
+                      {linkHost.changeRequestsOpenInBrowser === true ? (
+                        gt(
+                          "{term, select, mr {Watching: the agent wakes when the merge request is merged or closed} cr {Watching: the agent wakes when the change request is merged or closed} other {Watching: the agent wakes when the pull request is merged or closed}}",
+                          { term: changeRequestTermKind(linkHost.changeRequest) },
+                        )
+                      ) : (
+                        <T>
+                          Watching: the agent wakes when checks finish, someone comments, or the
+                          branch conflicts
+                        </T>
+                      )}
                     </TooltipPopup>
                   </Tooltip>
                 ) : null}
@@ -381,10 +389,7 @@ function LinkRowImpl({
               <ArrowUpRightIcon className="size-3.5" />
               <T context="verb, open a link">Open</T>
             </MenuItem>
-            {onSetWatching !== null &&
-            open &&
-            // Atelier fork: a watch reads the change request by number, which a host plugin cannot.
-            (watching || (canStartWatch && linkHost.changeRequestsOpenInBrowser !== true)) ? (
+            {onSetWatching !== null && open && (watching || canStartWatch) ? (
               <MenuItem onClick={() => onSetWatching(link, !watching)}>
                 {watching ? <EyeOffIcon className="size-3.5" /> : <EyeIcon className="size-3.5" />}
                 {watching ? gt("Stop watching") : gt("Watch for changes")}

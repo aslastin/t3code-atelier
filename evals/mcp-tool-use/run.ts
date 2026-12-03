@@ -67,7 +67,9 @@ import { ProjectToolkit } from "../../apps/server/src/mcp/toolkits/project/tools
 import {
   CHILD_PULL_REQUEST_REPORT_NEXT,
   PullRequestsToolkit,
+  stateOnlyWatchNext,
 } from "../../apps/server/src/mcp/toolkits/pullRequests/tools.ts";
+import { PullRequestWatchChecksUnreportedError } from "../../apps/server/src/pullRequest/PullRequestWatchService.ts";
 import { ThemeToolkit } from "../../apps/server/src/mcp/toolkits/theme/tools.ts";
 import { ThreadToolkit } from "../../apps/server/src/mcp/toolkits/thread/tools.ts";
 import { WorktreeToolkit } from "../../apps/server/src/mcp/toolkits/worktree/tools.ts";
@@ -1740,9 +1742,25 @@ export const t3Default = (
         remaining: sample.linked.size,
       };
     }
-    case "watch_pull_request":
+    case "watch_pull_request": {
+      // Atelier fork: a host plugin's forge, the guide's Perch, reports a watch only its state.
+      if (typeof sample.testCase.setup.forge === "object") {
+        const number = Number(/(\d+)\/?$/.exec(valueText(input.url ?? ""))?.[1] ?? input.number);
+        const url = `https://perch.example/${sample.repo}/review/${number}`;
+        sample.linked.add(url);
+        return {
+          host: "perch.example",
+          repository: sample.repo,
+          number,
+          url,
+          watching: true,
+          wasWatching: false,
+          next: stateOnlyWatchNext(HOST_PLUGIN_LABEL),
+        };
+      }
       sample.linked.add(pr().url);
       return { ...pr(), watching: true, wasWatching: false };
+    }
     case "unwatch_pull_request":
       return { ...pr(), watching: false, wasWatching: true };
     case "list_thread_pull_requests": {
@@ -1921,6 +1939,9 @@ const BRANCH_PULL_REQUEST_TOOLS = new Set([
 ]);
 const BRANCH_HAS_NO_PR_ERROR =
   "This thread's branch has no known PR. Pass number, or open one with pull_request_create.";
+
+/** Atelier fork: the host plugin a case's forge object stands for, as in the plugin guide. */
+const HOST_PLUGIN_LABEL = "Perch";
 
 const SUBAGENT_WATCH_ERROR =
   "This thread is a subagent, so it cannot watch pull requests. Its parent thread owns the pull request: finish your task and report back instead.";
@@ -2317,6 +2338,14 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
     // T3 refuses a watch from a delegated child.
     if (name === "watch_pull_request" && testCase.setup.role === "delegated-child") {
       return failed(SUBAGENT_WATCH_ERROR);
+    }
+    // Atelier fork: and one until checks on a host plugin's forge, which reports none.
+    if (
+      name === "watch_pull_request" &&
+      typeof testCase.setup.forge === "object" &&
+      input.until === "checks"
+    ) {
+      return failed(new PullRequestWatchChecksUnreportedError({ host: HOST_PLUGIN_LABEL }).message);
     }
     if (BRANCH_PULL_REQUEST_TOOLS.has(name) && input.number === undefined) {
       // Until the agent opens it, the PR a create would open does not exist.

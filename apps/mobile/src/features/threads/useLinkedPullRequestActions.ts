@@ -152,12 +152,7 @@ export function useLinkedPullRequestActions(input: {
     return [
       { id: "copy", title: gt("Copy link"), image: "link" },
       { id: "browser", title: gt("Open in browser"), image: "safari" },
-      // Atelier fork: a watch reads the change request by number, which a host plugin cannot.
-      ...((watching
-        ? canWatch
-        : canStartWatch &&
-          sourceControlClients.findByChangeRequestUrl(link.url)?.changeRequestsOpenInBrowser !==
-            true) && open
+      ...((watching ? canWatch : canStartWatch) && open
         ? [
             {
               id: "watch",

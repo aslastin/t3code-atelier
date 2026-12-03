@@ -52,6 +52,7 @@ import {
   PULL_REQUEST_WATCH_NO_CHECKS_MS,
   pullRequestWatchEndMessage,
   pullRequestWatchMessage,
+  stateOnlyWatchHost,
 } from "./pullRequestWatch.ts";
 
 /** Checks take minutes; faster sweeps waste the account's shared host quota. */
@@ -612,6 +613,18 @@ export const make = Effect.gen(function* () {
     );
   };
 
+  // No check can run on such a host, so the watch never holds its thread for one.
+  const followSnapshot = (group: WatchGroup) =>
+    eachTarget(group, (target) => {
+      const snapshot = target.link.snapshot;
+      if (snapshot?.state === "merged" || snapshot?.state === "closed") {
+        return finished(group.key, target, snapshot);
+      }
+      return target.watch.checksPending === false
+        ? Effect.void
+        : record(target, { ...target.watch, checksPending: false });
+    });
+
   const referenceOf = (group: WatchGroup) => {
     const first = group.targets[0]!;
     return { projectId: first.thread.projectId, ...identityOf(first.link) };
@@ -811,11 +824,15 @@ export const make = Effect.gen(function* () {
       const key = `${target.thread.projectId} ${threadPullRequestKeyOf(target.link)}`;
       byPullRequest.set(key, [...(byPullRequest.get(key) ?? []), target]);
     }
-    const groups = [...byPullRequest].map(([key, members]): WatchGroup => ({
+    const allGroups = [...byPullRequest].map(([key, members]): WatchGroup => ({
       key,
       targets: members,
       fingerprint: [...new Set(members.map(snapshotFingerprint))].toSorted().join("\n"),
     }));
+    const followed = allGroups.filter(
+      (group) => stateOnlyWatchHost(group.targets[0]!.link) !== undefined,
+    );
+    const groups = allGroups.filter((group) => !followed.includes(group));
     if (changed === undefined) {
       currentGroups = groups;
       for (const cache of [readFailures, lastReads, threadTails]) {
@@ -836,6 +853,7 @@ export const make = Effect.gen(function* () {
         ),
       { discard: true },
     );
+    yield* Effect.forEach(followed, followSnapshot, { discard: true });
     // Every fingerprint is asked for at once so the host can batch them, and each group reads
     // as soon as its own answer lands rather than waiting on the slowest host.
     const reads = yield* Semaphore.make(GROUP_READS);
@@ -984,6 +1002,16 @@ export const make = Effect.gen(function* () {
     // sweep would otherwise be taken as old news and never wake the thread.
     yield* forkParked(
       Stream.runForEach(engine.streamDomainEvents, (event) => {
+        // Atelier fork: the sync seeing a state-only host's change request end is all its
+        // watch waits for.
+        if (event.type === "thread.pull-request-link-updated") {
+          const link = event.payload;
+          return link.watch !== undefined &&
+            (link.snapshot?.state === "merged" || link.snapshot?.state === "closed") &&
+            stateOnlyWatchHost(link) !== undefined
+            ? readOnChange(threadPullRequestKeyOf(link))
+            : Effect.void;
+        }
         if (event.type !== "thread.pull-request-synced") return Effect.void;
         const unread = visibleThreadPullRequests(event.payload.pullRequests ?? []).flatMap(
           (link) =>

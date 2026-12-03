@@ -7,12 +7,24 @@ import type {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
+import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
+
 /** Bounds consecutive comment-only wakes to stop bot reply loops; check, conflict, or push news resets it. */
 export const PULL_REQUEST_WATCH_WAKE_LIMIT = 10;
 /** How long a head may go without any check before the agent is told none reported. */
 export const PULL_REQUEST_WATCH_NO_CHECKS_MS = 15 * 60_000;
 const LISTED_ITEMS = 10;
 const SNIPPET_LENGTH = 200;
+
+/**
+ * Atelier fork: the host plugin a change request is on, which reports a watch nothing but its
+ * state. The pull request sync already reads that into the link's snapshot, so the watch follows
+ * the snapshot instead of reading the host.
+ */
+export const stateOnlyWatchHost = (link: { readonly url: string }) => {
+  const host = sourceControlDefinitions.findByChangeRequestUrl(link.url);
+  return host?.changeRequestsOpenInBrowser === true ? host : undefined;
+};
 
 export type PullRequestWatchChange =
   | { readonly kind: "checks-failed"; readonly failed: ReadonlyArray<PullRequestCheck> }

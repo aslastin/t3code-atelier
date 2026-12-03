@@ -8,6 +8,7 @@ import {
   type OrchestrationV2ServerCommand as OrchestrationCommand,
   type OrchestrationProjectShell,
   type ThreadPullRequestLink,
+  type PullRequestWatchUntil,
   SourceControlProviderKind,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
@@ -23,6 +24,7 @@ import {
   v2PullRequestThread,
 } from "../orchestration-v2/testkit/pullRequestFixtures.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import * as PullRequestService from "./PullRequestService.ts";
 import * as PullRequestWatchService from "./PullRequestWatchService.ts";
 import type { PullRequestTarget } from "./pullRequestTarget.ts";
@@ -160,8 +162,11 @@ const makeHarness = Effect.fn("makePullRequestWatchHarness")(function* (
   );
   return {
     commands,
-    setWatching: (watching: boolean, target: PullRequestTarget) =>
-      service.setWatching({ threadId: THREAD_ID, target, watching }),
+    setWatching: (
+      watching: boolean,
+      target: PullRequestTarget,
+      until?: PullRequestWatchUntil | undefined,
+    ) => service.setWatching({ threadId: THREAD_ID, target, watching, until }),
   };
 });
 
@@ -286,6 +291,62 @@ describe("PullRequestWatchService", () => {
       expect(yield* Ref.get(harness.commands)).toMatchObject([
         { type: "thread.pull-request.watch", number: 1, watching: true },
       ]);
+    }),
+  );
+
+  it.effect("watches a host plugin's change request from its snapshot, without its checks", () =>
+    Effect.gen(function* () {
+      sourceControlDefinitions.setHostPlugins("watch-service-test", [
+        {
+          id: SourceControlProviderKind.make("perch"),
+          label: "Perch",
+          vcs: ["kite"],
+          remoteMatch: "^kite://(?<repository>.+)$",
+          webUrl: "https://perch.example",
+          changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+          iconSvg: null,
+          changeRequestIconSvg: null,
+        },
+      ]);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => sourceControlDefinitions.setHostPlugins("watch-service-test", [])),
+      );
+      const perchLink = (number: number, state: "open" | "closed") => {
+        const link = makeLink(number, { headBranch: `change-${number}` });
+        return {
+          ...link,
+          host: "perch.example",
+          repository: "nest",
+          url: `https://perch.example/nest/review/${number}`,
+          snapshot: link.snapshot && { ...link.snapshot, state },
+        };
+      };
+      // The host is never read: a read would fail here.
+      const harness = yield* makeHarness({
+        readFailure: new PullRequestUnavailableError({ reason: "provider-unsupported" }),
+        thread: makeThread([perchLink(41, "open"), perchLink(42, "closed")]),
+      });
+      const open = { url: "https://perch.example/nest/review/41" };
+
+      expect(yield* harness.setWatching(true, open)).toMatchObject({
+        number: 41,
+        stateOnlyHost: "Perch",
+      });
+      const error = yield* harness.setWatching(true, open, "checks").pipe(Effect.flip);
+      expect(error).toMatchObject({ _tag: "PullRequestWatchChecksUnreportedError", host: "Perch" });
+      yield* harness.setWatching(true, open, "merged");
+      expect(
+        yield* harness.setWatching(true, { url: "https://perch.example/nest/review/42" }),
+      ).toMatchObject({ number: 42, watching: false, state: "closed" });
+      yield* harness.setWatching(false, open);
+
+      const commands = yield* Ref.get(harness.commands);
+      expect(commands).toMatchObject([
+        { type: "thread.pull-request.watch", number: 41, watching: true },
+        { type: "thread.pull-request.watch", number: 41, watching: true, until: "merged" },
+        { type: "thread.pull-request.watch", number: 41, watching: false },
+      ]);
+      expect(commands.map((command) => "checksPending" in command)).toEqual([false, false, false]);
     }),
   );
 

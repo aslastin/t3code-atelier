@@ -4,6 +4,7 @@ import { limitRecoveryCommand } from "./UsageLimitRecoveryWorker.ts";
 import { createOrchestrationV2TurnItemVisibility } from "@t3tools/shared/orchestrationV2Timeline";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
+import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
@@ -4913,6 +4914,157 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       );
       assert.include(wakes[0]!.text, "merged into main by juliusmarminge as 3b2f958");
     }),
+  );
+
+  it.effect.each([
+    { end: "merged", until: undefined },
+    { end: "closed", until: "merged" },
+  ] as const)(
+    "follows a host plugin's change request through its snapshot until it is $end",
+    ({ end, until }) =>
+      Effect.gen(function* () {
+        sourceControlDefinitions.setHostPlugins("watch-reactor-test", [
+          {
+            id: SourceControlProviderKind.make("perch"),
+            label: "Perch",
+            vcs: ["kite"],
+            remoteMatch: "^kite://(?<repository>.+)$",
+            webUrl: "https://perch.example",
+            changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+            iconSvg: null,
+            changeRequestIconSvg: null,
+          },
+        ]);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => sourceControlDefinitions.setHostPlugins("watch-reactor-test", [])),
+        );
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const threadId = ThreadId.make(`runtime-pull-request-watch-plugin-${end}`);
+        const projectId = ProjectId.make(`pr-watch-plugin-${end}-project`);
+        yield* seedProject({
+          projectId,
+          title: "Watch plugin",
+          workspaceRoot: `/workspace/watch-plugin-${end}`,
+          defaultModelSelection: null,
+          createdAt: "2026-10-01T00:00:00.000Z",
+        });
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`pr-watch-plugin-${end}-create`),
+          threadId,
+          projectId,
+          title: "Watch plugin",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+        });
+        const key = { host: "perch.example", repository: "nest", number: 41 };
+        yield* orchestrator.dispatch({
+          type: "thread.pull-request.watch",
+          commandId: CommandId.make(`pr-watch-plugin-${end}-start`),
+          threadId,
+          ...key,
+          watching: true,
+          link: { url: "https://perch.example/nest/review/41", source: "agent" },
+          ...(until === undefined ? {} : { until }),
+        });
+        const snapshot = (state: "open" | "merged" | "closed", at: string) =>
+          orchestrator.dispatch({
+            type: "thread.pull-request-link.sync",
+            commandId: CommandId.make(`pr-watch-plugin-${end}-${state}`),
+            threadId,
+            ...key,
+            snapshot: {
+              state,
+              title: "Watched change request",
+              headBranch: "feature",
+              baseBranch: "trunk",
+              isDraft: false,
+              updatedAt: at,
+              syncedAt: at,
+              // Blocked: a host plugin's no reads as unknown mergeability.
+              ...(state === "open"
+                ? { mergeability: "unknown" as const, mergeBlockedReason: "Needs a ship" }
+                : state === "merged"
+                  ? { mergedAt: at }
+                  : { closedAt: at }),
+            },
+            stack: null,
+          });
+        yield* snapshot("open", "2026-10-02T12:00:00.000Z");
+        // The sync reads the host into the snapshot; the watch only follows it.
+        const reads = yield* Ref.make(0);
+        const read = Ref.update(reads, (count) => count + 1);
+        const domainEvents = yield* PubSub.unbounded<OrchestrationV2DomainEvent>({ replay: 16 });
+        const ended = yield* Queue.unbounded<void>();
+        const reactor = yield* PullRequestWatchReactor.make.pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              NodeServices.layer,
+              NodeCrypto.layer,
+              Layer.mock(PullRequestService.PullRequestService)({
+                watchFingerprint: () => read.pipe(Effect.as(null)),
+                invalidate: () => read,
+                detail: () => read.pipe(Effect.andThen(Effect.die("read the host"))),
+                activity: () => read.pipe(Effect.andThen(Effect.die("read the host"))),
+                changes: () => Stream.fromEffect(read).pipe(Stream.concat(Stream.never)),
+              }),
+              Layer.mock(Orchestrator.OrchestratorV2)({
+                dispatch: (command) =>
+                  orchestrator
+                    .dispatch(command)
+                    .pipe(
+                      Effect.tap(() =>
+                        command.type === "thread.pull-request-watch.sync" && command.watch === null
+                          ? Queue.offer(ended, undefined)
+                          : Effect.void,
+                      ),
+                    ),
+                streamDomainEvents: Stream.fromPubSub(domainEvents),
+              }),
+            ),
+          ),
+        );
+        yield* reactor.start();
+        const watchNow = Effect.map(
+          orchestrator.getThreadShell(threadId),
+          (thread) => thread?.pullRequests?.[0]?.watch,
+        );
+        for (let sweep = 0; sweep < 5; sweep++) {
+          yield* reactor.sweep;
+          yield* TestClock.adjust("2 minutes");
+        }
+        // No check will run, so the watch holds its thread only when the agent said "merged".
+        assert.deepInclude(yield* watchNow, {
+          checksPending: false,
+          ...(until === undefined ? {} : { until }),
+        });
+
+        // The sync seeing it end wakes the thread at once, before the next sweep.
+        const synced = yield* snapshot(end, "2026-10-02T12:20:00.000Z");
+        yield* PubSub.publishAll(
+          domainEvents,
+          synced.storedEvents.map((stored) => stored.event),
+        );
+        yield* Queue.take(ended);
+        assert.isUndefined(yield* watchNow);
+        const wakes = (yield* orchestrator.getThreadRecords(threadId, [
+          "messages",
+        ])).messages.filter((message) => message.notification != null);
+        assert.deepEqual(
+          wakes.map((message) => message.notification?.summary),
+          [`#41: ${end}, stopped watching`],
+        );
+        assert.include(
+          wakes[0]!.text,
+          end === "merged" ? "was merged into trunk, so" : "was closed without merging",
+        );
+        assert.strictEqual(yield* Ref.get(reads), 0);
+      }),
   );
 
   it.effect.each([
