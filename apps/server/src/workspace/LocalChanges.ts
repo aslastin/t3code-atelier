@@ -243,7 +243,8 @@ async function readTextFile(file: string): Promise<Buffer | null> {
       const chunk = Buffer.allocUnsafe(size);
       const { bytesRead } = await handle.read(chunk, 0, size, null);
       if (bytesRead === 0) break;
-      chunks.push(chunk.subarray(0, bytesRead));
+      // A short read is copied out, so it does not hold on to the whole chunk behind it.
+      chunks.push(bytesRead === size ? chunk : Buffer.from(chunk.subarray(0, bytesRead)));
       total += bytesRead;
       if (total > LOCAL_CONTENT_MAX_FILE_BYTES) return null;
       if (!probed && total >= BINARY_PROBE_BYTES) {
@@ -332,6 +333,10 @@ export const searchLocalContents = Effect.fn("LocalChanges.searchContents")(func
       readonly index: number;
       readonly matches: Array<ProjectContentMatch>;
     }> = [];
+    // One subscription per read: a read stalled on the mount holds no more than that, and nothing
+    // once the search is over.
+    const landedReads: Array<readonly [number, Buffer | null]> = [];
+    let searchOver = false;
     try {
       const resolvedRoot = await Promise.race([
         NodeFSP.realpath(cwd)
@@ -362,8 +367,6 @@ export const searchLocalContents = Effect.fn("LocalChanges.searchContents")(func
       let bytesRead = 0;
       // A few reads at a time, each taken as it lands: on a mount a first read can wait long.
       const inFlight = new Set<number>();
-      // One subscription per read: a read stalled on the mount holds no more than that.
-      const landedReads: Array<readonly [number, Buffer | null]> = [];
       let wake: (() => void) | undefined;
       let next = 0;
       const refill = () => {
@@ -380,6 +383,7 @@ export const searchLocalContents = Effect.fn("LocalChanges.searchContents")(func
           }
           inFlight.add(index);
           void pending.then((bytes) => {
+            if (searchOver) return;
             landedReads.push([index, bytes]);
             wake?.();
           });
@@ -443,6 +447,8 @@ export const searchLocalContents = Effect.fn("LocalChanges.searchContents")(func
         });
       }
     } finally {
+      searchOver = true;
+      landedReads.length = 0;
       stopTimer.abort();
     }
     // In the listed order, whichever read landed first.

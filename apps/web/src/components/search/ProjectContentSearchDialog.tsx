@@ -140,8 +140,13 @@ function OpenContentSearchDialog(props: {
     matches: search.matches,
   });
   if (shown.from !== search.matches) {
-    // Atelier fork: a search that goes on reading changed files keeps the rows it showed.
-    const continued = shown.key === search.resultKey && shown.unreadFiles > 0;
+    // Atelier fork: a search that goes on reading changed files keeps the rows it showed, until
+    // its query is cleared or file access is gone.
+    const continued =
+      shown.key === search.resultKey &&
+      shown.unreadFiles > 0 &&
+      search.hasQuery &&
+      search.canReadFiles;
     setShown({
       key: search.resultKey,
       from: search.matches,
