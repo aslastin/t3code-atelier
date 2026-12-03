@@ -2,6 +2,7 @@ import {
   HostPluginCreateChangeRequestOutput,
   HostPluginFindByBranchOutput,
   HostPluginListChangeRequestsOutput,
+  HostPluginListLabelsOutput,
   HostPluginListFiltersFile,
   SourceControlProviderError,
   SourceControlProviderKind,
@@ -115,6 +116,8 @@ export interface HostPluginDriverInstance extends SourceControlDriverInstance {
         readonly limit: number;
         readonly filters: HostPluginListFiltersFile;
         readonly cursor: string | undefined;
+        /** The project's folder within the repository, `""` at its root. */
+        readonly path: string | undefined;
       }) => Effect.Effect<
         { readonly items: ReadonlyArray<ListedChangeRequest>; readonly next: string | null },
         SourceControlProviderError
@@ -123,6 +126,17 @@ export interface HostPluginDriverInstance extends SourceControlDriverInstance {
   /** The filters `listChangeRequests` applies itself, and whether it searches. */
   readonly listFilters: ReadonlyArray<HostPluginListFilter>;
   readonly listSearch: boolean;
+  /** `listChangeRequests` takes `{path}`: it lists one folder's change requests. */
+  readonly listsByPath: boolean;
+  /** Null without `listLabels`. */
+  readonly listLabels:
+    | ((input: {
+        readonly cwd: string;
+        readonly context: SourceControlProvider.SourceControlProviderContext;
+        readonly query: string;
+        readonly limit: number;
+      }) => Effect.Effect<HostPluginListLabelsOutput["labels"], SourceControlProviderError>)
+    | null;
 }
 
 export interface ManifestSourceControlDriverInput {
@@ -488,6 +502,7 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
               involvement: request.involvement,
               limit: String(request.limit),
               cursor: request.cursor ?? "",
+              path: request.path ?? "",
             };
             const list = (filtersFile: string | undefined) =>
               runner
@@ -536,6 +551,25 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
             return { items, next };
           });
 
+    const labelsCommand = commands.listLabels;
+    const listLabels: HostPluginDriverInstance["listLabels"] =
+      labelsCommand === undefined
+        ? null
+        : Effect.fn("ManifestSourceControlDriver.listLabels")(function* (request) {
+            const operation = "listLabels";
+            const out = yield* runner
+              .runJson(operation, HostPluginListLabelsOutput, {
+                cwd: request.cwd,
+                values: {
+                  ...groupsOf(request.context),
+                  query: request.query,
+                  limit: String(request.limit),
+                },
+              })
+              .pipe(Effect.mapError(failed(operation, request.cwd)));
+            return out.labels;
+          });
+
     return {
       sourceControl,
       findByNumber,
@@ -545,6 +579,8 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
       listChangeRequests: listPage,
       listFilters: listCommand === undefined ? [] : (manifest.list?.filters ?? []),
       listSearch: listCommand !== undefined && manifest.list?.search === true,
+      listsByPath: listCommand !== undefined && usesPlaceholder(listCommand, "path"),
+      listLabels,
       discovery: {
         type: "api",
         kind,

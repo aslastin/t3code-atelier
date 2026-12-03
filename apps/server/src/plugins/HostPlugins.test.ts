@@ -279,9 +279,19 @@ describe("host plugins", () => {
             "commands.listChangeRequests: must take {filtersFile} to apply list.filters or list.search.",
           ],
         );
-        assert.deepStrictEqual(yield* errors({ extraManifest: { list: { search: true } } }), [
-          "list: needs commands.listChangeRequests.",
-        ]);
+        assert.deepStrictEqual(
+          yield* errors({
+            extraManifest: {
+              list: { search: true },
+              commands: { listLabels: ["./bin/perch.mjs", "labels", "{limit}"] },
+            },
+          }),
+          [
+            "list: needs commands.listChangeRequests.",
+            "commands.listLabels: must take {query}.",
+            "commands.listLabels: needs commands.listChangeRequests.",
+          ],
+        );
         // A group that could never be a placeholder, a host T3 Code ships, and templates whose
         // own links would not read back.
         for (const group of ["repo_id", "репозиторий"])
@@ -737,6 +747,7 @@ describe("host plugins", () => {
             reviewRequested: true,
             review: "none",
             coauthors: ["wren"],
+            paths: ["docs/nest.md"],
           },
           {
             number: 9,
@@ -758,6 +769,7 @@ describe("host plugins", () => {
             base: "main",
             updatedAt: "2026-07-02T00:00:00Z",
             reviewers: ["wren"],
+            paths: ["docs-site/index.md"],
           },
           {
             number: 11,
@@ -790,6 +802,7 @@ describe("host plugins", () => {
         assert.deepStrictEqual(perch.hostPlugin, {
           lists: true,
           appliesFilters: ["draft", "author"],
+          listsByPath: true,
         });
         assert.isTrue(perch.capabilities.search);
         const list = (input: Partial<Parameters<typeof perch.listChangeRequests>[0]> = {}) =>
@@ -892,6 +905,29 @@ describe("host plugins", () => {
         assert.deepStrictEqual(numbers(second), [10, 11]);
         assert.isFalse(second.truncated);
 
+        // A folder's list holds the rows inside it, not those of a folder named alike.
+        assert.deepStrictEqual(numbers(yield* list({ path: "docs" })), [8]);
+        // The label filter searches the host's labels.
+        const labels = yield* perch.listRepositoryLabels!({
+          cwd: repository,
+          repository: "nest",
+          host: "perch.example",
+          query: "FEAT",
+        });
+        assert.deepStrictEqual(labels, {
+          items: [{ name: "feature", color: "0e8a16" }],
+          truncated: false,
+        });
+
+        // A failed list names the command and the plugin's reason beside the project.
+        NodeFS.writeFileSync(`${installed}/list-throttled`, "");
+        const throttled = yield* list().pipe(Effect.flip);
+        assert.strictEqual(
+          throttled.accessHint,
+          "The Perch plugin's listChangeRequests failed: perch: too many requests, try again in a minute",
+        );
+        NodeFS.rmSync(`${installed}/list-throttled`);
+
         // Without an account from `check`, the list cannot say whose pull requests are whose.
         const signedOut = yield* provider(null).getViewer({ cwd: repository }).pipe(Effect.flip);
         assert.strictEqual(signedOut.reason, "unauthenticated");
@@ -912,7 +948,12 @@ describe("host plugins", () => {
           account: () => entry.account,
           resolveContext: () => Effect.succeed(null),
         });
-        assert.deepStrictEqual(provider.hostPlugin, { lists: false, appliesFilters: [] });
+        assert.deepStrictEqual(provider.hostPlugin, {
+          lists: false,
+          appliesFilters: [],
+          listsByPath: false,
+        });
+        assert.isUndefined(provider.listRepositoryLabels);
         assert.isFalse(provider.capabilities.search);
         const refused = yield* provider
           .listChangeRequests({

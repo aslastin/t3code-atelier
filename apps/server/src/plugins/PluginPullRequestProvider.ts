@@ -26,6 +26,8 @@ import type {
 } from "./ManifestSourceControlDriver.ts";
 
 // As `PullRequestService.isHeadSha`: an abbreviated head of seven or more hex digits matches.
+const LABEL_SEARCH_LIMIT = 100;
+
 const sameHead = (head: string | undefined, expected: string) => {
   if (head === undefined) return false;
   const wanted = expected.toLowerCase();
@@ -229,11 +231,16 @@ export function makePluginPullRequestProvider(input: {
   const nowIso = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 
   const listChangeRequests = instance.listChangeRequests;
+  const listLabels = instance.listLabels;
 
   return {
     kind,
     capabilities,
-    hostPlugin: { lists: listChangeRequests !== null, appliesFilters: instance.listFilters },
+    hostPlugin: {
+      lists: listChangeRequests !== null,
+      appliesFilters: instance.listFilters,
+      listsByPath: instance.listsByPath,
+    },
     unavailableRequirement: {
       missing: `The ${label} plugin's check reports no account, which its pull request list needs.`,
       unauthenticated: `The ${label} plugin's check reports no account, which its pull request list needs.`,
@@ -275,7 +282,21 @@ export function makePluginPullRequestProvider(input: {
                 ...(request.query === undefined ? {} : { query: request.query }),
               },
               cursor: request.cursor?.resumeAfter,
-            }).pipe(Effect.mapError(fromPlugin("listChangeRequests")));
+              path: request.path,
+            }).pipe(
+              Effect.mapError(
+                (cause) =>
+                  // Shown beside the project on the page, as the plugin's own reason.
+                  new PullRequestProviderError({
+                    provider: kind,
+                    operation: "listChangeRequests",
+                    reason: "failed",
+                    detail: cause.detail,
+                    accessHint: `The ${label} plugin's listChangeRequests failed: ${cause.detail}`,
+                    cause,
+                  }),
+              ),
+            );
             return {
               items: page.items.map((row) =>
                 listedOf(
@@ -311,6 +332,30 @@ export function makePluginPullRequestProvider(input: {
         commits: [],
       }),
     getViewerPermissions: () => Effect.succeed(viewerPermissions),
+    ...(listLabels === null
+      ? {}
+      : {
+          listRepositoryLabels: Effect.fn("PluginPullRequestProvider.listRepositoryLabels")(
+            function* (request) {
+              const context = yield* input.resolveContext(request.cwd, { refresh: false });
+              if (context === null)
+                return yield* failure(
+                  "listRepositoryLabels",
+                  `This folder's repository is not on ${label}.`,
+                );
+              const labels = yield* listLabels({
+                cwd: request.cwd,
+                context,
+                query: request.query ?? "",
+                limit: LABEL_SEARCH_LIMIT,
+              }).pipe(Effect.mapError(fromPlugin("listRepositoryLabels")));
+              return {
+                items: labels.map((found) => ({ name: found.name, color: found.color ?? null })),
+                truncated: labels.length >= LABEL_SEARCH_LIMIT,
+              };
+            },
+          ),
+        }),
     getDiff: unsupported("getDiff"),
     runAction: Effect.fn("PluginPullRequestProvider.runAction")(function* (request) {
       const action = request.action;

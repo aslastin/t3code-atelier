@@ -376,6 +376,8 @@ export interface SupportedProject {
   /** Unlike Azure repository names, remotes are unique across an organization. */
   readonly remote: string;
   readonly repositoryKey: string | null;
+  /** Atelier fork: the folder a host plugin that lists by path lists, `""` at the root. */
+  readonly path?: string;
 }
 
 interface WorkspaceProjects {
@@ -423,6 +425,42 @@ function parseListCursor(raw: string): ListCursor | null {
 
 function listCursorKey(host: string, repository: string): string {
   return `${host} ${repository.toLowerCase()}`;
+}
+
+// Atelier fork: a project's folder within its checkout, `/`-separated and `""` at the root.
+function folderWithin(root: string | undefined, folder: string): string {
+  const trim = (value: string) => value.replaceAll("\\", "/").replace(/\/+$/, "");
+  if (root === undefined) return "";
+  const base = trim(root);
+  const inner = trim(folder);
+  return inner.startsWith(`${base}/`) ? inner.slice(base.length + 1) : "";
+}
+
+// Atelier fork: a folder listed already lists the folders inside it.
+function withoutNestedFolders(
+  projects: ReadonlyArray<SupportedProject>,
+): ReadonlyArray<SupportedProject> {
+  const covers = (outer: string, inner: string) =>
+    outer === "" || inner === outer || inner.startsWith(`${outer}/`);
+  return projects.filter(
+    (project) =>
+      project.path === undefined ||
+      !projects.some(
+        (other) =>
+          other !== project &&
+          other.path !== undefined &&
+          repositoryCursorKey(other) === repositoryCursorKey(project) &&
+          covers(other.path, project.path!) &&
+          (other.path !== project.path || projects.indexOf(other) < projects.indexOf(project)),
+      ),
+  );
+}
+
+// Atelier fork: the key of the repository a project lists, whichever folder it lists.
+function repositoryCursorKey(project: SupportedProject): string {
+  return project.path === undefined
+    ? project.cursorKey
+    : project.cursorKey.slice(0, project.cursorKey.length - project.path.length - 2);
 }
 
 // Preserve exclusions across slices sharing a timestamp to avoid redelivery.
@@ -1027,7 +1065,13 @@ export const make = Effect.gen(function* () {
           }
           const repositoryKey =
             api?.repositoryKey?.({ canonicalKey: identity.canonicalKey }) ?? null;
-          const key = listCursorKey(host, repositoryKey ?? repository);
+          const path =
+            api?.hostPlugin?.listsByPath === true
+              ? folderWithin(identity.rootPath, project.workspaceRoot)
+              : undefined;
+          const key =
+            listCursorKey(host, repositoryKey ?? repository) +
+            (path === undefined ? "" : ` /${path}`);
           if (seen.has(key)) continue;
           seen.add(key);
           if (api === null) {
@@ -1049,9 +1093,15 @@ export const make = Effect.gen(function* () {
               repositoryKey === null
                 ? null
                 : sourceControlDefinitions.canonicalRepositoryKey(repositoryKey.toLowerCase()),
+            ...(path === undefined ? {} : { path }),
           });
         }
-        return { supported, unimplemented, viewerRoots, refinedProjectIdsByHost };
+        return {
+          supported: withoutNestedFolders(supported),
+          unimplemented,
+          viewerRoots,
+          refinedProjectIdsByHost,
+        };
       }),
     );
 
@@ -1557,6 +1607,7 @@ export const make = Effect.gen(function* () {
             limit,
             query: input.query,
             filters: input.filters,
+            ...(project.path === undefined ? {} : { path: project.path }),
             ...(cursor === undefined
               ? {}
               : {
@@ -1763,8 +1814,16 @@ export const make = Effect.gen(function* () {
     for (const batch of batches) {
       if (batch.nextCursor !== null) nextCursors[batch.key] = batch.nextCursor;
     }
+    // Atelier fork: sibling folders of one repository share the change requests touching both.
+    const listed = new Set<string>();
     const entries = batches
       .flatMap((batch) => batch.entries)
+      .filter((entry) => {
+        const key = `${entry.host}\n${entry.repository.toLowerCase()}\n${entry.number}`;
+        if (listed.has(key)) return false;
+        listed.add(key);
+        return true;
+      })
       .toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt));
     // Hover cards on listed rows read from here. A pinned account or a mid-read refresh is another
     // scope; half the cache stays free for previews read directly.
@@ -2825,7 +2884,7 @@ export const make = Effect.gen(function* () {
     const { supported } = browsable(yield* listWorkspaceProjects(input));
     // Worktrees of one checkout are separate projects over the same repository.
     const repositories = [
-      ...new Map(supported.map((project) => [project.cursorKey, project])).values(),
+      ...new Map(supported.map((project) => [repositoryCursorKey(project), project])).values(),
     ];
     const refOf = (project: SupportedProject) => ({
       cwd: project.project.workspaceRoot,

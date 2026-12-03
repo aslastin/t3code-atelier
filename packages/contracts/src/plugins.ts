@@ -118,6 +118,8 @@ export const HostPluginCommands = Schema.Struct({
   mergeChangeRequest: Schema.optionalKey(PluginArgv),
   /** Lists the repository's change requests for the Pull requests page. */
   listChangeRequests: Schema.optionalKey(PluginArgv),
+  /** Finds labels by name, for the page's label filter. */
+  listLabels: Schema.optionalKey(PluginArgv),
 });
 export type HostPluginCommands = typeof HostPluginCommands.Type;
 export type HostPluginCommandName = keyof HostPluginCommands;
@@ -439,6 +441,12 @@ export const HostPluginListChangeRequestsOutput = Schema.Struct({
   next: NullAsAbsent(Schema.String.check(Schema.isPattern(/^[\w.:~+-]{1,128}$/))),
 });
 export type HostPluginListChangeRequestsOutput = typeof HostPluginListChangeRequestsOutput.Type;
+
+/** What `listLabels` prints: labels whose names match `{query}`, best first. */
+export const HostPluginListLabelsOutput = Schema.Struct({
+  labels: Schema.Array(PluginLabel).check(Schema.isMaxLength(500)),
+});
+export type HostPluginListLabelsOutput = typeof HostPluginListLabelsOutput.Type;
 
 export const VcsPluginListCommitsOutput = Schema.Struct({
   commits: Schema.Array(

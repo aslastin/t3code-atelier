@@ -162,6 +162,15 @@ export const makePluginCommandRunner = Effect.fn("pluginCommandRunner.make")(fun
         allowNonZeroExit: true,
       });
       if (output.exitCode === 0) return output;
+      // The reason shown is one stderr line; the log keeps what was asked, to retry it by hand.
+      yield* Effect.logWarning("Plugin command failed", {
+        plugin: manifest.id,
+        command,
+        argv: [resolved, ...rendered.argv.slice(1)],
+        cwd: options.cwd,
+        exitCode: output.exitCode,
+        stderr: output.stderr.slice(-2_000),
+      });
       return yield* new VcsProcessExitError({
         operation,
         command: resolved,

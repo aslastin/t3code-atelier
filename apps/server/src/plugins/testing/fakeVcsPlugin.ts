@@ -712,7 +712,11 @@ switch (command) {
   }
   case "list": {
     // Rows a test or the demo wrote to listed.json, as the host's own list would print them.
-    const [state, involvement, limit, filtersFile, cursor] = args;
+    const [state, involvement, limit, filtersFile, cursor, folder] = args;
+    if (fs.existsSync(path.join(dir, "list-throttled"))) {
+      process.stderr.write("perch: too many requests, try again in a minute\n");
+      process.exit(1);
+    }
     const account = "wren";
     const filters = filtersFile ? JSON.parse(fs.readFileSync(filtersFile, "utf8")) : {};
     fs.appendFileSync(path.join(dir, "calls.log"), JSON.stringify(["list-filters", filters]) + "\n");
@@ -731,6 +735,8 @@ switch (command) {
       .filter((row) => filters.draft === undefined || (row.draft === true) === (filters.draft === "only"))
       .filter((row) => filters.author === undefined || row.author.login === filters.author || (row.coauthors ?? []).includes(filters.author))
       .filter((row) => filters.query === undefined || row.title.toLowerCase().includes(filters.query.toLowerCase()))
+      // A folder lists the rows whose paths lie in it; the root lists every row.
+      .filter((row) => !folder || (row.paths ?? []).some((file) => file === folder || file.startsWith(folder + "/")))
       .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const offset = cursor ? Number(cursor) : 0;
     const end = offset + Number(limit);
@@ -738,9 +744,20 @@ switch (command) {
       // A row with quietDraft is a draft the list does not say is one.
       items: rows
         .slice(offset, end)
-        .map(({ coauthors, reviewers, quietDraft, ...row }) => (quietDraft ? { ...row, draft: undefined } : row)),
+        .map(({ coauthors, reviewers, quietDraft, paths, ...row }) => (quietDraft ? { ...row, draft: undefined } : row)),
       next: end < rows.length ? String(end) : null,
     });
+    break;
+  }
+  case "labels": {
+    // The labels the listed rows carry, as the host's own label search would find them.
+    const [query, limit] = args;
+    const listed = path.join(dir, "listed.json");
+    const names = new Map();
+    for (const row of fs.existsSync(listed) ? JSON.parse(fs.readFileSync(listed, "utf8")) : [])
+      for (const label of row.labels ?? [])
+        if (label.name.toLowerCase().includes(query.toLowerCase())) names.set(label.name, label);
+    out({ labels: [...names.values()].slice(0, Number(limit)) });
     break;
   }
   default:
@@ -764,7 +781,10 @@ export interface FakeHostPluginOptions {
    * a host that writes merge commits from the description.
    */
   readonly actions?: boolean;
-  /** Adds `listChangeRequests`, which applies the draft and author filters and the search. */
+  /**
+   * Adds `listChangeRequests`, which lists by folder and applies the draft and author filters
+   * and the search, and `listLabels`.
+   */
   readonly list?: boolean;
   readonly extraManifest?: Record<string, unknown>;
 }
@@ -832,7 +852,9 @@ export function writeFakeHostPlugin(directory: string, options: FakeHostPluginOp
                   "{limit}",
                   "{filtersFile}",
                   "{cursor}",
+                  "{path}",
                 ],
+                listLabels: [perch, "labels", "{query}", "{limit}"],
               }
             : {}),
         },
@@ -852,7 +874,8 @@ export function writeFakeHostPlugin(directory: string, options: FakeHostPluginOp
 /**
  * A row as the fake host's list prints it. `coauthors` also match its author filter, and
  * `reviewers` put it under `reviewing` without printing `reviewRequested`, and `quietDraft`
- * makes it a draft the row does not say is one.
+ * makes it a draft the row does not say is one. `paths` are the files it changes, which put it
+ * in a folder's list.
  */
 export interface FakeListedChangeRequest {
   readonly number: number;
@@ -865,6 +888,7 @@ export interface FakeListedChangeRequest {
   readonly updatedAt: string;
   readonly coauthors?: ReadonlyArray<string>;
   readonly reviewers?: ReadonlyArray<string>;
+  readonly paths?: ReadonlyArray<string>;
   readonly [field: string]: unknown;
 }
 

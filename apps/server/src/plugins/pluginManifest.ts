@@ -65,7 +65,8 @@ export const COMMAND_PLACEHOLDERS: Readonly<Record<ManifestCommandName, Readonly
   findByNumber: ["number"],
   markReady: ["number"],
   mergeChangeRequest: ["number", "method", "headSha"],
-  listChangeRequests: ["state", "involvement", "limit", "filtersFile", "cursor"],
+  listChangeRequests: ["state", "involvement", "limit", "filtersFile", "cursor", "path"],
+  listLabels: ["query", "limit"],
 };
 
 const STRATEGY_COMMANDS: Readonly<
@@ -287,6 +288,11 @@ function validateHostManifest(manifest: HostPluginManifest): ReadonlyArray<strin
     errors.push(
       "commands.listChangeRequests: must take {filtersFile} to apply list.filters or list.search.",
     );
+  const listLabels = manifest.commands?.listLabels;
+  if (listLabels !== undefined && !usesPlaceholder(listLabels, "query"))
+    errors.push("commands.listLabels: must take {query}.");
+  if (listLabels !== undefined && list === undefined)
+    errors.push("commands.listLabels: needs commands.listChangeRequests.");
   const hint = manifest.body?.authoringHint;
   if (
     hint !== undefined &&

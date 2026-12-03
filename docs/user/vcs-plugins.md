@@ -434,7 +434,8 @@ such as `github`, or another installed plugin's.
 | `findByNumber`        | `{number}`                                                            | What `findByBranch` prints, for pull request `{number}` in any state, or `null` when the host has none by that number.                                                                                                    |
 | `markReady`           | `{number}`                                                            | Nothing. Marks a draft ready for review. Needs `findByNumber`.                                                                                                                                                            |
 | `mergeChangeRequest`  | `{number}`, `{method}`, `{headSha}`?                                  | Nothing. Merges with one of `merge.methods`, or has the host merge it once it can. Needs `merge` and `findByNumber`.                                                                                                      |
-| `listChangeRequests`  | `{state}`, `{involvement}`, `{limit}`?, `{filtersFile}`?, `{cursor}`? | `{ "items": [...], "next"? }`: up to `{limit}` rows, most recently updated first. See [the list](#list-pull-requests).                                                                                                    |
+| `listChangeRequests`  | `{state}`, `{involvement}`, `{limit}`?, `{filtersFile}`?, `{cursor}`? | `{ "items": [...], "next"? }`: up to `{limit}` rows, most recently updated first. It also takes `{path}`?; see [the list](#list-pull-requests).                                                                           |
+| `listLabels`          | `{query}`, `{limit}`?                                                 | `{ "labels": [{ "name", "color"? }] }`: labels whose names match `{query}`, for the label filter. Needs `listChangeRequests`.                                                                                             |
 
 `createChangeRequest` and `findByBranch` run in the thread's worktree, or in the project folder
 when the thread has none, and `findByNumber` runs in the project folder. All three are optional:
@@ -519,6 +520,9 @@ pull requests:
 - `{cursor}` is empty for the first page. Print `next`, up to 128 letters, digits and `_.:~+-`,
   when there are more rows: the next page gets it as `{cursor}`. Without `{cursor}` the page
   shows only the first page.
+- `{path}` is the project folder within the repository, empty at its root. With it, projects in
+  different folders of one repository list their own pull requests, and a folder inside another
+  selected one is not read again.
 
 Each row is `{ "number", "url", "title", "state", "author": { "login", "name"?, "avatarUrl"? },
 "head", "base", "updatedAt", "createdAt"?, "draft"?, "reviewRequested"?, "review"?, "checks"?,
@@ -528,8 +532,9 @@ color; `reviewRequested` says a review is requested from the account. A field le
 its column empty: print `review` and `checks` for T3 Code to filter by them. A row listed under
 `reviewing` counts as waiting for the account's review, and one listed under a `draft: only`
 the command applies counts as a draft. Without
-`avatarUrl` the row shows the login's first letter. Authors and labels to filter by come from
-the rows listed.
+`avatarUrl` the row shows the login's first letter. Authors to filter by come from the rows
+listed, and labels too unless `listLabels` finds them on the host. A failed list shows the
+command's last stderr line beside the project, and the server log keeps its arguments.
 
 For a VCS plugin's repository, **Create PR** pushes the branch when it has unpushed work, then
 opens the pull request against the branch `listRefs` marks as default. T3 Code does not read

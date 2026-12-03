@@ -387,13 +387,14 @@ export interface PullRequestProviderApi {
   /** Concurrent summary reads share requests, so callers may keep many in flight. */
   readonly batchesReads?: boolean;
   /**
-   * Atelier fork: a host plugin's provider, which reads one change request and runs actions but
-   * cannot show one in the app yet. Without `lists`, pages and agents leave its host out of
-   * listings. Its list applies `appliesFilters` itself; the caller applies the rest.
+   * Atelier fork: a host plugin's provider. Without `lists`, listings leave its host out. Its list
+   * applies `appliesFilters` itself; the caller applies the rest. With `listsByPath` it lists one
+   * folder, so projects in folders of one repository are listed apart.
    */
   readonly hostPlugin?: {
     readonly lists: boolean;
     readonly appliesFilters: ReadonlyArray<PullRequestListFilterName>;
+    readonly listsByPath: boolean;
   };
   /**
    * Absent means every host detected as this kind is read. A host it refuses is listed as one that
@@ -417,6 +418,8 @@ export interface PullRequestProviderApi {
       readonly cursor?: ProviderListCursor | undefined;
       /** The caller applies any filters the host ignores. */
       readonly filters?: PullRequestListFilters | undefined;
+      /** The project's folder within the repository, for a host plugin that lists by path. */
+      readonly path?: string | undefined;
     },
   ) => Effect.Effect<ProviderChangeRequestPage, PullRequestProviderError>;
 

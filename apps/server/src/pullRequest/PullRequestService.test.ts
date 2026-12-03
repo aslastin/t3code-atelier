@@ -49,6 +49,7 @@ function project(input: {
   readonly provider?: string;
   readonly host?: string;
   readonly remoteUrl?: string;
+  readonly rootPath?: string;
 }): OrchestrationProjectShell {
   const host = input.host ?? (input.provider === "gitlab" ? "gitlab.com" : "github.com");
   return {
@@ -66,6 +67,7 @@ function project(input: {
             },
             provider: SourceControlProviderKind.make(input.provider ?? "github"),
             displayName: input.repository,
+            ...(input.rootPath === undefined ? {} : { rootPath: input.rootPath }),
           },
         }
       : {}),
@@ -615,7 +617,7 @@ it.effect("leaves a host plugin's list the filters it applies, and applies the r
       projects: [project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" })],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
-          hostPlugin: { lists: true, appliesFilters: ["author"] },
+          hostPlugin: { lists: true, appliesFilters: ["author"], listsByPath: false },
           listChangeRequests: (input) => {
             sent.push(input.filters);
             return Effect.succeed({
@@ -644,6 +646,48 @@ it.effect("leaves a host plugin's list the filters it applies, and applies the r
   }),
 );
 
+it.effect("lists a host plugin's repository by project folder, a folder inside another once", () =>
+  Effect.gen(function* () {
+    const sent: Array<string | undefined> = [];
+    const folder = (id: string, workspaceRoot: string, rootPath: string) =>
+      project({ id, title: id, workspaceRoot, repository: "acme/mono", rootPath });
+    const service = yield* makeService({
+      projects: [
+        folder("root", "/mono", "/mono"),
+        folder("a", "/mono/a", "/mono"),
+        folder("b", "/mono/b", "/mono"),
+        // Another checkout of the repository, in a folder inside `a`.
+        folder("ax", "/mono-2/a/x", "/mono-2"),
+      ],
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          hostPlugin: { lists: true, appliesFilters: [], listsByPath: true },
+          listChangeRequests: ({ path }) => {
+            sent.push(path);
+            const numbers = path === "a" ? [1, 2] : path === "b" ? [1, 3] : [1, 2, 3, 4];
+            return Effect.succeed({
+              items: numbers.map((number) => changeRequest(number, `2026-07-0${number}T00:00:00Z`)),
+              truncated: false,
+              continues: false,
+            });
+          },
+        }),
+      ],
+    });
+    const listed = (projectIds: ReadonlyArray<string>) =>
+      service
+        .list({ state: "open", projectIds: projectIds as ReadonlyArray<ProjectId> })
+        .pipe(Effect.map((result) => result.entries.map((entry) => entry.number)));
+
+    // The repository's root lists every folder in it.
+    assert.deepStrictEqual(yield* listed(["root", "a", "ax"]), [4, 3, 2, 1]);
+    assert.deepStrictEqual(sent.splice(0), [""]);
+    // Folders side by side are read apart, and what touches both is listed once.
+    assert.deepStrictEqual(yield* listed(["a", "b", "ax"]), [3, 2, 1]);
+    assert.deepStrictEqual(sent.splice(0).toSorted(), ["a", "b"]);
+  }),
+);
+
 it.effect("lists no host whose provider only acts, but gives agents its actions and creates", () =>
   Effect.gen(function* () {
     const reference = { projectId: "p1" as ProjectId, repository: "acme/web", number: 41 };
@@ -652,7 +696,7 @@ it.effect("lists no host whose provider only acts, but gives agents its actions 
       projects: [project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" })],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
-          hostPlugin: { lists: false, appliesFilters: [] },
+          hostPlugin: { lists: false, appliesFilters: [], listsByPath: false },
           getViewer: () =>
             Effect.fail(
               new PullRequestProviderError({
