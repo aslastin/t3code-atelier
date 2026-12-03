@@ -7,6 +7,7 @@ import {
   PullRequestChecksState,
   PullRequestListFilterName,
   PullRequestListFilters,
+  PullRequestListRowField,
   PullRequestMergeMethod,
 } from "./pullRequest.ts";
 import { ChangeRequestState, SourceControlProviderKind } from "./sourceControl.ts";
@@ -165,6 +166,10 @@ export const HostPluginManifest = Schema.Struct({
     Schema.Struct({
       filters: Schema.optionalKey(Schema.Array(HostPluginListFilter).check(Schema.isMaxLength(6))),
       search: Schema.optionalKey(Schema.Boolean),
+      /** The row fields it prints; the others are unknown, and filters on them leave rows out. */
+      reports: Schema.optionalKey(
+        Schema.Array(PullRequestListRowField).check(Schema.isMaxLength(2)),
+      ),
     }),
   ),
   merge: Schema.optionalKey(

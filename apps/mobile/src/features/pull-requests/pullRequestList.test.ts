@@ -276,6 +276,15 @@ describe("all-environment PR list", () => {
       merged.hostFilters,
     );
     expect(rows.map((row) => row.number)).toEqual([1]);
+    // A review it does not report matches no review filter.
+    const unsaid = filterPullRequestList(
+      [{ ...perch(3, ["bug"]), environmentId: cups, unreported: ["review"] }],
+      { ...DEFAULT_PR_LIST_CONTROLS, filters: { review: "approved" } },
+      merged.viewers,
+      "",
+      merged.localSearchHosts,
+    );
+    expect(unsaid).toEqual([]);
   });
   it("scopes a project to its owning environment even if another has the same project id", () => {
     const merged = mergeEnvironmentPullRequestPages([

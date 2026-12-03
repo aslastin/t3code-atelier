@@ -2,6 +2,7 @@ import {
   resolvePullRequestAuthorFilter,
   type ChangeRequest,
   type PullRequestCapabilities,
+  type PullRequestListRowField,
   type PullRequestMergeCapabilities,
   type PullRequestViewerPermissions,
   type SourceControlProviderError,
@@ -41,6 +42,8 @@ const listedOf = (
   reviewing: boolean,
   /** Listed under a draft filter the command applied, which settles what the row leaves out. */
   draftFilter: "only" | "hide" | undefined,
+  /** What the plugin does not say it reports; rows printing it anyway stay unknown. */
+  unreported: ReadonlyArray<PullRequestListRowField>,
 ): ProviderChangeRequest => ({
   number: row.number,
   title: row.title,
@@ -61,11 +64,10 @@ const listedOf = (
   updatedAt: row.updatedAt,
   reviewRequestLogins: reviewing || row.reviewRequested === true ? [viewer] : [],
   labels: (row.labels ?? []).map((label) => ({ name: label.name, color: label.color ?? null })),
-  // Absent stays unknown, so a Review or Checks filter T3 Code applies keeps the row.
-  ...(row.review === undefined
+  ...(row.review === undefined || unreported.includes("review")
     ? {}
     : { reviewDecision: row.review === "none" ? null : row.review }),
-  ...(row.checks === undefined ? {} : { checksState: row.checks }),
+  ...(row.checks === undefined || unreported.includes("checks") ? {} : { checksState: row.checks }),
 });
 
 /**
@@ -232,6 +234,9 @@ export function makePluginPullRequestProvider(input: {
 
   const listChangeRequests = instance.listChangeRequests;
   const listLabels = instance.listLabels;
+  const unreported = (["review", "checks"] as const).filter(
+    (field) => !instance.listReports.includes(field),
+  );
 
   return {
     kind,
@@ -240,6 +245,7 @@ export function makePluginPullRequestProvider(input: {
       lists: listChangeRequests !== null,
       appliesFilters: instance.listFilters,
       listsByPath: instance.listsByPath,
+      unreported,
     },
     unavailableRequirement: {
       missing: `The ${label} plugin's check reports no account, which its pull request list needs.`,
@@ -304,6 +310,7 @@ export function makePluginPullRequestProvider(input: {
                   request.viewer,
                   request.involvement === "reviewing",
                   instance.listFilters.includes("draft") ? filters.draft : undefined,
+                  unreported,
                 ),
               ),
               truncated: page.next !== null,

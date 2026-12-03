@@ -19,6 +19,7 @@ import type {
   PullRequestInvolvement,
   PullRequestLabel,
   PullRequestListFilterName,
+  PullRequestListRowField,
   PullRequestListFilters,
   PullRequestListState,
   PullRequestMergeCapabilities,
@@ -389,12 +390,14 @@ export interface PullRequestProviderApi {
   /**
    * Atelier fork: a host plugin's provider. Without `lists`, listings leave its host out. Its list
    * applies `appliesFilters` itself; the caller applies the rest. With `listsByPath` it lists one
-   * folder, so projects in folders of one repository are listed apart.
+   * folder, so projects in folders of one repository are listed apart. Its rows leave the
+   * `unreported` fields unsaid.
    */
   readonly hostPlugin?: {
     readonly lists: boolean;
     readonly appliesFilters: ReadonlyArray<PullRequestListFilterName>;
     readonly listsByPath: boolean;
+    readonly unreported: ReadonlyArray<PullRequestListRowField>;
   };
   /**
    * Absent means every host detected as this kind is read. A host it refuses is listed as one that

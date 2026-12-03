@@ -782,8 +782,8 @@ export interface FakeHostPluginOptions {
    */
   readonly actions?: boolean;
   /**
-   * Adds `listChangeRequests`, which lists by folder and applies the draft and author filters
-   * and the search, and `listLabels`.
+   * Adds `listChangeRequests`, which lists by folder, applies the draft and author filters and
+   * the search, and reports review and checks, and `listLabels`.
    */
   readonly list?: boolean;
   readonly extraManifest?: Record<string, unknown>;
@@ -858,7 +858,9 @@ export function writeFakeHostPlugin(directory: string, options: FakeHostPluginOp
               }
             : {}),
         },
-        ...(options.list ? { list: { filters: ["draft", "author"], search: true } } : {}),
+        ...(options.list
+          ? { list: { filters: ["draft", "author"], search: true, reports: ["review", "checks"] } }
+          : {}),
         ...(options.actions
           ? { merge: { methods: ["squash", "merge"], messageFromBody: true } }
           : {}),

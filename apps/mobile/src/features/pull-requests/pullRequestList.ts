@@ -2,6 +2,8 @@ import { pullRequestFilterProjects } from "@t3tools/client-runtime/pull-request-
 import { parsePullRequestQuery } from "@t3tools/client-runtime/pull-request-query";
 import {
   ProjectId,
+  pullRequestFieldsUnsaid,
+  pullRequestFilterAsksUnsaid,
   pullRequestFiltersLeft,
   resolvePullRequestAuthorFilter,
   type EnvironmentId,
@@ -232,12 +234,14 @@ export function mergeEnvironmentPullRequestPages(
   const localSearchHosts = new Set<string>();
   const hostFilters = new Map<string, ReadonlyArray<PullRequestListFilterName>>();
   const folderProjects = new Set<string>();
+  const providers: PullRequestListResult["providers"][number][] = [];
   const entries: EnvironmentPullRequestListEntry[] = [];
   const errors = [];
   for (const { environmentId, pages } of sources) {
     entries.push(...pages.entries.map((entry) => ({ ...entry, environmentId })));
     for (const [host, viewer] of Object.entries(pages.head.viewers))
       viewers[`${environmentId} ${host}`] = viewer;
+    providers.push(...pages.head.providers);
     for (const provider of pages.head.providers) {
       if (!provider.searchesOnHost) localSearchHosts.add(`${environmentId} ${provider.host}`);
       if (provider.appliesFilters !== undefined)
@@ -253,6 +257,7 @@ export function mergeEnvironmentPullRequestPages(
     localSearchHosts,
     hostFilters,
     folderProjects,
+    unsaidFields: pullRequestFieldsUnsaid(providers),
     errors,
     continued: sources.some(({ pages }) => pages.continued),
   };
@@ -458,6 +463,7 @@ export function filterPullRequestList<
       const author = resolvePullRequestAuthorFilter(filters.author, viewer);
       if (normalize(entry.author?.login ?? "") !== normalize(author)) return false;
     }
+    if (pullRequestFilterAsksUnsaid(filters, entry.unreported)) return false;
     if (filters.review && entry.reviewDecision && entry.reviewDecision !== filters.review)
       return false;
     if (filters.review === "none" && entry.reviewDecision) return false;

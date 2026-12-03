@@ -717,7 +717,13 @@ describe("host plugins", () => {
   it.live("lists change requests through the plugin's command under each involvement", () =>
     run(
       Effect.gen(function* () {
-        const { hosts, installed, providers, repository } = yield* setup({ list: true });
+        // It reports reviews but not checks, so the checks its rows print stay unknown.
+        const { hosts, installed, providers, repository } = yield* setup({
+          list: true,
+          extraManifest: {
+            list: { filters: ["draft", "author"], search: true, reports: ["review"] },
+          },
+        });
         setFakeListedChangeRequests(installed, [
           {
             number: 7,
@@ -803,6 +809,7 @@ describe("host plugins", () => {
           lists: true,
           appliesFilters: ["draft", "author"],
           listsByPath: true,
+          unreported: ["checks"],
         });
         assert.isTrue(perch.capabilities.search);
         const list = (input: Partial<Parameters<typeof perch.listChangeRequests>[0]> = {}) =>
@@ -840,7 +847,6 @@ describe("host plugins", () => {
             reviewRequestLogins: [],
             labels: [{ name: "feature", color: "0e8a16" }],
             reviewDecision: "approved",
-            checksState: "passing",
           },
           {
             number: 8,
@@ -952,6 +958,7 @@ describe("host plugins", () => {
           lists: false,
           appliesFilters: [],
           listsByPath: false,
+          unreported: ["review", "checks"],
         });
         assert.isUndefined(provider.listRepositoryLabels);
         assert.isFalse(provider.capabilities.search);

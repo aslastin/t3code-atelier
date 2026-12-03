@@ -529,7 +529,9 @@ Each row is `{ "number", "url", "title", "state", "author": { "login", "name"?, 
 "labels"? }`. `review` is `approved`, `changes-requested`, `review-required` or `none`;
 `checks` is `passing`, `failing` or `pending`; `labels` are `{ "name", "color"? }` with a hex
 color; `reviewRequested` says a review is requested from the account. A field left out leaves
-its column empty: print `review` and `checks` for T3 Code to filter by them. A row listed under
+its column empty. Name the ones the rows print in `list.reports` (`review`, `checks`): T3 Code
+takes the others as unknown, so a filter on them leaves the rows out, and hides it when no host
+says it. A row listed under
 `reviewing` counts as waiting for the account's review, and one listed under a `draft: only`
 the command applies counts as a draft. Without
 `avatarUrl` the row shows the login's first letter. Authors to filter by come from the rows

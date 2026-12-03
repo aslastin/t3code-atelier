@@ -278,6 +278,13 @@ describe("ranking what a search found", () => {
       baselineEmpty: false,
     });
     expect(fromMenu.entries.map((entry) => entry.number)).toEqual([3]);
+    // A review it does not report matches no review filter, "No reviews" included.
+    const unsaid = pullRequestGroups({
+      ...input,
+      known: [{ ...perch(4, ["bug"]), unreported: ["review"] }],
+      localFilters: { review: "none" },
+    });
+    expect(unsaid.entries).toEqual([]);
   });
 });
 

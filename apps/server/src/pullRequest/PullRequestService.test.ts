@@ -617,7 +617,12 @@ it.effect("leaves a host plugin's list the filters it applies, and applies the r
       projects: [project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" })],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
-          hostPlugin: { lists: true, appliesFilters: ["author"], listsByPath: false },
+          hostPlugin: {
+            lists: true,
+            appliesFilters: ["author"],
+            listsByPath: false,
+            unreported: ["review"],
+          },
           listChangeRequests: (input) => {
             sent.push(input.filters);
             return Effect.succeed({
@@ -637,6 +642,11 @@ it.effect("leaves a host plugin's list the filters it applies, and applies the r
       result.entries.map((entry) => entry.number),
       [1],
     );
+    // What its rows leave unsaid matches no filter, and clients are told so.
+    assert.deepStrictEqual(result.entries[0]?.unreported, ["review"]);
+    assert.deepStrictEqual(result.providers[0]?.unreported, ["review"]);
+    const reviewed = yield* service.list({ state: "open", filters: { review: "approved" } });
+    assert.deepStrictEqual(reviewed.entries, []);
     assert.deepStrictEqual(yield* service.servesProject("p1" as ProjectId), {
       actions: ["merge", "ready", "draft", "close", "reopen"],
       creates: false,
@@ -661,7 +671,7 @@ it.effect("lists a host plugin's repository by project folder, a folder inside a
       ],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
-          hostPlugin: { lists: true, appliesFilters: [], listsByPath: true },
+          hostPlugin: { lists: true, appliesFilters: [], listsByPath: true, unreported: [] },
           listChangeRequests: ({ path }) => {
             sent.push(path);
             const numbers = path === "a" ? [1, 2] : path === "b" ? [1, 3] : [1, 2, 3, 4];
@@ -702,7 +712,7 @@ it.effect("lists no host whose provider only acts, but gives agents its actions 
       projects: [project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" })],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
-          hostPlugin: { lists: false, appliesFilters: [], listsByPath: false },
+          hostPlugin: { lists: false, appliesFilters: [], listsByPath: false, unreported: [] },
           getViewer: () =>
             Effect.fail(
               new PullRequestProviderError({

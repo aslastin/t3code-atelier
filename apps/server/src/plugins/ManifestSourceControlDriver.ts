@@ -11,6 +11,7 @@ import {
   type HostPluginAction,
   type HostPluginDefinitionData,
   type HostPluginListFilter,
+  type PullRequestListRowField,
   type HostPluginManifest,
   type PullRequestInvolvement,
   type PullRequestListState,
@@ -126,6 +127,8 @@ export interface HostPluginDriverInstance extends SourceControlDriverInstance {
   /** The filters `listChangeRequests` applies itself, and whether it searches. */
   readonly listFilters: ReadonlyArray<HostPluginListFilter>;
   readonly listSearch: boolean;
+  /** The row fields `listChangeRequests` prints; T3 Code takes the others as unknown. */
+  readonly listReports: ReadonlyArray<PullRequestListRowField>;
   /** `listChangeRequests` takes `{path}`: it lists one folder's change requests. */
   readonly listsByPath: boolean;
   /** Null without `listLabels`. */
@@ -579,6 +582,7 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
       listChangeRequests: listPage,
       listFilters: listCommand === undefined ? [] : (manifest.list?.filters ?? []),
       listSearch: listCommand !== undefined && manifest.list?.search === true,
+      listReports: listCommand === undefined ? [] : (manifest.list?.reports ?? []),
       listsByPath: listCommand !== undefined && usesPlaceholder(listCommand, "path"),
       listLabels,
       discovery: {

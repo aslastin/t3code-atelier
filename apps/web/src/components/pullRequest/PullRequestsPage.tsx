@@ -11,7 +11,7 @@ import { usePullRequestCloseBatch } from "~/components/pullRequest/usePullReques
 import { SidebarPointerSensor } from "~/components/Sidebar.pointer";
 import { resolveSidebarSweepKeys } from "~/components/Sidebar.logic";
 import { sortProjectsByGroupOrder } from "@t3tools/client-runtime/state/project-grouping";
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts";
+import { pullRequestFieldsUnsaid, resolveEnvironmentMachineKind } from "@t3tools/contracts";
 import type {
   EnvironmentId,
   ProjectId,
@@ -751,6 +751,9 @@ export function PullRequestsPage() {
     [
       ...(facetQuery.data?.entries ?? []),
       ...(baselineQuery.data?.entries ?? listData?.entries ?? []),
+      // Atelier fork: the groups' own reads can hold rows the baseline's page did not reach.
+      ...(partitionsWanted ? (authoredQuery.data?.entries ?? []) : []),
+      ...(partitionsWanted ? (reviewingQuery.data?.entries ?? []) : []),
     ],
     search.state,
   );
@@ -1438,6 +1441,9 @@ export function PullRequestsPage() {
       projectId={scopedProjectId}
       projectEnvironmentId={scopedProject?.environmentId}
       unavailable={unavailableProjects}
+      unsaidFields={pullRequestFieldsUnsaid(
+        baselineQuery.data?.providers ?? listData?.providers ?? [],
+      )}
       onProject={(projectId, environmentId) =>
         updateListScope(environmentId === undefined ? { projectId } : { projectId, environmentId })
       }

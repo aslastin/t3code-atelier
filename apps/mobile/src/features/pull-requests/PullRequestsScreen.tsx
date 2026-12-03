@@ -283,6 +283,7 @@ export function PullRequestsScreen(
     labels: knownFacets.environmentId === environmentId ? knownFacets.labels : facets.labels,
     labelColors,
     projects,
+    unsaidFields: result.data?.unsaidFields,
     onSearch: (kind) =>
       navigation.navigate("PullRequestFilterSearch", {
         kind,

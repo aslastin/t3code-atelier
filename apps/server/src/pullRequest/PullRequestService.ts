@@ -18,6 +18,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import {
   PullRequestOperationError,
   PullRequestUnavailableError,
+  pullRequestFilterAsksUnsaid,
   pullRequestFiltersLeft,
   resolvePullRequestAuthorFilter,
   type OrchestrationProjectShell,
@@ -41,6 +42,7 @@ import {
   type PullRequestReportStateInput,
   type PullRequestListEntry,
   type PullRequestListFilters,
+  type PullRequestListRowField,
   type PullRequestListInput,
   type PullRequestListProjectError,
   type PullRequestListResult,
@@ -1421,8 +1423,11 @@ export const make = Effect.gen(function* () {
     item: ProviderChangeRequest,
     filters: PullRequestListFilters | undefined,
     viewer: string,
+    /** Atelier fork: what a host plugin's rows leave unsaid, which no filter on it matches. */
+    unreported: ReadonlyArray<PullRequestListRowField> = [],
   ): boolean => {
     if (filters === undefined) return true;
+    if (pullRequestFilterAsksUnsaid(filters, unreported)) return false;
     const labels = new Set(item.labels.map((label) => label.name.trim().toLowerCase()));
     const holds = (label: string) => labels.has(label.trim().toLowerCase());
     return (
@@ -1493,6 +1498,9 @@ export const make = Effect.gen(function* () {
       ...(input.item.reviewDecision === undefined || input.item.reviewDecision === null
         ? {}
         : { reviewDecision: input.item.reviewDecision }),
+      ...(input.project.api.hostPlugin?.unreported.length
+        ? { unreported: input.project.api.hostPlugin.unreported }
+        : {}),
     };
   };
 
@@ -1538,6 +1546,7 @@ export const make = Effect.gen(function* () {
           detail: result.error === null ? null : providerDetail(requirementOf, result.error),
           ...(applied === undefined || applied.length === 0 ? {} : { appliesFilters: applied }),
           ...(folderProjectIds.length === 0 ? {} : { folderProjectIds }),
+          ...(api?.hostPlugin?.unreported.length ? { unreported: api.hostPlugin.unreported } : {}),
         };
       }),
       ...[...unimplemented].map(([host, { kind, projectCount }]) => ({
@@ -1641,7 +1650,9 @@ export const make = Effect.gen(function* () {
               return {
                 key,
                 entries: items
-                  .filter((item) => matchesRowFilters(item, left, viewer))
+                  .filter((item) =>
+                    matchesRowFilters(item, left, viewer, project.api.hostPlugin?.unreported),
+                  )
                   .map((item) => toEntry({ project, item, viewer, observedAt })),
                 errors: [],
                 truncated: page.truncated,
