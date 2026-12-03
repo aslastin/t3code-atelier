@@ -613,14 +613,15 @@ export const make = Effect.gen(function* () {
     );
   };
 
-  // No check can run on such a host, so the watch never holds its thread for one.
+  // No check can run on such a host, so the watch never holds its thread for one. A link not
+  // synced yet waits: a write now would have the sync read the host a second time.
   const followSnapshot = (group: WatchGroup) =>
     eachTarget(group, (target) => {
       const snapshot = target.link.snapshot;
       if (snapshot?.state === "merged" || snapshot?.state === "closed") {
         return finished(group.key, target, snapshot);
       }
-      return target.watch.checksPending === false
+      return snapshot === null || target.watch.checksPending === false
         ? Effect.void
         : record(target, { ...target.watch, checksPending: false });
     });
@@ -900,6 +901,12 @@ export const make = Effect.gen(function* () {
     Effect.withSpan("PullRequestWatchReactor.sweep"),
   );
 
+  const followsNow = (link: ThreadPullRequestLink) =>
+    link.watch !== undefined &&
+    link.snapshot !== null &&
+    (link.snapshot.state !== "open" || link.watch.checksPending !== false) &&
+    stateOnlyWatchHost(link) !== undefined;
+
   const pullRequestOf = (group: WatchGroup) => threadPullRequestKeyOf(group.targets[0]!.link);
 
   const readOnChange = (pullRequest: string) =>
@@ -1002,20 +1009,18 @@ export const make = Effect.gen(function* () {
     // sweep would otherwise be taken as old news and never wake the thread.
     yield* forkParked(
       Stream.runForEach(engine.streamDomainEvents, (event) => {
-        // Atelier fork: the sync seeing a state-only host's change request end is all its
-        // watch waits for.
+        // Atelier fork: a state-only host's watch moves only with its snapshot or a push that
+        // asks again whether checks run, so either is read at once.
         if (event.type === "thread.pull-request-link-updated") {
-          const link = event.payload;
-          return link.watch !== undefined &&
-            (link.snapshot?.state === "merged" || link.snapshot?.state === "closed") &&
-            stateOnlyWatchHost(link) !== undefined
-            ? readOnChange(threadPullRequestKeyOf(link))
+          return followsNow(event.payload)
+            ? readOnChange(threadPullRequestKeyOf(event.payload))
             : Effect.void;
         }
         if (event.type !== "thread.pull-request-synced") return Effect.void;
         const unread = visibleThreadPullRequests(event.payload.pullRequests ?? []).flatMap(
           (link) =>
-            link.watch === undefined || lives.has(lifeKeyOf(event.threadId, link, link.watch))
+            link.watch === undefined ||
+            (lives.has(lifeKeyOf(event.threadId, link, link.watch)) && !followsNow(link))
               ? []
               : [threadPullRequestKeyOf(link)],
         );

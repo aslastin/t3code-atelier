@@ -3,6 +3,7 @@ import type {
   ThreadId,
   ThreadPullRequestKey,
 } from "@t3tools/contracts";
+import type { SourceControlDefinition } from "@t3tools/source-control-core/shared/definition";
 import type { EnvironmentThreadShell } from "./state/models.ts";
 import { normalizeThreadPullRequestKey } from "./threadPullRequests.ts";
 
@@ -24,6 +25,14 @@ export function canStartThreadPullRequestWatch(
     thread.lineage.relationshipToParent !== "subagent"
   );
 }
+
+/**
+ * Atelier fork: a watch follows a host plugin's change request through lookups by number, so
+ * only a plugin with them offers one.
+ */
+export const hostOffersThreadPullRequestWatch = (
+  host: Pick<SourceControlDefinition, "changeRequestsOpenInBrowser" | "pluginWatch"> | undefined,
+) => host?.changeRequestsOpenInBrowser !== true || host.pluginWatch === true;
 
 export function planThreadPullRequestMutation({
   capabilities,

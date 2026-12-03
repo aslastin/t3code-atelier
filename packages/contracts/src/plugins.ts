@@ -240,6 +240,11 @@ export const HostPluginDefinitionData = Schema.Struct({
       messageFromBody: Schema.optionalKey(Schema.Boolean),
     }),
   ),
+  /**
+   * A watch can follow its change requests: `findByNumber` keeps their state current once their
+   * branch is gone, so a merge is never missed.
+   */
+  watch: Schema.optionalKey(Schema.Boolean),
 });
 export type HostPluginDefinitionData = typeof HostPluginDefinitionData.Type;
 

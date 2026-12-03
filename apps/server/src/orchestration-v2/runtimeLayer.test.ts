@@ -4995,12 +4995,11 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             },
             stack: null,
           });
-        yield* snapshot("open", "2026-10-02T12:00:00.000Z");
         // The sync reads the host into the snapshot; the watch only follows it.
         const reads = yield* Ref.make(0);
         const read = Ref.update(reads, (count) => count + 1);
         const domainEvents = yield* PubSub.unbounded<OrchestrationV2DomainEvent>({ replay: 16 });
-        const ended = yield* Queue.unbounded<void>();
+        const recorded = yield* Queue.unbounded<"kept" | "ended">();
         const reactor = yield* PullRequestWatchReactor.make.pipe(
           Effect.provide(
             Layer.mergeAll(
@@ -5019,8 +5018,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
                     .dispatch(command)
                     .pipe(
                       Effect.tap(() =>
-                        command.type === "thread.pull-request-watch.sync" && command.watch === null
-                          ? Queue.offer(ended, undefined)
+                        command.type === "thread.pull-request-watch.sync"
+                          ? Queue.offer(recorded, command.watch === null ? "ended" : "kept")
                           : Effect.void,
                       ),
                     ),
@@ -5029,28 +5028,47 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             ),
           ),
         );
+        const publish = (dispatched: {
+          readonly storedEvents: ReadonlyArray<{ event: OrchestrationV2DomainEvent }>;
+        }) =>
+          PubSub.publishAll(
+            domainEvents,
+            dispatched.storedEvents.map((stored) => stored.event),
+          );
         yield* reactor.start();
         const watchNow = Effect.map(
           orchestrator.getThreadShell(threadId),
           (thread) => thread?.pullRequests?.[0]?.watch,
         );
-        for (let sweep = 0; sweep < 5; sweep++) {
-          yield* reactor.sweep;
-          yield* TestClock.adjust("2 minutes");
-        }
+        // Before the sync reads it, a write would only have the sync read it again.
+        yield* reactor.sweep;
+        assert.notProperty(yield* watchNow, "checksPending");
+
         // No check will run, so the watch holds its thread only when the agent said "merged".
+        yield* publish(yield* snapshot("open", "2026-10-02T12:00:00.000Z"));
+        assert.strictEqual(yield* Queue.take(recorded), "kept");
         assert.deepInclude(yield* watchNow, {
           checksPending: false,
           ...(until === undefined ? {} : { until }),
         });
+        // A push asks again whether checks run, and the answer comes back at once.
+        yield* publish(
+          yield* orchestrator.dispatch({
+            type: "thread.pull-request-watch.checks-reopen",
+            commandId: CommandId.make(`pr-watch-plugin-${end}-pushed`),
+            threadId,
+          }),
+        );
+        assert.strictEqual(yield* Queue.take(recorded), "kept");
+        assert.deepInclude(yield* watchNow, { checksPending: false });
+        for (let sweep = 0; sweep < 5; sweep++) {
+          yield* TestClock.adjust("2 minutes");
+          yield* reactor.sweep;
+        }
 
         // The sync seeing it end wakes the thread at once, before the next sweep.
-        const synced = yield* snapshot(end, "2026-10-02T12:20:00.000Z");
-        yield* PubSub.publishAll(
-          domainEvents,
-          synced.storedEvents.map((stored) => stored.event),
-        );
-        yield* Queue.take(ended);
+        yield* publish(yield* snapshot(end, "2026-10-02T12:20:00.000Z"));
+        assert.strictEqual(yield* Queue.take(recorded), "ended");
         assert.isUndefined(yield* watchNow);
         const wakes = (yield* orchestrator.getThreadRecords(threadId, [
           "messages",

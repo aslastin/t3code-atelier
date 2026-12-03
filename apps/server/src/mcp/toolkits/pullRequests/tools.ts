@@ -188,6 +188,7 @@ export const PullRequestToolError = Schema.Union([
   PullRequestUnavailableError,
   PullRequestWatchService.PullRequestWatchFromSubagentError,
   PullRequestWatchService.PullRequestWatchChecksUnreportedError,
+  PullRequestWatchService.PullRequestWatchHostUnfollowableError,
   PullRequestProjectNotFoundError,
   PullRequestGuideFailedError,
   PullRequestForgeError,

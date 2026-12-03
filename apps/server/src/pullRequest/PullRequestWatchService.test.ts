@@ -296,18 +296,21 @@ describe("PullRequestWatchService", () => {
 
   it.effect("watches a host plugin's change request from its snapshot, without its checks", () =>
     Effect.gen(function* () {
-      sourceControlDefinitions.setHostPlugins("watch-service-test", [
-        {
-          id: SourceControlProviderKind.make("perch"),
-          label: "Perch",
-          vcs: ["kite"],
-          remoteMatch: "^kite://(?<repository>.+)$",
-          webUrl: "https://perch.example",
-          changeRequestUrl: "{webUrl}/{repository}/review/{number}",
-          iconSvg: null,
-          changeRequestIconSvg: null,
-        },
-      ]);
+      const perch = (watch: boolean) =>
+        sourceControlDefinitions.setHostPlugins("watch-service-test", [
+          {
+            id: SourceControlProviderKind.make("perch"),
+            label: "Perch",
+            vcs: ["kite"],
+            remoteMatch: "^kite://(?<repository>.+)$",
+            webUrl: "https://perch.example",
+            changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+            iconSvg: null,
+            changeRequestIconSvg: null,
+            ...(watch ? { watch } : {}),
+          },
+        ]);
+      perch(true);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => sourceControlDefinitions.setHostPlugins("watch-service-test", [])),
       );
@@ -339,6 +342,11 @@ describe("PullRequestWatchService", () => {
         yield* harness.setWatching(true, { url: "https://perch.example/nest/review/42" }),
       ).toMatchObject({ number: 42, watching: false, state: "closed" });
       yield* harness.setWatching(false, open);
+      // Without findByNumber, the sync can lose the change request once its branch is gone.
+      perch(false);
+      expect(yield* harness.setWatching(true, open).pipe(Effect.flip)).toMatchObject({
+        _tag: "PullRequestWatchHostUnfollowableError",
+      });
 
       const commands = yield* Ref.get(harness.commands);
       expect(commands).toMatchObject([

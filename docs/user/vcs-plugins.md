@@ -516,11 +516,12 @@ that last read printed, if the host can refuse to merge another one: a commit pu
 that read and the merge is otherwise merged too. After either action, T3 Code reads the
 pull request again at once, so the row shows the new state.
 
-**Watch for changes** in the row's menu, and `watch_pull_request` for agents, watch a host
-plugin's pull request as on a built-in host, with what the plugin reports: its state. The agent
-wakes once when the pull request is merged or closed, as the lookups that keep the row current
-see it, so a watch runs no command of its own. It does not wake for checks, comments or
-conflicts, and an agent's watch until checks finish is refused.
+With `findByNumber`, **Watch for changes** in the row's menu, and `watch_pull_request` for
+agents, watch a host plugin's pull request as on a built-in host, with what the plugin reports:
+its state. The agent wakes once when the pull request is merged or closed, as the lookups that
+keep the row current see it, so a watch runs no command of its own. `findByNumber` is what keeps
+a merged pull request found once its branch is gone. A watch does not wake for checks, comments
+or conflicts, and an agent's watch until checks finish is refused.
 
 For a VCS plugin's repository, **Create PR** pushes the branch when it has unpushed work, then
 opens the pull request against the branch `listRefs` marks as default. T3 Code does not read

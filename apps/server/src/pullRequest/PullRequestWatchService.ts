@@ -56,6 +56,16 @@ export class PullRequestWatchChecksUnreportedError extends Schema.TaggedError<Pu
   }
 }
 
+/** Atelier fork: a host plugin that cannot keep a change request's state current by number. */
+export class PullRequestWatchHostUnfollowableError extends Schema.TaggedError<PullRequestWatchHostUnfollowableError>()(
+  "PullRequestWatchHostUnfollowableError",
+  { host: Schema.String },
+) {
+  override get message(): string {
+    return `${this.host}'s plugin cannot look a PR up by number, so T3 Code can lose track of one once its branch is gone and would never tell you it merged. Check on the PR yourself instead of watching it.`;
+  }
+}
+
 export class PullRequestWatchThreadNotFoundError extends Schema.TaggedError<PullRequestWatchThreadNotFoundError>()(
   "PullRequestWatchThreadNotFoundError",
   { threadId: ThreadId },
@@ -85,6 +95,7 @@ export class PullRequestWatchService extends Context.Service<
       | PullRequestWatchFailedError
       | PullRequestWatchFromSubagentError
       | PullRequestWatchChecksUnreportedError
+      | PullRequestWatchHostUnfollowableError
       | PullRequestWatchThreadNotFoundError
       | PullRequestTargetError
       | PullRequestUnavailableError
@@ -146,6 +157,9 @@ const make = Effect.gen(function* () {
     const stateOnly = watching ? stateOnlyWatchHost(target) : undefined;
     if (stateOnly !== undefined) {
       if (before?.snapshot?.state === "closed") return alreadyEnded("closed");
+      if (stateOnly.pluginWatch !== true) {
+        return yield* new PullRequestWatchHostUnfollowableError({ host: stateOnly.label });
+      }
       if (input.until === "checks") {
         return yield* new PullRequestWatchChecksUnreportedError({ host: stateOnly.label });
       }

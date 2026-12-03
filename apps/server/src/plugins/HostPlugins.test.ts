@@ -736,9 +736,11 @@ describe("host plugins", () => {
         // Only a checked plugin runs them, so a failed check takes them off clients' rows.
         const perch = () => hosts.entries().find((candidate) => candidate.kind === PERCH)?.data;
         assert.deepStrictEqual(perch()?.actions, ["ready", "merge"]);
+        assert.isTrue(perch()?.watch);
         NodeFS.writeFileSync(`${installed}/check-problem`, "");
         yield* plugins.recheck("perch");
         assert.isUndefined(perch()?.actions);
+        assert.isUndefined(perch()?.watch);
         assert.deepStrictEqual(perch()?.merge?.methods, ["squash", "merge"]);
       }),
     ),
