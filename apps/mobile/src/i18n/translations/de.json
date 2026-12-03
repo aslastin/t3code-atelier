@@ -3131,6 +3131,7 @@
   "4d9ac974fbc01908": "{action}?",
   "ec0512298086d37a": "Thread konnte nicht geöffnet werden",
   "59221b445a8d0349": "Zum Auschecken ist Schreibzugriff auf die Versionsverwaltung nötig.",
+  "ca6c8608d0a46be1": "{term, select, mr {Dieses Repository kann Merge Requests nicht in einem separaten Worktree auschecken.} cr {Dieses Repository kann Änderungsanfragen nicht in einem separaten Worktree auschecken.} other {Dieses Repository kann Pull Requests nicht in einem separaten Worktree auschecken.}}",
   "e1f24c12f5361888": "In einem separaten Worktree auschecken",
   "56ac2bb7a15e029f": "Maintainer-Zugriff konnte nicht gespeichert werden",
   "644e14e2993b3f6a": "Maintainer können auf diesen Branch pushen. Wenn dein Fork Workflows hat, kann das auch Zugriff auf seine Geheimnisse geben.",

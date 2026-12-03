@@ -1051,12 +1051,14 @@ export const make = Effect.gen(function* () {
     if (fetchWorktreeBase === undefined || status === undefined)
       return yield* refuse(`The ${label} plugin has no fetchBase command to fetch ${head} with.`);
     // A branch fetched just now is the pull request's head. One the checkout already had is
-    // brought up to it with `pull`; without one, or when it fails, the head is not confirmed.
+    // brought up to it with `pull`, and is on it once it is level with its server branch: local
+    // commits keep it off. Without `pull`, or when it fails, the head is not confirmed.
     const catchUp = (cwd: string) =>
       ops.pull === undefined
         ? Effect.succeed(false)
         : ops.pull({ cwd }).pipe(
-            Effect.as(true),
+            Effect.andThen(() => status({ cwd })),
+            Effect.map((after) => after.aheadCount === 0 && after.behindCount === 0),
             Effect.catch((cause) =>
               Effect.logWarning("GitWorkflowService.preparePullRequestThread pull failed", {
                 cwd,
@@ -1106,7 +1108,8 @@ export const make = Effect.gen(function* () {
         : yield* fileSystem
             .realPath(localBranch.worktreePath)
             .pipe(Effect.orElseSucceed(() => localBranch.worktreePath ?? ""));
-    if (checkedOutAt === root)
+    // A plugin may mark the folder's branch `current` and leave the folder out of its worktrees.
+    if (localBranch?.current === true || checkedOutAt === root)
       return yield* refuse(
         "This PR branch is already checked out in the main repo. Use Local, or switch the main repo off that branch before creating a worktree thread.",
       );

@@ -6651,6 +6651,15 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         ),
       ).toBe(false);
 
+      // A kept branch tracking another one is not taken for the head when its own is not fetched.
+      yield* runGit(repoDir, ["branch", "--track", "feature/gone", "origin/main"]);
+      const gone = yield* preparePullRequestThread((yield* pluginManager("feature/gone")).manager, {
+        cwd: repoDir,
+        reference: "7",
+        mode: "worktree",
+      });
+      expect(gone).toMatchObject({ branch: "feature/gone", isOnPullRequestHead: false });
+
       // A merged one's branch may be gone or moved on.
       const merged = yield* pluginManager("feature/here", "merged");
       const closed = yield* preparePullRequestThread(merged.manager, {

@@ -3126,6 +3126,7 @@
   "4d9ac974fbc01908": "{action}?",
   "ec0512298086d37a": "Não foi possível abrir uma thread",
   "59221b445a8d0349": "Fazer checkout exige acesso de escrita ao controle de versão.",
+  "ca6c8608d0a46be1": "{term, select, mr {Este repositório não consegue fazer checkout de merge requests em um worktree separado.} cr {Este repositório não consegue fazer checkout de solicitações de alteração em um worktree separado.} other {Este repositório não consegue fazer checkout de pull requests em um worktree separado.}}",
   "e1f24c12f5361888": "Fazer checkout em um worktree separado",
   "56ac2bb7a15e029f": "Não foi possível salvar o acesso dos mantenedores",
   "644e14e2993b3f6a": "Os mantenedores podem fazer push neste branch. Se o seu fork tiver workflows, isso também pode dar acesso aos segredos dele.",

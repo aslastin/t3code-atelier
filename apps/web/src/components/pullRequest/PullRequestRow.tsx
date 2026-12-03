@@ -295,7 +295,8 @@ export const PullRequestRow = memo(PullRequestRowImpl);
 
 /**
  * Atelier fork: a host plugin's row opens in the browser, so its context menu checks the pull
- * request out into a thread, as a built-in host's panel does.
+ * request out into a thread, as a built-in host's panel does. Only an open one's branch holds
+ * its code.
  */
 function PluginPullRequestRowImpl(props: Parameters<typeof PullRequestRowImpl>[0]) {
   const { entry } = props;
@@ -311,7 +312,7 @@ function PluginPullRequestRowImpl(props: Parameters<typeof PullRequestRowImpl>[0
   return (
     <PullRequestRowImpl
       {...props}
-      {...(canCheckout && project !== null
+      {...(canCheckout && project !== null && entry.state === "open"
         ? { onCheckout: (mode) => void startHandoff(`checkout:${mode}`, null, mode) }
         : {})}
     />

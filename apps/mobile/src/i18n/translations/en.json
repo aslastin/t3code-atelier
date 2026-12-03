@@ -3132,6 +3132,7 @@
   "4d9ac974fbc01908": "{action}?",
   "ec0512298086d37a": "Couldn't open a thread",
   "59221b445a8d0349": "Checking out requires source control write access.",
+  "ca6c8608d0a46be1": "{term, select, mr {This repository can't check out merge requests in a separate worktree.} cr {This repository can't check out change requests in a separate worktree.} other {This repository can't check out pull requests in a separate worktree.}}",
   "e1f24c12f5361888": "Check out in a separate worktree",
   "56ac2bb7a15e029f": "Could not save maintainer access",
   "644e14e2993b3f6a": "Maintainers can push to this branch. If your fork has workflows, this can also give access to its secrets.",

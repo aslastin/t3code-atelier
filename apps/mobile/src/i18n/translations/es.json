@@ -3126,6 +3126,7 @@
   "4d9ac974fbc01908": "¿{action}?",
   "ec0512298086d37a": "No se pudo abrir un hilo",
   "59221b445a8d0349": "Hacer checkout requiere acceso de escritura al control de versiones.",
+  "ca6c8608d0a46be1": "{term, select, mr {Este repositorio no puede hacer checkout de merge requests en un worktree separado.} cr {Este repositorio no puede hacer checkout de solicitudes de cambio en un worktree separado.} other {Este repositorio no puede hacer checkout de pull requests en un worktree separado.}}",
   "e1f24c12f5361888": "Hacer checkout en un worktree separado",
   "56ac2bb7a15e029f": "No se pudo guardar el acceso de los mantenedores",
   "644e14e2993b3f6a": "Los mantenedores pueden hacer push a esta rama. Si tu fork tiene flujos de trabajo, esto también puede darles acceso a sus secretos.",

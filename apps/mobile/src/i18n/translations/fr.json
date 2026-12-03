@@ -3126,6 +3126,7 @@
   "4d9ac974fbc01908": "{action} ?",
   "ec0512298086d37a": "Impossible d’ouvrir un fil",
   "59221b445a8d0349": "La récupération nécessite un accès en écriture au contrôle de version.",
+  "ca6c8608d0a46be1": "{term, select, mr {Ce dépôt ne peut pas récupérer les merge requests dans un worktree séparé.} cr {Ce dépôt ne peut pas récupérer les demandes de modification dans un worktree séparé.} other {Ce dépôt ne peut pas récupérer les pull requests dans un worktree séparé.}}",
   "e1f24c12f5361888": "Récupérer dans un worktree séparé",
   "56ac2bb7a15e029f": "Impossible d’enregistrer l’accès des mainteneurs",
   "644e14e2993b3f6a": "Les mainteneurs peuvent pousser sur cette branche. Si votre fork a des workflows, cela peut aussi donner accès à ses secrets.",

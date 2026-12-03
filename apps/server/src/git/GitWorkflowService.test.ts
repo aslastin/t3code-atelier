@@ -942,7 +942,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
         const forgotten: Array<ReadonlyArray<string>> = [];
         const forgot = yield* Deferred.make<void>();
         let files: VcsStatusResult["workingTree"]["files"] = [];
-        let localRefs: Array<{ name: string; worktreePath: string | null }> = [];
+        let localRefs: Array<{ name: string; worktreePath: string | null; current?: boolean }> = [];
+        let aheadCount = 0;
         const status = (): VcsStatusResult => ({
           isRepo: true,
           isDefaultRef: true,
@@ -951,7 +952,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           hasWorkingTreeChanges: files.length > 0,
           workingTree: { files, insertions: 0, deletions: 0 },
           hasUpstream: true,
-          aheadCount: 0,
+          aheadCount,
           behindCount: 0,
           pr: null,
         });
@@ -977,7 +978,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
               status: () => Effect.sync(status),
               listRefs: () =>
                 Effect.sync(() => ({
-                  refs: localRefs.map((ref) => ({ ...ref, current: false, isDefault: false })),
+                  refs: localRefs.map((ref) => ({ current: false, ...ref, isDefault: false })),
                   isRepo: true,
                   hasPrimaryRemote: true,
                   nextCursor: null,
@@ -1104,6 +1105,24 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
         });
         assert.deepInclude(reused, { worktreePath: `${cwd}-worktree`, isOnPullRequestHead: true });
         assert.deepEqual(calls, ["fetchBase feature/pr", `pull ${cwd}-worktree`]);
+        // Commits of its own keep it off the head, though the pull succeeds.
+        aheadCount = 1;
+        const ahead = yield* workflow.preparePullRequestThread({
+          cwd,
+          reference: "41",
+          mode: "worktree",
+        });
+        assert.deepInclude(ahead, { isOnPullRequestHead: false });
+        aheadCount = 0;
+
+        // A plugin may mark the folder's branch current and list no worktree for the folder.
+        calls.length = 0;
+        localRefs = [{ name: "feature/pr", worktreePath: null, current: true }];
+        const inFolder = yield* workflow
+          .preparePullRequestThread({ cwd, reference: "41", mode: "worktree" })
+          .pipe(Effect.flip);
+        assert.include(inFolder.message, "already checked out in the main repo");
+        assert.deepEqual(calls, []);
 
         // In the folder, tracked changes refuse it; untracked files stay, as Git's check does.
         calls.length = 0;

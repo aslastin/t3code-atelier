@@ -402,7 +402,10 @@ export const HostPluginFindByBranchOutput = Schema.NullOr(
     mergeBlockedReason: NullAsAbsent(PluginReason),
     /** The commit at the head of the change request, which an agent's merge is checked against. */
     headSha: NullAsAbsent(TrimmedNonEmptyString),
-    /** The branch it is from, as `listChangeRequests` rows name it: checking it out fetches it. */
+    /**
+     * The branch it is from, as `listChangeRequests` rows name it: checking it out fetches it.
+     * Absent for one from another repository, whose branch this repository does not hold.
+     */
     head: NullAsAbsent(TrimmedNonEmptyString),
   }),
 );

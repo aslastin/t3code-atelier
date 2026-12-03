@@ -13,6 +13,9 @@ import {
   type PullRequestAction,
 } from "@t3tools/contracts";
 import { readEnvironmentScope } from "../../state/session";
+import { environmentProjects } from "../../state/projects";
+import { vcsEnvironment } from "../../state/vcs";
+import { vcsChangeRequestCheckoutModes } from "@t3tools/client-runtime/state/vcs-capabilities";
 import {
   createNewTaskDraft,
   updateComposerDraftSettings,
@@ -62,6 +65,9 @@ export function usePullRequestListActions(
   })();
   const writableEnvironments = useAtomValue(permissionAtom);
   const run = useAtomCommand(composerPullRequests.runAction, { reportFailure: false });
+  const refreshStatus = useAtomCommand(vcsEnvironment.refreshLocalStatusForPicker, {
+    reportFailure: false,
+  });
   const pending = useRef(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const params = (entry: EnvironmentPullRequestListEntry) => ({
@@ -200,6 +206,34 @@ export function usePullRequestListActions(
       Dialog.alert(
         gt("Couldn't open a thread"),
         gt("Checking out requires source control write access."),
+      );
+      return;
+    }
+    // The composer has no other place to check it out: without a worktree it would start the
+    // thread on the project folder as it is.
+    const cwd = registry.get(
+      environmentProjects.projectAtom({
+        environmentId: entry.environmentId,
+        projectId: entry.projectId,
+      }),
+    )?.workspaceRoot;
+    const status =
+      cwd === undefined
+        ? undefined
+        : await refreshStatus({
+            environmentId: entry.environmentId,
+            input: { cwd, localOnly: true },
+          });
+    if (
+      status?._tag === "Success" &&
+      !vcsChangeRequestCheckoutModes(status.value).includes("worktree")
+    ) {
+      Dialog.alert(
+        gt("Couldn't open a thread"),
+        gt(
+          "{term, select, mr {This repository can't check out merge requests in a separate worktree.} cr {This repository can't check out change requests in a separate worktree.} other {This repository can't check out pull requests in a separate worktree.}}",
+          { term: changeRequestTermKind(sourceControlClients.get(entry.provider).changeRequest) },
+        ),
       );
       return;
     }

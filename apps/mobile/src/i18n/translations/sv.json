@@ -3132,6 +3132,7 @@
   "4d9ac974fbc01908": "{action}?",
   "ec0512298086d37a": "Kunde inte öppna en tråd",
   "59221b445a8d0349": "Utcheckning kräver skrivåtkomst till versionshanteringen.",
+  "ca6c8608d0a46be1": "{term, select, mr {Det här repot kan inte checka ut merge requests i en separat worktree.} cr {Det här repot kan inte checka ut ändringsförfrågningar i en separat worktree.} other {Det här repot kan inte checka ut pull requests i en separat worktree.}}",
   "e1f24c12f5361888": "Checka ut i en separat worktree",
   "56ac2bb7a15e029f": "Kunde inte spara underhållaråtkomst",
   "644e14e2993b3f6a": "Underhållare kan pusha till den här grenen. Om din fork har arbetsflöden kan det också ge åtkomst till dess hemligheter.",

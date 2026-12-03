@@ -512,8 +512,9 @@ request. Agents read `head` with
 `pull_request_read`, and can start a thread on a worktree of it.
 
 The repository's VCS checks the branch out, so only an open pull request is checked out: a
-merged one's branch is usually gone. On Git, T3 Code fetches `head` from the project's remote;
-a branch in another repository, such as a fork's, is not found. A VCS plugin needs `fetchBase`
+merged one's branch is usually gone. On Git, T3 Code fetches `head` from the project's remote.
+For a pull request from another repository, such as a fork, print `null` in `head`: T3 Code would
+check out this repository's branch of that name. A VCS plugin needs `fetchBase`
 to fetch it, then `createWorktree` for a worktree, or `checkoutBranch` for the project folder.
 A worktree already on the branch is used again and updated with `pull`. Checking out in the
 project folder refuses while tracked files have uncommitted changes.

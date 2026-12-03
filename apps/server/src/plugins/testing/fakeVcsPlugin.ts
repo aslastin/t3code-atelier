@@ -395,7 +395,8 @@ switch (command) {
     const [newRef, baseRef] = args;
     if (!["main", ...readRefs()].includes(newRef)) {
       if (fs.existsSync(serverBranch(baseRef))) {
-        for (const file of walk(root)) fs.rmSync(path.join(root, file));
+        // As a VCS does, only the files it tracks change: an untracked or ignored one stays.
+        for (const file of walk(path.join(kite, "base"))) fs.rmSync(path.join(root, file), { force: true });
         fs.rmSync(path.join(kite, "base"), { recursive: true, force: true });
         copyTree(serverBranch(baseRef), root);
         copyTree(serverBranch(baseRef), path.join(kite, "base"));

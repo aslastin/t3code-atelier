@@ -3774,17 +3774,26 @@ export const make = Effect.gen(function* () {
    * checkout` does a GitHub one: from the primary remote, on a local branch of the same name.
    * Returns the commit the remote branch is at, the head to move the checkout to.
    */
-  const checkoutHostPluginHead = Effect.fn("GitManager.checkoutHostPluginHead")(function* (
+  // A host plugin may print no head commit: its branch, fetched just now, is the head.
+  const fetchHostPluginHead = Effect.fn("GitManager.fetchHostPluginHead")(function* (
     cwd: string,
     headBranch: string,
   ) {
     const remoteName = yield* gitCore.resolvePrimaryRemoteName(cwd);
     yield* gitCore.fetchRemoteTrackingBranch({ cwd, remoteName, remoteBranch: headBranch });
     const remoteRef = `${remoteName}/${headBranch}`;
+    return { remoteRef, ...(yield* gitCore.resolveCommit({ cwd, revision: remoteRef })) };
+  });
+
+  const checkoutHostPluginHead = Effect.fn("GitManager.checkoutHostPluginHead")(function* (
+    cwd: string,
+    headBranch: string,
+  ) {
+    const { remoteRef, commitSha } = yield* fetchHostPluginHead(cwd, headBranch);
     if (!(yield* gitCore.listLocalBranchNames(cwd)).includes(headBranch))
       yield* gitCore.createBranch({ cwd, branch: headBranch, startPoint: remoteRef });
     yield* gitCore.switchRef({ cwd, refName: headBranch });
-    return (yield* gitCore.resolveCommit({ cwd, revision: remoteRef })).commitSha;
+    return commitSha;
   });
 
   const preparePullRequestThread: GitManager["Service"]["preparePullRequestThread"] = Effect.fn(
@@ -4064,9 +4073,11 @@ export const make = Effect.gen(function* () {
               }),
           ),
           Effect.catch(() =>
-            gitCore.resolveCommit({ cwd, revision: "@{upstream}" }).pipe(
+            (fromHostPlugin && pullRequestSummary.headSha === undefined
+              ? fetchHostPluginHead(cwd, pullRequest.headBranch)
+              : gitCore.resolveCommit({ cwd, revision: "@{upstream}" })
+            ).pipe(
               Effect.filterOrFail(
-                // A host plugin may print no head commit: the upstream set above is its branch.
                 (resolved) =>
                   resolved.commitSha === pullRequestSummary.headSha ||
                   (fromHostPlugin && pullRequestSummary.headSha === undefined),
