@@ -16,6 +16,7 @@ import { CommandPaletteContent } from "../CommandPaletteContent";
 import { ScrollArea } from "../ui/scroll-area";
 import { Toggle } from "../ui/toggle";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { appendNewMatches } from "./ProjectContentSearchDialog.logic";
 import { HighlightedSearchLine } from "./HighlightedSearchLine";
 
 interface ProjectContentSearchDialogProps {
@@ -132,22 +133,27 @@ function OpenContentSearchDialog(props: {
     messages,
   );
   const canOpenMatches = search.canReadFiles && !search.isPending && search.error === null;
-  const matches = search.matches;
-  const [resultsFor, setResultsFor] = useState({ matches, key: search.resultKey });
-  if (resultsFor.matches !== matches) {
-    // Atelier fork: more matches of the same search, once more changed files are read, keep the
-    // selected one.
-    const selected =
-      resultsFor.key === search.resultKey ? resultsFor.matches[selectedIndex] : undefined;
-    const kept = selected
-      ? matches.findIndex(
-          (match) => match.path === selected.path && match.lineNumber === selected.lineNumber,
-        )
-      : -1;
-    setResultsFor({ matches, key: search.resultKey });
-    setSelectedIndex(Math.max(0, kept));
-    if (kept < 0) setVisibleCount(VISIBLE_MATCH_WINDOW);
+  const [shown, setShown] = useState({
+    key: search.resultKey,
+    from: search.matches,
+    unreadFiles: search.unreadFiles,
+    matches: search.matches,
+  });
+  if (shown.from !== search.matches) {
+    // Atelier fork: a search that goes on reading changed files keeps the rows it showed.
+    const continued = shown.key === search.resultKey && shown.unreadFiles > 0;
+    setShown({
+      key: search.resultKey,
+      from: search.matches,
+      unreadFiles: search.unreadFiles,
+      matches: continued ? appendNewMatches(shown.matches, search.matches) : search.matches,
+    });
+    if (!continued) {
+      setSelectedIndex(0);
+      setVisibleCount(VISIBLE_MATCH_WINDOW);
+    }
   }
+  const matches = shown.matches;
   if (selectedIndex >= visibleCount) {
     setVisibleCount(selectedIndex + VISIBLE_MATCH_WINDOW);
   }
