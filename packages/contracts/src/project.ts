@@ -312,11 +312,6 @@ export const ProjectEntry = Schema.Struct({
   path: TrimmedNonEmptyString,
   kind: ProjectEntryKind,
   ignored: Schema.optional(Schema.Boolean),
-  /**
-   * Atelier fork: where a search result came from, such as a host's index. Open-ended, so a later
-   * source still decodes in older clients; absent means the local checkout, as every result now.
-   */
-  source: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type ProjectEntry = typeof ProjectEntry.Type;
 
@@ -355,8 +350,6 @@ export const ProjectContentMatch = Schema.Struct({
   lineNumber: PositiveInt,
   lineContent: Schema.String,
   matchRanges: Schema.Array(ProjectContentMatchRange),
-  /** Atelier fork: as `ProjectEntry.source`. */
-  source: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type ProjectContentMatch = typeof ProjectContentMatch.Type;
 
