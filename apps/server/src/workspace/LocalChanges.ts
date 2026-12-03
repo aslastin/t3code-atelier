@@ -37,6 +37,7 @@ import {
 // A list this young answers as is; older, it still answers while one refresh runs behind it.
 const FRESH_MS = 5_000;
 const STALE_MAX_MS = 60_000;
+const EVICT_EVERY_MS = 60_000;
 // A folder the VCS reports as one new entry is read for its files, up to this many in all.
 const EXPANDED_ENTRIES_MAX = 1_000;
 const LOCAL_CHANGES_MAX_FILES = 5_000;
@@ -527,9 +528,22 @@ interface Slot<E> {
  */
 export const makeLocalChangesCache = Effect.fn("LocalChanges.makeCache")(function* <E>(
   load: (key: string) => Effect.Effect<LocalChanges, E>,
+  onEvict: (key: string) => void = () => {},
 ) {
   const scope = yield* Effect.scope;
   const slots = new Map<string, Slot<E>>();
+
+  // A list too old to show is dropped, so worktrees nobody searches any more hold no memory.
+  yield* Effect.gen(function* () {
+    yield* Effect.sleep(EVICT_EVERY_MS);
+    const now = yield* Clock.currentTimeMillis;
+    for (const [key, slot] of slots) {
+      if (slot.pending !== undefined) continue;
+      if (slot.value !== undefined && now - slot.value.at < STALE_MAX_MS) continue;
+      slots.delete(key);
+      onEvict(key);
+    }
+  }).pipe(Effect.forever, Effect.forkIn(scope));
 
   const start = (key: string, slot: Slot<E>, scope: Scope.Scope) => {
     const done = Deferred.makeUnsafe<LocalChanges, E>();

@@ -239,6 +239,23 @@ describe("makeLocalChangesCache", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("drops a list too old to show once nobody asks for it", () =>
+    Effect.gen(function* () {
+      const evicted: Array<string> = [];
+      const cache = yield* makeLocalChangesCache(
+        (key: string) => Effect.succeed(listed([`${key}/a.ts`])),
+        (key) => evicted.push(key),
+      );
+      yield* cache.get("/old");
+      yield* TestClock.adjust("30 seconds");
+      yield* cache.get("/young");
+      yield* TestClock.adjust("40 seconds");
+      expect(evicted).toEqual(["/old"]);
+      yield* TestClock.adjust("1 minute");
+      expect(evicted).toEqual(["/old", "/young"]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("shows a failure on the next read instead of an older list", () =>
     Effect.gen(function* () {
       let fail = false;

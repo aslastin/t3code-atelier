@@ -502,7 +502,9 @@ export const make = Effect.gen(function* () {
       yield* installedMarkers(),
     );
   });
-  const localChanges = yield* LocalChanges.makeLocalChangesCache(loadLocalChanges);
+  const localChanges = yield* LocalChanges.makeLocalChangesCache(loadLocalChanges, (key) =>
+    localChangesRoots.delete(key),
+  );
   const isSameOrInside = (parent: string, child: string) =>
     child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
   const readLocalChanges = Effect.fnUntraced(function* (cwd: string) {
