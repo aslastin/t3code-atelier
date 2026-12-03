@@ -1,7 +1,8 @@
-import type {
-  PullRequestInvolvement,
-  PullRequestListFilters,
-  PullRequestListResult,
+import {
+  pullRequestFiltersLeft,
+  type PullRequestInvolvement,
+  type PullRequestListFilters,
+  type PullRequestListResult,
 } from "@t3tools/contracts";
 
 import type { PullRequestTabStatusSeed } from "~/components/RightPanelTabs";
@@ -32,6 +33,7 @@ export function pullRequestGroups({
   involvement,
   localFilters,
   hasLocalFilters,
+  baselineFilters = {},
   text,
   answeredLocally,
   baselineEmpty,
@@ -48,6 +50,8 @@ export function pullRequestGroups({
   involvement: PullRequestInvolvement;
   localFilters: PullRequestListFilters;
   hasLocalFilters: boolean;
+  /** The filters the baseline was read with, which a host plugin applied to it. */
+  baselineFilters?: PullRequestListFilters;
   text: string;
   answeredLocally: boolean;
   baselineEmpty: boolean;
@@ -59,13 +63,28 @@ export function pullRequestGroups({
   const searchingHosts = new Set(
     providers.flatMap((provider) => (provider.searchesOnHost ? [provider.host] : [])),
   );
+  const appliedByHost = new Map(
+    providers.flatMap((provider) =>
+      provider.appliesFilters === undefined ? [] : [[provider.host, provider.appliesFilters]],
+    ),
+  );
+  // A host plugin's rows may match the filters it applied only by its meaning. The baseline
+  // was read without the typed qualifiers, so only those it was read with are left to the host.
+  const readWith = (name: keyof PullRequestListFilters) =>
+    JSON.stringify(localFilters[name]) === JSON.stringify(baselineFilters[name]);
+  const matchesLocalFilters = (entry: EnvironmentPullRequestEntry, answered = true) => {
+    const applied = appliedByHost.get(entry.host);
+    return matchesPullRequestFilters(
+      entry,
+      pullRequestFiltersLeft(localFilters, answered ? applied : applied?.filter(readWith)),
+      pullRequestEntryViewer(entry, viewers),
+    );
+  };
 
-  const narrowRows = (rows: ReadonlyArray<EnvironmentPullRequestEntry>) => {
+  const narrowRows = (rows: ReadonlyArray<EnvironmentPullRequestEntry>, answered = true) => {
     const involvementEntries = filterPullRequestsByInvolvement(rows, viewers, involvement);
     return hasLocalFilters
-      ? involvementEntries.filter((entry) =>
-          matchesPullRequestFilters(entry, localFilters, pullRequestEntryViewer(entry, viewers)),
-        )
+      ? involvementEntries.filter((entry) => matchesLocalFilters(entry, answered))
       : involvementEntries;
   };
 
@@ -83,7 +102,7 @@ export function pullRequestGroups({
     // Host search matches whole words, so it can miss loaded rows a partial word matches here.
     // Those follow the host's ranked answer rather than reshuffling it.
     const listed = new Set(matched.map(pullRequestEntryKey));
-    const missed = narrowRows(baseline ?? []).filter(
+    const missed = narrowRows(baseline ?? [], false).filter(
       (entry) => !listed.has(pullRequestEntryKey(entry)) && matchesPullRequestQuery(entry, text),
     );
     return missed.length === 0 ? matched : [...matched, ...rankPullRequestMatches(missed, text)];
@@ -107,9 +126,7 @@ export function pullRequestGroups({
     const narrow = (rows: ReadonlyArray<EnvironmentPullRequestEntry> | undefined) =>
       rows === undefined || !hasLocalFilters
         ? rows
-        : rows.filter((entry) =>
-            matchesPullRequestFilters(entry, localFilters, pullRequestEntryViewer(entry, viewers)),
-          );
+        : rows.filter((entry) => matchesLocalFilters(entry));
     const narrowedAuthored = narrow(partitionsWanted ? (authored ?? held?.authored) : undefined);
     const narrowedReviewing = narrow(partitionsWanted ? (reviewing ?? held?.reviewing) : undefined);
     if (narrowedAuthored === undefined || narrowedReviewing === undefined) {

@@ -68,7 +68,8 @@ const PAGE_ROW_CLASS = "px-3 py-2.5";
 export type PullRequestRowTarget = Pick<
   EnvironmentPullRequestEntry,
   "environmentId" | "projectId" | "host" | "repository" | "number"
->;
+> &
+  Partial<Pick<EnvironmentPullRequestEntry, "url" | "provider">>;
 
 function PullRequestRowImpl({
   entry,

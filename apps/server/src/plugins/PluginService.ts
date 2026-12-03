@@ -245,6 +245,7 @@ const make = Effect.gen(function* () {
               authoringHint: entry.authoringHint,
               commands: Object.keys(entry.manifest?.commands ?? {}),
               instance: entry.host,
+              account: entry.account,
             },
           ];
     });

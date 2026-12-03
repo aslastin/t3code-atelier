@@ -48,6 +48,30 @@ export const PullRequestListFilters = Schema.Struct({
 });
 export type PullRequestListFilters = typeof PullRequestListFilters.Type;
 
+export const PullRequestListFilterName = Schema.Literals([
+  "draft",
+  "review",
+  "checks",
+  "labels",
+  "excludedLabels",
+  "author",
+]);
+export type PullRequestListFilterName = typeof PullRequestListFilterName.Type;
+
+/**
+ * Atelier fork: the filters left to check against a host's rows once the host applied `applied`
+ * itself, with its own meaning of each, such as an author filter that also matches coauthors.
+ */
+export function pullRequestFiltersLeft(
+  filters: PullRequestListFilters,
+  applied: ReadonlyArray<PullRequestListFilterName> | undefined,
+): PullRequestListFilters {
+  if (applied === undefined || applied.length === 0) return filters;
+  return Object.fromEntries(
+    Object.entries(filters).filter(([name]) => applied.every((key) => key !== name)),
+  );
+}
+
 export const PullRequestChecksState = Schema.Literals(["passing", "failing", "pending"]);
 export type PullRequestChecksState = typeof PullRequestChecksState.Type;
 
@@ -358,6 +382,10 @@ export const PullRequestStackMembership = Schema.Struct({
 });
 export type PullRequestStackMembership = typeof PullRequestStackMembership.Type;
 
+/** Atelier fork: what a host's list can leave unsaid about a row. */
+export const PullRequestListRowField = Schema.Literals(["review", "checks"]);
+export type PullRequestListRowField = typeof PullRequestListRowField.Type;
+
 export const PullRequestListEntry = Schema.Struct({
   stack: Schema.optional(PullRequestStackMembership),
   provider: SourceControlProviderKind,
@@ -385,6 +413,8 @@ export const PullRequestListEntry = Schema.Struct({
   labels: Schema.Array(PullRequestLabel),
   reviewDecision: Schema.optional(PullRequestReviewDecision),
   checksState: Schema.optional(PullRequestChecksState),
+  /** Atelier fork: what the host's list does not say; a filter on it leaves the row out. */
+  unreported: Schema.optional(Schema.Array(PullRequestListRowField)),
 });
 export type PullRequestListEntry = typeof PullRequestListEntry.Type;
 
@@ -421,8 +451,38 @@ export const PullRequestProviderSummary = Schema.Struct({
   projectIds: Schema.optional(Schema.Array(ProjectId)),
   configured: Schema.Boolean,
   detail: Schema.NullOr(TrimmedNonEmptyString),
+  /** Atelier fork: filters the host applies itself; clients leave its rows' check to it. */
+  appliesFilters: Schema.optional(Schema.Array(PullRequestListFilterName)),
+  /** Atelier fork: projects the host lists by their folder, so each folder is its own choice. */
+  folderProjectIds: Schema.optional(Schema.Array(ProjectId)),
+  /** Atelier fork: what the host's list does not say about its rows. */
+  unreported: Schema.optional(Schema.Array(PullRequestListRowField)),
 });
 export type PullRequestProviderSummary = typeof PullRequestProviderSummary.Type;
+
+/** Atelier fork: whether a filter asks what a row's host does not say, which no row matches. */
+export function pullRequestFilterAsksUnsaid(
+  filters: Pick<PullRequestListFilters, "review" | "checks">,
+  unreported: ReadonlyArray<PullRequestListRowField> | undefined,
+): boolean {
+  return (
+    (filters.review !== undefined && unreported?.includes("review") === true) ||
+    (filters.checks !== undefined && unreported?.includes("checks") === true)
+  );
+}
+
+/** Atelier fork: what no readable host in the list says, so its filter has nothing to match. */
+export function pullRequestFieldsUnsaid(
+  providers: ReadonlyArray<Pick<PullRequestProviderSummary, "configured" | "unreported">>,
+): ReadonlySet<PullRequestListRowField> {
+  const readable = providers.filter((provider) => provider.configured);
+  if (readable.length === 0) return new Set();
+  return new Set(
+    (["review", "checks"] as const).filter((field) =>
+      readable.every((provider) => provider.unreported?.includes(field)),
+    ),
+  );
+}
 
 export const PullRequestListProjectError = Schema.Struct({
   projectId: ProjectId,

@@ -3,7 +3,13 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { IsoDateTime, NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { PullRequestMergeMethod } from "./pullRequest.ts";
+import {
+  PullRequestChecksState,
+  PullRequestListFilterName,
+  PullRequestListFilters,
+  PullRequestListRowField,
+  PullRequestMergeMethod,
+} from "./pullRequest.ts";
 import { ChangeRequestState, SourceControlProviderKind } from "./sourceControl.ts";
 import { VcsDriverKind } from "./vcs.ts";
 
@@ -111,6 +117,10 @@ export const HostPluginCommands = Schema.Struct({
   markReady: Schema.optionalKey(PluginArgv),
   /** Merges with one of `merge.methods`, or has the host merge it once it can. */
   mergeChangeRequest: Schema.optionalKey(PluginArgv),
+  /** Lists the repository's change requests for the Pull requests page. */
+  listChangeRequests: Schema.optionalKey(PluginArgv),
+  /** Finds labels by name, for the page's label filter. */
+  listLabels: Schema.optionalKey(PluginArgv),
   /** Asks the host's index for files by name or path, for `@`; reads `{requestFile}`. */
   searchEntries: Schema.optionalKey(PluginArgv),
   /** Asks the host's index for matching lines, for project text search; reads `{requestFile}`. */
@@ -120,6 +130,9 @@ export const HostPluginCommands = Schema.Struct({
 });
 export type HostPluginCommands = typeof HostPluginCommands.Type;
 export type HostPluginCommandName = keyof HostPluginCommands;
+
+export const HostPluginListFilter = PullRequestListFilterName;
+export type HostPluginListFilter = typeof HostPluginListFilter.Type;
 
 /** How the host names a change request, as "pull request", "pull requests" and "PR". */
 export const HostPluginChangeRequestTerms = Schema.Struct({
@@ -164,6 +177,17 @@ export const HostPluginManifest = Schema.Struct({
     }),
   ),
   commands: Schema.optionalKey(HostPluginCommands),
+  /** What `listChangeRequests` applies itself; T3 Code applies the rest to the rows it prints. */
+  list: Schema.optionalKey(
+    Schema.Struct({
+      filters: Schema.optionalKey(Schema.Array(HostPluginListFilter).check(Schema.isMaxLength(6))),
+      search: Schema.optionalKey(Schema.Boolean),
+      /** The row fields it prints; the others are unknown, and filters on them leave rows out. */
+      reports: Schema.optionalKey(
+        Schema.Array(PullRequestListRowField).check(Schema.isMaxLength(2)),
+      ),
+    }),
+  ),
   merge: Schema.optionalKey(
     Schema.Struct({
       /** The methods `mergeChangeRequest` takes as `{method}`, the default first. */
@@ -399,6 +423,58 @@ export const HostPluginFindByBranchOutput = Schema.NullOr(
   }),
 );
 export type HostPluginFindByBranchOutput = typeof HostPluginFindByBranchOutput.Type;
+
+/** The page's filters, as `listChangeRequests` reads them from `{filtersFile}`. */
+export const HostPluginListFiltersFile = Schema.Struct({
+  ...PullRequestListFilters.fields,
+  query: Schema.optionalKey(Schema.String),
+});
+export type HostPluginListFiltersFile = typeof HostPluginListFiltersFile.Type;
+
+const PluginLabel = Schema.Struct({
+  name: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
+  /** Hex, with or without `#`. */
+  color: NullAsAbsent(Schema.String.check(Schema.isMaxLength(32))),
+});
+
+/** What `listChangeRequests` prints: a page of rows, most recently updated first. */
+export const HostPluginListChangeRequestsOutput = Schema.Struct({
+  items: Schema.Array(
+    Schema.Struct({
+      number: PositiveInt,
+      url: TrimmedNonEmptyString,
+      title: Schema.String,
+      state: ChangeRequestState,
+      author: Schema.Struct({
+        login: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
+        name: NullAsAbsent(Schema.String.check(Schema.isMaxLength(200))),
+        avatarUrl: NullAsAbsent(TrimmedNonEmptyString.check(Schema.isMaxLength(2_048))),
+      }),
+      head: TrimmedNonEmptyString,
+      base: TrimmedNonEmptyString,
+      updatedAt: PluginTime,
+      createdAt: NullAsAbsent(PluginTime),
+      draft: NullAsAbsent(Schema.Boolean),
+      /** A review is requested from the signed-in account and not given yet. */
+      reviewRequested: NullAsAbsent(Schema.Boolean),
+      /** `none` when no review decides it; absent when the host does not say. */
+      review: NullAsAbsent(
+        Schema.Literals(["approved", "changes-requested", "review-required", "none"]),
+      ),
+      checks: NullAsAbsent(PullRequestChecksState),
+      labels: NullAsAbsent(Schema.Array(PluginLabel).check(Schema.isMaxLength(100))),
+    }),
+  ).check(Schema.isMaxLength(500)),
+  /** Handed back as `{cursor}` for the next page; absent on the last one. */
+  next: NullAsAbsent(Schema.String.check(Schema.isPattern(/^[\w.:~+-]{1,128}$/))),
+});
+export type HostPluginListChangeRequestsOutput = typeof HostPluginListChangeRequestsOutput.Type;
+
+/** What `listLabels` prints: labels whose names match `{query}`, best first. */
+export const HostPluginListLabelsOutput = Schema.Struct({
+  labels: Schema.Array(PluginLabel).check(Schema.isMaxLength(500)),
+});
+export type HostPluginListLabelsOutput = typeof HostPluginListLabelsOutput.Type;
 
 /** Text options of a search; a command names the ones it could not honor for a query. */
 export const HostPluginSearchOption = Schema.Literals(["caseSensitive", "wholeWord", "regex"]);

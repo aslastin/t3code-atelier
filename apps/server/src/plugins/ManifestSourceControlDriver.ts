@@ -5,6 +5,9 @@ import * as NodeOS from "node:os";
 import {
   HostPluginCreateChangeRequestOutput,
   HostPluginFindByBranchOutput,
+  HostPluginListChangeRequestsOutput,
+  HostPluginListLabelsOutput,
+  HostPluginListFiltersFile,
   HostPluginSearchContentsOutput,
   HostPluginSearchEntriesOutput,
   SourceControlProviderError,
@@ -13,7 +16,11 @@ import {
   type ChangeRequestChanges,
   type HostPluginAction,
   type HostPluginDefinitionData,
+  type HostPluginListFilter,
+  type PullRequestListRowField,
   type HostPluginManifest,
+  type PullRequestInvolvement,
+  type PullRequestListState,
   type HostPluginSearchTarget,
   type PullRequestMergeMethod,
   type VcsError,
@@ -34,6 +41,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Path from "effect/Path";
 
 import { makePluginCommandRunner } from "./pluginCommandRunner.ts";
@@ -71,6 +79,13 @@ const titleOf = (printed: string | undefined) => {
     ? title
     : `${title.slice(0, MAX_TITLE_LENGTH).replace(/[\uD800-\uDBFF]$/, "")}…`;
 };
+
+const encodeFiltersJson = Schema.encodeEffect(Schema.fromJsonString(HostPluginListFiltersFile));
+const encodeFilters = (filters: HostPluginListFiltersFile) =>
+  encodeFiltersJson(filters).pipe(Effect.orDie);
+
+/** A row `listChangeRequests` printed, with the link T3 Code builds and its times normalized. */
+export type ListedChangeRequest = HostPluginListChangeRequestsOutput["items"][number];
 
 // An index answers in well under a second; a command still silent by now has hung.
 const INDEX_TIMEOUT_MS = 15_000;
@@ -149,6 +164,39 @@ export interface HostPluginDriverInstance extends SourceControlDriverInstance {
     /** The head the last read printed, for a merge command that takes `{headSha}`. */
     readonly headSha?: string | undefined;
   }) => Effect.Effect<void, SourceControlProviderError>;
+  /** Null without `listChangeRequests`. `next` is null on the last page. */
+  readonly listChangeRequests:
+    | ((input: {
+        readonly cwd: string;
+        readonly context: SourceControlProvider.SourceControlProviderContext;
+        readonly state: PullRequestListState;
+        readonly involvement: PullRequestInvolvement;
+        readonly limit: number;
+        readonly filters: HostPluginListFiltersFile;
+        readonly cursor: string | undefined;
+        /** The project's folder within the repository, `""` at its root. */
+        readonly path: string | undefined;
+      }) => Effect.Effect<
+        { readonly items: ReadonlyArray<ListedChangeRequest>; readonly next: string | null },
+        SourceControlProviderError
+      >)
+    | null;
+  /** The filters `listChangeRequests` applies itself, and whether it searches. */
+  readonly listFilters: ReadonlyArray<HostPluginListFilter>;
+  readonly listSearch: boolean;
+  /** The row fields `listChangeRequests` prints; T3 Code takes the others as unknown. */
+  readonly listReports: ReadonlyArray<PullRequestListRowField>;
+  /** `listChangeRequests` takes `{path}`: it lists one folder's change requests. */
+  readonly listsByPath: boolean;
+  /** Null without `listLabels`. */
+  readonly listLabels:
+    | ((input: {
+        readonly cwd: string;
+        readonly context: SourceControlProvider.SourceControlProviderContext;
+        readonly query: string;
+        readonly limit: number;
+      }) => Effect.Effect<HostPluginListLabelsOutput["labels"], SourceControlProviderError>)
+    | null;
   /** Null when the manifest has neither search command. */
   readonly index: HostPluginIndex | null;
 }
@@ -505,6 +553,86 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
         .pipe(Effect.mapError(failed(command, request.cwd)));
     });
 
+    const listCommand = commands.listChangeRequests;
+    const listPage: HostPluginDriverInstance["listChangeRequests"] =
+      listCommand === undefined
+        ? null
+        : Effect.fn("ManifestSourceControlDriver.listChangeRequests")(function* (request) {
+            const operation = "listChangeRequests";
+            const values = {
+              ...groupsOf(request.context),
+              state: request.state,
+              involvement: request.involvement,
+              limit: String(request.limit),
+              cursor: request.cursor ?? "",
+              path: request.path ?? "",
+            };
+            const list = (filtersFile: string | undefined) =>
+              runner
+                .runJson(operation, HostPluginListChangeRequestsOutput, {
+                  cwd: request.cwd,
+                  values: { ...values, filtersFile },
+                })
+                .pipe(Effect.mapError(failed(operation, request.cwd)));
+            const out = usesPlaceholder(listCommand, "filtersFile")
+              ? yield* Effect.scoped(
+                  Effect.gen(function* () {
+                    const file = yield* fileSystem.makeTempFileScoped({
+                      prefix: "t3-plugin-filters-",
+                      suffix: ".json",
+                    });
+                    yield* fileSystem.writeFileString(file, yield* encodeFilters(request.filters));
+                    return yield* list(file);
+                  }).pipe(
+                    Effect.catchTags({
+                      PlatformError: (cause) =>
+                        new SourceControlProviderError({
+                          provider: kind,
+                          operation,
+                          cwd: request.cwd,
+                          detail: "Could not write the filters file.",
+                          cause,
+                        }),
+                    }),
+                  ),
+                )
+              : yield* list(undefined);
+            const items: Array<ListedChangeRequest> = [];
+            for (const row of out.items) {
+              const url = linkOf(row.number, request.context);
+              if (url === null) return yield* noLink(operation, request.cwd);
+              items.push({
+                ...row,
+                url,
+                title: titleOf(row.title) || `${shortLabel} #${row.number}`,
+                updatedAt: timeOf(row.updatedAt)!,
+                ...(row.createdAt === undefined ? {} : { createdAt: timeOf(row.createdAt)! }),
+              });
+            }
+            // A command that takes no {cursor} cannot be asked for the page after.
+            const next = usesPlaceholder(listCommand, "cursor") ? (out.next ?? null) : null;
+            return { items, next };
+          });
+
+    const labelsCommand = commands.listLabels;
+    const listLabels: HostPluginDriverInstance["listLabels"] =
+      labelsCommand === undefined
+        ? null
+        : Effect.fn("ManifestSourceControlDriver.listLabels")(function* (request) {
+            const operation = "listLabels";
+            const out = yield* runner
+              .runJson(operation, HostPluginListLabelsOutput, {
+                cwd: request.cwd,
+                values: {
+                  ...groupsOf(request.context),
+                  query: request.query,
+                  limit: String(request.limit),
+                },
+              })
+              .pipe(Effect.mapError(failed(operation, request.cwd)));
+            return out.labels;
+          });
+
     // The request reaches the command as a file: a query is free text, and never an argument.
     const withRequestFile = <A, E>(
       request: HostIndexRequest,
@@ -597,6 +725,12 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
       actions,
       mergeMethods,
       runAction,
+      listChangeRequests: listPage,
+      listFilters: listCommand === undefined ? [] : (manifest.list?.filters ?? []),
+      listSearch: listCommand !== undefined && manifest.list?.search === true,
+      listReports: listCommand === undefined ? [] : (manifest.list?.reports ?? []),
+      listsByPath: listCommand !== undefined && usesPlaceholder(listCommand, "path"),
+      listLabels,
       index,
       discovery: {
         type: "api",

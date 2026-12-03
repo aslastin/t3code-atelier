@@ -1806,9 +1806,9 @@ it.effect(
                 servesProject: (projectId) =>
                   Effect.succeed(
                     projectId === "project-readyOnlyToken"
-                      ? { actions: ["ready"], creates: false, authoringHint: false }
+                      ? { actions: ["ready"], creates: false, lists: false, authoringHint: false }
                       : projectId === "project-createOnlyToken"
-                        ? { actions: [], creates: true, authoringHint: true }
+                        ? { actions: [], creates: true, lists: false, authoringHint: true }
                         : projectId !== "project-noForgeToken",
                   ),
               }),
