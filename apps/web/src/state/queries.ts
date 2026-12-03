@@ -483,7 +483,7 @@ export function useProjectContentSearch(
               )
             : isProjectSearchContentsError(result.failure) &&
                 result.failure.detail === PROJECT_SEARCH_UNAVAILABLE_DETAIL
-              ? resolve(msg("Text search is not available in this repository yet."))
+              ? resolve(msg("Text search isn't available in this folder."))
               : result.error,
     // Atelier fork: a search that goes on reading changed files keeps the matches it has usable.
     isPending:

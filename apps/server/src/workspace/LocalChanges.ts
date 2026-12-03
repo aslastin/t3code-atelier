@@ -128,13 +128,23 @@ export const readLocalChanges = Effect.fn("LocalChanges.read")(function* (
         if (await exists(path.join(cwd, folder, marker))) return true;
       return false;
     };
+    // Changed files cluster in a few folders, and each lookup is a round trip on a mount.
+    const folderRealpaths = new Map<string, Promise<string | null>>();
+    const realFolder = (folder: string) => {
+      let real = folderRealpaths.get(folder);
+      if (real === undefined) {
+        real = NodeFSP.realpath(folder).catch(() => null);
+        folderRealpaths.set(folder, real);
+      }
+      return real;
+    };
     for (const relative of relativePaths.toSorted()) {
+      if (truncated && files.size >= LOCAL_CHANGES_MAX_FILES) break;
       const absolute = path.join(cwd, relative);
       const info = await NodeFSP.lstat(absolute).catch(() => null);
       if (info === null) continue;
       // A link among the folders above it could lead out of the project.
-      const parent =
-        relative === "" ? root : await NodeFSP.realpath(path.dirname(absolute)).catch(() => null);
+      const parent = relative === "" ? root : await realFolder(path.dirname(absolute));
       const fromRoot = parent === null ? ".." : path.relative(root, parent);
       if (fromRoot === ".." || fromRoot.startsWith(`..${path.sep}`) || path.isAbsolute(fromRoot))
         continue;
