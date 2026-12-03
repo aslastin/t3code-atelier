@@ -11472,6 +11472,9 @@
   "da42facd035a4101": "Falha ao baixá-lo da origem.",
   "0eb20c05c6f7254f": "O limite de anexos foi atingido.",
   "ee0fa654072fd5eb": "O rascunho rejeitou este anexo (duplicado ou limite de anexos atingido).",
+  "009a00b1e69add10": "Mostrar mais arquivos",
+  "1e5dc37a5e67547a": "Buscando nos arquivos publicados…",
+  "dfb9efb4ee7a42b1": "Há mais arquivos correspondentes. Refine a busca para vê-los.",
   "9b9e4718603d7ee4": "Trocar o modelo de resposta desta thread",
   "7622fc5f36567f48": "Fazer uma pergunta paralela em um novo chat paralelo",
   "fc03ea4f0b8998b7": "Igual a /side",
@@ -11484,7 +11487,9 @@
   "a43cf2a1a5360b1d": ["Nenhum pull request corresponde a ", ["query"], "."],
   "44de1e00d6788061": "Nenhum pull request encontrado neste repositório.",
   "1aa5a1aad1c91585": "A busca de arquivos não está disponível nesta pasta. Digite pelo menos duas letras para encontrar threads ou modelos.",
+  "fa10af2a4b6a7f71": ["Primeiro os arquivos alterados, depois os arquivos em ", ["host"], "."],
   "194e0b3767edae58": "Aqui, apenas os arquivos alterados são pesquisados.",
+  "62183573e89a9b0f": ["A busca em ", ["host"], " falhou: ", ["detail"]],
   "e0375d5e1ff83d70": "Padrão",
   "3dfea5720723bed0": "Não foi possível retomar a thread.",
   "6d933a30db34b594": "Anotação anexada ao rascunho",
@@ -15403,6 +15408,34 @@
   "a47b852425d1385a": "Mesclado",
   "1b604ba15b1939c0": "Abrir no host",
   "90affb45e8855742": ["Abrir no ", ["host"]],
+  "df2f85d3803eb9ca": [
+    "Linha ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " como ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " a indexou em ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    ". O arquivo pode ter mudado desde então."
+  ],
+  "927e5024e9ea13af": "Abrir a versão atual",
+  "e81aaf5a1522b202": [
+    "Este arquivo abre em ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "daaf8282db542112": "Este arquivo é grande. Apenas o início é exibido.",
   "3e8600bbd366d3b6": "Copiar link",
   "6a3ad942ccef649c": "Não foi possível copiar o link",
   "aa33f1bf18961089": "Revisão solicitada",
@@ -15615,8 +15648,15 @@
   "339b4108a8081fc0": "Nenhum resultado nos arquivos alterados. Aqui, apenas os arquivos alterados são pesquisados.",
   "1dba319be363366f": "Nenhum resultado encontrado.",
   "c1e21a2592faaa88": "Digite para pesquisar em todo o projeto.",
+  "7827714f8d90cc16": ["Publicado em ", ["host"]],
+  "02041ea8d63decfd": [["host"], " não consegue buscar com: ", ["options"]],
+  "079f907f073b1e8f": [["results"], "+ resultados"],
+  "c6e64b2c8c63e4f8": [["results"], " resultados"],
+  "31993333c1aef477": "Mostrar mais resultados",
+  "3e03e56b3141e088": "Há mais resultados. Refine a busca para vê-los.",
   "87cdf1594c1d940e": "Pesquisando…",
   "131f2af2717d2232": "Expressão regular inválida",
+  "5d3ba10f8a218b92": "Buscando nos arquivos publicados…",
   "c9da72a875e4c67b": "A API da área de transferência não está disponível ao copiar a versão.",
   "739ae9d3715dd287": "Falha ao copiar a versão para a área de transferência.",
   "159a22a3fe191ef2": "Não foi possível copiar a versão",

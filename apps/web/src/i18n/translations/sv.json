@@ -11408,6 +11408,9 @@
   "da42facd035a4101": "Det gick inte att ladda ned den från källan.",
   "0eb20c05c6f7254f": "Gränsen för bilagor har nåtts.",
   "ee0fa654072fd5eb": "Utkastet avvisade den här bilagan (dubblett eller gränsen för bilagor nådd).",
+  "009a00b1e69add10": "Visa fler filer",
+  "1e5dc37a5e67547a": "Söker i publicerade filer…",
+  "dfb9efb4ee7a42b1": "Fler filer matchar. Begränsa sökningen för att se dem.",
   "9b9e4718603d7ee4": "Byt svarsmodell för den här tråden",
   "7622fc5f36567f48": "Ställ en sidofråga i en ny sidochatt",
   "fc03ea4f0b8998b7": "Samma som /side",
@@ -11420,7 +11423,9 @@
   "a43cf2a1a5360b1d": ["Ingen pull request matchar ", ["query"], "."],
   "44de1e00d6788061": "Inga pull requests hittades i det här repot.",
   "1aa5a1aad1c91585": "Filsökning är inte tillgänglig i den här mappen. Skriv minst två bokstäver för att hitta trådar eller modeller.",
+  "fa10af2a4b6a7f71": ["Ändrade filer först, sedan filer på ", ["host"], "."],
   "194e0b3767edae58": "Här söks bara ändrade filer.",
+  "62183573e89a9b0f": ["Sökningen på ", ["host"], " misslyckades: ", ["detail"]],
   "e0375d5e1ff83d70": "Standard",
   "3dfea5720723bed0": "Kunde inte återuppta tråden.",
   "6d933a30db34b594": "Anteckning bifogad till utkastet",
@@ -15307,6 +15312,34 @@
   "a47b852425d1385a": "Mergad",
   "1b604ba15b1939c0": "Öppna på värden",
   "90affb45e8855742": ["Öppna på ", ["host"]],
+  "df2f85d3803eb9ca": [
+    "Rad ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " så som ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " indexerade den på ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    ". Filen kan ha ändrats sedan dess."
+  ],
+  "927e5024e9ea13af": "Öppna aktuell version",
+  "e81aaf5a1522b202": [
+    "Den här filen öppnas på ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "daaf8282db542112": "Filen är stor. Bara början visas.",
   "3e8600bbd366d3b6": "Kopiera länk",
   "6a3ad942ccef649c": "Kunde inte kopiera länken",
   "aa33f1bf18961089": "Granskning begärd",
@@ -15505,8 +15538,15 @@
   "339b4108a8081fc0": "Inga resultat i ändrade filer. Här söks bara ändrade filer.",
   "1dba319be363366f": "Inga resultat hittades.",
   "c1e21a2592faaa88": "Skriv för att söka i hela projektet.",
+  "7827714f8d90cc16": ["Publicerat på ", ["host"]],
+  "02041ea8d63decfd": [["host"], " kan inte söka med: ", ["options"]],
+  "079f907f073b1e8f": [["results"], "+ resultat"],
+  "c6e64b2c8c63e4f8": [["results"], " resultat"],
+  "31993333c1aef477": "Visa fler resultat",
+  "3e03e56b3141e088": "Det finns fler resultat. Begränsa sökningen för att se dem.",
   "87cdf1594c1d940e": "Söker…",
   "131f2af2717d2232": "Ogiltigt reguljärt uttryck",
+  "5d3ba10f8a218b92": "Söker i publicerade filer…",
   "c9da72a875e4c67b": "Urklipps-API:t är inte tillgängligt vid kopiering av versionen.",
   "739ae9d3715dd287": "Kunde inte kopiera versionen till urklipp.",
   "159a22a3fe191ef2": "Kunde inte kopiera versionen",

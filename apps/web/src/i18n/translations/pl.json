@@ -12471,6 +12471,9 @@
   "da42facd035a4101": "Nie udało się pobrać go ze źródła.",
   "0eb20c05c6f7254f": "Osiągnięto limit załączników.",
   "ee0fa654072fd5eb": "Wersja robocza odrzuciła ten załącznik (duplikat lub osiągnięto limit załączników).",
+  "009a00b1e69add10": "Pokaż więcej plików",
+  "1e5dc37a5e67547a": "Wyszukiwanie w opublikowanych plikach…",
+  "dfb9efb4ee7a42b1": "Pasuje więcej plików. Zawęź wyszukiwanie, aby je zobaczyć.",
   "9b9e4718603d7ee4": "Zmień model odpowiedzi dla tego wątku",
   "7622fc5f36567f48": "Zadaj pytanie poboczne w nowym czacie bocznym",
   "fc03ea4f0b8998b7": "To samo co /side",
@@ -12483,7 +12486,9 @@
   "a43cf2a1a5360b1d": ["Żaden pull request nie pasuje do ", ["query"], "."],
   "44de1e00d6788061": "Nie znaleziono pull requestów w tym repozytorium.",
   "1aa5a1aad1c91585": "Wyszukiwanie plików nie jest dostępne w tym folderze. Wpisz co najmniej dwie litery, aby znaleźć wątki lub modele.",
+  "fa10af2a4b6a7f71": ["Najpierw zmienione pliki, potem pliki na ", ["host"], "."],
   "194e0b3767edae58": "Przeszukiwane są tu tylko zmienione pliki.",
+  "62183573e89a9b0f": ["Wyszukiwanie na ", ["host"], " nie powiodło się: ", ["detail"]],
   "e0375d5e1ff83d70": "Domyślny",
   "3dfea5720723bed0": "Nie udało się wznowić wątku.",
   "6d933a30db34b594": "Adnotacja dołączona do wersji roboczej",
@@ -16696,6 +16701,34 @@
   "a47b852425d1385a": "Scalone",
   "1b604ba15b1939c0": "Otwórz na hoście",
   "90affb45e8855742": ["Otwórz na ", ["host"]],
+  "df2f85d3803eb9ca": [
+    "Wiersz ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", tak jak zindeksował go ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " w ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    ". Plik mógł się od tego czasu zmienić."
+  ],
+  "927e5024e9ea13af": "Otwórz bieżącą wersję",
+  "e81aaf5a1522b202": [
+    "Ten plik otwiera się na ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "daaf8282db542112": "Ten plik jest duży. Pokazano tylko jego początek.",
   "3e8600bbd366d3b6": "Kopiuj link",
   "6a3ad942ccef649c": "Nie udało się skopiować linku",
   "aa33f1bf18961089": "Zażądano przeglądu",
@@ -16928,8 +16961,15 @@
   "339b4108a8081fc0": "Brak wyników w zmienionych plikach. Przeszukiwane są tu tylko zmienione pliki.",
   "1dba319be363366f": "Brak wyników.",
   "c1e21a2592faaa88": "Pisz, aby przeszukać cały projekt.",
+  "7827714f8d90cc16": ["Opublikowane na ", ["host"]],
+  "02041ea8d63decfd": [["host"], " nie obsługuje wyszukiwania z opcjami: ", ["options"]],
+  "079f907f073b1e8f": ["Wyników: ", ["results"], "+"],
+  "c6e64b2c8c63e4f8": ["Wyników: ", ["results"]],
+  "31993333c1aef477": "Pokaż więcej wyników",
+  "3e03e56b3141e088": "Pasuje więcej wyników. Zawęź wyszukiwanie, aby je zobaczyć.",
   "87cdf1594c1d940e": "Szukanie…",
   "131f2af2717d2232": "Nieprawidłowe wyrażenie regularne",
+  "5d3ba10f8a218b92": "Wyszukiwanie w opublikowanych plikach…",
   "c9da72a875e4c67b": "API schowka jest niedostępne podczas kopiowania wersji.",
   "739ae9d3715dd287": "Nie udało się skopiować wersji do schowka.",
   "159a22a3fe191ef2": "Nie udało się skopiować wersji",

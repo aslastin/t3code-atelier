@@ -593,6 +593,8 @@ export function useProjectContentSearch(
     hasQuery,
     truncated: shownData?.truncated ?? false,
     localChangesOnly: shownData?.scope === PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
+    // Atelier fork: the query as sent, after the typing pause, for a search beside this one.
+    searchedQuery: debouncedQuery,
     unreadFiles,
     resultKey: searchKey,
     invalidRegex: target.useRegex && shownData?.regexFallbackError !== undefined,

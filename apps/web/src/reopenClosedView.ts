@@ -165,6 +165,10 @@ export async function reopenClosedView(
       break;
     case "workflow-run":
       return false;
+    case "host-file":
+      panels.openHostFile(ref, surface, surface.revealLine ?? undefined);
+      if (surface.current === true) panels.showCurrentHostFile(ref, surface.id);
+      break;
     default:
       panels.open(ref, surface.kind);
   }

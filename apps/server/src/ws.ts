@@ -233,6 +233,7 @@ import {
 import { parseBase64DataUrl } from "./imageMime.ts";
 import { deletePendingAttachment, issueAttachmentUploadUrl } from "./assets/AttachmentUpload.ts";
 import * as PortScanner from "./preview/PortScanner.ts";
+import * as HostIndexSearch from "./plugins/HostIndexSearch.ts";
 import * as WorkspaceEntries from "./workspace/WorkspaceEntries.ts";
 import * as WorkspaceFolders from "./workspace/WorkspaceFolders.ts";
 import * as LayoutCommandApprovalWrites from "./workspace/LayoutCommandApprovalWrites.ts";
@@ -1738,6 +1739,7 @@ export const layerWsRpc = (
       const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
       const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
       const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
+      const hostIndexSearch = yield* HostIndexSearch.HostIndexSearch;
       const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
       const taskFolders = yield* TaskFolders.TaskFolders;
       const layoutCommandApprovalWrites =
@@ -3397,6 +3399,8 @@ export const layerWsRpc = (
                 }),
             ),
           ),
+        [WS_METHODS.projectsSearchHost]: (input) => hostIndexSearch.search(input),
+        [WS_METHODS.projectsReadHostFile]: (input) => hostIndexSearch.readFile(input),
         [WS_METHODS.projectsListEntries]: (input) =>
           workspaceEntries.list(input).pipe(
             Effect.mapError(

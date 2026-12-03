@@ -651,7 +651,7 @@ interface FileRevealState {
 
 const codeScrollPositions = createPositionMemory<number>();
 
-function useFileLineReveal(
+export function useFileLineReveal(
   relativePath: string | null,
   positionKey: string | null,
   revealLine: number | null,

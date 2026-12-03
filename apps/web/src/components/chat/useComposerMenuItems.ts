@@ -43,12 +43,14 @@ import {
   usePullRequestList,
   type EnvironmentQueryTarget,
 } from "~/state/pullRequests";
+import { useHostIndexSearch } from "~/state/hostSearch";
 import { useEnvironmentQuery } from "~/state/query";
 import { useComposerPathSearch, useDebouncedValue, useThreadSearch } from "~/state/queries";
 import {
   matchesPullRequestQuery,
   rankPullRequestMatches,
 } from "../pullRequest/pullRequestList.logic";
+import { hostEntriesBesideLocal } from "../hostSearch/hostSearch.logic";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";
 import { matchComposerModelItems } from "./composerModelMentions";
 import type { ModelEsque } from "./providerIconUtils";
@@ -58,6 +60,9 @@ import {
   slashCommandItemsForPromptPosition,
 } from "./composerSlashCommandSearch";
 
+// Atelier fork: files a host's index is asked for; the changed files above them come first.
+const COMPOSER_HOST_ENTRY_LIMIT = 30;
+const COMPOSER_HOST_ENTRY_MAX_LIMIT = 200;
 const COMPOSER_PULL_REQUEST_LIST_LIMIT = 99;
 const COMPOSER_PULL_REQUEST_RESULT_LIMIT = 12;
 const EMPTY_PULL_REQUEST_LIST_TARGETS: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>> =
@@ -153,6 +158,16 @@ export function useComposerMenuItems({
     },
     messages,
   );
+
+  // Atelier fork: the published files a host plugin's index finds, below the changed ones.
+  const hostEntries = useHostIndexSearch({
+    environmentId,
+    cwd: isPathTrigger ? gitCwd : null,
+    target: "entries",
+    query: isPathTrigger ? workspaceEntries.searchedQuery : null,
+    limit: COMPOSER_HOST_ENTRY_LIMIT,
+    maxLimit: COMPOSER_HOST_ENTRY_MAX_LIMIT,
+  });
 
   const pullRequestListTargets =
     composerTriggerKind !== "pull-request" ||
@@ -264,6 +279,43 @@ export function useComposerMenuItems({
             .slice(0, Math.max(0, entry.path.lastIndexOf("/")))
             .normalize("NFC"),
         })),
+        ...(hostEntries.source === undefined
+          ? []
+          : [
+              ...hostEntriesBesideLocal(workspaceEntries.entries, hostEntries.entries).map(
+                (entry) => ({
+                  id: `host-file:${entry.path}`,
+                  type: "host-file" as const,
+                  path: entry.path,
+                  source: hostEntries.source!,
+                  searchTarget: workspaceEntries.searchedTarget,
+                  label: basenameOfPath(entry.path).normalize("NFC"),
+                  description: entry.path
+                    .slice(0, Math.max(0, entry.path.lastIndexOf("/")))
+                    .normalize("NFC"),
+                }),
+              ),
+              // The host cut its list: the row asks for a longer one, reads as loading while
+              // that one is on its way, and says so once the menu shows its most.
+              ...(hostEntries.more === null
+                ? []
+                : [
+                    {
+                      id: "host-more",
+                      type: "host-more" as const,
+                      source: hostEntries.source,
+                      searchTarget: workspaceEntries.searchedTarget,
+                      more: hostEntries.more,
+                      label:
+                        hostEntries.more === "ask"
+                          ? gt`Show more files`
+                          : hostEntries.more === "loading"
+                            ? gt`Searching published files…`
+                            : gt`More files match. Narrow the search to see them.`,
+                      description: "",
+                    },
+                  ]),
+            ]),
       ];
     }
     if (composerTrigger.kind === "slash-command") {
@@ -443,7 +495,7 @@ export function useComposerMenuItems({
     return [];
   })();
   const isLoading =
-    (composerTriggerKind === "path" && workspaceEntries.isPending) ||
+    (composerTriggerKind === "path" && (workspaceEntries.isPending || hostEntries.isPending)) ||
     ((composerTriggerKind === "skill" || composerTriggerKind === "slash-command") &&
       workspaceSkillsScanning) ||
     (composerTriggerKind === "pull-request" &&
@@ -481,11 +533,23 @@ export function useComposerMenuItems({
 
   // Atelier fork: in a VCS plugin's repository, an empty list does not mean there is no such file.
   // A failing VCS plugin command shows too, rather than reading as no matching files.
+  const hostLabel = hostEntries.host?.label;
   const notice =
     composerTriggerKind !== "path"
       ? null
       : (workspaceEntries.error ??
-        (workspaceEntries.localChangesOnly ? gt`Only changed files are searched here.` : null));
+        (!workspaceEntries.localChangesOnly
+          ? null
+          : hostLabel !== undefined && hostEntries.failure !== null
+            ? // With the host's files still listed, it is the longer list that failed.
+              `${
+                hostEntries.source !== undefined
+                  ? gt`Changed files first, then files on ${{ host: hostLabel }}.`
+                  : gt`Only changed files are searched here.`
+              } ${gt`${{ host: hostLabel }} search failed: ${{ detail: hostEntries.failure }}`}`
+            : hostLabel !== undefined && hostEntries.source !== undefined
+              ? gt`Changed files first, then files on ${{ host: hostLabel }}.`
+              : gt`Only changed files are searched here.`));
 
-  return { items, isLoading, emptyState, notice };
+  return { items, isLoading, emptyState, notice, showMoreHostEntries: hostEntries.showMore };
 }

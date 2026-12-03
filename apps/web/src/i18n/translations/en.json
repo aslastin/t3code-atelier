@@ -11278,6 +11278,9 @@
   "da42facd035a4101": "Downloading it from the source failed.",
   "0eb20c05c6f7254f": "The attachment limit has been reached.",
   "ee0fa654072fd5eb": "The draft rejected this attachment (duplicate or attachment limit reached).",
+  "009a00b1e69add10": "Show more files",
+  "1e5dc37a5e67547a": "Searching published files…",
+  "dfb9efb4ee7a42b1": "More files match. Narrow the search to see them.",
   "9b9e4718603d7ee4": "Switch response model for this thread",
   "7622fc5f36567f48": "Ask a side question in a new side chat",
   "fc03ea4f0b8998b7": "Same as /side",
@@ -11290,7 +11293,9 @@
   "a43cf2a1a5360b1d": ["No pull request matches ", ["query"], "."],
   "44de1e00d6788061": "No pull requests found in this repository.",
   "1aa5a1aad1c91585": "File search isn't available in this folder. Type two or more letters to find threads or models.",
+  "fa10af2a4b6a7f71": ["Changed files first, then files on ", ["host"], "."],
   "194e0b3767edae58": "Only changed files are searched here.",
+  "62183573e89a9b0f": [["host"], " search failed: ", ["detail"]],
   "e0375d5e1ff83d70": "Default",
   "3dfea5720723bed0": "Could not resume thread.",
   "6d933a30db34b594": "Annotation attached to draft",
@@ -15183,6 +15188,35 @@
   "a47b852425d1385a": "Merged",
   "1b604ba15b1939c0": "Open on host",
   "90affb45e8855742": ["Open on ", ["host"]],
+  "df2f85d3803eb9ca": [
+    "Line ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " as ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " indexed it on",
+    " ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    ". The file may have changed since."
+  ],
+  "927e5024e9ea13af": "Open current version",
+  "e81aaf5a1522b202": [
+    "This file opens on ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "daaf8282db542112": "This file is large. Only its beginning is shown.",
   "3e8600bbd366d3b6": "Copy link",
   "6a3ad942ccef649c": "Could not copy the link",
   "aa33f1bf18961089": "Review requested",
@@ -15385,8 +15419,15 @@
   "339b4108a8081fc0": "No results in changed files. Only changed files are searched here.",
   "1dba319be363366f": "No results found.",
   "c1e21a2592faaa88": "Type to search across your project.",
+  "7827714f8d90cc16": ["Published on ", ["host"]],
+  "02041ea8d63decfd": [["host"], " cannot search with: ", ["options"]],
+  "079f907f073b1e8f": [["results"], "+ results"],
+  "c6e64b2c8c63e4f8": [["results"], " results"],
+  "31993333c1aef477": "Show more results",
+  "3e03e56b3141e088": "More results match. Narrow the search to see them.",
   "87cdf1594c1d940e": "Searching…",
   "131f2af2717d2232": "Invalid regular expression",
+  "5d3ba10f8a218b92": "Searching published files…",
   "c9da72a875e4c67b": "Clipboard API is unavailable while copying version.",
   "739ae9d3715dd287": "Failed to copy version to the clipboard.",
   "159a22a3fe191ef2": "Could not copy version",

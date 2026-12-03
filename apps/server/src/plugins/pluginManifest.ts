@@ -12,6 +12,7 @@ import {
 } from "@t3tools/contracts";
 import {
   CHANGE_REQUEST_URL_PLACEHOLDERS,
+  FILE_URL_PLACEHOLDERS,
   changeRequestUrlReadsBack,
   compileRemoteMatch,
   hostPluginWebUrl,
@@ -67,6 +68,9 @@ export const COMMAND_PLACEHOLDERS: Readonly<Record<ManifestCommandName, Readonly
   mergeChangeRequest: ["number", "method", "headSha"],
   listChangeRequests: ["state", "involvement", "limit", "filtersFile", "cursor", "path"],
   listLabels: ["query", "limit"],
+  searchEntries: ["requestFile"],
+  searchContents: ["requestFile"],
+  readFileAtRef: ["path", "ref"],
 };
 
 const STRATEGY_COMMANDS: Readonly<
@@ -293,6 +297,46 @@ function validateHostManifest(manifest: HostPluginManifest): ReadonlyArray<strin
     errors.push("commands.listLabels: must take {query}.");
   if (listLabels !== undefined && list === undefined)
     errors.push("commands.listLabels: needs commands.listChangeRequests.");
+  for (const command of ["searchEntries", "searchContents"] as const)
+    if (
+      manifest.commands?.[command] !== undefined &&
+      !usesPlaceholder(manifest.commands[command], "requestFile")
+    )
+      errors.push(`commands.${command}: must take {requestFile}.`);
+  const { readFileAtRef } = manifest.commands ?? {};
+  // A result has to open somewhere: in the app, or on the host's own page.
+  if (
+    (manifest.commands?.searchEntries !== undefined ||
+      manifest.commands?.searchContents !== undefined) &&
+    readFileAtRef === undefined &&
+    manifest.fileUrl === undefined
+  )
+    errors.push("commands: a search command needs commands.readFileAtRef or fileUrl.");
+  if (
+    readFileAtRef !== undefined &&
+    !(usesPlaceholder(readFileAtRef, "path") && usesPlaceholder(readFileAtRef, "ref"))
+  )
+    errors.push("commands.readFileAtRef: must take {path} and {ref}.");
+  if (manifest.fileUrl !== undefined) {
+    const used = templatePlaceholders(manifest.fileUrl);
+    for (const placeholder of used)
+      if (!FILE_URL_PLACEHOLDERS.includes(placeholder))
+        errors.push(`fileUrl: {${placeholder}} is not available here.`);
+    if (!manifest.fileUrl.startsWith("{webUrl}") || !used.includes("path") || !used.includes("ref"))
+      errors.push("fileUrl: must start with {webUrl} and contain {path} and {ref}.");
+    // A link without a line leaves the fragment out, so the line can only be named there.
+    const fragmentAt = manifest.fileUrl.indexOf("#");
+    if (
+      used.includes("line") &&
+      (fragmentAt === -1 || manifest.fileUrl.indexOf("{line}") < fragmentAt)
+    )
+      errors.push("fileUrl: {line} must come after a #.");
+    if (
+      used.includes("repository") &&
+      !remoteMatchGroupNames(manifest.remotes.match).includes("repository")
+    )
+      errors.push('fileUrl: {repository} needs a group named "repository" in remotes.match.');
+  }
   const hint = manifest.body?.authoringHint;
   if (
     hint !== undefined &&

@@ -11452,6 +11452,9 @@
   "da42facd035a4101": "Falló la descarga desde el origen.",
   "0eb20c05c6f7254f": "Se alcanzó el límite de adjuntos.",
   "ee0fa654072fd5eb": "El borrador rechazó este adjunto (duplicado o límite de adjuntos alcanzado).",
+  "009a00b1e69add10": "Mostrar más archivos",
+  "1e5dc37a5e67547a": "Buscando en los archivos publicados…",
+  "dfb9efb4ee7a42b1": "Hay más archivos coincidentes. Acota la búsqueda para verlos.",
   "9b9e4718603d7ee4": "Cambiar el modelo de respuesta de este hilo",
   "7622fc5f36567f48": "Hacer una pregunta aparte en un chat lateral nuevo",
   "fc03ea4f0b8998b7": "Igual que /side",
@@ -11464,7 +11467,9 @@
   "a43cf2a1a5360b1d": ["Ninguna pull request coincide con ", ["query"], "."],
   "44de1e00d6788061": "No se encontraron pull requests en este repositorio.",
   "1aa5a1aad1c91585": "La búsqueda de archivos no está disponible en esta carpeta. Escribe al menos dos letras para encontrar hilos o modelos.",
+  "fa10af2a4b6a7f71": ["Primero los archivos modificados, luego los archivos en ", ["host"], "."],
   "194e0b3767edae58": "Aquí solo se buscan los archivos modificados.",
+  "62183573e89a9b0f": ["La búsqueda en ", ["host"], " falló: ", ["detail"]],
   "e0375d5e1ff83d70": "Predeterminado",
   "3dfea5720723bed0": "No se pudo reanudar el hilo.",
   "6d933a30db34b594": "Anotación adjuntada al borrador",
@@ -15379,6 +15384,34 @@
   "a47b852425d1385a": "Fusionada",
   "1b604ba15b1939c0": "Abrir en el host",
   "90affb45e8855742": ["Abrir en ", ["host"]],
+  "df2f85d3803eb9ca": [
+    "Línea ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " tal como ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " la indexó en ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    ". El archivo puede haber cambiado desde entonces."
+  ],
+  "927e5024e9ea13af": "Abrir la versión actual",
+  "e81aaf5a1522b202": [
+    "Este archivo se abre en ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "daaf8282db542112": "Este archivo es grande. Solo se muestra el principio.",
   "3e8600bbd366d3b6": "Copiar enlace",
   "6a3ad942ccef649c": "No se pudo copiar el enlace",
   "aa33f1bf18961089": "Revisión solicitada",
@@ -15592,8 +15625,15 @@
   "339b4108a8081fc0": "No hay resultados en los archivos modificados. Aquí solo se buscan los archivos modificados.",
   "1dba319be363366f": "No se encontraron resultados.",
   "c1e21a2592faaa88": "Escribe para buscar en tu proyecto.",
+  "7827714f8d90cc16": ["Publicado en ", ["host"]],
+  "02041ea8d63decfd": [["host"], " no puede buscar con: ", ["options"]],
+  "079f907f073b1e8f": [["results"], "+ resultados"],
+  "c6e64b2c8c63e4f8": [["results"], " resultados"],
+  "31993333c1aef477": "Mostrar más resultados",
+  "3e03e56b3141e088": "Hay más resultados. Acota la búsqueda para verlos.",
   "87cdf1594c1d940e": "Buscando…",
   "131f2af2717d2232": "Expresión regular no válida",
+  "5d3ba10f8a218b92": "Buscando en los archivos publicados…",
   "c9da72a875e4c67b": "La API del portapapeles no está disponible al copiar la versión.",
   "739ae9d3715dd287": "No se pudo copiar la versión al portapapeles.",
   "159a22a3fe191ef2": "No se pudo copiar la versión",

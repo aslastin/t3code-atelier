@@ -11582,6 +11582,9 @@
   "da42facd035a4101": "Der Download aus der Quelle ist fehlgeschlagen.",
   "0eb20c05c6f7254f": "Das Limit für Anhänge ist erreicht.",
   "ee0fa654072fd5eb": "Der Entwurf hat diesen Anhang abgelehnt (Duplikat oder Limit für Anhänge erreicht).",
+  "009a00b1e69add10": "Mehr Dateien anzeigen",
+  "1e5dc37a5e67547a": "Veröffentlichte Dateien werden durchsucht…",
+  "dfb9efb4ee7a42b1": "Es gibt weitere passende Dateien. Grenzen Sie die Suche ein, um sie zu sehen.",
   "9b9e4718603d7ee4": "Antwortmodell für diesen Thread wechseln",
   "7622fc5f36567f48": "Eine Nebenfrage in einem neuen Nebenchat stellen",
   "fc03ea4f0b8998b7": "Wie /side",
@@ -11594,7 +11597,9 @@
   "a43cf2a1a5360b1d": ["Kein Pull Request passt zu ", ["query"], "."],
   "44de1e00d6788061": "In diesem Repository wurden keine Pull Requests gefunden.",
   "1aa5a1aad1c91585": "Die Dateisuche ist in diesem Ordner nicht verfügbar. Gib mindestens zwei Buchstaben ein, um Threads oder Modelle zu finden.",
+  "fa10af2a4b6a7f71": ["Zuerst geänderte Dateien, dann Dateien auf ", ["host"], "."],
   "194e0b3767edae58": "Hier werden nur geänderte Dateien durchsucht.",
+  "62183573e89a9b0f": ["Suche auf ", ["host"], " fehlgeschlagen: ", ["detail"]],
   "e0375d5e1ff83d70": "Standard",
   "3dfea5720723bed0": "Thread konnte nicht fortgesetzt werden.",
   "6d933a30db34b594": "Anmerkung an Entwurf angehängt",
@@ -15441,6 +15446,34 @@
   "a47b852425d1385a": "Gemergt",
   "1b604ba15b1939c0": "Auf dem Host öffnen",
   "90affb45e8855742": ["Auf ", ["host"], " öffnen"],
+  "df2f85d3803eb9ca": [
+    "Zeile ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", wie ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " sie auf ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    " indiziert hat. Die Datei kann sich seitdem geändert haben."
+  ],
+  "927e5024e9ea13af": "Aktuelle Version öffnen",
+  "e81aaf5a1522b202": [
+    "Diese Datei wird auf ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " geöffnet."
+  ],
+  "daaf8282db542112": "Diese Datei ist groß. Nur ihr Anfang wird angezeigt.",
   "3e8600bbd366d3b6": "Link kopieren",
   "6a3ad942ccef649c": "Der Link konnte nicht kopiert werden",
   "aa33f1bf18961089": "Review angefordert",
@@ -15652,8 +15685,15 @@
   "339b4108a8081fc0": "Keine Ergebnisse in geänderten Dateien. Hier werden nur geänderte Dateien durchsucht.",
   "1dba319be363366f": "Keine Ergebnisse gefunden.",
   "c1e21a2592faaa88": "Tippe, um dein Projekt zu durchsuchen.",
+  "7827714f8d90cc16": ["Veröffentlicht auf ", ["host"]],
+  "02041ea8d63decfd": [["host"], " kann nicht suchen mit: ", ["options"]],
+  "079f907f073b1e8f": [["results"], "+ Ergebnisse"],
+  "c6e64b2c8c63e4f8": [["results"], " Ergebnisse"],
+  "31993333c1aef477": "Mehr Ergebnisse anzeigen",
+  "3e03e56b3141e088": "Es gibt weitere Treffer. Grenzen Sie die Suche ein, um sie zu sehen.",
   "87cdf1594c1d940e": "Wird gesucht…",
   "131f2af2717d2232": "Ungültiger regulärer Ausdruck",
+  "5d3ba10f8a218b92": "Veröffentlichte Dateien werden durchsucht…",
   "c9da72a875e4c67b": "Die Zwischenablage-API ist beim Kopieren der Version nicht verfügbar.",
   "739ae9d3715dd287": "Die Version konnte nicht in die Zwischenablage kopiert werden.",
   "159a22a3fe191ef2": "Version konnte nicht kopiert werden",

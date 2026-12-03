@@ -161,6 +161,7 @@ import * as TaskFolderStore from "./workspace/TaskFolderStore.ts";
 import * as TopicService from "./topics/TopicService.ts";
 import * as PluginService from "./plugins/PluginService.ts";
 import { makePluginRepositoryIdentity } from "./plugins/pluginRepositoryIdentity.ts";
+import * as HostIndexSearch from "./plugins/HostIndexSearch.ts";
 import * as PluginChangeRequests from "./plugins/PluginChangeRequests.ts";
 import * as PluginRefBatches from "./plugins/PluginRefBatches.ts";
 import { HostPluginDrivers } from "./plugins/HostPluginDrivers.ts";
@@ -635,9 +636,16 @@ const layerWorkspaceEntryMutations = WorkspaceEntryMutations.layer.pipe(
   Layer.provide(layerVcsDriverRegistry),
 );
 
+// Atelier fork: published files through the index of the host plugin serving a repository.
+const layerHostIndexSearch = HostIndexSearch.layer.pipe(
+  Layer.provide(layerSourceControlProviderRegistry),
+  Layer.provide(layerVcsDriverRegistry),
+);
+
 const layerWorkspace = Layer.mergeAll(
   WorkspacePaths.layer,
   layerWorkspaceEntries,
+  layerHostIndexSearch,
   layerWorkspaceFileSystem,
   layerWorkspaceEntryMutations,
   WorkspaceFolders.layer.pipe(

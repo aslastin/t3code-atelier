@@ -11528,6 +11528,9 @@
   "da42facd035a4101": "Le téléchargement depuis la source a échoué.",
   "0eb20c05c6f7254f": "La limite de pièces jointes est atteinte.",
   "ee0fa654072fd5eb": "Le brouillon a refusé cette pièce jointe (doublon ou limite de pièces jointes atteinte).",
+  "009a00b1e69add10": "Afficher plus de fichiers",
+  "1e5dc37a5e67547a": "Recherche dans les fichiers publiés…",
+  "dfb9efb4ee7a42b1": "D’autres fichiers correspondent. Affinez la recherche pour les voir.",
   "9b9e4718603d7ee4": "Changer le modèle de réponse de ce fil",
   "7622fc5f36567f48": "Poser une question annexe dans une nouvelle discussion annexe",
   "fc03ea4f0b8998b7": "Identique à /side",
@@ -11540,7 +11543,9 @@
   "a43cf2a1a5360b1d": ["Aucune pull request ne correspond à ", ["query"], "."],
   "44de1e00d6788061": "Aucune pull request trouvée dans ce dépôt.",
   "1aa5a1aad1c91585": "La recherche de fichiers n’est pas disponible dans ce dossier. Saisissez au moins deux lettres pour trouver des fils ou des modèles.",
+  "fa10af2a4b6a7f71": ["Les fichiers modifiés d'abord, puis les fichiers sur ", ["host"], "."],
   "194e0b3767edae58": "Seuls les fichiers modifiés sont recherchés ici.",
+  "62183573e89a9b0f": ["La recherche sur ", ["host"], " a échoué : ", ["detail"]],
   "e0375d5e1ff83d70": "Par défaut",
   "3dfea5720723bed0": "Impossible de reprendre le fil.",
   "6d933a30db34b594": "Annotation jointe au brouillon",
@@ -15464,6 +15469,34 @@
   "a47b852425d1385a": "Fusionnée",
   "1b604ba15b1939c0": "Ouvrir sur l’hôte",
   "90affb45e8855742": ["Ouvrir sur ", ["host"]],
+  "df2f85d3803eb9ca": [
+    "Ligne ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " telle que ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " l'a indexée sur ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    ". Le fichier a peut-être changé depuis."
+  ],
+  "927e5024e9ea13af": "Ouvrir la version actuelle",
+  "e81aaf5a1522b202": [
+    "Ce fichier s'ouvre sur ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "daaf8282db542112": "Ce fichier est volumineux. Seul son début est affiché.",
   "3e8600bbd366d3b6": "Copier le lien",
   "6a3ad942ccef649c": "Impossible de copier le lien",
   "aa33f1bf18961089": "Revue demandée",
@@ -15676,8 +15709,15 @@
   "339b4108a8081fc0": "Aucun résultat dans les fichiers modifiés. Seuls les fichiers modifiés sont recherchés ici.",
   "1dba319be363366f": "Aucun résultat trouvé.",
   "c1e21a2592faaa88": "Tapez pour rechercher dans tout votre projet.",
+  "7827714f8d90cc16": ["Publié sur ", ["host"]],
+  "02041ea8d63decfd": [["host"], " ne peut pas chercher avec : ", ["options"]],
+  "079f907f073b1e8f": [["results"], "+ résultats"],
+  "c6e64b2c8c63e4f8": [["results"], " résultats"],
+  "31993333c1aef477": "Afficher plus de résultats",
+  "3e03e56b3141e088": "Il y a d’autres résultats. Affinez la recherche pour les voir.",
   "87cdf1594c1d940e": "Recherche…",
   "131f2af2717d2232": "Expression régulière non valide",
+  "5d3ba10f8a218b92": "Recherche dans les fichiers publiés…",
   "c9da72a875e4c67b": "L’API Presse-papiers n’est pas disponible pour copier la version.",
   "739ae9d3715dd287": "Impossible de copier la version dans le presse-papiers.",
   "159a22a3fe191ef2": "Impossible de copier la version",

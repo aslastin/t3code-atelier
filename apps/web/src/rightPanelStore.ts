@@ -18,6 +18,12 @@ import {
   linkedThreadSurface,
   type LinkedThreadSurface,
 } from "./linkedThreadSurface";
+import {
+  decodeHostFileSurface,
+  hostFileSurface,
+  type HostFileSurface,
+  type HostFileTarget,
+} from "./hostFileSurface";
 import type { ThreadPanelPresentation } from "./rightPanelLayout";
 import type { ChatFileAttachment } from "./types";
 
@@ -34,6 +40,7 @@ const RIGHT_PANEL_KINDS = [
   "thread",
   "linked-thread",
   "workflow-run",
+  "host-file",
 ] as const;
 export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
 
@@ -119,7 +126,9 @@ export type RightPanelSurface =
       environmentId: string;
       runId: string;
       title: string;
-    };
+    }
+  /** Atelier fork: a published file from a host plugin's index, read-only. */
+  | HostFileSurface;
 
 export type ThreadSurface = { id: `thread:${string}`; kind: "thread"; threadId: ThreadId };
 
@@ -201,7 +210,14 @@ interface RightPanelStoreState {
     ref: ScopedThreadRef,
     kind: Exclude<
       RightPanelKind,
-      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread" | "workflow-run"
+      | "file"
+      | "terminal"
+      | "pull-request"
+      | "issue"
+      | "thread"
+      | "linked-thread"
+      | "workflow-run"
+      | "host-file"
     >,
   ) => void;
   /** Opens a side chat or subagent of `ref`'s environment as a tab; `ref` itself has no tab. */
@@ -213,6 +229,10 @@ interface RightPanelStoreState {
   renameDevice: (ref: ScopedThreadRef, surfaceId: string, title: string) => void;
   openBrowser: (ref: ScopedThreadRef, tabId: string | null) => void;
   openFile: (ref: ScopedThreadRef, relativePath: string, line?: number) => void;
+  /** Atelier fork: a published file from a host's index; a tab already on it gets the new line. */
+  openHostFile: (ref: ScopedThreadRef, target: HostFileTarget, line?: number) => void;
+  /** Atelier fork: replaces a host file tab's indexed line with the ref's file as it is now. */
+  showCurrentHostFile: (ref: ScopedThreadRef, surfaceId: string) => void;
   /** Moves in place; "" opens the root explorer. folderTrail keeps the return path; keepSource opens beside the source. */
   navigateFolder: (
     ref: ScopedThreadRef,
@@ -293,7 +313,14 @@ interface RightPanelStoreState {
     ref: ScopedThreadRef,
     kind: Exclude<
       RightPanelKind,
-      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread" | "workflow-run"
+      | "file"
+      | "terminal"
+      | "pull-request"
+      | "issue"
+      | "thread"
+      | "linked-thread"
+      | "workflow-run"
+      | "host-file"
     >,
   ) => void;
   setThreadPanelOpen: (
@@ -332,6 +359,7 @@ const singletonSurface = (
     | "thread"
     | "linked-thread"
     | "workflow-run"
+    | "host-file"
   >,
 ): RightPanelSurface => {
   switch (kind) {
@@ -787,6 +815,10 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                     if (!(RIGHT_PANEL_KINDS as ReadonlyArray<unknown>).includes(kind)) return [];
                     if (surface.kind === "linked-thread") {
                       const decoded = decodeLinkedThreadSurface(surface);
+                      return decoded === null ? [] : [decoded];
+                    }
+                    if (surface.kind === "host-file") {
+                      const decoded = decodeHostFileSurface(surface);
                       return decoded === null ? [] : [decoded];
                     }
                     if (
@@ -1250,6 +1282,36 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
                 : [...withoutStandaloneExplorer, surface],
             };
           }),
+        ),
+      openHostFile: (ref, target, line) =>
+        set((state) =>
+          userAction(state, scopedThreadKey(ref), (current) => {
+            const fresh = hostFileSurface(target, normalizeRevealLine(line), 1);
+            const existing = current.surfaces.find(
+              (entry): entry is HostFileSurface =>
+                entry.id === fresh.id && entry.kind === "host-file",
+            );
+            const surface = { ...fresh, revealRequestId: (existing?.revealRequestId ?? 0) + 1 };
+            return {
+              ...current,
+              isOpen: true,
+              activeSurfaceId: surface.id,
+              surfaces: existing
+                ? current.surfaces.map((entry) => (entry.id === surface.id ? surface : entry))
+                : [...current.surfaces, surface],
+            };
+          }),
+        ),
+      showCurrentHostFile: (ref, surfaceId) =>
+        set((state) =>
+          userAction(state, scopedThreadKey(ref), (current) => ({
+            ...current,
+            surfaces: current.surfaces.map((surface) =>
+              surface.id === surfaceId && surface.kind === "host-file"
+                ? { ...surface, current: true, revealLine: null }
+                : surface,
+            ),
+          })),
         ),
       navigateFolder: (ref, surfaceId, relativePath, folderTrail, keepSource = false) =>
         set((state) =>

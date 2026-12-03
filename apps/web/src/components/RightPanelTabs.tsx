@@ -1,6 +1,8 @@
 import { msg, T, useGT, useMessages } from "gt-react";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { m, type MessageResolver } from "../i18n/messages";
+import { useAtomValue } from "@effect/atom-react";
+import { sourceControlClientsAtom } from "@t3tools/client-runtime/source-control-clients";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   threadRuntimeIsActive,
@@ -120,6 +122,7 @@ import { previewBridge } from "./preview/previewBridge";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { preventThumbButtonFocus, takeThumbButtonNavigation } from "./preview/thumbButtons";
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
+import { HostPluginIcon } from "./HostPluginIcon";
 import { resolvePullRequestState } from "./pullRequest/pullRequestPresentation";
 import { resolvePullRequestReferenceHost } from "./pullRequest/pullRequestDetail.logic";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
@@ -625,6 +628,7 @@ function surfaceTitle(
     case "files":
       return resolve(msg("Files"));
     case "file":
+    case "host-file":
       return surface.relativePath.slice(
         Math.max(surface.relativePath.lastIndexOf("/"), surface.relativePath.lastIndexOf("\\")) + 1,
       );
@@ -745,6 +749,8 @@ function SurfaceIcon({
       return <MessagesSquare className="size-3 shrink-0" />;
     case "workflow-run":
       return <WorkflowIcon className="size-3 shrink-0" />;
+    case "host-file":
+      return <HostFileTabIcon surface={surface} theme={theme} />;
     case "device":
       return surface.target?.platform === "ios" ? (
         <AppleIcon className="size-3 shrink-0" />
@@ -754,6 +760,26 @@ function SurfaceIcon({
         <Smartphone className="size-3 shrink-0" />
       );
   }
+}
+
+// Atelier fork: the host's own icon, so the tab is not taken for the local file of that name.
+function HostFileTabIcon(props: {
+  surface: Extract<RightPanelSurface, { kind: "host-file" }>;
+  theme: "light" | "dark";
+}) {
+  const host = useAtomValue(sourceControlClientsAtom).find(props.surface.provider);
+  return host?.iconSvg ? (
+    <span role="img" aria-label={host.label} className="inline-flex size-3 shrink-0">
+      <HostPluginIcon svg={host.iconSvg} className="size-full" />
+    </span>
+  ) : (
+    <PierreEntryIcon
+      pathValue={props.surface.relativePath}
+      kind="file"
+      theme={props.theme}
+      className="size-3"
+    />
+  );
 }
 
 const SIDE_CHAT_STATE_LABELS = {
