@@ -455,10 +455,11 @@ such as `github`, or another installed plugin's.
 | `listComments`        | `{number}`                                                            | `[{ "id", "author", "body", "createdAt", "editedAt"?, "url"?, "path"? }]`, pull request `{number}`'s published comments. Needs `findByNumber`.                                                                                            |
 
 `createChangeRequest` and `findByBranch` run in the thread's worktree, or in the project folder
-when the thread has none, and `findByNumber`, `listChecks` and `listComments` run in the project folder. All three are optional:
-without `createChangeRequest` the
-host only finds pull requests, and without `findByBranch` T3 Code does not find a branch's pull
-request: one you link is followed only through `findByNumber`. A `title` longer than 512 characters is cut. `{remoteBranch}` is the branch's name on the remote for Git, and the
+when the thread has none, and `findByNumber`, `listChecks` and `listComments` run in the project
+folder. Every command but `check` is optional: without `createChangeRequest` the host only finds
+pull requests, and without `findByBranch` T3 Code does not find a branch's pull request: one you
+link is followed only through `findByNumber`. A `title` longer than 512 characters is cut.
+`{remoteBranch}` is the branch's name on the remote for Git, and the
 branch name T3 Code knows for a VCS plugin: map it in your script if the remote names it
 differently. `findByBranch` is asked again as the thread works, so keep it quick. Its optional
 `files` is every file the pull request changes, as `{ "path", "additions", "deletions" }`: with
@@ -499,24 +500,24 @@ branch is returned as it is, even when the agent asked for a draft. Optionally, 
 already has an open pull request, `createChangeRequest` can print its `number` and `url` instead of
 failing: T3 Code then returns that one and links it to the thread.
 
-`markReady` and `mergeChangeRequest` give the thread's pull request row the **Ready** and
-**Merge** buttons built-in hosts have there, and the same actions among the quick actions shown
-while Shift is held, and to agents through `pull_request_update` and `pull_request_merge`. Both
-run in the project folder. A plugin with either command and `findByNumber` also lets agents read
-the pull request with `pull_request_read`: its state, draft, head commit and whether it is mergeable, with
-`mergeBlockedReason` in place of checks. Its description, comments and diff are not read
-through a plugin. **Ready** shows for a pull request the lookup prints with `draft:
-true`. **Merge** shows only while the lookup prints `mergeable: true`: when it prints `false`,
-the row shows `mergeBlockedReason`, a few words such as "Required checks have not started",
-instead; one longer than 200 characters is cut. `null` in `mergeBlockedReason` or `headSha` reads
-as none. Right before merging, T3 Code reads the pull request again with `findByNumber` and
-refuses to merge a draft or one no longer mergeable. A host that merges later rather than at
-once can keep printing `mergeable: false` with a reason such as "Waiting in the merge queue"
-until it has. An agent's merge names the head commit it expects, which T3 Code compares with
-`headSha`: without it, agents cannot merge on the host. Give the command `{headSha}`, the head
-that last read printed, if the host can refuse to merge another one: a commit pushed between
-that read and the merge is otherwise merged too. After either action, T3 Code reads the
-pull request again at once, so the row shows the new state.
+`markReady` and `mergeChangeRequest` give the thread's pull request row the **Ready** and **Merge**
+buttons built-in hosts have there, and the same actions among the quick actions shown while Shift is
+held, and to agents through `pull_request_update` and `pull_request_merge`. Both run in the project
+folder. A plugin with either command, `listChecks` or `listComments`, and `findByNumber` also lets
+agents read the pull request with `pull_request_read`: its state, draft, head commit and whether it
+is mergeable, its checks from `listChecks` or else `mergeBlockedReason` in their place, and its
+comments from `listComments`. Its description and diff are not read through a plugin. **Ready**
+shows for a pull request the lookup prints with `draft: true`. **Merge** shows only while the lookup
+prints `mergeable: true`: when it prints `false`, the row shows `mergeBlockedReason`, a few words
+such as "Required checks have not started", instead; one longer than 200 characters is cut. `null`
+in `mergeBlockedReason` or `headSha` reads as none. Right before merging, T3 Code reads the pull
+request again with `findByNumber` and refuses to merge a draft or one no longer mergeable. A host
+that merges later rather than at once can keep printing `mergeable: false` with a reason such as
+"Waiting in the merge queue" until it has. An agent's merge names the head commit it expects, which
+T3 Code compares with `headSha`: without it, agents cannot merge on the host. Give the command
+`{headSha}`, the head that last read printed, if the host can refuse to merge another one: a commit
+pushed between that read and the merge is otherwise merged too. After either action, T3 Code reads
+the pull request again at once, so the row shows the new state.
 
 With `findByNumber`, **Watch for changes** in the row's menu, and `watch_pull_request` for
 agents, watch a host plugin's pull request as on a built-in host, with what the plugin reports.

@@ -721,6 +721,11 @@ describe("host plugins", () => {
           ),
           "The head is now c0ffee41",
         );
+        // Reading again cannot fix that, so a watch counts it towards giving up.
+        assert.strictEqual(
+          (yield* Effect.flip(provider.getChangeRequest({ ...ref, repository: "other" }))).reason,
+          "not-found",
+        );
         for (const action of ["merge", "ready"] as const)
           assert.include(
             yield* detail(provider.runAction({ ...ref, repository: "other", action })),
@@ -1127,7 +1132,7 @@ describe("host plugins", () => {
             },
           ],
           commentsTruncated: false,
-          reviewThreadsTruncated: false,
+          reviewThreadsTruncated: true,
         });
         assert.strictEqual((yield* provider.getChangeRequest(ref)).mergeability, "conflicting");
         // An ended one's checks are not asked for.

@@ -147,7 +147,7 @@ export function makePluginPullRequestProvider(input: {
         "not-found",
       );
     // The checkout that routed the request may be another repository on the host, where the
-    // same number is another change request.
+    // same number is another change request. Reading again cannot help, so it counts as missing.
     const asked = ref.repository.trim().toLowerCase();
     const answered = sourceControlDefinitions
       .parseChangeRequestUrl(found.url)
@@ -156,6 +156,7 @@ export function makePluginPullRequestProvider(input: {
       return yield* failure(
         operation,
         `#${ref.number} in this checkout is ${answered ?? "another repository"}'s, not ${ref.repository}'s. Open the project of ${ref.repository}.`,
+        "not-found",
       );
     return { found, context };
   });
@@ -404,7 +405,7 @@ export function makePluginPullRequestProvider(input: {
           commentCount: comments.length,
           commentsTruncated: false,
           reviewThreads: [],
-          reviewThreadsTruncated: false,
+          reviewThreadsTruncated: true,
           commits: [],
         };
       },
