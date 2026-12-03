@@ -131,10 +131,11 @@ export type GitBranchPullRequest = NonNullable<VcsStatusResult["pr"]> & {
 };
 
 /**
- * Atelier fork: a host plugin's change request read by its number. The host names no branch;
- * `titled` is false when it printed no title, and `title` is a placeholder then.
+ * Atelier fork: a host plugin's change request read by its number, with `headRef` when the host
+ * printed its branch. `titled` is false when it printed no title, and `title` is a placeholder then.
  */
 export type PluginPullRequestRead = Omit<GitBranchPullRequest, "headRef"> & {
+  readonly headRef?: string;
   readonly titled: boolean;
 };
 
@@ -3962,6 +3963,9 @@ export const make = Effect.gen(function* () {
           // happened to be cut from.
           Effect.catch(() =>
             Effect.gen(function* () {
+              // A host plugin's branch is fetched now: a cached one may be behind its head.
+              if (fromHostPlugin && pullRequestSummary.headSha === undefined)
+                return yield* fetchHostPluginHead(worktreePath, pullRequest.headBranch);
               const details = yield* gitCore.statusDetails(worktreePath);
               if (
                 details.upstreamRef === null ||

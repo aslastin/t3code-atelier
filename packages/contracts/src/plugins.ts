@@ -216,6 +216,8 @@ export const HostPluginDefinitionData = Schema.Struct({
   changeRequestIconSvg: Schema.NullOr(Schema.String),
   /** What its commands let a client offer on a change request. */
   actions: Schema.optionalKey(Schema.Array(HostPluginAction)),
+  /** Whether it reads a change request by number, which checking one out needs. */
+  readsByNumber: Schema.optionalKey(Schema.Boolean),
   merge: Schema.optionalKey(
     Schema.Struct({
       methods: Schema.Array(PullRequestMergeMethod),

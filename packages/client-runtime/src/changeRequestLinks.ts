@@ -199,6 +199,20 @@ export function changeRequestOpensInBrowser(
   return host?.changeRequestsOpenInBrowser === true;
 }
 
+/** Atelier fork: whether a listed host plugin's change request can be checked out for a thread. */
+export function listedChangeRequestChecksOut(entry: {
+  readonly url: string;
+  readonly provider?: string | undefined;
+  readonly state: string;
+}): boolean {
+  const host =
+    entry.provider === undefined
+      ? sourceControlClients.findByChangeRequestUrl(entry.url)
+      : sourceControlClients.find(entry.provider);
+  // Only an open one's branch holds its code.
+  return entry.state === "open" && host?.readsChangeRequestByNumber === true;
+}
+
 /**
  * Atelier fork: whether a reference to check out names a host plugin's change request on another
  * host than the project's, which the project's host cannot read.

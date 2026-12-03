@@ -10,6 +10,7 @@ import {
   type ChangeRequest,
   type SourceControlProviderInfo,
 } from "@t3tools/contracts";
+import { UNKNOWN_BASE_BRANCH } from "@t3tools/source-control-core/shared/hostPlugin";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -287,8 +288,14 @@ const make = Effect.gen(function* () {
     // The link names the repository asked; a remote changed meanwhile may have answered.
     if (!(yield* stillServes(handle, input.cwd))) return null;
     if (found === null) return { found: null };
-    const { headRef: _unknown, ...rest } = branchPullRequestOf(found);
-    return { found: { ...rest, titled: found.titled } };
+    const { headRef, ...rest } = branchPullRequestOf(found);
+    return {
+      found: {
+        ...rest,
+        ...(headRef === UNKNOWN_BASE_BRANCH ? {} : { headRef }),
+        titled: found.titled,
+      },
+    };
   });
 
   const read: PluginChangeRequests["Service"]["read"] = Effect.fn("PluginChangeRequests.read")(

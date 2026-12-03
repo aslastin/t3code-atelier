@@ -12,6 +12,7 @@ import { memo, type RefCallback } from "react";
 
 import { AuthSourceControlWriteScope } from "@t3tools/contracts";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { listedChangeRequestChecksOut } from "@t3tools/client-runtime/change-request-links";
 import { cn } from "~/lib/utils";
 import { useProject } from "~/state/entities";
 import { useEnvironmentScope } from "~/state/session";
@@ -295,8 +296,7 @@ export const PullRequestRow = memo(PullRequestRowImpl);
 
 /**
  * Atelier fork: a host plugin's row opens in the browser, so its context menu checks the pull
- * request out into a thread, as a built-in host's panel does. Only an open one's branch holds
- * its code.
+ * request out into a thread, as a built-in host's panel does.
  */
 function PluginPullRequestRowImpl(props: Parameters<typeof PullRequestRowImpl>[0]) {
   const { entry } = props;
@@ -312,7 +312,7 @@ function PluginPullRequestRowImpl(props: Parameters<typeof PullRequestRowImpl>[0
   return (
     <PullRequestRowImpl
       {...props}
-      {...(canCheckout && project !== null && entry.state === "open"
+      {...(canCheckout && project !== null && listedChangeRequestChecksOut(entry)
         ? { onCheckout: (mode) => void startHandoff(`checkout:${mode}`, null, mode) }
         : {})}
     />

@@ -1052,11 +1052,16 @@ export const make = Effect.gen(function* () {
       return yield* refuse(`The ${label} plugin has no fetchBase command to fetch ${head} with.`);
     // A branch fetched just now is the pull request's head. One the checkout already had is
     // brought up to it with `pull`, and is on it once it is level with its server branch: local
-    // commits keep it off. Without `pull`, or when it fails, the head is not confirmed.
-    const catchUp = (cwd: string) =>
+    // commits, or a pull from another branch, keep it off. Without `pull`, or when it fails, the
+    // head is not confirmed.
+    const catchUp = (cwd: string, baseRef: string) =>
       ops.pull === undefined
         ? Effect.succeed(false)
         : ops.pull({ cwd }).pipe(
+            Effect.filterOrFail(
+              (pulled) => pulled.upstreamRef === null || pulled.upstreamRef === baseRef,
+              (pulled) => `pulled ${pulled.upstreamRef}, not ${baseRef}`,
+            ),
             Effect.andThen(() => status({ cwd })),
             Effect.map((after) => after.aheadCount === 0 && after.behindCount === 0),
             Effect.catch((cause) =>
@@ -1091,7 +1096,7 @@ export const make = Effect.gen(function* () {
             pullRequest,
             branch: head,
             worktreePath: null,
-            isOnPullRequestHead: localBranch === undefined || (yield* catchUp(input.cwd)),
+            isOnPullRequestHead: localBranch === undefined || (yield* catchUp(input.cwd, baseRef)),
           };
         }),
       );
@@ -1120,7 +1125,7 @@ export const make = Effect.gen(function* () {
     );
     if (checkedOutAt !== null) {
       // As for Git: the branch's worktree is the pull request's, brought up to its head.
-      const isOnPullRequestHead = yield* catchUp(checkedOutAt);
+      const isOnPullRequestHead = yield* catchUp(checkedOutAt, baseRef);
       const projectFolder = yield* worktreeProjectFolder(fileSystem, path, relative, checkedOutAt);
       return {
         pullRequest,
@@ -1137,7 +1142,7 @@ export const make = Effect.gen(function* () {
         : { cwd: input.cwd, refName: head, path: null },
     );
     const isOnPullRequestHead =
-      localBranch === undefined || (yield* catchUp(created.worktree.path));
+      localBranch === undefined || (yield* catchUp(created.worktree.path, baseRef));
     const worktreePath = created.worktree.projectPath ?? created.worktree.path;
     if (input.threadId !== undefined && setupScripts !== undefined)
       yield* setupScripts

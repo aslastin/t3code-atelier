@@ -244,6 +244,7 @@ export function makePluginPullRequestProvider(input: {
     kind,
     capabilities,
     hostPlugin: {
+      reads: instance.findByNumber !== null,
       lists: listChangeRequests !== null,
       appliesFilters: instance.listFilters,
       listsByPath: instance.listsByPath,

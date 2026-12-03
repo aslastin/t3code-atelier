@@ -944,6 +944,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
         let files: VcsStatusResult["workingTree"]["files"] = [];
         let localRefs: Array<{ name: string; worktreePath: string | null; current?: boolean }> = [];
         let aheadCount = 0;
+        let pulledFrom: string | null = null;
         const status = (): VcsStatusResult => ({
           isRepo: true,
           isDefaultRef: true,
@@ -1019,7 +1020,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
               pull: (input) =>
                 Effect.sync(() => {
                   calls.push(`pull ${input.cwd}`);
-                  return { status: "pulled" as const, refName: "feature/pr", upstreamRef: null };
+                  return {
+                    status: "pulled" as const,
+                    refName: "feature/pr",
+                    upstreamRef: pulledFrom,
+                  };
                 }),
             },
           }),
@@ -1114,6 +1119,22 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
         });
         assert.deepInclude(ahead, { isOnPullRequestHead: false });
         aheadCount = 0;
+        // So does a pull that followed another branch.
+        pulledFrom = "server/main";
+        const elsewhere = yield* workflow.preparePullRequestThread({
+          cwd,
+          reference: "41",
+          mode: "worktree",
+        });
+        assert.deepInclude(elsewhere, { isOnPullRequestHead: false });
+        pulledFrom = "server/feature/pr";
+        const followed = yield* workflow.preparePullRequestThread({
+          cwd,
+          reference: "41",
+          mode: "worktree",
+        });
+        assert.deepInclude(followed, { isOnPullRequestHead: true });
+        pulledFrom = null;
 
         // A plugin may mark the folder's branch current and list no worktree for the folder.
         calls.length = 0;

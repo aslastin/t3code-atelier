@@ -6617,6 +6617,19 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       expect(
         (yield* runGit(worktreeDir, ["rev-parse", "--abbrev-ref", "@{upstream}"])).stdout.trim(),
       ).toBe("origin/feature/in-worktree");
+      // Again, the branch is fetched: a remote-tracking branch kept from before is not its head.
+      yield* runGit(repoDir, ["push", "origin", "--delete", "feature/in-worktree"]);
+      yield* runGit(repoDir, [
+        "update-ref",
+        "refs/remotes/origin/feature/in-worktree",
+        heads["feature/in-worktree"] as string,
+      ]);
+      const reused = yield* preparePullRequestThread(inWorktree.manager, {
+        cwd: repoDir,
+        reference: "7",
+        mode: "worktree",
+      });
+      expect(reused).toMatchObject({ worktreePath: worktreeDir, isOnPullRequestHead: false });
 
       // Here, as `gh pr checkout` does for GitHub: tracked changes refuse it.
       const here = yield* pluginManager("feature/here");

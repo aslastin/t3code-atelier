@@ -218,6 +218,7 @@ export function definitionFromManifest(data: HostPluginDefinitionData): SourceCo
     parseChangeRequestUrl,
     changeRequestUrlFromReferenceAutolink: () => null,
     changeRequestActions: new Set(data.actions ?? []),
+    ...(data.readsByNumber === true ? { readsChangeRequestByNumber: true } : {}),
     ...(data.merge === undefined ? {} : { pluginMerge: data.merge }),
     checkoutCommand: () => null,
     authorProfileUrl: () => null,

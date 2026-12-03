@@ -288,6 +288,8 @@ export interface SourceControlDefinition {
   readonly vcs?: ReadonlyArray<string>;
   /** Atelier fork: true when the host's change requests have no view in the app. */
   readonly changeRequestsOpenInBrowser?: boolean;
+  /** Atelier fork: true when a host plugin reads a change request by number, to check it out. */
+  readonly readsChangeRequestByNumber?: boolean;
   /**
    * Atelier fork: a host plugin's merge methods, the default first, and whether the host writes
    * the merge commit from the change request's text. Absent when it cannot merge.

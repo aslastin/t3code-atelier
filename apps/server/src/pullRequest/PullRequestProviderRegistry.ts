@@ -57,7 +57,9 @@ export const make = Effect.gen(function* () {
     if (
       entry === undefined ||
       instance == null ||
-      (instance.actions.length === 0 && instance.listChangeRequests === null)
+      (instance.actions.length === 0 &&
+        instance.listChangeRequests === null &&
+        instance.findByNumber === null)
     )
       return null;
     const held = built.get(instance);

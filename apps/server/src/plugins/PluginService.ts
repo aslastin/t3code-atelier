@@ -143,6 +143,9 @@ const hostData = (entry: PluginEntry): HostPluginDefinitionData | null => {
     iconSvg: entry.iconSvg,
     changeRequestIconSvg: entry.changeRequestIconSvg,
     ...hostActionsData(manifest, entry.host !== null),
+    ...(entry.host !== null && manifest.commands?.findByNumber !== undefined
+      ? { readsByNumber: true }
+      : {}),
   };
 };
 
