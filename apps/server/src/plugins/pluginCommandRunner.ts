@@ -162,21 +162,23 @@ export const makePluginCommandRunner = Effect.fn("pluginCommandRunner.make")(fun
         allowNonZeroExit: true,
       });
       if (output.exitCode === 0) return output;
-      // The reason shown is one stderr line; the log keeps what was asked, to retry it by hand.
+      const detail = stderrReason(output.stderr) ?? "Process exited with a non-zero status.";
+      // The log keeps what was asked, to retry it by hand. Only the last stderr line is promised
+      // to be free of secrets, so earlier lines stay out.
       yield* Effect.logWarning("Plugin command failed", {
         plugin: manifest.id,
         command,
         argv: [resolved, ...rendered.argv.slice(1)],
         cwd: options.cwd,
         exitCode: output.exitCode,
-        stderr: output.stderr.slice(-2_000),
+        reason: detail,
       });
       return yield* new VcsProcessExitError({
         operation,
         command: resolved,
         cwd: options.cwd,
         exitCode: Number(output.exitCode),
-        detail: stderrReason(output.stderr) ?? "Process exited with a non-zero status.",
+        detail,
         stderrLength: output.stderr.length,
         stderrTruncated: output.stderrTruncated,
       });

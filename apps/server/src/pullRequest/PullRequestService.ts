@@ -1815,15 +1815,19 @@ export const make = Effect.gen(function* () {
       if (batch.nextCursor !== null) nextCursors[batch.key] = batch.nextCursor;
     }
     // Atelier fork: sibling folders of one repository share the change requests touching both.
+    const repositoryOf = new Map(
+      readable.map((project) => [project.cursorKey, repositoryCursorKey(project)] as const),
+    );
     const listed = new Set<string>();
     const entries = batches
-      .flatMap((batch) => batch.entries)
-      .filter((entry) => {
-        const key = `${entry.host}\n${entry.repository.toLowerCase()}\n${entry.number}`;
-        if (listed.has(key)) return false;
-        listed.add(key);
-        return true;
-      })
+      .flatMap((batch) =>
+        batch.entries.filter((entry) => {
+          const key = `${repositoryOf.get(batch.key) ?? batch.key}\n${entry.number}`;
+          if (listed.has(key)) return false;
+          listed.add(key);
+          return true;
+        }),
+      )
       .toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt));
     // Hover cards on listed rows read from here. A pinned account or a mid-read refresh is another
     // scope; half the cache stays free for previews read directly.

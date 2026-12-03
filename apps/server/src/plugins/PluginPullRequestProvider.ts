@@ -347,11 +347,13 @@ export function makePluginPullRequestProvider(input: {
                 cwd: request.cwd,
                 context,
                 query: request.query ?? "",
-                limit: LABEL_SEARCH_LIMIT,
+                limit: LABEL_SEARCH_LIMIT + 1,
               }).pipe(Effect.mapError(fromPlugin("listRepositoryLabels")));
               return {
-                items: labels.map((found) => ({ name: found.name, color: found.color ?? null })),
-                truncated: labels.length >= LABEL_SEARCH_LIMIT,
+                items: labels
+                  .slice(0, LABEL_SEARCH_LIMIT)
+                  .map((found) => ({ name: found.name, color: found.color ?? null })),
+                truncated: labels.length > LABEL_SEARCH_LIMIT,
               };
             },
           ),

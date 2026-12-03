@@ -5174,6 +5174,10 @@ it.effect("keeps Azure continuation cursors separate for repositories with the s
     });
     const first = yield* service.list({ state: "open" });
     assert.lengthOf(Object.keys(first.nextCursors), 2);
+    assert.deepStrictEqual(first.entries.map((entry) => entry.projectId).toSorted(), [
+      "org-a",
+      "org-b",
+    ]);
     const key = Object.keys(first.nextCursors).find((key) => key.includes("org-b"))!;
     seen.length = 0;
     yield* service.list({ state: "open", cursors: { [key]: first.nextCursors[key]! } });
