@@ -7,7 +7,7 @@ import type {
 } from "@t3tools/contracts";
 import { useEffect, useId, useState } from "react";
 
-import { hostEntriesQuery, hostNextLimit } from "~/components/hostSearch/hostSearch.logic";
+import { hostEntriesQuery, hostListView } from "~/components/hostSearch/hostSearch.logic";
 import { randomUUID } from "~/lib/utils";
 
 import { projectHostSearch } from "./projects";
@@ -96,7 +96,9 @@ export function useHostIndexSearch(target: HostIndexSearchTarget) {
       : null,
   );
   const { refresh } = result;
-  const replaced = asked && !result.isPending && result.data?.status === "superseded";
+  // A failed refresh keeps the answer before it, which then says nothing: it is not asked again.
+  const replaced =
+    asked && !result.isPending && result.error === null && result.data?.status === "superseded";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the server dropped this query for a newer one of the field that is shown no more, so it is asked again
   useEffect(() => {
     if (replaced) refresh();
@@ -104,6 +106,9 @@ export function useHostIndexSearch(target: HostIndexSearchTarget) {
   const answer = asked ? result.data : null;
   if (answer?.status === "none" && folder !== null && unservedFolder !== folder)
     setUnservedFolder(folder);
+  // Held for one search only: the next one opened asks again, as after a plugin was fixed or a
+  // repository's remotes could be read again.
+  else if (query === null && unservedFolder !== null) setUnservedFolder(null);
   // An answer a newer query replaced on the server says nothing about this one.
   const settled = answer !== null && answer.status !== "superseded" ? answer : null;
   if (
@@ -112,57 +117,54 @@ export function useHostIndexSearch(target: HostIndexSearchTarget) {
     (held?.search !== search || held.answer !== settled)
   )
     setHeld({ search, answer: settled });
-  const waiting = asked && settled === null && result.error === null;
-  // The list of the same search at its last length stays on screen until the longer one arrives.
-  const kept = waiting && held?.search === search ? held.answer : null;
-  const shown = settled ?? kept;
-  const list = shown?.status === "ok" ? shown : null;
-  const count =
-    list === null ? 0 : target.target === "entries" ? list.entries.length : list.matches.length;
-  const nextLimit =
-    list === null || kept !== null
-      ? null
-      : hostNextLimit(
-          limit,
-          target.maxLimit,
-          { count, truncated: list.truncated },
-          growth?.from ?? null,
-        );
-  const host = shown?.provider === undefined ? undefined : clients.find(shown.provider);
+  // Asked again, as a failed longer list is: what the last attempt said waits for this one.
+  const refetching = asked && result.isPending;
+  const failure = refetching
+    ? null
+    : settled?.status === "failed"
+      ? (settled.detail ?? "")
+      : asked
+        ? result.error
+        : null;
+  const waiting =
+    asked && (refetching ? settled?.status !== "ok" : settled === null && result.error === null);
+  const { list, more, next } = hostListView({
+    current: settled?.status === "ok" ? settled : null,
+    before: held !== null && held.search === search ? held.answer : null,
+    waiting,
+    failed: failure !== null,
+    grewFrom: growth?.from ?? null,
+    limit,
+    maxLimit: target.maxLimit,
+    count: (shown) => (target.target === "entries" ? shown.entries.length : shown.matches.length),
+  });
+  const answered = settled ?? list;
+  const host = answered?.provider === undefined ? undefined : clients.find(answered.provider);
   return {
     /** The host that answered, for its name and icon; none while no host serves the folder. */
-    host: shown !== null && shown.status !== "none" ? host : undefined,
+    host: answered !== null && answered.status !== "none" ? host : undefined,
     source: list?.source,
     entries: list?.entries ?? NO_ENTRIES,
     matches: list?.matches ?? NO_MATCHES,
     truncated: list?.truncated === true,
-    /**
-     * What is past the list's end: a longer list to ask for, one on its way, or results the view
-     * will not show. Null for a whole list.
-     */
-    more:
-      list === null
-        ? null
-        : kept !== null
-          ? ("loading" as const)
-          : nextLimit !== null
-            ? ("ask" as const)
-            : list.truncated
-              ? ("cut" as const)
-              : null,
+    /** Past the list's end: more to ask for, more on its way, or results the view will not show. */
+    more,
     showMore: () => {
-      if (search !== null && nextLimit !== null)
-        setGrown({ search, limit: nextLimit, from: count });
+      if (next === "retry") refresh();
+      else if (search !== null && next !== null && list !== null)
+        setGrown({
+          search,
+          limit: next,
+          from: target.target === "entries" ? list.entries.length : list.matches.length,
+        });
     },
-    /** Why the host has no results, to show beside its name; local results stand either way. */
-    failure:
-      settled?.status === "failed"
-        ? (settled.detail ?? "")
-        : asked && !result.isPending
-          ? result.error
-          : null,
+    /**
+     * Why the host has no results, or no longer list, to show beside its name; local results
+     * stand either way.
+     */
+    failure,
     unsupported: settled?.status === "unsupported" ? (settled.unsupported ?? []) : null,
     /** Asked, not answered yet, and with no list of this search to show meanwhile. */
-    isPending: waiting && kept === null,
+    isPending: waiting && list === null,
   };
 }

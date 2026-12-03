@@ -11,7 +11,8 @@ import * as Semaphore from "effect/Semaphore";
 /** A field's place in line, taken the moment its request arrives. */
 export interface HostRequestTicket {
   readonly field: string;
-  readonly id: number;
+  /** Done once the field asks again: this request then stops waiting, wherever it stands. */
+  readonly replaced: Deferred.Deferred<void>;
 }
 
 export interface HostRequest<A, E> {
@@ -40,30 +41,34 @@ export const makeHostRequestQueue = Effect.fn("hostRequestQueue.make")(function*
   readonly pauseMs: number;
 }) {
   const scope = yield* Effect.scope;
-  const latestByField = new Map<string, number>();
+  const latestByField = new Map<string, HostRequestTicket>();
   const hosts = new Map<string, { readonly gate: Semaphore.Semaphore; nextStartAt: number }>();
   const running = new Map<string, Deferred.Deferred<unknown, unknown>>();
-  let tickets = 0;
 
   /**
    * Marks a field's request as its newest. Taken before anything is awaited for the request, so
    * the order is the order requests arrived in, whatever each then waits for.
    */
   const enter = (field: string): HostRequestTicket => {
-    const ticket = { field, id: ++tickets };
-    latestByField.set(field, ticket.id);
+    const previous = latestByField.get(field);
+    if (previous !== undefined) Deferred.doneUnsafe(previous.replaced, Effect.void);
+    const ticket = { field, replaced: Deferred.makeUnsafe<void>() };
+    latestByField.set(field, ticket);
     return ticket;
   };
   /** Ends a request: the field's newest takes its record along. */
   const leave = (ticket: HostRequestTicket) => {
-    if (latestByField.get(ticket.field) === ticket.id) latestByField.delete(ticket.field);
+    if (latestByField.get(ticket.field) === ticket) latestByField.delete(ticket.field);
   };
 
   const submit = <A, E>(request: HostRequest<A, E>): Effect.Effect<HostRequestOutcome<A>, E> =>
     Effect.suspend(() => {
       const { ticket } = request;
-      const current = () => ticket === undefined || latestByField.get(ticket.field) === ticket.id;
+      const current = () => ticket === undefined || latestByField.get(ticket.field) === ticket;
       const shared = () => running.get(request.key) as Deferred.Deferred<A, E> | undefined;
+      // The call running for the same request as this one arrives answers it too, even one
+      // that ends before this request's typing pause does.
+      const arrivedDuring = shared();
       let host = hosts.get(request.host);
       if (host === undefined) {
         host = { gate: Semaphore.makeUnsafe(1), nextStartAt: 0 };
@@ -102,19 +107,23 @@ export const makeHostRequestQueue = Effect.fn("hostRequestQueue.make")(function*
           return done;
         }),
       );
-      return Effect.gen(function* () {
+      const answer: Effect.Effect<HostRequestOutcome<A>, E> = Effect.gen(function* () {
         if (ticket !== undefined) {
           yield* Effect.sleep(options.pauseMs);
           if (!current()) return SUPERSEDED;
         }
         // A call already running for the same request is joined without waiting for a start.
-        const call = shared() ?? (yield* start);
+        const call = shared() ?? arrivedDuring ?? (yield* start);
         if (call === undefined) return SUPERSEDED;
         const exit = yield* Effect.exit(Deferred.await(call));
         // Replaced while the host ran it: neither its answer nor its failure is the field's.
         if (!current()) return SUPERSEDED;
         return { _tag: "Done" as const, value: yield* exit };
       });
+      // A replaced request answers at once, instead of standing in line until its turn.
+      return ticket === undefined
+        ? answer
+        : Effect.raceFirst(answer, Deferred.await(ticket.replaced).pipe(Effect.as(SUPERSEDED)));
     });
 
   return { enter, leave, submit };

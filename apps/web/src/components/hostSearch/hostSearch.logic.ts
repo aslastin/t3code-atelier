@@ -22,7 +22,7 @@ export function hostEntriesQuery(query: string | null): string | null {
  * whole, it is as long as the view shows, or a longer one asked for came back no longer, as from
  * a host with a limit of its own.
  */
-export function hostNextLimit(
+function hostNextLimit(
   asked: number,
   most: number,
   answer: { readonly count: number; readonly truncated: boolean },
@@ -31,6 +31,49 @@ export function hostNextLimit(
   if (!answer.truncated || asked >= most) return null;
   if (grewFrom !== null && answer.count <= grewFrom) return null;
   return Math.min(asked * 3, most);
+}
+
+/**
+ * What a view shows of a host's list as longer ones are asked for. The list of the same search
+ * stays while a longer one is on its way, and when that one fails, to be asked for again.
+ */
+export function hostListView<List extends { readonly truncated: boolean }>(input: {
+  /** The answer to the request as it is now, when it is a list. */
+  readonly current: List | null;
+  /** The last list this same search got, at whatever length. */
+  readonly before: List | null;
+  readonly waiting: boolean;
+  readonly failed: boolean;
+  /** The length the list had when a longer one was asked for; null at the first length. */
+  readonly grewFrom: number | null;
+  readonly limit: number;
+  readonly maxLimit: number;
+  readonly count: (list: List) => number;
+}): {
+  readonly list: List | null;
+  /** Past the list's end: more to ask for, more on its way, or results the view will not show. */
+  readonly more: "ask" | "loading" | "cut" | null;
+  /** What asking for more does: the next length, or the failed request once more. */
+  readonly next: number | "retry" | null;
+} {
+  if (input.current !== null) {
+    const next = hostNextLimit(
+      input.limit,
+      input.maxLimit,
+      { count: input.count(input.current), truncated: input.current.truncated },
+      input.grewFrom,
+    );
+    return {
+      list: input.current,
+      more: next !== null ? "ask" : input.current.truncated ? "cut" : null,
+      next,
+    };
+  }
+  if (input.before !== null && input.waiting)
+    return { list: input.before, more: "loading", next: null };
+  if (input.before !== null && input.failed && input.grewFrom !== null)
+    return { list: input.before, more: "ask", next: "retry" };
+  return { list: null, more: null, next: null };
 }
 
 /** The host's files a local suggestion does not already name: one path, one suggestion. */

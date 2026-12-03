@@ -2056,10 +2056,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       return;
     }
     if (item.type === "host-more") {
-      if (item.more !== "ask") return;
-      // Atelier fork: the highlight moves to the last file shown, so the longer list reads on
-      // from there instead of jumping to its new end.
-      const lastFile = triggerMenuItems.findLast((shown) => shown.type === "host-file");
+      // Atelier fork: only for the text the list answers, as a file is chosen.
+      if (
+        item.more !== "ask" ||
+        !isPathSuggestionCurrent(item.searchTarget, trigger, environmentId, gitCwd)
+      )
+        return;
+      // The highlight moves to the last file shown, the host's or a local one, so the longer
+      // list reads on from there instead of jumping to its new end.
+      const lastFile = triggerMenuItems.findLast(
+        (shown) => shown.type === "host-file" || shown.type === "path",
+      );
       if (lastFile) setComposerHighlightedItemId(lastFile.id);
       showMoreHostEntries();
       return;

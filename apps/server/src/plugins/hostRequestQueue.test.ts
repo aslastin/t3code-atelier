@@ -117,6 +117,31 @@ describe("host request queue", () => {
     }),
   );
 
+  it.effect("answers a replaced query at once, however long the line for the host is", () =>
+    Effect.gen(function* () {
+      const { started, search } = yield* setup;
+      yield* Effect.forkChild(search(undefined, "read"));
+      yield* TestClock.adjust(0);
+      // The host's next start is a second away; each query typed meanwhile replaces the last.
+      const typed = [];
+      for (const query of ["a", "ab", "abc"]) {
+        typed.push(yield* Effect.forkChild(search("a:mention", query)));
+        yield* TestClock.adjust(120);
+      }
+      assert.deepStrictEqual(
+        typed.map((fiber) => fiber.pollUnsafe()?._tag),
+        ["Success", "Success", undefined],
+      );
+      assert.strictEqual((yield* Fiber.join(typed[0]!))._tag, "Superseded");
+      yield* TestClock.adjust(1_000);
+      assert.deepStrictEqual(yield* Fiber.join(typed[2]!), { _tag: "Done", value: "abc" });
+      assert.deepStrictEqual(
+        started.map((call) => call.query),
+        ["read", "abc"],
+      );
+    }),
+  );
+
   it.effect("keeps the order requests arrived in, whatever each waited for before the line", () =>
     Effect.gen(function* () {
       const queue = yield* makeHostRequestQueue({ pauseMs: PAUSE_MS });
@@ -174,10 +199,15 @@ describe("host request queue", () => {
       );
       const late = yield* Effect.forkChild(ask(undefined));
       yield* TestClock.adjust(500);
+      // A field asking while the call runs gets its answer, though the call ends within the
+      // field's typing pause.
+      const typing = yield* Effect.forkChild(ask("c:text"));
+      yield* TestClock.adjust(1);
       yield* Deferred.succeed(answer, "text");
       assert.deepStrictEqual(yield* Fiber.join(late), { _tag: "Done", value: "text" });
       yield* TestClock.adjust(500);
       yield* Fiber.join(other);
+      assert.deepStrictEqual(yield* Fiber.join(typing), { _tag: "Done", value: "text" });
       const outcomes = yield* Effect.forEach(fibers, Fiber.join);
       assert.strictEqual(calls, 1);
       assert.deepStrictEqual(

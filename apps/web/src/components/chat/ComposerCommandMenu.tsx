@@ -75,6 +75,7 @@ export type ComposerCommandItem =
       id: string;
       type: "host-more";
       source: ProjectHostSearchSource;
+      searchTarget: ComposerPathSearchTarget;
       more: "ask" | "loading" | "cut";
       label: string;
       description: string;

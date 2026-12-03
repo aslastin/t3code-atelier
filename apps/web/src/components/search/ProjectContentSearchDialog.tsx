@@ -19,7 +19,7 @@ import { CommandPaletteContent } from "../CommandPaletteContent";
 import { ScrollArea } from "../ui/scroll-area";
 import { Toggle } from "../ui/toggle";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { appendNewMatches } from "./ProjectContentSearchDialog.logic";
+import { appendNewMatches, selectionAfterLocalRows } from "./ProjectContentSearchDialog.logic";
 import { HighlightedSearchLine } from "./HighlightedSearchLine";
 
 interface ProjectContentSearchDialogProps {
@@ -142,6 +142,18 @@ function OpenContentSearchDialog(props: {
     messages,
   );
   const canOpenMatches = search.canReadFiles && !search.isPending && search.error === null;
+  // Atelier fork: published lines from the host's index, below the changed files' own.
+  const hosted = useHostIndexSearch({
+    environmentId: target.environmentId,
+    cwd: target.cwd,
+    target: "contents",
+    query: search.hasQuery ? search.searchedQuery : null,
+    limit: HOST_MATCH_LIMIT,
+    maxLimit: HOST_MATCH_MAX_LIMIT,
+    caseSensitive,
+    wholeWord,
+    useRegex,
+  });
   const [shown, setShown] = useState({
     key: search.resultKey,
     from: search.matches,
@@ -156,30 +168,23 @@ function OpenContentSearchDialog(props: {
       shown.unreadFiles > 0 &&
       search.hasQuery &&
       search.canReadFiles;
+    const next = continued ? appendNewMatches(shown.matches, search.matches) : search.matches;
     setShown({
       key: search.resultKey,
       from: search.matches,
       unreadFiles: search.unreadFiles,
-      matches: continued ? appendNewMatches(shown.matches, search.matches) : search.matches,
+      matches: next,
     });
-    if (!continued) {
-      setSelectedIndex(0);
-      setVisibleCount(VISIBLE_MATCH_WINDOW);
-    }
+    const selection = selectionAfterLocalRows(selectedIndex, {
+      before: shown.matches.length,
+      after: next.length,
+      published: hosted.matches.length + (hosted.more === null ? 0 : 1),
+      replaced: !continued,
+    });
+    if (selection !== selectedIndex) setSelectedIndex(selection);
+    if (!continued) setVisibleCount(VISIBLE_MATCH_WINDOW);
   }
   const matches = shown.matches;
-  // Atelier fork: published lines from the host's index, below the changed files' own.
-  const hosted = useHostIndexSearch({
-    environmentId: target.environmentId,
-    cwd: target.cwd,
-    target: "contents",
-    query: search.hasQuery ? search.searchedQuery : null,
-    limit: HOST_MATCH_LIMIT,
-    maxLimit: HOST_MATCH_MAX_LIMIT,
-    caseSensitive,
-    wholeWord,
-    useRegex,
-  });
   // While a typing pause is pending, the published rows still answer the previous text.
   const hostRowsCurrent = query === search.searchedQuery && !hosted.isPending;
   const openHostFile = useHostFileOpener();
@@ -305,7 +310,10 @@ function OpenContentSearchDialog(props: {
             active={caseSensitive}
             disabled={!search.canReadFiles}
             label={gt("Match case")}
-            onClick={() => setCaseSensitive((current) => !current)}
+            onClick={() => {
+              setCaseSensitive((current) => !current);
+              setSelectedIndex(0);
+            }}
           >
             {/* oxlint-disable-next-line t3code/no-untranslated-copy -- match-case glyph; the label carries the meaning */}
             {"Aa"}
@@ -314,7 +322,10 @@ function OpenContentSearchDialog(props: {
             active={wholeWord}
             disabled={!search.canReadFiles}
             label={gt("Match whole word")}
-            onClick={() => setWholeWord((current) => !current)}
+            onClick={() => {
+              setWholeWord((current) => !current);
+              setSelectedIndex(0);
+            }}
           >
             <span className="underline decoration-2 underline-offset-2">ab</span>
           </SearchOptionButton>
@@ -322,7 +333,10 @@ function OpenContentSearchDialog(props: {
             active={useRegex}
             disabled={!search.canReadFiles}
             label={gt("Use regular expression")}
-            onClick={() => setUseRegex((current) => !current)}
+            onClick={() => {
+              setUseRegex((current) => !current);
+              setSelectedIndex(0);
+            }}
           >
             .*
           </SearchOptionButton>
@@ -347,7 +361,10 @@ function OpenContentSearchDialog(props: {
         },
       }}
       mode="none"
-      onValueChange={setQuery}
+      onValueChange={(value) => {
+        setQuery(value);
+        setSelectedIndex(0);
+      }}
       panelSize="fill"
       testId="project-content-search"
       value={query}

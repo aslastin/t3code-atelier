@@ -293,6 +293,7 @@ export function useComposerMenuItems({
                       id: "host-more",
                       type: "host-more" as const,
                       source: hostEntries.source,
+                      searchTarget: workspaceEntries.searchedTarget,
                       more: hostEntries.more,
                       label:
                         hostEntries.more === "ask"
@@ -530,13 +531,18 @@ export function useComposerMenuItems({
       : (workspaceEntries.error ??
         (!workspaceEntries.localChangesOnly
           ? null
-          : hostLabel !== undefined && hostEntries.source !== undefined
-            ? gt("Changed files first, then files on {host}.", { host: hostLabel })
-            : hostLabel !== undefined && hostEntries.failure !== null
-              ? `${gt("Only changed files are searched here.")} ${gt(
-                  "{host} search failed: {detail}",
-                  { host: hostLabel, detail: hostEntries.failure },
-                )}`
+          : hostLabel !== undefined && hostEntries.failure !== null
+            ? // With the host's files still listed, it is the longer list that failed.
+              `${
+                hostEntries.source !== undefined
+                  ? gt("Changed files first, then files on {host}.", { host: hostLabel })
+                  : gt("Only changed files are searched here.")
+              } ${gt("{host} search failed: {detail}", {
+                host: hostLabel,
+                detail: hostEntries.failure,
+              })}`
+            : hostLabel !== undefined && hostEntries.source !== undefined
+              ? gt("Changed files first, then files on {host}.", { host: hostLabel })
               : gt("Only changed files are searched here.")));
 
   return { items, isLoading, emptyState, notice, showMoreHostEntries: hostEntries.showMore };

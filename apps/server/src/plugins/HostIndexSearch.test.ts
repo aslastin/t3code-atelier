@@ -285,6 +285,19 @@ describe("host index search", () => {
           .readFile({ cwd: project, relativePath: "session/refresh.ts", ref: "--output=x" })
           .pipe(Effect.flip);
         assert.strictEqual(option.message, "The file or the revision cannot be named to the host.");
+        // The path is checked as the command gets it, from the repository root.
+        NodeFS.mkdirSync(`${repository}/-draft`);
+        const dashed = yield* index
+          .readFile({ cwd: `${repository}/-draft`, relativePath: "README.md", ref: "r41" })
+          .pipe(Effect.flip);
+        assert.strictEqual(dashed.message, "The file or the revision cannot be named to the host.");
+        const inFolder = yield* index
+          .readFile({ cwd: project, relativePath: "-notes.md", ref: "r41" })
+          .pipe(Effect.flip);
+        assert.notStrictEqual(
+          inFolder.message,
+          "The file or the revision cannot be named to the host.",
+        );
         const gone = yield* index
           .readFile({ cwd: project, relativePath: "session/refresh.ts", ref: "r40" })
           .pipe(Effect.flip);

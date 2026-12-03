@@ -5,7 +5,7 @@ import {
   hostEntriesBesideLocal,
   hostEntriesQuery,
   hostFileOpening,
-  hostNextLimit,
+  hostListView,
 } from "./hostSearch.logic";
 
 const source = (fields: Partial<ProjectHostSearchSource> = {}): ProjectHostSearchSource => ({
@@ -47,15 +47,68 @@ describe("host search beside local search", () => {
   });
 
   it("asks for a longer list only while the host has more to give", () => {
-    const cut = (count: number) => ({ count, truncated: true });
-    expect(hostNextLimit(30, 200, cut(30), null)).toBe(90);
-    expect(hostNextLimit(90, 200, cut(90), 30)).toBe(200);
-    expect(hostNextLimit(200, 200, cut(200), 90)).toBeNull();
-    expect(hostNextLimit(30, 200, { count: 12, truncated: false }, null)).toBeNull();
+    const list = (count: number, truncated = true) => ({ count, truncated });
+    const view = (
+      limit: number,
+      current: ReturnType<typeof list> | null,
+      rest: Partial<Parameters<typeof hostListView<ReturnType<typeof list>>>[0]> = {},
+    ) =>
+      hostListView({
+        current,
+        before: null,
+        waiting: false,
+        failed: false,
+        grewFrom: null,
+        limit,
+        maxLimit: 200,
+        count: (shown) => shown.count,
+        ...rest,
+      });
+    expect(view(30, list(30))).toMatchObject({ more: "ask", next: 90 });
+    expect(view(90, list(90), { grewFrom: 30 })).toMatchObject({ more: "ask", next: 200 });
+    expect(view(200, list(200), { grewFrom: 90 })).toMatchObject({ more: "cut", next: null });
+    expect(view(30, list(12, false))).toMatchObject({ more: null, next: null });
     // A filter after the host's own limit leaves fewer than asked, and a longer list has more.
-    expect(hostNextLimit(100, 500, cut(40), null)).toBe(300);
+    expect(view(100, list(40), { maxLimit: 500 })).toMatchObject({ more: "ask", next: 300 });
     // A host with a lower limit of its own: the longer list came back the same.
-    expect(hostNextLimit(90, 200, cut(50), 50)).toBeNull();
+    expect(view(90, list(50), { grewFrom: 50 })).toMatchObject({ more: "cut", next: null });
+  });
+
+  it("keeps the list on screen while a longer one loads, and when it fails", () => {
+    const before = { count: 30, truncated: true };
+    const view = (rest: { waiting: boolean; failed: boolean; grewFrom: number | null }) =>
+      hostListView({
+        current: null,
+        before,
+        limit: 90,
+        maxLimit: 200,
+        count: (shown) => shown.count,
+        ...rest,
+      });
+    expect(view({ waiting: true, failed: false, grewFrom: 30 })).toEqual({
+      list: before,
+      more: "loading",
+      next: null,
+    });
+    // The longer list failed: the files stay, and asking again sends the same request.
+    expect(view({ waiting: false, failed: true, grewFrom: 30 })).toEqual({
+      list: before,
+      more: "ask",
+      next: "retry",
+    });
+    // A first request that failed has no list of this search to fall back on.
+    expect(
+      hostListView({
+        current: null,
+        before: null,
+        waiting: false,
+        failed: true,
+        grewFrom: null,
+        limit: 30,
+        maxLimit: 200,
+        count: (shown: typeof before) => shown.count,
+      }),
+    ).toEqual({ list: null, more: null, next: null });
   });
 
   it("opens a hit at the indexed revision, and never reads for a line that may have moved", () => {
