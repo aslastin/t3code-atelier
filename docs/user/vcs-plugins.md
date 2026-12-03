@@ -371,7 +371,7 @@ of them inside T3 Code yet.
     ],
   },
   "merge": { "methods": ["squash", "merge"], "messageFromBody": true },
-  "list": { "filters": ["draft", "author"], "search": true },
+  "list": { "filters": ["draft", "author"], "search": true, "reports": ["review"] },
 }
 ```
 
@@ -531,10 +531,9 @@ Each row is `{ "number", "url", "title", "state", "author": { "login", "name"?, 
 color; `reviewRequested` says a review is requested from the account. A field left out leaves
 its column empty. Name the ones the rows print in `list.reports` (`review`, `checks`): T3 Code
 takes the others as unknown, so a filter on them leaves the rows out, and hides it when no host
-says it. A row listed under
-`reviewing` counts as waiting for the account's review, and one listed under a `draft: only`
-the command applies counts as a draft. Without
-`avatarUrl` the row shows the login's first letter. Authors to filter by come from the rows
+says it. A row listed under `reviewing` counts as waiting for the account's review, and one
+listed under a `draft: only` the command applies counts as a draft. Without `avatarUrl` the row
+shows the login's first letter. Authors to filter by come from the rows
 listed, and labels too unless `listLabels` finds them on the host. A failed list shows the
 command's last stderr line beside the project, and the server log keeps its arguments.
 

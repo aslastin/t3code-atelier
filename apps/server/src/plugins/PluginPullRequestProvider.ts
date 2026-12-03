@@ -26,8 +26,9 @@ import type {
   ListedChangeRequest,
 } from "./ManifestSourceControlDriver.ts";
 
-// As `PullRequestService.isHeadSha`: an abbreviated head of seven or more hex digits matches.
 const LABEL_SEARCH_LIMIT = 100;
+
+// As `PullRequestService.isHeadSha`: an abbreviated head of seven or more hex digits matches.
 
 const sameHead = (head: string | undefined, expected: string) => {
   if (head === undefined) return false;

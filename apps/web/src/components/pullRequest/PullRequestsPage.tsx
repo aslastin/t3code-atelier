@@ -673,6 +673,15 @@ export function PullRequestsPage() {
   );
   const canContinue = !showingCarried && Object.keys(nextCursors).length > 0;
   const loadMore = () => {
+    // A failed later page hands back the cursors it was asked with; the same question is cached.
+    if (
+      canContinue &&
+      regrown.length === 0 &&
+      JSON.stringify(nextCursors) === JSON.stringify(sentCursors)
+    ) {
+      listQuery.refresh();
+      return;
+    }
     if (canContinue) {
       setPage({
         key: filterKey,

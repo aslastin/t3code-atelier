@@ -173,10 +173,6 @@ export function projectCommitUrl(
   );
 }
 
-/**
- * Atelier fork: whether a change request named by a link, or one on the host of that kind, has
- * no view in the app: a host plugin's. Such a one opens in the browser and cannot be checked out.
- */
 /** Atelier fork: whether a listed change request of that provider kind opens in the browser. */
 export function listedChangeRequestOpensInBrowser(entry: {
   readonly url: string;
@@ -189,6 +185,10 @@ export function listedChangeRequestOpensInBrowser(entry: {
     : host.changeRequestsOpenInBrowser === true;
 }
 
+/**
+ * Atelier fork: whether a change request named by a link, or one on the host of that kind, has
+ * no view in the app: a host plugin's. Such a one opens in the browser and cannot be checked out.
+ */
 export function changeRequestOpensInBrowser(
   reference: string,
   hostKind?: string | null | undefined,
