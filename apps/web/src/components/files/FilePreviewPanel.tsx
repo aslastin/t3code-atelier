@@ -607,7 +607,7 @@ interface FileRevealState {
   restoreFrameId: number | null;
 }
 
-function useFileLineReveal(
+export function useFileLineReveal(
   relativePath: string | null,
   revealLine: number | null,
   revealRequestId: number,

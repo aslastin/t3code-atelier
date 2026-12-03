@@ -624,6 +624,23 @@ const printed = ({ number, url, state, title, base, files, updatedAt, mergedAt, 
 const byNumber = (changes, number) =>
   Object.values(changes).find((change) => change.number === Number(number));
 fs.appendFileSync(path.join(dir, "calls.log"), JSON.stringify([command, ...args]) + "\n");
+// What Perch has indexed of a Kite repository: .kite/published when a test wrote one, else the
+// committed files, at the revision .kite/published-revision names, when it names one.
+const index = (start) => {
+  let top = path.resolve(start);
+  while (!fs.existsSync(path.join(top, ".kite", "HEAD")) && path.dirname(top) !== top) top = path.dirname(top);
+  const kite = path.join(top, ".kite");
+  const revisionFile = path.join(kite, "published-revision");
+  return {
+    root: fs.existsSync(path.join(kite, "published")) ? path.join(kite, "published") : path.join(kite, "base"),
+    revision: fs.existsSync(revisionFile) ? fs.readFileSync(revisionFile, "utf8").trim() : undefined,
+  };
+};
+const published = (folder, prefix = "") =>
+  fs.readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+    const file = prefix + entry.name;
+    return entry.isDirectory() ? published(path.join(folder, entry.name), file + "/") : [file];
+  });
 
 switch (command) {
   case "check":
@@ -760,6 +777,65 @@ switch (command) {
     out({ labels: [...names.values()].slice(0, Number(limit)) });
     break;
   }
+  case "search-entries":
+  case "search-contents": {
+    // The request stays in the log, so a test reads what the command was given.
+    const request = JSON.parse(fs.readFileSync(args[0], "utf8"));
+    fs.appendFileSync(path.join(dir, "requests.log"), JSON.stringify({ command, ...request }) + "\n");
+    // A file named search-fails has the index not answer.
+    if (fs.existsSync(path.join(dir, "search-fails"))) {
+      process.stderr.write("perch: the index did not answer\n");
+      process.exit(1);
+    }
+    const { root, revision } = index(request.repositoryRoot);
+    const prefix = request.projectPath === "" ? "" : request.projectPath + "/";
+    const files = published(root).filter((file) => file.startsWith(prefix));
+    const answer = { ref: "main", ...(revision ? { indexRevision: revision } : {}) };
+    if (command === "search-entries") {
+      const query = request.query.toLowerCase();
+      const found = files.filter((file) => file.toLowerCase().includes(query));
+      // A file named search-leaks has the index name a file outside the project, and one above it.
+      const leaked = fs.existsSync(path.join(dir, "search-leaks")) ? ["outside/" + query + ".ts", "../" + query + ".ts"] : [];
+      out({
+        ...answer,
+        truncated: found.length > request.limit,
+        entries: [...leaked, ...found.slice(0, request.limit)].map((file) => ({ path: file })),
+      });
+      break;
+    }
+    // Perch's index has no notion of a word.
+    if (request.wholeWord) {
+      out({ ...answer, unsupported: ["wholeWord"], matches: [] });
+      break;
+    }
+    const escaped = request.regex ? request.query : request.query.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&");
+    const pattern = new RegExp(escaped, request.caseSensitive ? "gu" : "giu");
+    const matches = [];
+    for (const file of files) {
+      const lines = fs.readFileSync(path.join(root, file), "utf8").split("\n");
+      lines.forEach((text, at) => {
+        const ranges = [...text.matchAll(pattern)].map((found) => {
+          // Counted in characters, as the protocol asks, not in UTF-16 units.
+          const start = [...text.slice(0, found.index)].length;
+          return [start, start + [...found[0]].length];
+        });
+        if (ranges.length > 0) matches.push({ path: file, line: at + 1, text, ranges });
+      });
+    }
+    out({ ...answer, truncated: matches.length > request.limit, matches: matches.slice(0, request.limit) });
+    break;
+  }
+  case "read": {
+    const [ref, file] = args;
+    const { root, revision } = index(process.cwd());
+    // Perch keeps one state of the repository: its ref, and the revision that ref is at.
+    if (ref !== "main" && ref !== revision) {
+      process.stderr.write("perch: no revision " + ref + "\n");
+      process.exit(1);
+    }
+    process.stdout.write(fs.readFileSync(path.join(root, file)));
+    break;
+  }
   default:
     process.stderr.write("unknown command " + command + "\n");
     process.exit(1);
@@ -786,6 +862,11 @@ export interface FakeHostPluginOptions {
    * the search, and reports review and checks, and `listLabels`.
    */
   readonly list?: boolean;
+  /**
+   * Adds `searchEntries`, `searchContents` and a `fileUrl`, and `readFileAtRef` unless
+   * `linksOnly`: an index over the repository's committed files.
+   */
+  readonly search?: { readonly linksOnly?: boolean; readonly requestsPerSecond?: number };
   readonly extraManifest?: Record<string, unknown>;
 }
 
@@ -857,9 +938,26 @@ export function writeFakeHostPlugin(directory: string, options: FakeHostPluginOp
                 listLabels: [perch, "labels", "{query}", "{limit}"],
               }
             : {}),
+          ...(options.search
+            ? {
+                searchEntries: [perch, "search-entries", "{requestFile}"],
+                searchContents: [perch, "search-contents", "{requestFile}"],
+                ...(options.search.linksOnly
+                  ? {}
+                  : { readFileAtRef: [perch, "read", "{ref}", "{path}"] }),
+              }
+            : {}),
         },
         ...(options.list
           ? { list: { filters: ["draft", "author"], search: true, reports: ["review", "checks"] } }
+          : {}),
+        ...(options.search
+          ? {
+              fileUrl: "{webUrl}/{repository}/files/{ref}/{path}#L{line}",
+              ...(options.search.requestsPerSecond === undefined
+                ? {}
+                : { search: { requestsPerSecond: options.search.requestsPerSecond } }),
+            }
           : {}),
         ...(options.actions
           ? { merge: { methods: ["squash", "merge"], messageFromBody: true } }

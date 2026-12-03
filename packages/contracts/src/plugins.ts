@@ -121,6 +121,12 @@ export const HostPluginCommands = Schema.Struct({
   listChangeRequests: Schema.optionalKey(PluginArgv),
   /** Finds labels by name, for the page's label filter. */
   listLabels: Schema.optionalKey(PluginArgv),
+  /** Asks the host's index for files by name or path, for `@`; reads `{requestFile}`. */
+  searchEntries: Schema.optionalKey(PluginArgv),
+  /** Asks the host's index for matching lines, for project text search; reads `{requestFile}`. */
+  searchContents: Schema.optionalKey(PluginArgv),
+  /** Prints the text of `{path}` at `{ref}`: an exact revision or a named ref. */
+  readFileAtRef: Schema.optionalKey(PluginArgv),
 });
 export type HostPluginCommands = typeof HostPluginCommands.Type;
 export type HostPluginCommandName = keyof HostPluginCommands;
@@ -153,6 +159,16 @@ export const HostPluginManifest = Schema.Struct({
   }),
   webUrl: TrimmedNonEmptyString.check(Schema.isMaxLength(1_024)),
   changeRequestUrl: TrimmedNonEmptyString.check(Schema.isMaxLength(1_024)),
+  /** A file's page at a revision or ref, for a search result the plugin cannot read. */
+  fileUrl: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(1_024))),
+  search: Schema.optionalKey(
+    Schema.Struct({
+      /** How often T3 Code may start an index command, across projects and clients. */
+      requestsPerSecond: Schema.optionalKey(
+        Schema.Number.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(100)),
+      ),
+    }),
+  ),
   changeRequest: Schema.optionalKey(HostPluginChangeRequestTerms),
   body: Schema.optionalKey(
     Schema.Struct({
@@ -195,6 +211,10 @@ export type PluginManifest = VcsPluginManifest | HostPluginManifest;
 export const HostPluginAction = Schema.Literals(["ready", "merge"]);
 export type HostPluginAction = typeof HostPluginAction.Type;
 
+/** What a host plugin's index answers: files by path for `@`, or matching lines. */
+export const HostPluginSearchTarget = Schema.Literals(["entries", "contents"]);
+export type HostPluginSearchTarget = typeof HostPluginSearchTarget.Type;
+
 /**
  * What every client needs to recognize a host plugin's remotes and links and to draw its icons:
  * the manifest without its commands, with the icon files read in.
@@ -209,6 +229,9 @@ export const HostPluginDefinitionData = Schema.Struct({
   changeRequest: Schema.optionalKey(HostPluginChangeRequestTerms),
   iconSvg: Schema.NullOr(Schema.String),
   changeRequestIconSvg: Schema.NullOr(Schema.String),
+  fileUrl: Schema.optionalKey(Schema.String),
+  /** What its index searches, once its check passed; a client asks it for nothing else. */
+  search: Schema.optionalKey(Schema.Array(HostPluginSearchTarget)),
   /** What its commands let a client offer on a change request. */
   actions: Schema.optionalKey(Schema.Array(HostPluginAction)),
   merge: Schema.optionalKey(
@@ -452,6 +475,42 @@ export const HostPluginListLabelsOutput = Schema.Struct({
   labels: Schema.Array(PluginLabel).check(Schema.isMaxLength(500)),
 });
 export type HostPluginListLabelsOutput = typeof HostPluginListLabelsOutput.Type;
+
+/** Text options of a search; a command names the ones it could not honor for a query. */
+export const HostPluginSearchOption = Schema.Literals(["caseSensitive", "wholeWord", "regex"]);
+export type HostPluginSearchOption = typeof HostPluginSearchOption.Type;
+
+const HostPluginIndexFields = {
+  /** The ref the index follows, such as `main`. */
+  ref: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+  /** The revision the index held for this answer, when it can name one. */
+  indexRevision: NullAsAbsent(TrimmedNonEmptyString.check(Schema.isMaxLength(256))),
+  /** More matched than was printed. */
+  truncated: Schema.optionalKey(Schema.Boolean),
+};
+
+/** What `searchEntries` prints: files, by path from the repository root. */
+export const HostPluginSearchEntriesOutput = Schema.Struct({
+  ...HostPluginIndexFields,
+  entries: Schema.Array(Schema.Struct({ path: PluginPath })),
+});
+export type HostPluginSearchEntriesOutput = typeof HostPluginSearchEntriesOutput.Type;
+
+/** What `searchContents` prints. With `unsupported`, the host's results are not shown. */
+export const HostPluginSearchContentsOutput = Schema.Struct({
+  ...HostPluginIndexFields,
+  unsupported: Schema.optionalKey(Schema.Array(HostPluginSearchOption)),
+  matches: Schema.Array(
+    Schema.Struct({
+      path: PluginPath,
+      line: PositiveInt,
+      text: Schema.String,
+      /** Where the query matched in `text`, as `[start, end)` counted in characters. */
+      ranges: Schema.optionalKey(Schema.Array(Schema.Tuple([NonNegativeInt, NonNegativeInt]))),
+    }),
+  ),
+});
+export type HostPluginSearchContentsOutput = typeof HostPluginSearchContentsOutput.Type;
 
 export const VcsPluginListCommitsOutput = Schema.Struct({
   commits: Schema.Array(

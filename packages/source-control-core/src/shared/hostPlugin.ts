@@ -3,6 +3,7 @@ import { canonicalRepositoryPath } from "@t3tools/shared/git";
 
 import type {
   ChangeRequestTerminology,
+  HostFileTarget,
   SourceControlDefinition,
   SourceControlDefinitionRegistry,
 } from "./definition.ts";
@@ -22,6 +23,15 @@ export const CHANGE_REQUEST_URL_PLACEHOLDERS: ReadonlyArray<string> = [
   "webUrl",
   "number",
   "repository",
+];
+
+/** Placeholders a `fileUrl` template may use. */
+export const FILE_URL_PLACEHOLDERS: ReadonlyArray<string> = [
+  "webUrl",
+  "repository",
+  "path",
+  "ref",
+  "line",
 ];
 
 export function templatePlaceholders(template: string): ReadonlyArray<string> {
@@ -54,6 +64,42 @@ export function hostPluginWebUrl(
     if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "")
       return null;
     return { url, base: `${url.origin}${url.pathname.replace(/\/+$/u, "")}` };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A published file's page, from the manifest's `fileUrl` alone. Without a line, a fragment that
+ * names `{line}` is left out. Null when the template is missing a value, or the link it builds
+ * leaves the host's site.
+ */
+function hostPluginFileUrl(
+  data: Pick<HostPluginDefinitionData, "webUrl" | "fileUrl">,
+  target: HostFileTarget,
+): string | null {
+  const web = hostPluginWebUrl(data.webUrl);
+  if (web === null || data.fileUrl === undefined) return null;
+  const segments = target.path.split("/");
+  // A `..` in the path or the repository would resolve to another page of the site.
+  const dotted = (segment: string) => segment === "." || segment === "..";
+  if (segments.some((segment) => segment === "" || dotted(segment))) return null;
+  if (target.repository?.split("/").some(dotted)) return null;
+  const fragmentAt = data.fileUrl.indexOf("#");
+  const template =
+    target.line === undefined && fragmentAt !== -1 && data.fileUrl.includes("{line}", fragmentAt)
+      ? data.fileUrl.slice(0, fragmentAt)
+      : data.fileUrl;
+  const built = renderTemplate(template, {
+    webUrl: web.base,
+    repository: target.repository?.replace(/[#?\s]/g, encodeURIComponent),
+    path: segments.map(encodeURIComponent).join("/"),
+    ref: encodeURIComponent(target.ref),
+    line: target.line === undefined ? undefined : String(target.line),
+  });
+  if (built === null) return null;
+  try {
+    return new URL(built).origin === web.url.origin ? built : null;
   } catch {
     return null;
   }
@@ -218,6 +264,10 @@ export function definitionFromManifest(data: HostPluginDefinitionData): SourceCo
     parseChangeRequestUrl,
     changeRequestUrlFromReferenceAutolink: () => null,
     changeRequestActions: new Set(data.actions ?? []),
+    ...(data.search === undefined ? {} : { indexSearch: new Set(data.search) }),
+    ...(data.fileUrl === undefined
+      ? {}
+      : { fileUrl: (target: HostFileTarget) => hostPluginFileUrl(data, target) }),
     ...(data.merge === undefined ? {} : { pluginMerge: data.merge }),
     checkoutCommand: () => null,
     authorProfileUrl: () => null,
