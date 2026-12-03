@@ -17,6 +17,22 @@ export function hostEntriesQuery(query: string | null): string | null {
   return text === "" ? null : text;
 }
 
+/** What `@` first asks a host for; a cut list grows from there to the most the menu shows. */
+export const HOST_ENTRIES_LIMIT = 30;
+const HOST_ENTRIES_MAX_LIMIT = 200;
+
+/**
+ * The limit a host's cut list is asked again with, or null with no more to ask for: the list
+ * was whole, the host gave fewer than asked, or the menu shows its most.
+ */
+export function hostEntriesNextLimit(
+  asked: number,
+  answer: { readonly count: number; readonly truncated: boolean },
+): number | null {
+  if (!answer.truncated || answer.count < asked || asked >= HOST_ENTRIES_MAX_LIMIT) return null;
+  return Math.min(asked * 3, HOST_ENTRIES_MAX_LIMIT);
+}
+
 /** The host's files a local suggestion does not already name: one path, one suggestion. */
 export function hostEntriesBesideLocal<Entry extends { readonly path: string }>(
   local: ReadonlyArray<ProjectEntry>,

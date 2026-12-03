@@ -1185,6 +1185,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     isLoading: isComposerMenuLoading,
     emptyState: composerMenuEmptyState,
     notice: composerMenuNotice,
+    showMoreHostEntries,
   } = useComposerMenuItems({
     composerTrigger,
     environmentId,
@@ -2052,6 +2053,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (!trigger) return;
     if (item.type === "path") {
       insertPathMention(item);
+      return;
+    }
+    if (item.type === "host-more") {
+      // Atelier fork: the highlight moves to the last file shown, so the longer list reads on
+      // from there instead of jumping to its new end.
+      const lastFile = triggerMenuItems.findLast((shown) => shown.type === "host-file");
+      if (lastFile) setComposerHighlightedItemId(lastFile.id);
+      showMoreHostEntries();
       return;
     }
     if (item.type === "host-file") {

@@ -1,7 +1,12 @@
 import type { ProjectHostSearchSource } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { hostEntriesBesideLocal, hostEntriesQuery, hostFileOpening } from "./hostSearch.logic";
+import {
+  hostEntriesBesideLocal,
+  hostEntriesNextLimit,
+  hostEntriesQuery,
+  hostFileOpening,
+} from "./hostSearch.logic";
 
 const source = (fields: Partial<ProjectHostSearchSource> = {}): ProjectHostSearchSource => ({
   provider: "perch",
@@ -39,6 +44,15 @@ describe("host search beside local search", () => {
     ).toEqual([{ path: "src/session/refresh.ts" }]);
     // With the host failing or still answering, the local suggestions are all there is.
     expect(hostEntriesBesideLocal([{ path: "a.ts", kind: "file" }], [])).toEqual([]);
+  });
+
+  it("asks for a longer list only while the host has more to give", () => {
+    expect(hostEntriesNextLimit(30, { count: 30, truncated: true })).toBe(90);
+    expect(hostEntriesNextLimit(90, { count: 90, truncated: true })).toBe(200);
+    expect(hostEntriesNextLimit(200, { count: 200, truncated: true })).toBeNull();
+    expect(hostEntriesNextLimit(30, { count: 12, truncated: false })).toBeNull();
+    // A host with a lower limit of its own: asking again would bring the same list.
+    expect(hostEntriesNextLimit(90, { count: 50, truncated: true })).toBeNull();
   });
 
   it("opens a hit at the indexed revision, and never reads for a line that may have moved", () => {

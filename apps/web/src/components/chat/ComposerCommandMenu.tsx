@@ -22,6 +22,7 @@ import {
   BlocksIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  EllipsisIcon,
   FolderIcon,
   MessagesSquareIcon,
   PackageIcon,
@@ -66,6 +67,14 @@ export type ComposerCommandItem =
       path: string;
       source: ProjectHostSearchSource;
       searchTarget: ComposerPathSearchTarget;
+      label: string;
+      description: string;
+    }
+  /** Atelier fork: asks the host for a longer list than the one it cut. */
+  | {
+      id: string;
+      type: "host-more";
+      source: ProjectHostSearchSource;
       label: string;
       description: string;
     }
@@ -290,6 +299,9 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           theme={props.resolvedTheme}
         />
       ) : null}
+      {props.item.type === "host-more" ? (
+        <EllipsisIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
+      ) : null}
       {props.item.type === "thread" ? (
         <MessagesSquareIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
       ) : null}
@@ -359,9 +371,12 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
 
 /** Atelier fork: the host's files come last, so they split off as one group under its name. */
 function groupComposerItems(items: ReadonlyArray<ComposerCommandItem>) {
-  const hostedAt = items.findIndex((item) => item.type === "host-file");
+  const hostedAt = items.findIndex(
+    (item) => item.type === "host-file" || item.type === "host-more",
+  );
   const first = items[hostedAt];
-  if (first?.type !== "host-file") return [{ source: undefined, items }];
+  if (first?.type !== "host-file" && first?.type !== "host-more")
+    return [{ source: undefined, items }];
   return [
     ...(hostedAt === 0 ? [] : [{ source: undefined, items: items.slice(0, hostedAt) }]),
     { source: first.source, items: items.slice(hostedAt) },
