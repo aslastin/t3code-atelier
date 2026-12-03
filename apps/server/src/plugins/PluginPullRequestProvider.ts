@@ -187,7 +187,7 @@ export function makePluginPullRequestProvider(input: {
   const detailOf = (
     found: ChangeRequest,
     nowIso: string,
-    checks: HostPluginListChecksOutput | null,
+    checks: HostPluginListChecksOutput | string | null,
   ): ProviderChangeRequestDetail => {
     const summary = summaryOf(found, nowIso);
     const mergeable = found.state === "open" && found.isDraft !== true && found.mergeable === true;
@@ -220,15 +220,17 @@ export function makePluginPullRequestProvider(input: {
       closedAt: found.closedAt ?? null,
       reviewers: [],
       checks:
-        checks === null
+        checks === null || typeof checks === "string"
           ? // Not read through the plugin: a placeholder keeps an agent from taking none for passing.
             [
               {
                 name: `${label} checks`,
                 status: "neutral",
                 description:
-                  found.mergeBlockedReason ??
-                  `${label} does not list its checks through the plugin.`,
+                  typeof checks === "string"
+                    ? checks
+                    : (found.mergeBlockedReason ??
+                      `${label} does not list its checks through the plugin.`),
                 url: null,
                 placeholder: true,
                 neverListed: true,
@@ -337,13 +339,18 @@ export function makePluginPullRequestProvider(input: {
           }),
     getChangeRequest: Effect.fn("PluginPullRequestProvider.getChangeRequest")(function* (ref) {
       const { found, context } = yield* read("getChangeRequest", ref);
-      // An ended one's checks matter to no one, so they cost the host nothing.
+      // An ended one's checks matter to no one, so they cost the host nothing. A failed list
+      // reads as none listed, so a watch neither fails nor waits on them.
       const checks =
         instance.listChecks === null || found.state !== "open"
           ? null
           : yield* instance
               .listChecks({ cwd: ref.cwd, context, number: ref.number })
-              .pipe(Effect.mapError(fromPlugin("getChangeRequest")));
+              .pipe(
+                Effect.catch((error) =>
+                  Effect.succeed(`${label} could not list its checks: ${error.detail}`),
+                ),
+              );
       return detailOf(found, yield* nowIso, checks);
     }),
     getChangeRequestSummary: Effect.fn("PluginPullRequestProvider.getChangeRequestSummary")(

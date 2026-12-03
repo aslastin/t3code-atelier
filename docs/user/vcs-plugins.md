@@ -528,7 +528,7 @@ With `listChecks`, the agent also wakes when checks fail or the required ones pa
 can last until checks finish. A watch then runs `findByNumber` and `listChecks` every two minutes
 while a check is `pending`, and every ten minutes otherwise. `status` is `pending`, `success`,
 `failure`, `cancelled`, `skipped` or `neutral`; `required` marks the checks a merge waits for,
-and without any, every check counts. Leave out a check the host has not started, and an optional
+and without any, every check counts. Print `headSha` in `findByNumber` too: without it, a watch cannot tell that a push restarted the checks. Leave out a check the host has not started, and an optional
 one that may stay pending for good: a pending check keeps the thread working. A watch never wakes
 for comments or conflicts.
 

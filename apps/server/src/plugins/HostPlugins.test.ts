@@ -1062,13 +1062,18 @@ describe("host plugins", () => {
           },
           { name: "lint", status: "pending", description: null, url: null },
         ]);
-        // A status only GitHub has is not the plugin's to print.
+        // A status only GitHub has is not the plugin's to print. A list that fails reads as none
+        // listed, so the read, and a watch, go on.
         setFakeChangeRequestFields(installed, "feature", {
           checks: [{ name: "deploy", status: "action-required" }],
         });
+        assert.deepInclude((yield* provider.getChangeRequest(ref)).checks[0], {
+          placeholder: true,
+          neverListed: true,
+        });
         assert.include(
-          (yield* provider.getChangeRequest(ref).pipe(Effect.flip)).detail,
-          "listChecks",
+          (yield* provider.getChangeRequest(ref)).checks[0]?.description,
+          "Perch could not list its checks",
         );
         // An ended one's checks are not asked for.
         const before = listed();

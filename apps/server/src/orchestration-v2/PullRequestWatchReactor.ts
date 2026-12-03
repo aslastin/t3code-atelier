@@ -834,7 +834,19 @@ export const make = Effect.gen(function* () {
     const allGroups = [...byPullRequest].map(([key, members]): WatchGroup => ({
       key,
       targets: members,
-      fingerprint: [...new Set(members.map(snapshotFingerprint))].toSorted().join("\n"),
+      // Atelier fork: a host plugin's snapshot moves with comments too, which it never reports
+      // a watch, so only its state prompts a read.
+      fingerprint: [
+        ...new Set(
+          members.map((target) =>
+            pluginWatchHost(target.link) === undefined
+              ? snapshotFingerprint(target)
+              : (target.link.snapshot?.state ?? ""),
+          ),
+        ),
+      ]
+        .toSorted()
+        .join("\n"),
     }));
     const followed = allGroups.filter((group) => followsSnapshot(group.targets[0]!.link));
     const groups = allGroups.filter((group) => !followed.includes(group));

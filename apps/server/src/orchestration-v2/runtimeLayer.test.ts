@@ -5200,6 +5200,32 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         assert.strictEqual(yield* detailReads, 3);
         yield* sweepAfter("2 minutes");
         assert.strictEqual(yield* detailReads, 4);
+        // Its snapshot moves with comments too, so only a new state prompts a read.
+        const synced = (state: "open" | "merged", at: string) =>
+          orchestrator.dispatch({
+            type: "thread.pull-request-link.sync",
+            commandId: CommandId.make(`pr-watch-plugin-checks-${state}-${at}`),
+            threadId,
+            host: "perch.example",
+            repository: "nest",
+            number: 41,
+            snapshot: {
+              state,
+              title: "Watched change request",
+              headBranch: "feature",
+              baseBranch: "main",
+              isDraft: false,
+              updatedAt: at,
+              syncedAt: at,
+            },
+            stack: null,
+          });
+        yield* synced("open", "2026-10-02T12:30:00.000Z");
+        yield* sweepAfter("2 minutes");
+        assert.strictEqual(yield* detailReads, 5);
+        yield* synced("open", "2026-10-02T12:32:00.000Z");
+        yield* sweepAfter("2 minutes");
+        assert.strictEqual(yield* detailReads, 5);
         assert.strictEqual((yield* Ref.get(reads)).activity, 0);
         assert.deepInclude(
           (yield* orchestrator.getThreadShell(threadId))?.pullRequests?.[0]?.watch,
