@@ -2,17 +2,19 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { heldPullRequestListEntriesAtom } from "@t3tools/client-runtime/state/pull-requests";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { listedChangeRequestOpensInBrowser } from "@t3tools/client-runtime/change-request-links";
 import {
   applyPullRequestFilterChange,
   pullRequestMenuFilters,
 } from "@t3tools/client-runtime/pull-request-query";
 import { Spinner } from "~/components/ui/spinner";
+import { useOpenLink } from "~/browser/useOpenLink";
 import type { PullRequestSpeedActionResult } from "~/components/pullRequest/PullRequestSpeedActions";
 import { usePullRequestCloseBatch } from "~/components/pullRequest/usePullRequestActions";
 import { SidebarPointerSensor } from "~/components/Sidebar.pointer";
 import { resolveSidebarSweepKeys } from "~/components/Sidebar.logic";
 import { sortProjectsByGroupOrder } from "@t3tools/client-runtime/state/project-grouping";
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts";
+import { pullRequestFieldsUnsaid, resolveEnvironmentMachineKind } from "@t3tools/contracts";
 import type {
   EnvironmentId,
   ProjectId,
@@ -657,7 +659,11 @@ export function PullRequestsPage() {
       });
     } else if (sentCursors !== null) {
       const held = new Set(ordered.entries.map(pullRequestEntryKey));
-      const arrived = answered.entries.filter((entry) => !held.has(pullRequestEntryKey(entry)));
+      // Atelier fork: two servers can each list a folder a pull request touches, on separate pages.
+      const heldUrls = new Set(ordered.entries.map((entry) => entry.url));
+      const arrived = answered.entries.filter(
+        (entry) => !held.has(pullRequestEntryKey(entry)) && !heldUrls.has(entry.url),
+      );
       const appended = rankPullRequestMatches(
         arrived.toSorted(comparePullRequestsByRecency),
         sentParsed.text,
@@ -774,11 +780,15 @@ export function PullRequestsPage() {
   );
 
   const viewers = baselineQuery.data?.viewers ?? listData?.viewers ?? EMPTY_VIEWERS;
-  const listErrors = baselineQuery.data?.errors ?? listData?.errors ?? [];
+  // Atelier fork: a page further on can fail after the baseline read fine.
+  const listErrors = [...(baselineQuery.data?.errors ?? []), ...(listData?.errors ?? [])];
   const facets = collectPullRequestListFacets(
     [
       ...(facetQuery.data?.entries ?? []),
       ...(baselineQuery.data?.entries ?? listData?.entries ?? []),
+      // Atelier fork: the groups' own reads can hold rows the baseline's page did not reach.
+      ...(partitionsWanted ? (authoredQuery.data?.entries ?? []) : []),
+      ...(partitionsWanted ? (reviewingQuery.data?.entries ?? []) : []),
     ],
     search.state,
   );
@@ -819,6 +829,7 @@ export function PullRequestsPage() {
     involvement: search.involvement,
     localFilters,
     hasLocalFilters,
+    baselineFilters: menuFilters,
     text: typedParsed.text,
     answeredLocally: querySettled && !showingCarried,
     baselineEmpty,
@@ -1237,7 +1248,19 @@ export function PullRequestsPage() {
   const prefetchEntry = usePullRequestIntentPrefetch((entry) =>
     listedPullRequestsBySurface.has(pullRequestListEntryId(entry)),
   );
+  const openLink = useOpenLink(null);
+  // Atelier fork: a host plugin's pull request has no panel yet, so its row opens the host and
+  // hovering it reads nothing ahead.
+  const opensInBrowser = (entry: PullRequestRowTarget) =>
+    entry.url !== undefined &&
+    listedChangeRequestOpensInBrowser({ url: entry.url, provider: entry.provider });
+  const intendEntry = (entry: PullRequestRowTarget | null) =>
+    prefetchEntry(entry !== null && opensInBrowser(entry) ? null : entry);
   const selectEntry = (entry: PullRequestRowTarget) => {
+    if (entry.url !== undefined && opensInBrowser(entry)) {
+      void openLink(entry.url).catch(console.error);
+      return;
+    }
     if (rightPanelRef === null) return;
     useRightPanelStore.getState().openPullRequest(rightPanelRef, entry);
     updateSearch({
@@ -1350,7 +1373,7 @@ export function PullRequestsPage() {
           showProvider={showProvider}
           statsRef={registerStatsRow}
           onSelect={selectEntry}
-          onIntent={prefetchEntry}
+          onIntent={intendEntry}
           hostActionsOf={hostActionsOf}
           onActed={onSpeedAction}
           closingKeys={closingKeys}
@@ -1463,6 +1486,9 @@ export function PullRequestsPage() {
       projectId={scopedProjectId}
       projectEnvironmentId={scopedProject?.environmentId}
       unavailable={unavailableProjects}
+      unsaidFields={pullRequestFieldsUnsaid(
+        baselineQuery.data?.providers ?? listData?.providers ?? [],
+      )}
       onProject={(projectId, environmentId) =>
         updateListScope(environmentId === undefined ? { projectId } : { projectId, environmentId })
       }

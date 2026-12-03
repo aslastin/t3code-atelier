@@ -69,7 +69,8 @@ function PullRequestRowLabels({ labels }: { labels: EnvironmentPullRequestEntry[
 export type PullRequestRowTarget = Pick<
   EnvironmentPullRequestEntry,
   "environmentId" | "projectId" | "host" | "repository" | "number"
->;
+> &
+  Partial<Pick<EnvironmentPullRequestEntry, "url" | "provider">>;
 
 function PullRequestRowImpl({
   entry,

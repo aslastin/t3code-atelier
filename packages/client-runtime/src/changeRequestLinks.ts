@@ -196,6 +196,18 @@ export function projectCommitUrl(
   );
 }
 
+/** Atelier fork: whether a listed change request of that provider kind opens in the browser. */
+export function listedChangeRequestOpensInBrowser(entry: {
+  readonly url: string;
+  readonly provider?: string | undefined;
+}): boolean {
+  // The row names its provider; a plugin's link pattern can also match a built-in host's links.
+  const host = entry.provider === undefined ? undefined : sourceControlClients.find(entry.provider);
+  return host === undefined
+    ? changeRequestOpensInBrowser(entry.url)
+    : host.changeRequestsOpenInBrowser === true;
+}
+
 /**
  * Atelier fork: whether a change request named by a link, or one on the host of that kind, has
  * no view in the app: a host plugin's. Such a one opens in the browser and cannot be checked out.

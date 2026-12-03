@@ -9,9 +9,11 @@ import {
 } from "@t3tools/client-runtime/pull-request-query";
 import {
   ProjectId,
+  pullRequestFieldsUnsaid,
   type EnvironmentId,
   type PullRequestDiffStat,
   type PullRequestListEntry,
+  type PullRequestListFilterName,
   type PullRequestListInput,
   type PullRequestListResult,
   type PullRequestListStatsInput,
@@ -155,25 +157,46 @@ export function withShownPullRequestStats(
   return changed ? next : entries;
 }
 
+/** Atelier fork: folder projects stay known through reads scoped to another project. */
+export function rememberFolderProjects(
+  held: ReadonlySet<string>,
+  seen: ReadonlySet<string> | undefined,
+): ReadonlySet<string> {
+  if (seen === undefined || [...seen].every((key) => held.has(key))) return held;
+  return new Set([...held, ...seen]);
+}
+
 export function mergeEnvironmentPullRequestPages(
   sources: readonly { environmentId: EnvironmentId; pages: PullRequestListPages }[],
 ) {
   const viewers: Record<string, string> = {};
   const localSearchHosts = new Set<string>();
+  const hostFilters = new Map<string, ReadonlyArray<PullRequestListFilterName>>();
+  const folderProjects = new Set<string>();
+  const providers: PullRequestListResult["providers"][number][] = [];
   const entries: EnvironmentPullRequestListEntry[] = [];
   const errors = [];
   for (const { environmentId, pages } of sources) {
     entries.push(...pages.entries.map((entry) => ({ ...entry, environmentId })));
     for (const [host, viewer] of Object.entries(pages.head.viewers))
       viewers[`${environmentId} ${host}`] = viewer;
-    for (const provider of pages.head.providers)
+    providers.push(...pages.head.providers);
+    for (const provider of pages.head.providers) {
       if (!provider.searchesOnHost) localSearchHosts.add(`${environmentId} ${provider.host}`);
+      if (provider.appliesFilters !== undefined)
+        hostFilters.set(`${environmentId} ${provider.host}`, provider.appliesFilters);
+      for (const projectId of provider.folderProjectIds ?? [])
+        folderProjects.add(`${environmentId} ${projectId}`);
+    }
     errors.push(...pages.head.errors.map((error) => ({ ...error, environmentId })));
   }
   return {
     entries,
     viewers,
     localSearchHosts,
+    hostFilters,
+    folderProjects,
+    unsaidFields: pullRequestFieldsUnsaid(providers),
     errors,
     continued: sources.some(({ pages }) => pages.continued),
   };

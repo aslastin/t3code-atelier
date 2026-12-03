@@ -2,9 +2,12 @@ import {
   PullRequestInvolvement,
   PullRequestListFilters,
   PullRequestListState,
+  pullRequestFilterAsksUnsaid,
+  pullRequestFiltersLeft,
   resolvePullRequestAuthorFilter,
   type EnvironmentId,
   type PullRequestListEntry,
+  type PullRequestListFilterName,
   type PullRequestListResult,
 } from "@t3tools/contracts";
 import { foldPullRequestCompletionSearch } from "@t3tools/shared/pullRequestComposerTrigger";
@@ -68,6 +71,8 @@ export function pullRequestProjectChoices<
     readonly controls: PullRequestListControls;
     readonly environmentLabels: ReadonlyMap<EnvironmentId, string>;
     readonly servesPullRequests: (environmentId: EnvironmentId) => boolean;
+    /** Atelier fork: `${environmentId} ${projectId}` of projects listed by their folder. */
+    readonly folderProjects?: ReadonlySet<string> | undefined;
   },
 ) {
   const isSelected = (project: Project) =>
@@ -82,6 +87,7 @@ export function pullRequestProjectChoices<
     ),
     input.environmentLabels,
     projects.find(isSelected),
+    (project) => input.folderProjects?.has(`${project.environmentId} ${project.id}`) === true,
   );
 }
 
@@ -181,11 +187,13 @@ export function filterPullRequestList<
   query: string,
   localSearchHosts: ReadonlySet<string>,
   connectedEnvironmentIds?: ReadonlySet<string>,
+  /** Atelier fork: by environment and host, the filters a host applies itself. */
+  hostFilters?: ReadonlyMap<string, ReadonlyArray<PullRequestListFilterName>>,
 ) {
   const normalize = (value: string) => value.toLowerCase();
   const parsed = parsePullRequestQuery(query);
   const words = parsed.text.normalize("NFC").toLowerCase().split(/\s+/).filter(Boolean);
-  const filters = combinePullRequestFilters(controls.filters, parsed.filters);
+  const allFilters = combinePullRequestFilters(controls.filters, parsed.filters);
   const filtered = entries.filter((entry) => {
     if (controls.state !== "all" && entry.state !== controls.state) return false;
     if (controls.projectId && entry.projectId !== controls.projectId) return false;
@@ -193,6 +201,7 @@ export function filterPullRequestList<
       return false;
     const viewerKey = entry.environmentId ? `${entry.environmentId} ${entry.host}` : entry.host;
     const viewer = viewers[viewerKey];
+    const filters = pullRequestFiltersLeft(allFilters, hostFilters?.get(viewerKey));
     if (controls.involvement === "reviewing" && !entry.viewerReviewRequested) return false;
     if (
       controls.involvement === "authored" &&
@@ -205,6 +214,7 @@ export function filterPullRequestList<
       const author = resolvePullRequestAuthorFilter(filters.author, viewer);
       if (normalize(entry.author?.login ?? "") !== normalize(author)) return false;
     }
+    if (pullRequestFilterAsksUnsaid(filters, entry.unreported)) return false;
     if (filters.review && entry.reviewDecision && entry.reviewDecision !== filters.review)
       return false;
     if (filters.review === "none" && entry.reviewDecision) return false;

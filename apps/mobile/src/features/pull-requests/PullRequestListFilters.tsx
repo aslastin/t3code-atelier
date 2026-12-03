@@ -1,3 +1,4 @@
+import type { PullRequestListRowField } from "@t3tools/contracts";
 import { msg, useGT, useMessages, plural, part, type Msg } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Platform, ScrollView } from "react-native";
@@ -88,6 +89,8 @@ export function usePullRequestListFilters(props: {
   readonly projects: readonly { id: string; title: string; environmentId: string }[];
   /** Opens a picker that searches the host, for a label or author no loaded row carries. */
   readonly onSearch: (kind: "labels" | "authors") => void;
+  /** Atelier fork: what no listed host says, whose filter is left out until one is set. */
+  readonly unsaidFields?: ReadonlySet<PullRequestListRowField> | undefined;
 }) {
   const { value } = props;
   const m = useMessages();
@@ -209,20 +212,32 @@ export function usePullRequestListFilters(props: {
         : m(msg({ context: "filter menu" })`Drafts`),
       subactions: choices("draft", resolveOptions(DRAFTS, m), value.filters.draft ?? "all"),
     },
-    {
-      id: "reviews",
-      title: value.filters.review
-        ? m(REVIEWS[value.filters.review])
-        : m(msg({ context: "filter menu" })`Reviews`),
-      subactions: choices("review", resolveOptions(REVIEWS, m), value.filters.review ?? "all"),
-    },
-    {
-      id: "checks",
-      title: value.filters.checks
-        ? m(CHECKS_TITLES[value.filters.checks])
-        : m(msg({ context: "filter menu" })`Checks`),
-      subactions: choices("checks", resolveOptions(CHECKS, m), value.filters.checks ?? "all"),
-    },
+    ...(props.unsaidFields?.has("review") && value.filters.review === undefined
+      ? []
+      : [
+          {
+            id: "reviews",
+            title: value.filters.review
+              ? m(REVIEWS[value.filters.review])
+              : m(msg({ context: "filter menu" })`Reviews`),
+            subactions: choices(
+              "review",
+              resolveOptions(REVIEWS, m),
+              value.filters.review ?? "all",
+            ),
+          },
+        ]),
+    ...(props.unsaidFields?.has("checks") && value.filters.checks === undefined
+      ? []
+      : [
+          {
+            id: "checks",
+            title: value.filters.checks
+              ? m(CHECKS_TITLES[value.filters.checks])
+              : m(msg({ context: "filter menu" })`Checks`),
+            subactions: choices("checks", resolveOptions(CHECKS, m), value.filters.checks ?? "all"),
+          },
+        ]),
     {
       id: "projects",
       title:

@@ -7,6 +7,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   type PullRequestDetail,
   PullRequestListResult,
+  pullRequestFieldsUnsaid,
   resolvePullRequestAuthorFilter,
 } from "./pullRequest.ts";
 import { WS_METHODS, WsRpcGroup } from "./rpc.ts";
@@ -146,5 +147,22 @@ describe("resolvePullRequestAuthorFilter", () => {
   it("reads me as the signed-in account on the host", () => {
     expect(resolvePullRequestAuthorFilter("me", "bilal")).toBe("bilal");
     expect(resolvePullRequestAuthorFilter(" @Me ", "bilal")).toBe("bilal");
+  });
+});
+
+describe("pullRequestFieldsUnsaid", () => {
+  it("leaves out a filter only when no readable listed host says its field", () => {
+    const host = (configured: boolean, unreported?: Array<"review" | "checks">) => ({
+      configured,
+      ...(unreported === undefined ? {} : { unreported }),
+    });
+    expect([...pullRequestFieldsUnsaid([host(true, ["review", "checks"])])]).toEqual([
+      "review",
+      "checks",
+    ]);
+    // One host that says it keeps the filter; a host that cannot be read lists nothing.
+    expect([...pullRequestFieldsUnsaid([host(true, ["review"]), host(true)])]).toEqual([]);
+    expect([...pullRequestFieldsUnsaid([host(true, ["checks"]), host(false)])]).toEqual(["checks"]);
+    expect([...pullRequestFieldsUnsaid([])]).toEqual([]);
   });
 });

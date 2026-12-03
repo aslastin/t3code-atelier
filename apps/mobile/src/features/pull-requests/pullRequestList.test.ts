@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   EnvironmentId,
+  ProjectId,
   SourceControlProviderKind,
   type PullRequestListEntry,
   type PullRequestListResult,
@@ -11,6 +12,7 @@ import {
   filterPullRequestList,
   mergePullRequestListEntries,
   mergeEnvironmentPullRequestPages,
+  rememberFolderProjects,
   nextPullRequestListInput,
   PR_LIST_PAGE_SIZE,
   pullRequestListHead,
@@ -148,6 +150,65 @@ describe("all-environment PR list", () => {
     expect(nextPullRequestListInput(second, { state: "open" })?.cursors).toEqual({
       repo: "mbp-next",
     });
+  });
+  it("leaves a host plugin the filters it applies itself, and checks the rest", () => {
+    const perch = (number: number, labels: ReadonlyArray<string>) =>
+      entry(number, {
+        host: "perch.example",
+        author: { login: "robin", name: null, avatarUrl: null },
+        labels: labels.map((name) => ({ name, color: null })),
+      });
+    const merged = mergeEnvironmentPullRequestPages([
+      {
+        environmentId: cups,
+        pages: pullRequestListHead(null, {
+          ...page([perch(1, []), perch(2, ["docs"])]),
+          viewers: { "perch.example": "octocat" },
+          providers: [
+            {
+              host: "perch.example",
+              kind: SourceControlProviderKind.make("perch"),
+              searchesOnHost: false,
+              projectCount: 1,
+              configured: true,
+              detail: null,
+              appliesFilters: ["author", "labels"],
+              folderProjectIds: [ProjectId.make("docs")],
+            },
+          ],
+        }),
+      },
+    ]);
+    expect([...merged.folderProjects]).toEqual([`${cups} docs`]);
+    // A later read scoped to another project keeps what this one said.
+    const held = rememberFolderProjects(new Set(), merged.folderProjects);
+    expect(rememberFolderProjects(held, new Set())).toBe(held);
+    expect([...rememberFolderProjects(held, new Set([`${cups} src`]))]).toEqual([
+      `${cups} docs`,
+      `${cups} src`,
+    ]);
+    const rows = filterPullRequestList(
+      merged.entries,
+      {
+        ...DEFAULT_PR_LIST_CONTROLS,
+        filters: { author: "octocat", labels: [["bug"]], excludedLabels: ["docs"] },
+      },
+      merged.viewers,
+      "",
+      merged.localSearchHosts,
+      undefined,
+      merged.hostFilters,
+    );
+    expect(rows.map((row) => row.number)).toEqual([1]);
+    // A review it does not report matches no review filter.
+    const unsaid = filterPullRequestList(
+      [{ ...perch(3, ["bug"]), environmentId: cups, unreported: ["review"] }],
+      { ...DEFAULT_PR_LIST_CONTROLS, filters: { review: "approved" } },
+      merged.viewers,
+      "",
+      merged.localSearchHosts,
+    );
+    expect(unsaid).toEqual([]);
   });
 });
 

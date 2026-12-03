@@ -8,7 +8,7 @@ import {
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useNavigation } from "@react-navigation/native";
-import { useGT } from "gt-react-native";
+import { select, useGT } from "gt-react-native";
 import { use, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import { Keyboard, Platform, Pressable, View } from "react-native";
@@ -26,6 +26,11 @@ import { useWorkspaceState } from "../../state/workspace";
 import { useProjects } from "../../state/entities";
 import { environmentPresentations } from "../../state/presentation";
 import { PullRequestListRow } from "./PullRequestListRow";
+import { listedChangeRequestOpensInBrowser } from "@t3tools/client-runtime/change-request-links";
+import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import * as Dialog from "../../components/ui/Dialog";
+import { changeRequestTermKind } from "../../lib/changeRequestTerm";
+import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import {
   PullRequestListFilters,
   usePullRequestListFilters,
@@ -46,6 +51,7 @@ import {
   type EnvironmentPullRequestListEntry,
   withoutScratchProjectScope,
   pullRequestProjectChoices,
+  rememberFolderProjects,
 } from "./pullRequestList";
 import { useDebouncedValue } from "../../state/queries";
 import {
@@ -138,6 +144,32 @@ export function PullRequestsScreen(
   const selectDetail = useSelectWorkspaceDetail();
   const selectPullRequest = (item: EnvironmentPullRequestListEntry) => {
     Keyboard.dismiss();
+    // Atelier fork: a host plugin's pull request has no screen yet, so its row opens the host.
+    if (listedChangeRequestOpensInBrowser(item)) {
+      void tryOpenExternalUrl(item.url, "pull-request").then((opened) => {
+        if (opened) return;
+        const term = changeRequestTermKind(sourceControlClients.get(item.provider).changeRequest);
+        Dialog.alert(
+          gt`${select(
+            { term },
+            {
+              mr: "Unable to open MR",
+              cr: "Unable to open change request",
+              other: "Unable to open PR",
+            },
+          )}`,
+          gt`${select(
+            { term },
+            {
+              mr: "The merge request could not be opened.",
+              cr: "The change request could not be opened.",
+              other: "The pull request could not be opened.",
+            },
+          )}`,
+        );
+      });
+      return;
+    }
     const params = {
       environmentId: String(item.environmentId),
       projectId: String(item.projectId),
@@ -179,7 +211,11 @@ export function PullRequestsScreen(
         environment.connectionState === "connected",
     ),
   );
-  const { actions, select, busyKey } = usePullRequestListActions(
+  const {
+    actions,
+    select: selectAction,
+    busyKey,
+  } = usePullRequestListActions(
     connectedTargets.map((target) => target.environmentId),
     result.updateEntry,
   );
@@ -196,6 +232,7 @@ export function PullRequestsScreen(
         query,
         result.data.localSearchHosts,
         new Set(connectedKey.split("\n")),
+        result.data.hostFilters,
       ),
     [result.entries, controls, query, result.data, connectedKey],
   );
@@ -221,6 +258,11 @@ export function PullRequestsScreen(
   }
   const labelColors =
     knownFacets.environmentId === environmentId ? knownFacets.labelColors : facets.labelColors;
+  const [heldFolderProjects, setHeldFolderProjects] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const folderProjects = rememberFolderProjects(heldFolderProjects, result.data?.folderProjects);
+  if (folderProjects !== heldFolderProjects) setHeldFolderProjects(folderProjects);
   const projects = pullRequestProjectChoices(allProjects, {
     environmentId,
     controls,
@@ -228,6 +270,7 @@ export function PullRequestsScreen(
       environments.map((item) => [item.environmentId, item.environmentLabel]),
     ),
     servesPullRequests: (id) => configs.get(id)?.environment.capabilities.pullRequests === true,
+    folderProjects,
   });
   const filters = usePullRequestListFilters({
     environments: environments.map((item) => ({
@@ -254,6 +297,7 @@ export function PullRequestsScreen(
     labels: knownFacets.environmentId === environmentId ? knownFacets.labels : facets.labels,
     labelColors,
     projects,
+    unsaidFields: result.data?.unsaidFields,
     onSearch: (kind) =>
       navigation.navigate("PullRequestFilterSearch", {
         kind,
@@ -268,7 +312,7 @@ export function PullRequestsScreen(
       item={item}
       onSelect={selectPullRequest}
       getActions={actions}
-      onAction={select}
+      onAction={selectAction}
       busy={busyKey === pullRequestKey(item)}
       selected={selectedKey === pullRequestKey(item)}
       sidebar={sidebar}

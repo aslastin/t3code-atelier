@@ -18,6 +18,8 @@ import type {
   PullRequestCommit,
   PullRequestInvolvement,
   PullRequestLabel,
+  PullRequestListFilterName,
+  PullRequestListRowField,
   PullRequestListFilters,
   PullRequestListState,
   PullRequestMergeCapabilities,
@@ -394,10 +396,17 @@ export interface PullRequestProviderApi {
   /** Concurrent summary reads share requests, so callers may keep many in flight. */
   readonly batchesReads?: boolean;
   /**
-   * Atelier fork: a host plugin's provider, which reads one change request and runs actions but
-   * cannot list them or show one in the app yet. Pages and agents leave its host out of the rest.
+   * Atelier fork: a host plugin's provider. Without `lists`, listings leave its host out. Its list
+   * applies `appliesFilters` itself; the caller applies the rest. With `listsByPath` it lists one
+   * folder, so projects in folders of one repository are listed apart. Its rows leave the
+   * `unreported` fields unsaid.
    */
-  readonly actionsOnly?: boolean;
+  readonly hostPlugin?: {
+    readonly lists: boolean;
+    readonly appliesFilters: ReadonlyArray<PullRequestListFilterName>;
+    readonly listsByPath: boolean;
+    readonly unreported: ReadonlyArray<PullRequestListRowField>;
+  };
   /**
    * Absent means every host detected as this kind is read. A host it refuses is listed as one that
    * cannot be browsed here, and nothing is sent for it.
@@ -420,6 +429,8 @@ export interface PullRequestProviderApi {
       readonly cursor?: ProviderListCursor | undefined;
       /** The caller applies any filters the host ignores. */
       readonly filters?: PullRequestListFilters | undefined;
+      /** The project's folder within the repository, for a host plugin that lists by path. */
+      readonly path?: string | undefined;
     },
   ) => Effect.Effect<ProviderChangeRequestPage, PullRequestProviderError>;
 

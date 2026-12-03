@@ -282,12 +282,13 @@ export const hiddenWithoutForge = (): boolean => {
 };
 
 /**
- * Atelier fork: a host plugin's forge. It reads a change request when it takes `actions`, and
- * opens one when it `creates`.
+ * Atelier fork: a host plugin's forge. It reads a change request when it takes `actions`, opens
+ * one when it `creates`, and lists them when it `lists`.
  */
 export interface ForgeActions {
   readonly actions: ReadonlyArray<PullRequestAction>;
   readonly creates?: boolean;
+  readonly lists?: boolean;
   readonly authoringHint?: boolean;
 }
 
@@ -301,6 +302,12 @@ export const hiddenWithoutForgeRead = (): boolean => {
 export const hiddenWithoutForgeCreate = (): boolean => {
   const forge = currentForge();
   return forge === undefined || forge === true || (forge !== false && forge.creates === true);
+};
+
+/** `hiddenWithoutForge` for listing change requests, which a host plugin's forge may serve. */
+export const hiddenWithoutForgeList = (): boolean => {
+  const forge = currentForge();
+  return forge === undefined || forge === true || (forge !== false && forge.lists === true);
 };
 
 /** Shown only on a host plugin's forge that creates and has a hint for writing bodies. */

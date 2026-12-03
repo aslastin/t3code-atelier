@@ -16,6 +16,8 @@ export interface HostPluginEntry {
   readonly commands: ReadonlyArray<string>;
   /** Null until the plugin's check passes. */
   readonly instance: HostPluginDriverInstance | null;
+  /** The account `check` said its tools are signed in as. */
+  readonly account: string | null;
 }
 
 /** Atelier fork: the hosts enabled host plugins add, for the source control registries. */
