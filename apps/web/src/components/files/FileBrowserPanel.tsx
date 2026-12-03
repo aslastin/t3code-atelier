@@ -11,6 +11,7 @@ import {
   type EnvironmentId,
   type ProjectEntry,
   type ScopedThreadRef,
+  PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
   projectEntryNameProblem,
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
@@ -186,9 +187,15 @@ function buildTreeEntries(
   searchEntries: readonly ProjectEntry[],
   searchPending: boolean,
   query: string,
+  // Atelier fork: where search covers changed files only, folders browsed before would match too.
+  // While a search runs, the previous one's matches stay.
+  searchOnly = false,
 ) {
-  const result = new Map(directoryEntries.map((entry) => [entry.path, entry]));
-  if (query.trim() && !searchPending) {
+  const searching = query.trim() !== "";
+  const result = new Map(
+    searching && searchOnly ? [] : directoryEntries.map((entry) => [entry.path, entry]),
+  );
+  if (searching && (searchOnly || !searchPending)) {
     for (const entry of searchEntries) {
       if (!result.has(entry.path)) result.set(entry.path, entry);
       const segments = entry.path.split("/");
@@ -246,17 +253,28 @@ export default function FileBrowserPanel({
     isPending,
     loadingDirectories,
     treeWalkUnavailable,
+    searchScope,
   } = useDirectoryEntries(environmentId, cwd);
   const [query, setQuery] = useState("");
   const [expandAll, setExpandAll] = useState(false);
   const pathSearch = useProjectPathSearch(
     { environmentId, cwd: hostFolder ? null : cwd, query: query.slice(0, 256) },
     200,
-    undefined,
+    { holdLocalChanges: true },
     messages,
   );
+  const searchesLocalChanges =
+    pathSearch.localChangesOnly ||
+    (!hostFolder && searchScope === PROJECT_SEARCH_SCOPE_LOCAL_CHANGES && !pathSearch.unavailable);
   const { entries, entryKinds, treePaths, directoryPaths, expandableDirectoryPaths } =
-    buildTreeEntries(directoryEntries, pathSearch.entries, pathSearch.isPending, query);
+    buildTreeEntries(
+      directoryEntries,
+      pathSearch.entries,
+      pathSearch.isPending,
+      query,
+      searchesLocalChanges,
+    );
+  const hidingBrowsedFolders = searchesLocalChanges && query.trim() !== "";
   const entryKindsRef = useRef(entryKinds);
   const previousTreePathsRef = useRef<readonly string[] | null>(null);
   const syncingSelectionRef = useRef(false);
@@ -813,15 +831,34 @@ export default function FileBrowserPanel({
   useEffect(() => {
     const currentPaths = new Set(directoryPaths);
     for (const path of expandedPathsRef.current) {
-      if (!currentPaths.has(path)) expandedPathsRef.current.delete(path);
+      if (currentPaths.has(path)) continue;
+      expandedPathsRef.current.delete(path);
+      // Atelier fork: a search over changed files hides browsed folders; they reopen after it.
+      if (hidingBrowsedFolders) pendingExpandedPaths.add(path);
     }
+    const ancestorsExpanded = (path: string) => {
+      const segments = path.split("/").filter(Boolean);
+      return segments.slice(0, -1).every((_, index) => {
+        const ancestor = model.getItem(`${segments.slice(0, index + 1).join("/")}/`);
+        return (
+          ancestor?.isDirectory() === true && "isExpanded" in ancestor && ancestor.isExpanded()
+        );
+      });
+    };
     // Restoring calls item.expand(), which notifies subscribers synchronously.
     const loadExpanded = coalesceReentrantCalls(() => {
       if (model.isSearchOpen()) return;
       let changed = false;
       for (const path of directoryPaths) {
         const item = model.getItem(path);
-        if (item?.isDirectory() && pendingExpandedPaths.delete(path) && "expand" in item) {
+        // A folder keeps its expanded flag under a collapsed parent; expanding it opens the parent.
+        if (
+          item?.isDirectory() &&
+          pendingExpandedPaths.has(path) &&
+          ancestorsExpanded(path) &&
+          "expand" in item
+        ) {
+          pendingExpandedPaths.delete(path);
           item.expand();
         }
         if (item?.isDirectory() && "isExpanded" in item && item.isExpanded()) {
@@ -844,7 +881,7 @@ export default function FileBrowserPanel({
     });
     loadExpanded();
     return model.subscribe(loadExpanded);
-  }, [directoryPaths, expansionRoot, load, model, pendingExpandedPaths]);
+  }, [directoryPaths, expansionRoot, hidingBrowsedFolders, load, model, pendingExpandedPaths]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes ignored-file status into the imperative Pierre tree model
   useEffect(() => {
     model.setGitStatus(
@@ -1102,6 +1139,11 @@ export default function FileBrowserPanel({
           <T>More matches available. Refine your search.</T>
         </div>
       ) : null}
+      {query.trim() && pathSearch.localChangesOnly && !hasNoSearchMatches ? (
+        <div className="px-3 py-1 text-xs text-muted-foreground">
+          <T>Only changed files are searched here.</T>
+        </div>
+      ) : null}
       {(!ready || pathSearch.isPending) && (
         <div
           role="status"
@@ -1123,7 +1165,9 @@ export default function FileBrowserPanel({
             onContextMenu={showBlankAreaContextMenu}
           >
             {pathSearch.unavailable ? (
-              <T>File search isn't available in this repository yet. Open folders to browse it.</T>
+              <T>File search isn't available in this folder. Open folders to browse it.</T>
+            ) : pathSearch.localChangesOnly ? (
+              <T>No matching changed files. Only changed files are searched here.</T>
             ) : (
               <T>No matching files.</T>
             )}

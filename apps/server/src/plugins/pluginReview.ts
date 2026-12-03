@@ -113,6 +113,22 @@ function boundPatch(patch: string, limit: number) {
   return { diff: kept, truncated: true };
 }
 
+/**
+ * As Git's automatic base: the default branch, its remote-tracking copy first since a local one
+ * may be behind.
+ */
+export const pickDefaultBaseRef = (
+  refs: ReadonlyArray<{
+    readonly name: string;
+    readonly default?: boolean;
+    readonly remote?: boolean;
+  }>,
+) =>
+  (
+    refs.find((ref) => ref.default === true && ref.remote === true) ??
+    refs.find((ref) => ref.default === true)
+  )?.name ?? null;
+
 // The cache's key: a string, so equal requests share an entry.
 const patchKey = (cwd: string, target: PluginPatchTarget, ignoreWhitespace: boolean) =>
   JSON.stringify([cwd, target, ignoreWhitespace]);
@@ -203,17 +219,7 @@ export const makePluginReview = Effect.fn("pluginReview.make")(function* (
     timeToLive: (exit) => (Exit.isSuccess(exit) ? "1 minute" : 0),
   });
 
-  // As Git's automatic base: the default branch, its remote-tracking copy first since a local
-  // one may be behind.
-  const defaultBaseRef = Effect.fnUntraced(function* (cwd: string) {
-    const refs = yield* input.listRefs(cwd);
-    return (
-      (
-        refs.find((ref) => ref.default === true && ref.remote === true) ??
-        refs.find((ref) => ref.default === true)
-      )?.name ?? null
-    );
-  });
+  const defaultBaseRef = (cwd: string) => input.listRefs(cwd).pipe(Effect.map(pickDefaultBaseRef));
 
   const expandable = pluginExpandableReviewSources(manifest);
   const readSource = Effect.fnUntraced(function* (
