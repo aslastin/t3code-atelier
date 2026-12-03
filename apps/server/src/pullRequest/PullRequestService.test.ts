@@ -645,8 +645,11 @@ it.effect("leaves a host plugin's list the filters it applies, and applies the r
     // What its rows leave unsaid matches no filter, and clients are told so.
     assert.deepStrictEqual(result.entries[0]?.unreported, ["review"]);
     assert.deepStrictEqual(result.providers[0]?.unreported, ["review"]);
+    sent.length = 0;
     const reviewed = yield* service.list({ state: "open", filters: { review: "approved" } });
     assert.deepStrictEqual(reviewed.entries, []);
+    // Nothing it lists could match, so the host is not asked.
+    assert.deepStrictEqual(sent, []);
     assert.deepStrictEqual(yield* service.servesProject("p1" as ProjectId), {
       actions: ["merge", "ready", "draft", "close", "reopen"],
       creates: false,
@@ -4445,6 +4448,19 @@ it.effect("keeps reading a host's thinned-out slices until a filtered page is fu
     );
     assert.deepStrictEqual(cut.errors, []);
     assert.match(Object.values(cut.nextCursors)[0] ?? "", /\|3\|/);
+    // Asked for, the failed slice says why and can be asked for again.
+    const retried = yield* service.list({
+      state: "open",
+      limit: 3,
+      filters: { labels: [["bug"]] },
+      cursors: cut.nextCursors,
+    });
+    assert.deepStrictEqual(
+      retried.errors.map((error) => error.message),
+      ["group/project could not be read. Too many requests."],
+    );
+    assert.isTrue(retried.truncated);
+    assert.deepStrictEqual(retried.nextCursors, cut.nextCursors);
     // With nothing read before it, the failure says why.
     const empty = yield* service.list({
       state: "open",

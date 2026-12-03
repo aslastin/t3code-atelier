@@ -1682,8 +1682,9 @@ export const make = Effect.gen(function* () {
                         : `${project.repository} could not be read. ${error.accessHint}`,
                   },
                 ],
-                truncated: false,
-                nextCursor: null,
+                // A page further on that failed can be asked for again.
+                truncated: cursor !== undefined,
+                nextCursor: cursor === undefined ? null : (input.cursors?.[key] ?? null),
               }),
             ),
           );
@@ -1694,11 +1695,26 @@ export const make = Effect.gen(function* () {
     // reading until it has a page's worth or runs out. The reads are bounded: a filter that
     // matches nothing would otherwise walk the repository's whole history in one request.
     const readRepository = (project: SupportedProject): Effect.Effect<RepositoryBatch> => {
+      // Atelier fork: a filter on what the host never says matches none of its rows.
+      const left = input.filters === undefined ? undefined : filtersLeftFor(project, input.filters);
+      if (
+        left !== undefined &&
+        pullRequestFilterAsksUnsaid(left, project.api.hostPlugin?.unreported)
+      ) {
+        return Effect.succeed({
+          key: project.cursorKey,
+          entries: [],
+          errors: [],
+          truncated: false,
+          nextCursor: null,
+        });
+      }
       const fill = (batch: RepositoryBatch, reads: number): Effect.Effect<RepositoryBatch> => {
         const cursor = batch.nextCursor === null ? null : parseListCursor(batch.nextCursor);
         if (
           input.filters === undefined ||
           cursor === null ||
+          batch.errors.length > 0 ||
           batch.entries.length >= limit ||
           reads >= FILTERED_LIST_READS
         ) {

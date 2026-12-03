@@ -717,12 +717,11 @@ describe("host plugins", () => {
   it.live("lists change requests through the plugin's command under each involvement", () =>
     run(
       Effect.gen(function* () {
-        // It reports reviews but not checks, so the checks its rows print stay unknown.
+        // It reports neither field but filters by review itself, so only the checks its rows
+        // print stay unknown.
         const { hosts, installed, providers, repository } = yield* setup({
           list: true,
-          extraManifest: {
-            list: { filters: ["draft", "author"], search: true, reports: ["review"] },
-          },
+          extraManifest: { list: { filters: ["draft", "author", "review"], search: true } },
         });
         setFakeListedChangeRequests(installed, [
           {
@@ -807,7 +806,7 @@ describe("host plugins", () => {
         assert.strictEqual(yield* perch.getViewer({ cwd: repository }), "wren");
         assert.deepStrictEqual(perch.hostPlugin, {
           lists: true,
-          appliesFilters: ["draft", "author"],
+          appliesFilters: ["draft", "author", "review"],
           listsByPath: true,
           unreported: ["checks"],
         });

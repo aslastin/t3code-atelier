@@ -746,7 +746,8 @@ export function PullRequestsPage() {
   );
 
   const viewers = baselineQuery.data?.viewers ?? listData?.viewers ?? EMPTY_VIEWERS;
-  const listErrors = baselineQuery.data?.errors ?? listData?.errors ?? [];
+  // Atelier fork: a page further on can fail after the baseline read fine.
+  const listErrors = [...(baselineQuery.data?.errors ?? []), ...(listData?.errors ?? [])];
   const facets = collectPullRequestListFacets(
     [
       ...(facetQuery.data?.entries ?? []),

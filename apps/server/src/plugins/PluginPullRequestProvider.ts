@@ -234,8 +234,9 @@ export function makePluginPullRequestProvider(input: {
 
   const listChangeRequests = instance.listChangeRequests;
   const listLabels = instance.listLabels;
+  // A field the host filters by itself is answered there, even when its rows leave it out.
   const unreported = (["review", "checks"] as const).filter(
-    (field) => !instance.listReports.includes(field),
+    (field) => !instance.listReports.includes(field) && !instance.listFilters.includes(field),
   );
 
   return {
