@@ -3,9 +3,9 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   hostEntriesBesideLocal,
-  hostEntriesNextLimit,
   hostEntriesQuery,
   hostFileOpening,
+  hostNextLimit,
 } from "./hostSearch.logic";
 
 const source = (fields: Partial<ProjectHostSearchSource> = {}): ProjectHostSearchSource => ({
@@ -47,12 +47,15 @@ describe("host search beside local search", () => {
   });
 
   it("asks for a longer list only while the host has more to give", () => {
-    expect(hostEntriesNextLimit(30, { count: 30, truncated: true })).toBe(90);
-    expect(hostEntriesNextLimit(90, { count: 90, truncated: true })).toBe(200);
-    expect(hostEntriesNextLimit(200, { count: 200, truncated: true })).toBeNull();
-    expect(hostEntriesNextLimit(30, { count: 12, truncated: false })).toBeNull();
-    // A host with a lower limit of its own: asking again would bring the same list.
-    expect(hostEntriesNextLimit(90, { count: 50, truncated: true })).toBeNull();
+    const cut = (count: number) => ({ count, truncated: true });
+    expect(hostNextLimit(30, 200, cut(30), null)).toBe(90);
+    expect(hostNextLimit(90, 200, cut(90), 30)).toBe(200);
+    expect(hostNextLimit(200, 200, cut(200), 90)).toBeNull();
+    expect(hostNextLimit(30, 200, { count: 12, truncated: false }, null)).toBeNull();
+    // A filter after the host's own limit leaves fewer than asked, and a longer list has more.
+    expect(hostNextLimit(100, 500, cut(40), null)).toBe(300);
+    // A host with a lower limit of its own: the longer list came back the same.
+    expect(hostNextLimit(90, 200, cut(50), 50)).toBeNull();
   });
 
   it("opens a hit at the indexed revision, and never reads for a line that may have moved", () => {

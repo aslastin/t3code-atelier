@@ -49,11 +49,7 @@ import {
   matchesPullRequestQuery,
   rankPullRequestMatches,
 } from "../pullRequest/pullRequestList.logic";
-import {
-  HOST_ENTRIES_LIMIT,
-  hostEntriesBesideLocal,
-  hostEntriesNextLimit,
-} from "../hostSearch/hostSearch.logic";
+import { hostEntriesBesideLocal } from "../hostSearch/hostSearch.logic";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";
 import { matchComposerModelItems } from "./composerModelMentions";
 import type { ModelEsque } from "./providerIconUtils";
@@ -64,6 +60,8 @@ import {
 } from "./composerSlashCommandSearch";
 
 // Atelier fork: files a host's index is asked for; the changed files above them come first.
+const COMPOSER_HOST_ENTRY_LIMIT = 30;
+const COMPOSER_HOST_ENTRY_MAX_LIMIT = 200;
 const COMPOSER_PULL_REQUEST_LIST_LIMIT = 99;
 const COMPOSER_PULL_REQUEST_RESULT_LIMIT = 12;
 const EMPTY_PULL_REQUEST_LIST_TARGETS: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>> =
@@ -160,32 +158,14 @@ export function useComposerMenuItems({
   );
 
   // Atelier fork: the published files a host plugin's index finds, below the changed ones.
-  const hostEntriesQuery = isPathTrigger ? workspaceEntries.searchedQuery : null;
-  // A longer list asked for holds for the search it was asked in, and no other.
-  const hostEntriesSearch = `${gitCwd}\0${hostEntriesQuery}`;
-  const [hostEntriesMore, setHostEntriesMore] = useState<{
-    readonly search: string;
-    readonly limit: number;
-  } | null>(null);
-  const hostEntriesLimit =
-    hostEntriesMore?.search === hostEntriesSearch ? hostEntriesMore.limit : HOST_ENTRIES_LIMIT;
   const hostEntries = useHostIndexSearch({
     environmentId,
     cwd: isPathTrigger ? gitCwd : null,
     target: "entries",
-    query: hostEntriesQuery,
-    limit: hostEntriesLimit,
+    query: isPathTrigger ? workspaceEntries.searchedQuery : null,
+    limit: COMPOSER_HOST_ENTRY_LIMIT,
+    maxLimit: COMPOSER_HOST_ENTRY_MAX_LIMIT,
   });
-  const hostEntriesNext = hostEntries.isPending
-    ? null
-    : hostEntriesNextLimit(hostEntriesLimit, {
-        count: hostEntries.entries.length,
-        truncated: hostEntries.truncated,
-      });
-  const showMoreHostEntries = () => {
-    if (hostEntriesNext !== null)
-      setHostEntriesMore({ search: hostEntriesSearch, limit: hostEntriesNext });
-  };
 
   const pullRequestListTargets =
     composerTriggerKind !== "pull-request" ||
@@ -304,21 +284,25 @@ export function useComposerMenuItems({
                     .normalize("NFC"),
                 }),
               ),
-              // The host cut its list: the row asks for a longer one, and reads as loading while
-              // that one is on its way.
-              ...(hostEntriesNext !== null || hostEntries.isPending
-                ? [
+              // The host cut its list: the row asks for a longer one, reads as loading while
+              // that one is on its way, and says so once the menu shows its most.
+              ...(hostEntries.more === null
+                ? []
+                : [
                     {
                       id: "host-more",
                       type: "host-more" as const,
                       source: hostEntries.source,
-                      label: hostEntries.isPending
-                        ? gt("Searching published files…")
-                        : gt("Show more files"),
+                      more: hostEntries.more,
+                      label:
+                        hostEntries.more === "ask"
+                          ? gt("Show more files")
+                          : hostEntries.more === "loading"
+                            ? gt("Searching published files…")
+                            : gt("More files match. Narrow the search to see them."),
                       description: "",
                     },
-                  ]
-                : []),
+                  ]),
             ]),
       ];
     }
@@ -555,5 +539,5 @@ export function useComposerMenuItems({
                 )}`
               : gt("Only changed files are searched here.")));
 
-  return { items, isLoading, emptyState, notice, showMoreHostEntries };
+  return { items, isLoading, emptyState, notice, showMoreHostEntries: hostEntries.showMore };
 }

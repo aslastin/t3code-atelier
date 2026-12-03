@@ -30,6 +30,7 @@ interface ProjectContentSearchDialogProps {
 const VISIBLE_MATCH_WINDOW = 100;
 /** Atelier fork: lines asked of a host's index; the changed files' matches come first. */
 const HOST_MATCH_LIMIT = 100;
+const HOST_MATCH_MAX_LIMIT = 500;
 
 interface MatchGroup {
   readonly path: string;
@@ -174,6 +175,7 @@ function OpenContentSearchDialog(props: {
     target: "contents",
     query: search.hasQuery ? search.searchedQuery : null,
     limit: HOST_MATCH_LIMIT,
+    maxLimit: HOST_MATCH_MAX_LIMIT,
     caseSensitive,
     wholeWord,
     useRegex,
@@ -181,7 +183,9 @@ function OpenContentSearchDialog(props: {
   // While a typing pause is pending, the published rows still answer the previous text.
   const hostRowsCurrent = query === search.searchedQuery && !hosted.isPending;
   const openHostFile = useHostFileOpener();
-  const rowCount = matches.length + hosted.matches.length;
+  // The row past the published lines: more of them to ask for, on their way, or not shown.
+  const moreIndex = matches.length + hosted.matches.length;
+  const rowCount = moreIndex + (hosted.more === null ? 0 : 1);
   if (selectedIndex >= visibleCount) {
     setVisibleCount(selectedIndex + VISIBLE_MATCH_WINDOW);
   }
@@ -233,6 +237,7 @@ function OpenContentSearchDialog(props: {
     }
     const published = hosted.matches[index - matches.length];
     if (published) openHostMatch(published);
+    else if (index === moreIndex && hosted.more === "ask" && hostRowsCurrent) hosted.showMore();
   };
   const optionLabels = {
     caseSensitive: gt("Match case"),
@@ -470,7 +475,28 @@ function OpenContentSearchDialog(props: {
               </div>
             ) : null}
             {hostGroups.map((group) => renderGroup(group, openHostMatch))}
-            {rowCount > visibleCount ? (
+            {hosted.more !== null && moreIndex <= visibleCount ? (
+              <button
+                type="button"
+                ref={selectedIndex === moreIndex ? scrollSelectedRowIntoView : undefined}
+                className={cn(
+                  "flex min-h-7 w-full items-center py-1.5 ps-16 pe-3 text-left text-xs hover:bg-accent/60 disabled:pointer-events-none",
+                  hosted.more !== "ask" && "text-muted-foreground",
+                  selectedIndex === moreIndex && "bg-accent text-accent-foreground",
+                )}
+                data-host-search-more={hosted.more}
+                disabled={hosted.more !== "ask" || !hostRowsCurrent}
+                onMouseEnter={() => setSelectedIndex(moreIndex)}
+                onClick={hosted.showMore}
+              >
+                {hosted.more === "ask"
+                  ? gt("Show more results")
+                  : hosted.more === "loading"
+                    ? gt("Searching published files…")
+                    : gt("More results match. Narrow the search to see them.")}
+              </button>
+            ) : null}
+            {moreIndex > visibleCount ? (
               <div ref={observeLoadMoreSentinel} className="h-8" aria-hidden="true" />
             ) : null}
           </div>

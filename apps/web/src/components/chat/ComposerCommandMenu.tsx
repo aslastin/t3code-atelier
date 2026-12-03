@@ -75,6 +75,7 @@ export type ComposerCommandItem =
       id: string;
       type: "host-more";
       source: ProjectHostSearchSource;
+      more: "ask" | "loading" | "cut";
       label: string;
       description: string;
     }
@@ -330,7 +331,14 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
         />
       ) : null}
       <span className="flex min-w-0 flex-1 items-center gap-2">
-        <span className="min-w-0 max-w-[45%] shrink-0 truncate font-sans text-xs font-medium">
+        <span
+          className={cn(
+            "min-w-0 shrink-0 truncate font-sans text-xs font-medium",
+            // Atelier fork: the row about more files has no description to leave room for.
+            props.item.type === "host-more" ? "max-w-full" : "max-w-[45%]",
+            props.item.type === "host-more" && props.item.more !== "ask" && "text-secondary-label",
+          )}
+        >
           {isSlashSkill ? (
             <>
               <span className="text-secondary-label">/skill:</span>

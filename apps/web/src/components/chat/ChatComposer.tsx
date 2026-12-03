@@ -2056,6 +2056,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       return;
     }
     if (item.type === "host-more") {
+      if (item.more !== "ask") return;
       // Atelier fork: the highlight moves to the last file shown, so the longer list reads on
       // from there instead of jumping to its new end.
       const lastFile = triggerMenuItems.findLast((shown) => shown.type === "host-file");
