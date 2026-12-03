@@ -47,11 +47,10 @@ export function pullRequestFilterProjects<Project extends FilterProject>(
 ) {
   const repositoryOf = (project: Project) =>
     project.repositoryIdentity?.canonicalKey?.toLowerCase();
-  // Atelier fork: such a host lists each folder of the repository apart, so each is a choice.
+  // Atelier fork: such a host lists each folder of the repository apart, so each is a choice,
+  // on every server holding it: a server whose rows another one reads never says so itself.
   const byFolder = new Set(
-    projects
-      .filter((project) => listsByFolder?.(project) === true)
-      .map((project) => JSON.stringify([project.environmentId, repositoryOf(project)])),
+    projects.filter((project) => listsByFolder?.(project) === true).map(repositoryOf),
   );
   const byRepository = new Map<string, Project>();
   for (const project of projects) {
@@ -59,7 +58,7 @@ export function pullRequestFilterProjects<Project extends FilterProject>(
     const key = JSON.stringify([
       project.environmentId,
       repository
-        ? byFolder.has(JSON.stringify([project.environmentId, repository]))
+        ? byFolder.has(repository)
           ? ["repository", repository, pullRequestProjectFolder(project)]
           : ["repository", repository]
         : ["project", project.id],

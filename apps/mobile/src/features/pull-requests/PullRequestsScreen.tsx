@@ -49,6 +49,7 @@ import {
   type EnvironmentPullRequestListEntry,
   withoutScratchProjectScope,
   pullRequestProjectChoices,
+  rememberFolderProjects,
 } from "./pullRequestList";
 import { useDebouncedValue } from "../../state/queries";
 import { useWorkspaceTabs } from "../layout/workspace/WorkspaceTabsContext";
@@ -244,6 +245,11 @@ export function PullRequestsScreen(
   }
   const labelColors =
     knownFacets.environmentId === environmentId ? knownFacets.labelColors : facets.labelColors;
+  const [heldFolderProjects, setHeldFolderProjects] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const folderProjects = rememberFolderProjects(heldFolderProjects, result.data?.folderProjects);
+  if (folderProjects !== heldFolderProjects) setHeldFolderProjects(folderProjects);
   const projects = pullRequestProjectChoices(allProjects, {
     environmentId,
     controls,
@@ -251,7 +257,7 @@ export function PullRequestsScreen(
       environments.map((item) => [item.environmentId, item.environmentLabel]),
     ),
     servesPullRequests: (id) => configs.get(id)?.environment.capabilities.pullRequests === true,
-    folderProjects: result.data?.folderProjects,
+    folderProjects,
   });
   const filters = usePullRequestListFilters({
     environments: environments.map((item) => ({

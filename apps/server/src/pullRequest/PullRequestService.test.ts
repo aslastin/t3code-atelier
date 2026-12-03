@@ -4426,15 +4426,23 @@ it.effect("keeps reading a host's thinned-out slices until a filtered page is fu
     assert.strictEqual(reads.length, 5);
     assert.match(Object.values(none.nextCursors)[0] ?? "", /\|20\|/);
 
-    // A slice that fails mid-page keeps the rows before it and says why.
+    // A slice that fails mid-page keeps the rows before it and the cursor before itself.
     failFrom = 3;
     const cut = yield* service.list({ state: "open", limit: 3, filters: { labels: [["bug"]] } });
     assert.deepStrictEqual(
       cut.entries.map((entry) => entry.number),
       [1, 3],
     );
+    assert.deepStrictEqual(cut.errors, []);
+    assert.match(Object.values(cut.nextCursors)[0] ?? "", /\|3\|/);
+    // With nothing read before it, the failure says why.
+    const empty = yield* service.list({
+      state: "open",
+      limit: 3,
+      filters: { labels: [["missing"]] },
+    });
     assert.deepStrictEqual(
-      cut.errors.map((error) => error.message),
+      empty.errors.map((error) => error.message),
       ["group/project could not be read. Too many requests."],
     );
   }),

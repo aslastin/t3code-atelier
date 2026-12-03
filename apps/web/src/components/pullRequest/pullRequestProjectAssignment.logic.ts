@@ -46,7 +46,13 @@ export function resetPullRequestHosts(
   return new Map(
     [...previous].map(([id, read]) => [
       id,
-      { ...read, resetAt: read.observedAt, hosts: new Map(), projectHosts: new Map() },
+      {
+        ...read,
+        resetAt: read.observedAt,
+        hosts: new Map(),
+        projectHosts: new Map(),
+        folderProjects: new Set(),
+      },
     ]),
   );
 }

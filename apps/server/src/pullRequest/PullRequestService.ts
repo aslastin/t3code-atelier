@@ -1695,10 +1695,15 @@ export const make = Effect.gen(function* () {
         }
         return readSlice(project, cursor).pipe(
           Effect.flatMap((next) =>
-            // A slice that failed keeps the cursor before it, so the reader can try again, and
-            // says why beside the rows read so far.
+            // A slice that failed keeps the cursor before it, so the reader can try again. With
+            // no rows read yet it says why; rows read keep the project usable, and the retry
+            // starting at the failed slice reports it.
             next.errors.length > 0
-              ? Effect.succeed({ ...batch, errors: [...batch.errors, ...next.errors] })
+              ? Effect.succeed(
+                  batch.entries.length === 0
+                    ? { ...batch, errors: [...batch.errors, ...next.errors] }
+                    : batch,
+                )
               : fill({ ...next, entries: [...batch.entries, ...next.entries] }, reads + 1),
           ),
         );

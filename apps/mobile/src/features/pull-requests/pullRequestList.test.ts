@@ -13,6 +13,7 @@ import {
   filterPullRequestList,
   mergePullRequestListEntries,
   mergeEnvironmentPullRequestPages,
+  rememberFolderProjects,
   nextPullRequestListInput,
   PR_LIST_PAGE_SIZE,
   patchPullRequestListEntry,
@@ -255,6 +256,13 @@ describe("all-environment PR list", () => {
       },
     ]);
     expect([...merged.folderProjects]).toEqual([`${cups} docs`]);
+    // A later read scoped to another project keeps what this one said.
+    const held = rememberFolderProjects(new Set(), merged.folderProjects);
+    expect(rememberFolderProjects(held, new Set())).toBe(held);
+    expect([...rememberFolderProjects(held, new Set([`${cups} src`]))]).toEqual([
+      `${cups} docs`,
+      `${cups} src`,
+    ]);
     const rows = filterPullRequestList(
       merged.entries,
       {

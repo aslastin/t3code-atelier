@@ -637,7 +637,11 @@ export function PullRequestsPage() {
       });
     } else if (sentCursors !== null) {
       const held = new Set(ordered.entries.map(pullRequestEntryKey));
-      const arrived = answered.entries.filter((entry) => !held.has(pullRequestEntryKey(entry)));
+      // Atelier fork: two servers can each list a folder a pull request touches, on separate pages.
+      const heldUrls = new Set(ordered.entries.map((entry) => entry.url));
+      const arrived = answered.entries.filter(
+        (entry) => !held.has(pullRequestEntryKey(entry)) && !heldUrls.has(entry.url),
+      );
       const appended = rankPullRequestMatches(
         arrived.toSorted(comparePullRequestsByRecency),
         sentParsed.text,

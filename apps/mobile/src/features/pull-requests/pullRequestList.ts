@@ -216,6 +216,15 @@ export function pullRequestListRowsAreEqual(
   );
 }
 
+/** Atelier fork: folder projects stay known through reads scoped to another project. */
+export function rememberFolderProjects(
+  held: ReadonlySet<string>,
+  seen: ReadonlySet<string> | undefined,
+): ReadonlySet<string> {
+  if (seen === undefined || [...seen].every((key) => held.has(key))) return held;
+  return new Set([...held, ...seen]);
+}
+
 export function mergeEnvironmentPullRequestPages(
   sources: readonly { environmentId: EnvironmentId; pages: PullRequestListPages }[],
 ) {
