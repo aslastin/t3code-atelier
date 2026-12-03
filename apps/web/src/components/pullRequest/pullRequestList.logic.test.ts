@@ -217,6 +217,75 @@ describe("ranking what a search found", () => {
 
     expect(entries.map((entry) => entry.number)).toEqual([1, 2, 3]);
   });
+
+  it("leaves a host plugin the filters it applies itself, and checks the rest", () => {
+    const perch = (number: number, labels: ReadonlyArray<string>) =>
+      row({
+        number,
+        host: "perch.example",
+        // The host's author filter also matches coauthors, and its rows may carry no labels.
+        author: { login: "robin", name: null, avatarUrl: null },
+        labels: labels.map((name) => ({ name, color: null })),
+      });
+    const input = {
+      known: [perch(1, []), perch(2, ["docs"])],
+      baseline: undefined,
+      providers: [
+        {
+          host: "perch.example",
+          kind: SourceControlProviderKind.make("perch"),
+          searchesOnHost: false,
+          projectCount: 1,
+          configured: true,
+          detail: null,
+          appliesFilters: ["author", "labels"],
+        },
+      ],
+      viewers: VIEWERS,
+      involvement: "all",
+      localFilters: { author: "octocat", labels: [["bug"]], excludedLabels: ["docs"] },
+      hasLocalFilters: true,
+      text: "",
+      answeredLocally: false,
+      baselineEmpty: true,
+      held: undefined,
+      authored: undefined,
+      reviewing: undefined,
+      partitionsWanted: false,
+    } satisfies Parameters<typeof pullRequestGroups>[0];
+    const { entries } = pullRequestGroups(input);
+
+    expect(entries.map((entry) => entry.number)).toEqual([1]);
+
+    // Rows read without the typed qualifiers were never narrowed by the host for them.
+    const searched = pullRequestGroups({
+      ...input,
+      known: [],
+      baseline: [perch(3, ["bug"])],
+      text: "page",
+      answeredLocally: true,
+      baselineEmpty: false,
+    });
+    expect(searched.entries).toEqual([]);
+    // Filters the baseline was read with, from the menu, stay the host's to apply.
+    const fromMenu = pullRequestGroups({
+      ...input,
+      known: [],
+      baseline: [perch(3, ["bug"])],
+      baselineFilters: input.localFilters,
+      text: "page",
+      answeredLocally: true,
+      baselineEmpty: false,
+    });
+    expect(fromMenu.entries.map((entry) => entry.number)).toEqual([3]);
+    // A review it does not report matches no review filter, "No reviews" included.
+    const unsaid = pullRequestGroups({
+      ...input,
+      known: [{ ...perch(4, ["bug"]), unreported: ["review"] }],
+      localFilters: { review: "none" },
+    });
+    expect(unsaid.entries).toEqual([]);
+  });
 });
 
 describe("default merge-readiness ranking", () => {

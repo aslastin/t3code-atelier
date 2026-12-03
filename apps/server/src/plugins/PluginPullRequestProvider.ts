@@ -1,13 +1,16 @@
-import type {
-  ChangeRequest,
-  PullRequestCapabilities,
-  PullRequestMergeCapabilities,
-  PullRequestViewerPermissions,
-  SourceControlProviderError,
-  SourceControlProviderKind,
+import {
+  resolvePullRequestAuthorFilter,
+  type ChangeRequest,
+  type PullRequestCapabilities,
+  type PullRequestListRowField,
+  type PullRequestMergeCapabilities,
+  type PullRequestViewerPermissions,
+  type SourceControlProviderError,
+  type SourceControlProviderKind,
 } from "@t3tools/contracts";
 import {
   PullRequestProviderError,
+  type ProviderChangeRequest,
   type ProviderChangeRequestDetail,
   type ProviderChangeRequestSummary,
   type PullRequestProviderApi,
@@ -18,20 +21,61 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
-import type { HostPluginDriverInstance } from "./ManifestSourceControlDriver.ts";
+import type {
+  HostPluginDriverInstance,
+  ListedChangeRequest,
+} from "./ManifestSourceControlDriver.ts";
+
+const LABEL_SEARCH_LIMIT = 100;
 
 // As `PullRequestService.isHeadSha`: an abbreviated head of seven or more hex digits matches.
+
 const sameHead = (head: string | undefined, expected: string) => {
   if (head === undefined) return false;
   const wanted = expected.toLowerCase();
   return /^[0-9a-f]{7,}$/.test(wanted) ? head.toLowerCase().startsWith(wanted) : head === expected;
 };
 
+const listedOf = (
+  row: ListedChangeRequest,
+  viewer: string,
+  /** Listed as waiting for the account's review, whatever the row says. */
+  reviewing: boolean,
+  /** Listed under a draft filter the command applied, which settles what the row leaves out. */
+  draftFilter: "only" | "hide" | undefined,
+  /** What the plugin does not say it reports; rows printing it anyway stay unknown. */
+  unreported: ReadonlyArray<PullRequestListRowField>,
+): ProviderChangeRequest => ({
+  number: row.number,
+  title: row.title,
+  url: row.url,
+  author: {
+    login: row.author.login,
+    name: row.author.name ?? null,
+    avatarUrl: row.author.avatarUrl ?? null,
+  },
+  headBranch: row.head,
+  baseBranch: row.base,
+  state: row.state,
+  isDraft: row.draft ?? draftFilter === "only",
+  mergeability: "unknown",
+  additions: 0,
+  deletions: 0,
+  createdAt: row.createdAt ?? row.updatedAt,
+  updatedAt: row.updatedAt,
+  reviewRequestLogins: reviewing || row.reviewRequested === true ? [viewer] : [],
+  labels: (row.labels ?? []).map((label) => ({ name: label.name, color: label.color ?? null })),
+  ...(row.review === undefined || unreported.includes("review")
+    ? {}
+    : { reviewDecision: row.review === "none" ? null : row.review }),
+  ...(row.checks === undefined || unreported.includes("checks") ? {} : { checksState: row.checks }),
+});
+
 /**
  * Atelier fork: a host plugin's change requests behind the interface built-in hosts serve pull
- * requests through. It reads one by number, for agents too, and runs the actions its commands
- * turn on; listing and reading one in the app are not plugin commands yet, so `actionsOnly`
- * keeps those surfaces off and everything else answers that the host does not offer it.
+ * requests through. It reads one by number, for agents too, runs the actions its commands turn
+ * on, and lists them when the plugin has `listChangeRequests`. Reading one in the app is not a
+ * plugin command yet, so everything else answers that the host does not offer it.
  */
 export function makePluginPullRequestProvider(input: {
   readonly kind: SourceControlProviderKind;
@@ -40,7 +84,11 @@ export function makePluginPullRequestProvider(input: {
   /** The folder's remote, when the folder's host is this plugin. */
   readonly resolveContext: (
     cwd: string,
+    /** Reads the remotes again; a list, read again and again, takes the last answer. */
+    options?: { readonly refresh: boolean },
   ) => Effect.Effect<SourceControlProvider.SourceControlProviderContext | null>;
+  /** The account the plugin's `check` last reported. */
+  readonly account: () => string | null;
 }): PullRequestProviderApi {
   const { kind, label, instance } = input;
   const capabilities: PullRequestCapabilities = {
@@ -48,7 +96,7 @@ export function makePluginPullRequestProvider(input: {
     comment: false,
     actions: [...instance.actions],
     mergeMethods: [...instance.mergeMethods],
-    search: false,
+    search: instance.listSearch,
     review: { inlineComment: false, reply: false, resolve: false, verdicts: [] },
     reviewers: { request: false, listCandidates: false },
   };
@@ -185,12 +233,93 @@ export function makePluginPullRequestProvider(input: {
 
   const nowIso = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 
+  const listChangeRequests = instance.listChangeRequests;
+  const listLabels = instance.listLabels;
+  // A field the host filters by itself is answered there, even when its rows leave it out.
+  const unreported = (["review", "checks"] as const).filter(
+    (field) => !instance.listReports.includes(field) && !instance.listFilters.includes(field),
+  );
+
   return {
     kind,
     capabilities,
-    actionsOnly: true,
-    getViewer: unsupported("getViewer"),
-    listChangeRequests: unsupported("listChangeRequests"),
+    hostPlugin: {
+      lists: listChangeRequests !== null,
+      appliesFilters: instance.listFilters,
+      listsByPath: instance.listsByPath,
+      unreported,
+    },
+    unavailableRequirement: {
+      missing: `The ${label} plugin's check reports no account, which its pull request list needs.`,
+      unauthenticated: `The ${label} plugin's check reports no account, which its pull request list needs.`,
+    },
+    getViewer: () => {
+      const account = input.account();
+      return account === null
+        ? Effect.fail(
+            failure(
+              "getViewer",
+              `The ${label} plugin's check reports no account.`,
+              "unauthenticated",
+            ),
+          )
+        : Effect.succeed(account);
+    },
+    listChangeRequests:
+      listChangeRequests === null
+        ? unsupported("listChangeRequests")
+        : Effect.fn("PluginPullRequestProvider.listChangeRequests")(function* (request) {
+            const context = yield* input.resolveContext(request.cwd, { refresh: false });
+            if (context === null)
+              return yield* failure(
+                "listChangeRequests",
+                `This folder's repository is not on ${label}.`,
+              );
+            const filters = request.filters ?? {};
+            const page = yield* listChangeRequests({
+              cwd: request.cwd,
+              context,
+              state: request.state,
+              involvement: request.involvement,
+              limit: request.limit,
+              filters: {
+                ...filters,
+                ...(filters.author === undefined
+                  ? {}
+                  : { author: resolvePullRequestAuthorFilter(filters.author, request.viewer) }),
+                ...(request.query === undefined ? {} : { query: request.query }),
+              },
+              cursor: request.cursor?.resumeAfter,
+              path: request.path,
+            }).pipe(
+              Effect.mapError(
+                (cause) =>
+                  // Shown beside the project on the page, as the plugin's own reason.
+                  new PullRequestProviderError({
+                    provider: kind,
+                    operation: "listChangeRequests",
+                    reason: "failed",
+                    detail: cause.detail,
+                    accessHint: `The ${label} plugin's listChangeRequests failed: ${cause.detail}`,
+                    cause,
+                  }),
+              ),
+            );
+            return {
+              items: page.items.map((row) =>
+                listedOf(
+                  row,
+                  request.viewer,
+                  request.involvement === "reviewing",
+                  instance.listFilters.includes("draft") ? filters.draft : undefined,
+                  unreported,
+                ),
+              ),
+              truncated: page.next !== null,
+              continues: page.next !== null,
+              ...(page.next === null ? {} : { resumeAfter: page.next }),
+            };
+          }),
     getChangeRequest: Effect.fn("PluginPullRequestProvider.getChangeRequest")(function* (ref) {
       const { found } = yield* read("getChangeRequest", ref);
       return detailOf(found, yield* nowIso);
@@ -212,6 +341,32 @@ export function makePluginPullRequestProvider(input: {
         commits: [],
       }),
     getViewerPermissions: () => Effect.succeed(viewerPermissions),
+    ...(listLabels === null
+      ? {}
+      : {
+          listRepositoryLabels: Effect.fn("PluginPullRequestProvider.listRepositoryLabels")(
+            function* (request) {
+              const context = yield* input.resolveContext(request.cwd, { refresh: false });
+              if (context === null)
+                return yield* failure(
+                  "listRepositoryLabels",
+                  `This folder's repository is not on ${label}.`,
+                );
+              const labels = yield* listLabels({
+                cwd: request.cwd,
+                context,
+                query: request.query ?? "",
+                limit: LABEL_SEARCH_LIMIT + 1,
+              }).pipe(Effect.mapError(fromPlugin("listRepositoryLabels")));
+              return {
+                items: labels
+                  .slice(0, LABEL_SEARCH_LIMIT)
+                  .map((found) => ({ name: found.name, color: found.color ?? null })),
+                truncated: labels.length > LABEL_SEARCH_LIMIT,
+              };
+            },
+          ),
+        }),
     getDiff: unsupported("getDiff"),
     runAction: Effect.fn("PluginPullRequestProvider.runAction")(function* (request) {
       const action = request.action;

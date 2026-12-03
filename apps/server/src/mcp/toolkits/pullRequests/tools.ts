@@ -665,7 +665,7 @@ const ListPullRequestsTool = Tool.make("pull_request_list", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForge);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForgeList);
 
 export const PullRequestAuthoringHintResult = Schema.Struct({
   host: Schema.String,

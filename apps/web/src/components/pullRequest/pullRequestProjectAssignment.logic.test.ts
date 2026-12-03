@@ -368,6 +368,36 @@ describe("one server per repository", () => {
     expect(plain(assignment)).toEqual({ "env-1": ["a1", "a1-wt"] });
   });
 
+  it("lets each server list its own folders of a repository its host lists by folder", () => {
+    const folder = (id: string, environmentId: string, workspaceRoot: string) => ({
+      id: id as ProjectId,
+      environmentId: environmentId as EnvironmentId,
+      repositoryIdentity: { canonicalKey: "kite://mono", rootPath: "/mono" },
+      workspaceRoot,
+    });
+    const projects = [
+      folder("a", "env-1", "/mono/a"),
+      folder("b", "env-2", "/mono/b"),
+      folder("a-too", "env-2", "/mono/a"),
+    ];
+    const environments = envs("env-1", "env-2");
+    expect(plain(assignProjectsToEnvironments(projects, environments))).toEqual({
+      "env-1": ["a"],
+    });
+    const listedByFolder = rememberPullRequestHosts(new Map(), [
+      [
+        "env-2" as EnvironmentId,
+        {
+          providers: [{ ...provider("perch.example", true), folderProjectIds: ["b" as ProjectId] }],
+        },
+        1,
+      ],
+    ]);
+    expect(
+      plain(assignProjectsToEnvironments(projects, environments, undefined, listedByFolder)),
+    ).toEqual({ "env-1": ["a"], "env-2": ["b"] });
+  });
+
   it("reads two servers' copies of one repository as one however the remote is cased", () => {
     const assignment = assignProjectsToEnvironments(
       [

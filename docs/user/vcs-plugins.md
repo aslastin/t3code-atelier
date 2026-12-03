@@ -336,7 +336,8 @@ Make scripts executable (`chmod +x bin/*.mjs`) before you import the folder.
 
 A host plugin adds a pull request host T3 Code does not ship. T3 Code creates a pull request on
 it, finds the pull request of a thread's branch and knows when it merged, marks it ready for
-review and merges it, and shows links to it with the host's icons. Its pull requests open in the browser on every client: there is no view
+review and merges it, lists its pull requests on the **Pull requests** page, and shows links to
+it with the host's icons. Its pull requests open in the browser on every client: there is no view
 of them inside T3 Code yet.
 
 ```jsonc
@@ -360,8 +361,17 @@ of them inside T3 Code yet.
     "findByNumber": ["./bin/find.mjs", "--number", "{number}"],
     "markReady": ["./bin/ready.mjs", "{number}"],
     "mergeChangeRequest": ["./bin/merge.mjs", "{number}", "{method}"],
+    "listChangeRequests": [
+      "./bin/list.mjs",
+      "{state}",
+      "{involvement}",
+      "{limit}",
+      "{filtersFile}",
+      "{cursor}",
+    ],
   },
   "merge": { "methods": ["squash", "merge"], "messageFromBody": true },
+  "list": { "filters": ["draft", "author"], "search": true, "reports": ["review"] },
 }
 ```
 
@@ -416,14 +426,16 @@ such as `github`, or another installed plugin's.
   leaves agent credits out of the description of a pull request it opens. Without it the
   setting does nothing for the host, and Settings says so.
 
-| Command               | Placeholders                                                   | Prints                                                                                                                                                                                                                    |
-| --------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check` (required)    |                                                                | As for a VCS plugin.                                                                                                                                                                                                      |
-| `createChangeRequest` | `{base}`, `{title}`, `{bodyFile}`, `{remoteBranch}`, `{draft}` | `{ "number", "url" }`. `{bodyFile}` holds the body. `{draft}` is `true` or `false`; without it, drafts are refused.                                                                                                       |
-| `findByBranch`        | `{remoteBranch}`                                               | `{ "number", "url", "state": "open" \| "merged" \| "closed", "title"?, "base"?, "files"?, "updatedAt"?, "mergedAt"?, "closedAt"?, "draft"?, "mergeable"?, "mergeBlockedReason"?, "headSha"? }` for the branch, or `null`. |
-| `findByNumber`        | `{number}`                                                     | What `findByBranch` prints, for pull request `{number}` in any state, or `null` when the host has none by that number.                                                                                                    |
-| `markReady`           | `{number}`                                                     | Nothing. Marks a draft ready for review. Needs `findByNumber`.                                                                                                                                                            |
-| `mergeChangeRequest`  | `{number}`, `{method}`, `{headSha}`?                           | Nothing. Merges with one of `merge.methods`, or has the host merge it once it can. Needs `merge` and `findByNumber`.                                                                                                      |
+| Command               | Placeholders                                                          | Prints                                                                                                                                                                                                                    |
+| --------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check` (required)    |                                                                       | As for a VCS plugin.                                                                                                                                                                                                      |
+| `createChangeRequest` | `{base}`, `{title}`, `{bodyFile}`, `{remoteBranch}`, `{draft}`        | `{ "number", "url" }`. `{bodyFile}` holds the body. `{draft}` is `true` or `false`; without it, drafts are refused.                                                                                                       |
+| `findByBranch`        | `{remoteBranch}`                                                      | `{ "number", "url", "state": "open" \| "merged" \| "closed", "title"?, "base"?, "files"?, "updatedAt"?, "mergedAt"?, "closedAt"?, "draft"?, "mergeable"?, "mergeBlockedReason"?, "headSha"? }` for the branch, or `null`. |
+| `findByNumber`        | `{number}`                                                            | What `findByBranch` prints, for pull request `{number}` in any state, or `null` when the host has none by that number.                                                                                                    |
+| `markReady`           | `{number}`                                                            | Nothing. Marks a draft ready for review. Needs `findByNumber`.                                                                                                                                                            |
+| `mergeChangeRequest`  | `{number}`, `{method}`, `{headSha}`?                                  | Nothing. Merges with one of `merge.methods`, or has the host merge it once it can. Needs `merge` and `findByNumber`.                                                                                                      |
+| `listChangeRequests`  | `{state}`, `{involvement}`, `{limit}`?, `{filtersFile}`?, `{cursor}`? | `{ "items": [...], "next"? }`: up to `{limit}` rows, most recently updated first. It also takes `{path}`?; see [the list](#list-pull-requests).                                                                           |
+| `listLabels`          | `{query}`, `{limit}`?                                                 | `{ "labels": [{ "name", "color"? }] }`: labels whose names match `{query}`, for the label filter. Needs `listChangeRequests`.                                                                                             |
 
 `createChangeRequest` and `findByBranch` run in the thread's worktree, or in the project folder
 when the thread has none, and `findByNumber` runs in the project folder. All three are optional:
@@ -488,6 +500,42 @@ until it has. An agent's merge names the head commit it expects, which T3 Code c
 that last read printed, if the host can refuse to merge another one: a commit pushed between
 that read and the merge is otherwise merged too. After either action, T3 Code reads the
 pull request again at once, so the row shows the new state.
+
+### List pull requests
+
+With `listChangeRequests`, the **Pull requests** page, the mobile app's list and agents'
+`pull_request_list` show the host's pull requests, and its **Host** filter offers the host. A
+row opens in the browser. The command runs in the project folder and lists that repository's
+pull requests:
+
+- `{state}` is `open`, `closed`, `merged` or `all`.
+- `{involvement}` is `reviewing`, `authored` or `all`, as on GitHub: a review is requested
+  from the account and not given yet, the account wrote it, or any. The account is the one
+  `check` prints as `account`; without it the page shows the host as signed out.
+- `{filtersFile}` names a JSON file with the page's filters: `draft` (`only` or `hide`),
+  `review`, `checks`, `labels` (groups that must each match), `excludedLabels`, `author` (`@me`
+  arrives as the account) and `query`, the search text. `list.filters` names the ones the
+  command applies, and `list.search: true` says it searches. T3 Code applies the others to the
+  rows it gets.
+- `{cursor}` is empty for the first page. Print `next`, up to 128 letters, digits and `_.:~+-`,
+  when there are more rows: the next page gets it as `{cursor}`. Without `{cursor}` the page
+  shows only the first page.
+- `{path}` is the project folder within the repository, empty at its root. With it, projects in
+  different folders of one repository list their own pull requests, and a folder inside another
+  selected one is not read again.
+
+Each row is `{ "number", "url", "title", "state", "author": { "login", "name"?, "avatarUrl"? },
+"head", "base", "updatedAt", "createdAt"?, "draft"?, "reviewRequested"?, "review"?, "checks"?,
+"labels"? }`. `review` is `approved`, `changes-requested`, `review-required` or `none`;
+`checks` is `passing`, `failing` or `pending`; `labels` are `{ "name", "color"? }` with a hex
+color; `reviewRequested` says a review is requested from the account. A field left out leaves
+its column empty. Name the ones the rows print in `list.reports` (`review`, `checks`): T3 Code
+takes the others as unknown, so a filter on them leaves the rows out, and hides it when no host
+says it. A row listed under `reviewing` counts as waiting for the account's review, and one
+listed under a `draft: only` the command applies counts as a draft. Without `avatarUrl` the row
+shows the login's first letter. Authors to filter by come from the rows
+listed, and labels too unless `listLabels` finds them on the host. A failed list shows the
+command's last stderr line beside the project, and the server log keeps its arguments.
 
 For a VCS plugin's repository, **Create PR** pushes the branch when it has unpushed work, then
 opens the pull request against the branch `listRefs` marks as default. T3 Code does not read

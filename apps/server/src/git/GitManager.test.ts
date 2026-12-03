@@ -690,6 +690,7 @@ function makeManager(input?: {
                 authoringHint: input.hostAuthoringHint ?? null,
                 commands: [],
                 instance: null,
+                account: null,
               },
             ],
             ready: Effect.void,

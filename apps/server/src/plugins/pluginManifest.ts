@@ -65,6 +65,8 @@ export const COMMAND_PLACEHOLDERS: Readonly<Record<ManifestCommandName, Readonly
   findByNumber: ["number"],
   markReady: ["number"],
   mergeChangeRequest: ["number", "method", "headSha"],
+  listChangeRequests: ["state", "involvement", "limit", "filtersFile", "cursor", "path"],
+  listLabels: ["query", "limit"],
 };
 
 const STRATEGY_COMMANDS: Readonly<
@@ -270,6 +272,27 @@ function validateHostManifest(manifest: HostPluginManifest): ReadonlyArray<strin
     errors.push("commands.markReady: needs commands.findByNumber.");
   if (mergeChangeRequest !== undefined && manifest.commands?.findByNumber === undefined)
     errors.push("commands.mergeChangeRequest: needs commands.findByNumber.");
+  const list = manifest.commands?.listChangeRequests;
+  if (
+    list !== undefined &&
+    !(usesPlaceholder(list, "state") && usesPlaceholder(list, "involvement"))
+  )
+    errors.push("commands.listChangeRequests: must take {state} and {involvement}.");
+  if (manifest.list !== undefined && list === undefined)
+    errors.push("list: needs commands.listChangeRequests.");
+  if (
+    list !== undefined &&
+    ((manifest.list?.filters?.length ?? 0) > 0 || manifest.list?.search === true) &&
+    !usesPlaceholder(list, "filtersFile")
+  )
+    errors.push(
+      "commands.listChangeRequests: must take {filtersFile} to apply list.filters or list.search.",
+    );
+  const listLabels = manifest.commands?.listLabels;
+  if (listLabels !== undefined && !usesPlaceholder(listLabels, "query"))
+    errors.push("commands.listLabels: must take {query}.");
+  if (listLabels !== undefined && list === undefined)
+    errors.push("commands.listLabels: needs commands.listChangeRequests.");
   const hint = manifest.body?.authoringHint;
   if (
     hint !== undefined &&
