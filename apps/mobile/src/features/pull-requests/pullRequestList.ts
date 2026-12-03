@@ -51,6 +51,8 @@ export function pullRequestProjectChoices<
     readonly controls: PullRequestListControls;
     readonly environmentLabels: ReadonlyMap<EnvironmentId, string>;
     readonly servesPullRequests: (environmentId: EnvironmentId) => boolean;
+    /** Atelier fork: `${environmentId} ${projectId}` of projects listed by their folder. */
+    readonly folderProjects?: ReadonlySet<string> | undefined;
   },
 ) {
   const isSelected = (project: Project) =>
@@ -65,6 +67,7 @@ export function pullRequestProjectChoices<
     ),
     input.environmentLabels,
     projects.find(isSelected),
+    (project) => input.folderProjects?.has(`${project.environmentId} ${project.id}`) === true,
   );
 }
 
@@ -219,6 +222,7 @@ export function mergeEnvironmentPullRequestPages(
   const viewers: Record<string, string> = {};
   const localSearchHosts = new Set<string>();
   const hostFilters = new Map<string, ReadonlyArray<PullRequestListFilterName>>();
+  const folderProjects = new Set<string>();
   const entries: EnvironmentPullRequestListEntry[] = [];
   const errors = [];
   for (const { environmentId, pages } of sources) {
@@ -229,6 +233,8 @@ export function mergeEnvironmentPullRequestPages(
       if (!provider.searchesOnHost) localSearchHosts.add(`${environmentId} ${provider.host}`);
       if (provider.appliesFilters !== undefined)
         hostFilters.set(`${environmentId} ${provider.host}`, provider.appliesFilters);
+      for (const projectId of provider.folderProjectIds ?? [])
+        folderProjects.add(`${environmentId} ${projectId}`);
     }
     errors.push(...pages.head.errors.map((error) => ({ ...error, environmentId })));
   }
@@ -237,6 +243,7 @@ export function mergeEnvironmentPullRequestPages(
     viewers,
     localSearchHosts,
     hostFilters,
+    folderProjects,
     errors,
     continued: sources.some(({ pages }) => pages.continued),
   };

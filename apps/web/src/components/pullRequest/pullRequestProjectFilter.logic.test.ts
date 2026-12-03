@@ -73,6 +73,27 @@ describe("pull request project filter choices", () => {
     ]);
   });
 
+  it("offers each folder of a repository its host lists by folder, a checkout of one once", () => {
+    const folder = (id: string, root: string, workspaceRoot: string) => ({
+      ...project(id),
+      title: id,
+      workspaceRoot,
+      repositoryIdentity: { canonicalKey: "kite://mono", rootPath: root },
+    });
+    const projects = [
+      folder("mono", "/mono", "/mono"),
+      folder("a", "/mono", "/mono/a"),
+      folder("b", "/mono", "/mono/b"),
+      folder("a-copy", "/mono-2", "/mono-2/a"),
+    ];
+    const ids = (listsByFolder?: (project: (typeof projects)[number]) => boolean) =>
+      pullRequestFilterProjects(projects, labels, undefined, listsByFolder).map(({ id }) => id);
+
+    expect(ids()).toEqual(["mono"]);
+    // The host reported one folder; the others of its repository follow.
+    expect(ids((project) => project.id === "a")).toEqual(["a", "b", "mono"]);
+  });
+
   // regression: #9948 project filter deduplication must not merge across hosts
   it("keeps repositories on different hosts separate", () => {
     const choices = pullRequestFilterProjects(

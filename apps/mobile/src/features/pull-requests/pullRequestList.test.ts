@@ -248,11 +248,13 @@ describe("all-environment PR list", () => {
               configured: true,
               detail: null,
               appliesFilters: ["author", "labels"],
+              folderProjectIds: [ProjectId.make("docs")],
             },
           ],
         }),
       },
     ]);
+    expect([...merged.folderProjects]).toEqual([`${cups} docs`]);
     const rows = filterPullRequestList(
       merged.entries,
       {

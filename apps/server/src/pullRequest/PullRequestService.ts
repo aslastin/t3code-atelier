@@ -1524,6 +1524,9 @@ export const make = Effect.gen(function* () {
         const api = projects.find((project) => project.host === result.host)?.api;
         const capabilities = api?.capabilities;
         const applied = api?.hostPlugin?.appliesFilters;
+        const folderProjectIds = projects
+          .filter((project) => project.host === result.host && project.path !== undefined)
+          .map(({ project }) => project.id);
         return {
           host: result.host,
           kind: result.kind,
@@ -1534,6 +1537,7 @@ export const make = Effect.gen(function* () {
           configured: result.viewer !== null,
           detail: result.error === null ? null : providerDetail(requirementOf, result.error),
           ...(applied === undefined || applied.length === 0 ? {} : { appliesFilters: applied }),
+          ...(folderProjectIds.length === 0 ? {} : { folderProjectIds }),
         };
       }),
       ...[...unimplemented].map(([host, { kind, projectCount }]) => ({
@@ -1691,9 +1695,10 @@ export const make = Effect.gen(function* () {
         }
         return readSlice(project, cursor).pipe(
           Effect.flatMap((next) =>
-            // A slice that failed keeps the cursor before it, so the reader can try again.
+            // A slice that failed keeps the cursor before it, so the reader can try again, and
+            // says why beside the rows read so far.
             next.errors.length > 0
-              ? Effect.succeed(batch)
+              ? Effect.succeed({ ...batch, errors: [...batch.errors, ...next.errors] })
               : fill({ ...next, entries: [...batch.entries, ...next.entries] }, reads + 1),
           ),
         );

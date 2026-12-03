@@ -685,6 +685,12 @@ it.effect("lists a host plugin's repository by project folder, a folder inside a
     // Folders side by side are read apart, and what touches both is listed once.
     assert.deepStrictEqual(yield* listed(["a", "b", "ax"]), [3, 2, 1]);
     assert.deepStrictEqual(sent.splice(0).toSorted(), ["a", "b"]);
+    // Clients offer each folder the host lists as its own project choice.
+    const { providers } = yield* service.list({
+      state: "open",
+      projectIds: ["a" as ProjectId, "b" as ProjectId],
+    });
+    assert.deepStrictEqual(providers[0]?.folderProjectIds?.toSorted(), ["a", "b"]);
   }),
 );
 
@@ -4362,6 +4368,7 @@ it.effect("refuses a way of updating a branch that the host or the viewer does n
 it.effect("keeps reading a host's thinned-out slices until a filtered page is full", () =>
   Effect.gen(function* () {
     const reads: Array<number> = [];
+    let failFrom = Number.POSITIVE_INFINITY;
     const rows = Array.from({ length: 40 }, (_, index) => ({
       ...changeRequest(index + 1, `2026-07-${String(40 - index).padStart(2, "0")}T00:00:00Z`),
       labels: index % 2 === 0 ? [{ name: "bug", color: null }] : [],
@@ -4381,6 +4388,17 @@ it.effect("keeps reading a host's thinned-out slices until a filtered page is fu
           listChangeRequests: (input) => {
             const delivered = input.cursor?.delivered ?? 0;
             reads.push(delivered);
+            if (delivered >= failFrom) {
+              return Effect.fail(
+                new PullRequestProviderError({
+                  provider: SourceControlProviderKind.make("gitlab"),
+                  operation: "listChangeRequests",
+                  reason: "failed",
+                  detail: "rate limited",
+                  accessHint: "Too many requests.",
+                }),
+              );
+            }
             return Effect.succeed({
               items: rows.slice(delivered, delivered + input.limit),
               truncated: delivered + input.limit < rows.length,
@@ -4407,6 +4425,18 @@ it.effect("keeps reading a host's thinned-out slices until a filtered page is fu
     assert.deepStrictEqual(none.entries, []);
     assert.strictEqual(reads.length, 5);
     assert.match(Object.values(none.nextCursors)[0] ?? "", /\|20\|/);
+
+    // A slice that fails mid-page keeps the rows before it and says why.
+    failFrom = 3;
+    const cut = yield* service.list({ state: "open", limit: 3, filters: { labels: [["bug"]] } });
+    assert.deepStrictEqual(
+      cut.entries.map((entry) => entry.number),
+      [1, 3],
+    );
+    assert.deepStrictEqual(
+      cut.errors.map((error) => error.message),
+      ["group/project could not be read. Too many requests."],
+    );
   }),
 );
 

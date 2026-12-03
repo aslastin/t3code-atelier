@@ -251,6 +251,7 @@ export function PullRequestsScreen(
       environments.map((item) => [item.environmentId, item.environmentLabel]),
     ),
     servesPullRequests: (id) => configs.get(id)?.environment.capabilities.pullRequests === true,
+    folderProjects: result.data?.folderProjects,
   });
   const filters = usePullRequestListFilters({
     environments: environments.map((item) => ({

@@ -447,6 +447,8 @@ export const PullRequestProviderSummary = Schema.Struct({
   detail: Schema.NullOr(TrimmedNonEmptyString),
   /** Atelier fork: filters the host applies itself; clients leave its rows' check to it. */
   appliesFilters: Schema.optional(Schema.Array(PullRequestListFilterName)),
+  /** Atelier fork: projects the host lists by their folder, so each folder is its own choice. */
+  folderProjectIds: Schema.optional(Schema.Array(ProjectId)),
 });
 export type PullRequestProviderSummary = typeof PullRequestProviderSummary.Type;
 
