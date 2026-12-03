@@ -248,6 +248,16 @@ describe("host plugins", () => {
           }),
           ["commands.findByNumber: must take {number}."],
         );
+        // A watch reads checks with the change request's state and head.
+        assert.deepStrictEqual(
+          yield* errors({
+            extraManifest: { commands: { listChecks: ["./bin/perch.mjs", "list-checks"] } },
+          }),
+          [
+            "commands.listChecks: must take {number}.",
+            "commands.listChecks: needs commands.findByNumber.",
+          ],
+        );
         // Ready and a merge read the change request first; a merge takes a method the host lists.
         assert.deepStrictEqual(
           yield* errors({
@@ -736,7 +746,7 @@ describe("host plugins", () => {
         // Only a checked plugin runs them, so a failed check takes them off clients' rows.
         const perch = () => hosts.entries().find((candidate) => candidate.kind === PERCH)?.data;
         assert.deepStrictEqual(perch()?.actions, ["ready", "merge"]);
-        assert.isTrue(perch()?.watch);
+        assert.deepStrictEqual(perch()?.watch, {});
         NodeFS.writeFileSync(`${installed}/check-problem`, "");
         yield* plugins.recheck("perch");
         assert.isUndefined(perch()?.actions);
@@ -1005,6 +1015,66 @@ describe("host plugins", () => {
           })
           .pipe(Effect.flip);
         assert.include(refused.detail, "does not offer this");
+      }),
+    ),
+  );
+
+  it.live("reads an open change request's checks through listChecks for a watch", () =>
+    run(
+      Effect.gen(function* () {
+        const { changeRequests, hosts, installed, providers, repository } = yield* setup({
+          findByNumber: true,
+          checks: true,
+        });
+        NodeFS.writeFileSync(`${repository}/.kite/HEAD`, "feature\n");
+        yield* changeRequests.pushAndCreate({ cwd: repository, title: "Land", body: "Body" });
+        const entry = hosts.entries().find((candidate) => candidate.kind === PERCH)!;
+        assert.deepStrictEqual(entry.data.watch, { checks: true });
+        const provider = makePluginPullRequestProvider({
+          kind: PERCH,
+          label: "Perch",
+          instance: entry.instance!,
+          account: () => entry.account,
+          resolveContext: (cwd) =>
+            providers.resolveHandle({ cwd }).pipe(
+              Effect.map((handle) => handle.context),
+              Effect.orElseSucceed(() => null),
+            ),
+        });
+        const ref = { cwd: repository, repository: "nest", host: "perch.example", number: 41 };
+        const listed = () =>
+          NodeFS.readFileSync(`${installed}/calls.log`, "utf8")
+            .split("\n")
+            .filter((line) => line.startsWith('["list-checks"')).length;
+        setFakeChangeRequestFields(installed, "feature", {
+          checks: [
+            { name: "build", status: "success", required: true, url: "https://ci.example/1" },
+            { name: "lint", status: "pending", description: null },
+          ],
+        });
+        assert.deepStrictEqual((yield* provider.getChangeRequest(ref)).checks, [
+          {
+            name: "build",
+            status: "success",
+            description: null,
+            url: "https://ci.example/1",
+            required: true,
+          },
+          { name: "lint", status: "pending", description: null, url: null },
+        ]);
+        // A status only GitHub has is not the plugin's to print.
+        setFakeChangeRequestFields(installed, "feature", {
+          checks: [{ name: "deploy", status: "action-required" }],
+        });
+        assert.include(
+          (yield* provider.getChangeRequest(ref).pipe(Effect.flip)).detail,
+          "listChecks",
+        );
+        // An ended one's checks are not asked for.
+        const before = listed();
+        setFakeChangeRequestState(installed, "feature", "merged");
+        assert.strictEqual((yield* provider.getChangeRequest(ref)).state, "merged");
+        assert.strictEqual(listed(), before);
       }),
     ),
   );

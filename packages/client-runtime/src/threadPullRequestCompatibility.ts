@@ -32,7 +32,7 @@ export function canStartThreadPullRequestWatch(
  */
 export const hostOffersThreadPullRequestWatch = (
   host: Pick<SourceControlDefinition, "changeRequestsOpenInBrowser" | "pluginWatch"> | undefined,
-) => host?.changeRequestsOpenInBrowser !== true || host.pluginWatch === true;
+) => host?.changeRequestsOpenInBrowser !== true || host.pluginWatch !== undefined;
 
 export function planThreadPullRequestMutation({
   capabilities,

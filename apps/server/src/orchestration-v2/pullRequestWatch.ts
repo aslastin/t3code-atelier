@@ -16,14 +16,20 @@ export const PULL_REQUEST_WATCH_NO_CHECKS_MS = 15 * 60_000;
 const LISTED_ITEMS = 10;
 const SNIPPET_LENGTH = 200;
 
-/**
- * Atelier fork: the host plugin a change request is on, which reports a watch nothing but its
- * state. The pull request sync already reads that into the link's snapshot, so the watch follows
- * the snapshot instead of reading the host.
- */
-export const stateOnlyWatchHost = (link: { readonly url: string }) => {
+/** Atelier fork: the host plugin a change request is on, if any. */
+export const pluginWatchHost = (link: { readonly url: string }) => {
   const host = sourceControlDefinitions.findByChangeRequestUrl(link.url);
   return host?.changeRequestsOpenInBrowser === true ? host : undefined;
+};
+
+/**
+ * Atelier fork: a host plugin that reports a watch nothing but the state, which the pull request
+ * sync already reads into the link's snapshot, so the watch follows the snapshot instead of
+ * reading the host. One with `listChecks` is read as built-in hosts are.
+ */
+export const followsSnapshot = (link: { readonly url: string }) => {
+  const host = pluginWatchHost(link);
+  return host !== undefined && host.pluginWatch?.checks !== true;
 };
 
 export type PullRequestWatchChange =

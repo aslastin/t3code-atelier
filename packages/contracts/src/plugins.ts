@@ -127,6 +127,8 @@ export const HostPluginCommands = Schema.Struct({
   searchContents: Schema.optionalKey(PluginArgv),
   /** Prints the text of `{path}` at `{ref}`: an exact revision or a named ref. */
   readFileAtRef: Schema.optionalKey(PluginArgv),
+  /** Lists the checks of a change request's head, so a watch wakes when they finish. */
+  listChecks: Schema.optionalKey(PluginArgv),
 });
 export type HostPluginCommands = typeof HostPluginCommands.Type;
 export type HostPluginCommandName = keyof HostPluginCommands;
@@ -242,9 +244,9 @@ export const HostPluginDefinitionData = Schema.Struct({
   ),
   /**
    * A watch can follow its change requests: `findByNumber` keeps their state current once their
-   * branch is gone, so a merge is never missed.
+   * branch is gone, so a merge is never missed. `checks` when `listChecks` reports their checks.
    */
-  watch: Schema.optionalKey(Schema.Boolean),
+  watch: Schema.optionalKey(Schema.Struct({ checks: Schema.optionalKey(Schema.Boolean) })),
 });
 export type HostPluginDefinitionData = typeof HostPluginDefinitionData.Type;
 
@@ -516,6 +518,21 @@ export const HostPluginSearchContentsOutput = Schema.Struct({
   ),
 });
 export type HostPluginSearchContentsOutput = typeof HostPluginSearchContentsOutput.Type;
+/**
+ * What `listChecks` prints: the checks the change request's head has reported. One the host has
+ * not started is left out, so T3 Code never waits on one that may never run.
+ */
+export const HostPluginListChecksOutput = Schema.Array(
+  Schema.Struct({
+    name: TrimmedNonEmptyString,
+    status: Schema.Literals(["pending", "success", "failure", "cancelled", "skipped", "neutral"]),
+    /** Whether merging waits for it. Without any, every check counts. */
+    required: Schema.optionalKey(Schema.Boolean),
+    url: NullAsAbsent(TrimmedNonEmptyString),
+    description: NullAsAbsent(PluginReason),
+  }),
+);
+export type HostPluginListChecksOutput = typeof HostPluginListChecksOutput.Type;
 
 export const VcsPluginListCommitsOutput = Schema.Struct({
   commits: Schema.Array(

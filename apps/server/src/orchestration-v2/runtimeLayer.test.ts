@@ -5083,6 +5083,131 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       }),
   );
 
+  it.effect(
+    "wakes on a host plugin's checks, read on the quiet cadence and never for comments",
+    () =>
+      Effect.gen(function* () {
+        sourceControlDefinitions.setHostPlugins("watch-reactor-checks-test", [
+          {
+            id: SourceControlProviderKind.make("perch"),
+            label: "Perch",
+            vcs: ["kite"],
+            remoteMatch: "^kite://(?<repository>.+)$",
+            webUrl: "https://perch.example",
+            changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+            iconSvg: null,
+            changeRequestIconSvg: null,
+            watch: { checks: true },
+          },
+        ]);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() =>
+            sourceControlDefinitions.setHostPlugins("watch-reactor-checks-test", []),
+          ),
+        );
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const threadId = ThreadId.make("runtime-pull-request-watch-plugin-checks");
+        const projectId = ProjectId.make("pr-watch-plugin-checks-project");
+        yield* seedProject({
+          projectId,
+          title: "Watch plugin checks",
+          workspaceRoot: "/workspace/watch-plugin-checks",
+          defaultModelSelection: null,
+          createdAt: "2026-10-01T00:00:00.000Z",
+        });
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make("pr-watch-plugin-checks-create"),
+          threadId,
+          projectId,
+          title: "Watch plugin checks",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+        });
+        yield* orchestrator.dispatch({
+          type: "thread.pull-request.watch",
+          commandId: CommandId.make("pr-watch-plugin-checks-start"),
+          threadId,
+          host: "perch.example",
+          repository: "nest",
+          number: 41,
+          watching: true,
+          link: { url: "https://perch.example/nest/review/41", source: "agent" },
+          until: "checks",
+        });
+        let checks: PullRequestDetail["checks"] = [
+          { name: "build", status: "pending", description: null, url: null, required: true },
+        ];
+        const reads = yield* Ref.make({ detail: 0, activity: 0 });
+        const reactor = yield* PullRequestWatchReactor.make.pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              NodeServices.layer,
+              NodeCrypto.layer,
+              Layer.mock(PullRequestService.PullRequestService)({
+                watchFingerprint: () => Effect.succeed(null),
+                invalidate: () => Effect.void,
+                detail: () =>
+                  Ref.update(reads, (count) => ({ ...count, detail: count.detail + 1 })).pipe(
+                    Effect.as({
+                      ...watchedPullRequestDetail({
+                        projectId,
+                        number: 41,
+                        at: "2026-10-02T12:00:00.000Z",
+                      }),
+                      url: "https://perch.example/nest/review/41",
+                      capabilities: {
+                        ...watchedPullRequestDetail({ projectId, number: 41, at: "" }).capabilities,
+                        checksAlwaysReport: false,
+                      },
+                      // Blocked: a host plugin's no reads as unknown, which is not in flight.
+                      mergeability: "unknown" as const,
+                      checks,
+                    }),
+                  ),
+                activity: () =>
+                  Ref.update(reads, (count) => ({ ...count, activity: count.activity + 1 })).pipe(
+                    Effect.andThen(Effect.die("read the comments")),
+                  ),
+              }),
+            ),
+          ),
+        );
+        const detailReads = Effect.map(Ref.get(reads), (count) => count.detail);
+        const summaries = Effect.map(
+          orchestrator.getThreadRecords(threadId, ["messages"]),
+          ({ messages }) => messages.flatMap((message) => message.notification?.summary ?? []),
+        );
+        const sweepAfter = (time: `${number} minutes`) =>
+          TestClock.adjust(time).pipe(Effect.andThen(reactor.sweep));
+
+        // While a check runs, every sweep reads it.
+        yield* reactor.sweep;
+        yield* sweepAfter("2 minutes");
+        assert.strictEqual(yield* detailReads, 2);
+        checks = [{ ...checks[0]!, status: "failure", url: "https://ci.example/1" }];
+        yield* sweepAfter("2 minutes");
+        assert.deepEqual(yield* summaries, ["#41: checks failed"]);
+        assert.strictEqual(yield* detailReads, 3);
+
+        // Once they finished, only the quiet reread reads it, ten minutes after the last read.
+        for (let sweep = 0; sweep < 4; sweep++) yield* sweepAfter("2 minutes");
+        assert.strictEqual(yield* detailReads, 3);
+        yield* sweepAfter("2 minutes");
+        assert.strictEqual(yield* detailReads, 4);
+        assert.strictEqual((yield* Ref.get(reads)).activity, 0);
+        assert.deepInclude(
+          (yield* orchestrator.getThreadShell(threadId))?.pullRequests?.[0]?.watch,
+          { checksPending: false, failedChecks: ["build"] },
+        );
+      }),
+  );
+
   it.effect.each([
     // The agent's merge of #19 needs no wake, but its command did not close #20.
     { name: "completed", status: "completed", wakes: ["#20: closed, stopped watching"] },

@@ -52,7 +52,8 @@ import {
   PULL_REQUEST_WATCH_NO_CHECKS_MS,
   pullRequestWatchEndMessage,
   pullRequestWatchMessage,
-  stateOnlyWatchHost,
+  followsSnapshot,
+  pluginWatchHost,
 } from "./pullRequestWatch.ts";
 
 /** Checks take minutes; faster sweeps waste the account's shared host quota. */
@@ -652,7 +653,10 @@ export const make = Effect.gen(function* () {
   ) {
     const now = yield* Clock.currentTimeMillis;
     const last = lastReads.get(group.key);
-    const plan = planRead(group, last, fingerprint, now);
+    // Atelier fork: a host plugin's comments are not read, and only its checks are in flight.
+    const plugin = pluginWatchHost(group.targets[0]!.link) !== undefined;
+    const planned = planRead(group, last, fingerprint, now);
+    const plan = plugin ? { ...planned, activity: false } : planned;
     if (!plan.detail) return;
     if (
       last === undefined ||
@@ -747,15 +751,17 @@ export const make = Effect.gen(function* () {
         )
       : null;
     lastReads.set(group.key, {
+      // A host plugin's quiet reread is of the detail alone, so each read restarts its clock.
       at:
-        plan.activity || last === undefined
+        plugin || plan.activity || last === undefined
           ? (threadTails.get(group.key)?.fetchedAt ?? now)
           : last.at,
       fingerprint: group.fingerprint,
       inFlight:
-        detail.mergeability === "unknown" ||
+        (!plugin && detail.mergeability === "unknown") ||
         detail.checks.some((check) => check.status === "pending"),
-      remarksComplete: plan.activity ? remarks !== null : (last?.remarksComplete ?? false),
+      remarksComplete:
+        plugin || (plan.activity ? remarks !== null : (last?.remarksComplete ?? false)),
       watches: new Set(group.targets.map(watchKey)),
       status: fingerprint?.status ?? null,
       remarks: fingerprint?.remarks ?? null,
@@ -830,12 +836,13 @@ export const make = Effect.gen(function* () {
       targets: members,
       fingerprint: [...new Set(members.map(snapshotFingerprint))].toSorted().join("\n"),
     }));
-    const followed = allGroups.filter(
-      (group) => stateOnlyWatchHost(group.targets[0]!.link) !== undefined,
-    );
+    const followed = allGroups.filter((group) => followsSnapshot(group.targets[0]!.link));
     const groups = allGroups.filter((group) => !followed.includes(group));
     if (changed === undefined) {
-      currentGroups = groups;
+      // A host plugin sends no change feed.
+      currentGroups = groups.filter(
+        (group) => pluginWatchHost(group.targets[0]!.link) === undefined,
+      );
       for (const cache of [readFailures, lastReads, threadTails]) {
         for (const key of cache.keys()) if (!byPullRequest.has(key)) cache.delete(key);
       }
@@ -903,9 +910,9 @@ export const make = Effect.gen(function* () {
 
   const followsNow = (link: ThreadPullRequestLink) =>
     link.watch !== undefined &&
+    pluginWatchHost(link) !== undefined &&
     ((link.snapshot !== null && link.snapshot.state !== "open") ||
-      link.watch.checksPending !== false) &&
-    stateOnlyWatchHost(link) !== undefined;
+      (link.watch.checksPending !== false && followsSnapshot(link)));
 
   const pullRequestOf = (group: WatchGroup) => threadPullRequestKeyOf(group.targets[0]!.link);
 

@@ -1,6 +1,7 @@
 import {
   resolvePullRequestAuthorFilter,
   type ChangeRequest,
+  type HostPluginListChecksOutput,
   type PullRequestCapabilities,
   type PullRequestListRowField,
   type PullRequestMergeCapabilities,
@@ -183,7 +184,11 @@ export function makePluginPullRequestProvider(input: {
     ...(found.headSha === undefined ? {} : { headSha: found.headSha }),
   });
 
-  const detailOf = (found: ChangeRequest, nowIso: string): ProviderChangeRequestDetail => {
+  const detailOf = (
+    found: ChangeRequest,
+    nowIso: string,
+    checks: HostPluginListChecksOutput | null,
+  ): ProviderChangeRequestDetail => {
     const summary = summaryOf(found, nowIso);
     const mergeable = found.state === "open" && found.isDraft !== true && found.mergeable === true;
     const mergeCapabilities: PullRequestMergeCapabilities = {
@@ -214,18 +219,28 @@ export function makePluginPullRequestProvider(input: {
       mergedAt: found.mergedAt ?? null,
       closedAt: found.closedAt ?? null,
       reviewers: [],
-      // Not read through the plugin: a placeholder keeps an agent from taking none for passing.
-      checks: [
-        {
-          name: `${label} checks`,
-          status: "neutral",
-          description:
-            found.mergeBlockedReason ?? `${label} does not list its checks through the plugin.`,
-          url: null,
-          placeholder: true,
-          neverListed: true,
-        },
-      ],
+      checks:
+        checks === null
+          ? // Not read through the plugin: a placeholder keeps an agent from taking none for passing.
+            [
+              {
+                name: `${label} checks`,
+                status: "neutral",
+                description:
+                  found.mergeBlockedReason ??
+                  `${label} does not list its checks through the plugin.`,
+                url: null,
+                placeholder: true,
+                neverListed: true,
+              },
+            ]
+          : checks.map((check) => ({
+              name: check.name,
+              status: check.status,
+              description: check.description ?? null,
+              url: check.url ?? null,
+              ...(check.required === undefined ? {} : { required: check.required }),
+            })),
       mergeCapabilities,
       viewerPermissions,
     };
@@ -321,8 +336,15 @@ export function makePluginPullRequestProvider(input: {
             };
           }),
     getChangeRequest: Effect.fn("PluginPullRequestProvider.getChangeRequest")(function* (ref) {
-      const { found } = yield* read("getChangeRequest", ref);
-      return detailOf(found, yield* nowIso);
+      const { found, context } = yield* read("getChangeRequest", ref);
+      // An ended one's checks matter to no one, so they cost the host nothing.
+      const checks =
+        instance.listChecks === null || found.state !== "open"
+          ? null
+          : yield* instance
+              .listChecks({ cwd: ref.cwd, context, number: ref.number })
+              .pipe(Effect.mapError(fromPlugin("getChangeRequest")));
+      return detailOf(found, yield* nowIso, checks);
     }),
     getChangeRequestSummary: Effect.fn("PluginPullRequestProvider.getChangeRequestSummary")(
       function* (ref) {

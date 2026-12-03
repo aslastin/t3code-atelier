@@ -231,8 +231,14 @@ function LinkRowImpl({
                       <EyeIcon role="img" aria-label={gt("Watching")} className="size-3.5" />
                     </TooltipTrigger>
                     <TooltipPopup>
-                      {/* Atelier fork: a host plugin reports only its state to a watch. */}
-                      {linkHost.changeRequestsOpenInBrowser === true ? (
+                      {/* Atelier fork: a host plugin reports a watch its checks at most. */}
+                      {linkHost.changeRequestsOpenInBrowser === true &&
+                      linkHost.pluginWatch?.checks === true ? (
+                        gt(
+                          "{term, select, mr {Watching: the agent wakes when checks finish or the merge request is merged or closed} cr {Watching: the agent wakes when checks finish or the change request is merged or closed} other {Watching: the agent wakes when checks finish or the pull request is merged or closed}}",
+                          { term: changeRequestTermKind(linkHost.changeRequest) },
+                        )
+                      ) : linkHost.changeRequestsOpenInBrowser === true ? (
                         gt(
                           "{term, select, mr {Watching: the agent wakes when the merge request is merged or closed} cr {Watching: the agent wakes when the change request is merged or closed} other {Watching: the agent wakes when the pull request is merged or closed}}",
                           { term: changeRequestTermKind(linkHost.changeRequest) },

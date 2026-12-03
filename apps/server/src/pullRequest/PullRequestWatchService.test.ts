@@ -296,7 +296,7 @@ describe("PullRequestWatchService", () => {
 
   it.effect("watches a host plugin's change request from its snapshot, without its checks", () =>
     Effect.gen(function* () {
-      const perch = (watch: boolean) =>
+      const perch = (watch: { checks?: boolean } | undefined) =>
         sourceControlDefinitions.setHostPlugins("watch-service-test", [
           {
             id: SourceControlProviderKind.make("perch"),
@@ -307,10 +307,10 @@ describe("PullRequestWatchService", () => {
             changeRequestUrl: "{webUrl}/{repository}/review/{number}",
             iconSvg: null,
             changeRequestIconSvg: null,
-            ...(watch ? { watch } : {}),
+            ...(watch === undefined ? {} : { watch }),
           },
         ]);
-      perch(true);
+      perch({});
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => sourceControlDefinitions.setHostPlugins("watch-service-test", [])),
       );
@@ -333,7 +333,7 @@ describe("PullRequestWatchService", () => {
 
       expect(yield* harness.setWatching(true, open)).toMatchObject({
         number: 41,
-        stateOnlyHost: "Perch",
+        pluginHost: { label: "Perch", checks: false },
       });
       const error = yield* harness.setWatching(true, open, "checks").pipe(Effect.flip);
       expect(error).toMatchObject({ _tag: "PullRequestWatchChecksUnreportedError", host: "Perch" });
@@ -343,9 +343,14 @@ describe("PullRequestWatchService", () => {
       ).toMatchObject({ number: 42, watching: false, state: "closed" });
       yield* harness.setWatching(false, open);
       // Without findByNumber, the sync can lose the change request once its branch is gone.
-      perch(false);
+      perch(undefined);
       expect(yield* harness.setWatching(true, open).pipe(Effect.flip)).toMatchObject({
         _tag: "PullRequestWatchHostUnfollowableError",
+      });
+      // listChecks reports its checks, so a watch can wait for them.
+      perch({ checks: true });
+      expect(yield* harness.setWatching(true, open, "checks")).toMatchObject({
+        pluginHost: { label: "Perch", checks: true },
       });
 
       const commands = yield* Ref.get(harness.commands);
@@ -353,8 +358,14 @@ describe("PullRequestWatchService", () => {
         { type: "thread.pull-request.watch", number: 41, watching: true },
         { type: "thread.pull-request.watch", number: 41, watching: true, until: "merged" },
         { type: "thread.pull-request.watch", number: 41, watching: false },
+        { type: "thread.pull-request.watch", number: 41, watching: true, until: "checks" },
       ]);
-      expect(commands.map((command) => "checksPending" in command)).toEqual([false, false, false]);
+      expect(commands.map((command) => "checksPending" in command)).toEqual([
+        false,
+        false,
+        false,
+        false,
+      ]);
     }),
   );
 

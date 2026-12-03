@@ -67,7 +67,7 @@ import { ProjectToolkit } from "../../apps/server/src/mcp/toolkits/project/tools
 import {
   CHILD_PULL_REQUEST_REPORT_NEXT,
   PullRequestsToolkit,
-  stateOnlyWatchNext,
+  pluginWatchNext,
 } from "../../apps/server/src/mcp/toolkits/pullRequests/tools.ts";
 import { PullRequestWatchChecksUnreportedError } from "../../apps/server/src/pullRequest/PullRequestWatchService.ts";
 import { ThemeToolkit } from "../../apps/server/src/mcp/toolkits/theme/tools.ts";
@@ -1755,7 +1755,7 @@ export const t3Default = (
           url,
           watching: true,
           wasWatching: false,
-          next: stateOnlyWatchNext(HOST_PLUGIN_LABEL),
+          next: pluginWatchNext({ label: HOST_PLUGIN_LABEL, checks: false }),
         };
       }
       sample.linked.add(pr().url);

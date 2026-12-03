@@ -314,8 +314,11 @@ export interface SourceControlDefinition {
     readonly methods: ReadonlyArray<PullRequestMergeMethod>;
     readonly messageFromBody?: boolean;
   };
-  /** Atelier fork: a host plugin whose change requests a watch can follow. */
-  readonly pluginWatch?: boolean;
+  /**
+   * Atelier fork: a host plugin whose change requests a watch can follow, and whether it reports
+   * their checks. Absent when a watch cannot follow them.
+   */
+  readonly pluginWatch?: { readonly checks: boolean };
   /** Further words settings search finds this host by, besides its label. */
   readonly searchKeywords?: ReadonlyArray<string>;
   readonly credentials?: SourceControlHostCredentials;

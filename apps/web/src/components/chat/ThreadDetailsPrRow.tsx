@@ -605,8 +605,13 @@ export function ThreadDetailsPrRow({
           />
         </TooltipTrigger>
         <TooltipPopup side="top">
-          {/* Atelier fork: a host plugin reports only its state to a watch. */}
-          {opensInBrowser ? (
+          {/* Atelier fork: a host plugin reports a watch its checks at most. */}
+          {opensInBrowser && pluginHost?.pluginWatch?.checks === true ? (
+            gt(
+              "{term, select, mr {Watching: the agent wakes when checks finish or the merge request is merged or closed. Click to stop.} cr {Watching: the agent wakes when checks finish or the change request is merged or closed. Click to stop.} other {Watching: the agent wakes when checks finish or the pull request is merged or closed. Click to stop.}}",
+              { term },
+            )
+          ) : opensInBrowser ? (
             gt(
               "{term, select, mr {Watching: the agent wakes when the merge request is merged or closed. Click to stop.} cr {Watching: the agent wakes when the change request is merged or closed. Click to stop.} other {Watching: the agent wakes when the pull request is merged or closed. Click to stop.}}",
               { term },

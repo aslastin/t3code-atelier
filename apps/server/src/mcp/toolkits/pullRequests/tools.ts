@@ -271,9 +271,11 @@ export type WatchPullRequestResult = typeof WatchPullRequestResult.Type;
 export const alreadyEndedWatchNext = (state: "merged" | "closed") =>
   `This PR is already ${state}, so there is nothing to watch. Report that and end your turn.`;
 
-/** Atelier fork: a host plugin's watch, which only a merge or close wakes. */
-export const stateOnlyWatchNext = (host: string) =>
-  `${host} tells T3 Code only when a PR merges or closes, so this watch wakes you then, not for checks, comments or conflicts. Check those yourself if your task needs them.`;
+/** Atelier fork: a host plugin's watch, which wakes only for what the plugin reports. */
+export const pluginWatchNext = (host: { readonly label: string; readonly checks: boolean }) =>
+  host.checks
+    ? `${host.label} tells T3 Code how checks went and when a PR merges or closes, so this watch wakes you for those, not for comments or conflicts. Check those yourself if your task needs them.`
+    : `${host.label} tells T3 Code only when a PR merges or closes, so this watch wakes you then, not for checks, comments or conflicts. Check those yourself if your task needs them.`;
 
 export const ThreadPullRequestEntry = Schema.Struct({
   ...PullRequestIdentity,

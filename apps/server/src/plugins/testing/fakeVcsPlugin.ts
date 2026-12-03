@@ -694,6 +694,13 @@ switch (command) {
     out(found ? printed(found) : null);
     break;
   }
+  case "list-checks": {
+    // A test lists a change request's checks in its record's checks field.
+    const found = byNumber(read(), args[0]);
+    if (!found) process.exit(1);
+    out(found.checks ?? []);
+    break;
+  }
   case "ready": {
     const changes = read();
     const found = byNumber(changes, args[0]);
@@ -867,6 +874,8 @@ export interface FakeHostPluginOptions {
    * `linksOnly`: an index over the repository's committed files.
    */
   readonly search?: { readonly linksOnly?: boolean; readonly requestsPerSecond?: number };
+  /** Adds `listChecks`, which prints the `checks` a test set on the change request. */
+  readonly checks?: boolean;
   readonly extraManifest?: Record<string, unknown>;
 }
 
@@ -917,6 +926,7 @@ export function writeFakeHostPlugin(directory: string, options: FakeHostPluginOp
           ],
           ...(options.createOnly ? {} : { findByBranch: [perch, "find", "{remoteBranch}"] }),
           ...(options.findByNumber ? { findByNumber: [perch, "find-number", "{number}"] } : {}),
+          ...(options.checks ? { listChecks: [perch, "list-checks", "{number}"] } : {}),
           ...(options.actions
             ? {
                 markReady: [perch, "ready", "{number}"],

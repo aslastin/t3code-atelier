@@ -71,6 +71,7 @@ export const COMMAND_PLACEHOLDERS: Readonly<Record<ManifestCommandName, Readonly
   searchEntries: ["requestFile"],
   searchContents: ["requestFile"],
   readFileAtRef: ["path", "ref"],
+  listChecks: ["number"],
 };
 
 const STRATEGY_COMMANDS: Readonly<
@@ -258,7 +259,12 @@ function validateHostManifest(manifest: HostPluginManifest): ReadonlyArray<strin
     !usesPlaceholder(manifest.commands.findByNumber, "number")
   )
     errors.push("commands.findByNumber: must take {number}.");
-  const { markReady, mergeChangeRequest } = manifest.commands ?? {};
+  const { markReady, mergeChangeRequest, listChecks } = manifest.commands ?? {};
+  if (listChecks !== undefined && !usesPlaceholder(listChecks, "number"))
+    errors.push("commands.listChecks: must take {number}.");
+  // A watch reads the checks with the change request's state and head.
+  if (listChecks !== undefined && manifest.commands?.findByNumber === undefined)
+    errors.push("commands.listChecks: needs commands.findByNumber.");
   if (markReady !== undefined && !usesPlaceholder(markReady, "number"))
     errors.push("commands.markReady: must take {number}.");
   if (

@@ -66,7 +66,7 @@ import {
   PullRequestsToolkit,
   type ThreadPullRequestEntry,
   alreadyEndedWatchNext,
-  stateOnlyWatchNext,
+  pluginWatchNext,
   CHILD_PULL_REQUEST_REPORT_NEXT,
 } from "./tools.ts";
 
@@ -333,11 +333,11 @@ const make = Effect.gen(function* () {
     return yield* watches
       .setWatching({ threadId, target: input, watching, until: input.until })
       .pipe(
-        Effect.map(({ stateOnlyHost, ...result }) =>
+        Effect.map(({ pluginHost, ...result }) =>
           result.state !== undefined
             ? { ...result, next: alreadyEndedWatchNext(result.state) }
-            : stateOnlyHost !== undefined
-              ? { ...result, next: stateOnlyWatchNext(stateOnlyHost) }
+            : pluginHost !== undefined
+              ? { ...result, next: pluginWatchNext(pluginHost) }
               : result,
         ),
         Effect.catchTags({

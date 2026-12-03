@@ -14,7 +14,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
-import { stateOnlyWatchHost } from "../orchestration-v2/pullRequestWatch.ts";
+import { pluginWatchHost } from "../orchestration-v2/pullRequestWatch.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as PullRequestService from "./PullRequestService.ts";
 import {
@@ -89,8 +89,8 @@ export class PullRequestWatchService extends Context.Service<
         readonly wasWatching: boolean;
         /** Set when the PR already ended, so no watch was registered. */
         readonly state?: "merged" | "closed";
-        /** Atelier fork: the host plugin whose watch reports only a merge or close. */
-        readonly stateOnlyHost?: string;
+        /** Atelier fork: the host plugin the watch reads, and whether it reports checks. */
+        readonly pluginHost?: { readonly label: string; readonly checks: boolean };
       },
       | PullRequestWatchFailedError
       | PullRequestWatchFromSubagentError
@@ -153,20 +153,20 @@ const make = Effect.gen(function* () {
     });
     // A closed snapshot still gets a read below, since the PR may have reopened.
     if (watching && before?.snapshot?.state === "merged") return alreadyEnded("merged");
-    // Atelier fork: the snapshot is all such a watch follows, so it is read in place of the host.
-    const stateOnly = watching ? stateOnlyWatchHost(target) : undefined;
-    if (stateOnly !== undefined) {
+    // Atelier fork: the sync keeps the snapshot current, so it is read in place of the host.
+    const plugin = watching ? pluginWatchHost(target) : undefined;
+    if (plugin !== undefined) {
       if (before?.snapshot?.state === "closed") return alreadyEnded("closed");
-      if (stateOnly.pluginWatch !== true) {
-        return yield* new PullRequestWatchHostUnfollowableError({ host: stateOnly.label });
+      if (plugin.pluginWatch === undefined) {
+        return yield* new PullRequestWatchHostUnfollowableError({ host: plugin.label });
       }
-      if (input.until === "checks") {
-        return yield* new PullRequestWatchChecksUnreportedError({ host: stateOnly.label });
+      if (input.until === "checks" && !plugin.pluginWatch.checks) {
+        return yield* new PullRequestWatchChecksUnreportedError({ host: plugin.label });
       }
     }
     // A pending rollup has no failure yet, so any failure the first read finds is news.
     let checksPendingAtStart: boolean | undefined;
-    if (watching && !wasWatching && stateOnly === undefined) {
+    if (watching && !wasWatching && plugin === undefined) {
       const read = yield* pullRequests
         .summary(
           {
@@ -216,7 +216,9 @@ const make = Effect.gen(function* () {
       ...target,
       watching: watchedLink(after)?.watch !== undefined,
       wasWatching,
-      ...(stateOnly !== undefined && { stateOnlyHost: stateOnly.label }),
+      ...(plugin?.pluginWatch !== undefined && {
+        pluginHost: { label: plugin.label, checks: plugin.pluginWatch.checks },
+      }),
     };
   });
 

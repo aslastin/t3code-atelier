@@ -170,7 +170,9 @@ const hostActionsData = (
   return {
     ...(actions.length === 0 ? {} : { actions }),
     ...(manifest.merge === undefined ? {} : { merge: manifest.merge }),
-    ...(checked && manifest.commands?.findByNumber !== undefined ? { watch: true } : {}),
+    ...(checked && manifest.commands?.findByNumber !== undefined
+      ? { watch: manifest.commands.listChecks === undefined ? {} : { checks: true } }
+      : {}),
   };
 };
 
