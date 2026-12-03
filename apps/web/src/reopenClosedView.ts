@@ -167,6 +167,9 @@ export async function reopenClosedView(
     case "linked-thread":
       panels.openLinkedThread(ref, surface);
       break;
+    case "host-file":
+      panels.openHostFile(ref, surface, surface.revealLine ?? undefined);
+      break;
     default:
       panels.open(ref, surface.kind);
   }

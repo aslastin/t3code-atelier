@@ -44,6 +44,13 @@ branch's commits changed since it left that branch. Text search reads only liste
 1 MB. When a first read of many files on a mount takes over a few seconds, it shows what it has
 found so far and keeps reading. A failing command shows its error there.
 
+A [host plugin](#search-the-hosts-index) that searches its index adds the files nobody changed.
+In `@` its files come below the changed ones, under the host's name and the ref its index
+follows; choosing one that exists in the working copy inserts an ordinary mention, and one only
+the host has opens beside the thread. In text search its lines come under **Published on** the
+host, below the changed files' own. A published file opens in a read-only tab marked with the
+host's icon, at the revision the index held.
+
 While the plugin is off or its installed copy is invalid (until it is removed), in a project
 folder outside Git that holds a plugin's checkout a level or two down, and in any other project
 folder with a file system mounted at any depth below it, file search is not available, though `@`
@@ -352,6 +359,8 @@ of them inside T3 Code yet.
   "remotes": { "match": "^myvcs://(?<repository>[^/]+)$" },
   "webUrl": "https://review.example.com",
   "changeRequestUrl": "{webUrl}/review/{number}",
+  "fileUrl": "{webUrl}/{repository}/files/{ref}/{path}#L{line}",
+  "search": { "requestsPerSecond": 2 },
   "changeRequest": { "singular": "pull request", "plural": "pull requests", "shortLabel": "PR" },
   "body": { "authoringHint": "hint.md" },
   "commands": {
@@ -360,6 +369,9 @@ of them inside T3 Code yet.
     "findByNumber": ["./bin/find.mjs", "--number", "{number}"],
     "markReady": ["./bin/ready.mjs", "{number}"],
     "mergeChangeRequest": ["./bin/merge.mjs", "{number}", "{method}"],
+    "searchEntries": ["./bin/search.mjs", "entries", "{requestFile}"],
+    "searchContents": ["./bin/search.mjs", "contents", "{requestFile}"],
+    "readFileAtRef": ["./bin/read.mjs", "{ref}", "{path}"],
   },
   "merge": { "methods": ["squash", "merge"], "messageFromBody": true },
 }
@@ -424,6 +436,9 @@ such as `github`, or another installed plugin's.
 | `findByNumber`        | `{number}`                                                     | What `findByBranch` prints, for pull request `{number}` in any state, or `null` when the host has none by that number.                                                                                                    |
 | `markReady`           | `{number}`                                                     | Nothing. Marks a draft ready for review. Needs `findByNumber`.                                                                                                                                                            |
 | `mergeChangeRequest`  | `{number}`, `{method}`, `{headSha}`?                           | Nothing. Merges with one of `merge.methods`, or has the host merge it once it can. Needs `merge` and `findByNumber`.                                                                                                      |
+| `searchEntries`       | `{requestFile}`                                                | `{ "ref", "indexRevision"?, "truncated"?, "entries": [{ "path" }] }`: files whose name or path matches the query.                                                                                                         |
+| `searchContents`      | `{requestFile}`                                                | `{ "ref", "indexRevision"?, "truncated"?, "unsupported"?, "matches": [{ "path", "line", "text", "ranges"? }] }`: lines that match the query.                                                                              |
+| `readFileAtRef`       | `{ref}`, `{path}`                                              | The text of the file at `{path}`, from the repository root, at `{ref}`: an exact revision or a named ref.                                                                                                                 |
 
 `createChangeRequest` and `findByBranch` run in the thread's worktree, or in the project folder
 when the thread has none, and `findByNumber` runs in the project folder. All three are optional:
@@ -488,6 +503,66 @@ until it has. An agent's merge names the head commit it expects, which T3 Code c
 that last read printed, if the host can refuse to merge another one: a commit pushed between
 that read and the merge is otherwise merged too. After either action, T3 Code reads the
 pull request again at once, so the row shows the new state.
+
+### Search the host's index
+
+In a VCS plugin's repository, search covers the files the working copy changed. A host that
+indexes the repository can add every published file without T3 Code reading the checkout:
+`searchEntries` answers `@`, and `searchContents` answers text search. Each is optional and
+works without the other. A Git repository is not searched through its host: built-in search
+covers it.
+
+Both run in the project folder and read their request from `{requestFile}`, a JSON file:
+
+```json
+{
+  "repositoryRoot": "/work/app",
+  "projectPath": "services/api",
+  "query": "refreshSession",
+  "limit": 100,
+  "caseSensitive": false,
+  "wholeWord": false,
+  "regex": false
+}
+```
+
+`projectPath` is the project's folder from the repository root, `""` at the root. Search only
+below it, and apply `limit` after that: results from elsewhere in the repository are dropped,
+so a limit applied first could leave none. The three text options come with `searchContents`
+only. `searchEntries` matches names and paths without regard to case and prints files, not
+folders.
+
+Print paths from the repository root. `ref` is the ref the index follows, such as `main`.
+`indexRevision` is the revision the index held for this answer; print it when the index can
+name one. `truncated` says more matched than was printed. In a match, `line` counts from 1,
+`text` is the whole line, and `ranges` are the places the query matched in it, each
+`[start, end]` counted in characters from 0 with the end left out. Without `ranges` the line
+shows unmarked.
+
+When the index cannot honor an option for a query, such as a regular expression in a dialect it
+does not take, print `"unsupported": ["regex"]` (or `"caseSensitive"`, `"wholeWord"`) and no
+matches. T3 Code then says the host cannot search with that option and keeps the local results.
+A command that fails shows its last stderr line beside the host's name, and local results stay.
+
+T3 Code never asks the host for a bare `@`, waits for a pause in typing, and sends only the
+newest query of each input field. `search.requestsPerSecond` caps how often it starts one of
+these three commands, across projects and clients of the environment; set it when the host
+limits requests. Requests that are the same while one is running share its answer. Listing
+results never reads a file from the host.
+
+A result opens in one of two ways:
+
+- With `readFileAtRef`, T3 Code reads the selected file and shows it in a read-only tab, with
+  the matched line marked. It asks for `indexRevision` when the search printed one, so the line
+  is where the index saw it. A file over 1 MB shows its beginning.
+- Without it, `fileUrl` opens the host's page for the file. The template starts with
+  `{webUrl}` and takes `{path}`, from the repository root, `{ref}`, the revision or the ref,
+  and optionally `{repository}` and `{line}`. Put `{line}` after a `#`: a link to a file with
+  no line known leaves the fragment out.
+
+A plugin with both reads the file and offers the link in the tab. When a search prints no
+`indexRevision`, the matched line may have moved since, so the tab shows the line as indexed
+and **Open current version** reads or opens the file at `ref` without marking a line.
 
 For a VCS plugin's repository, **Create PR** pushes the branch when it has unpushed work, then
 opens the pull request against the branch `listRefs` marks as default. T3 Code does not read

@@ -4904,7 +4904,9 @@
   "49ff70bd86ad6554": "Aucune pull request ne correspond à {query}.",
   "df212af6691e3607": "Aucune pull request trouvée dans ce dépôt.",
   "13a46b69b6036fff": "La recherche de fichiers n’est pas disponible dans ce dossier. Saisissez au moins deux lettres pour trouver des fils ou des modèles.",
+  "cddbeaffdc88f935": "Les fichiers modifiés d'abord, puis les fichiers sur {host}.",
   "f8993798613fe3ae": "Seuls les fichiers modifiés sont recherchés ici.",
+  "5645f2691d789d7d": "La recherche sur {host} a échoué : {detail}",
   "dff0e43978e2e1ab": "Par défaut",
   "3fd6afd30a7c5f7e": "Impossible de reprendre le fil.",
   "911a6569f6186971": "Annotation jointe au brouillon",
@@ -5984,6 +5986,39 @@
   "cbb2129c0dd4f40b": "Les fichiers joints peuvent totaliser jusqu’à 10 Mo par message.",
   "03b9cd79cfe0b435": "Ce fichier ne peut pas être joint. Les images doivent être au format PNG, JPEG, GIF ou WebP.",
   "8ff29c78798e6ac1": "Impossible de charger cet élément.",
+  "20b4665c78f801c3": "Ouvrir sur {host}",
+  "95f354fc3aca3756": [
+    "Ligne ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " telle que ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    " l'a indexée sur ",
+    {
+      "i": 3,
+      "k": "_gt_value_3",
+      "v": "v"
+    },
+    ". Le fichier a peut-être changé depuis."
+  ],
+  "927e5024e9ea13af": "Ouvrir la version actuelle",
+  "04030ac3784459d8": [
+    "Ce fichier s'ouvre sur ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "."
+  ],
+  "daaf8282db542112": "Ce fichier est volumineux. Seul son début est affiché.",
   "94ab4591ce101233": "Le commentaire n’a pas pu être publié",
   "92d0d4eab2596772": "Le gestionnaire de tickets l’a refusé.",
   "33591d9596fb7cb7": "Ajouter un commentaire",
@@ -7377,7 +7412,6 @@
   "56ec35afa660d970": "Fermée",
   "8007555939f933ca": "Fusionnée",
   "82abea3aaac37338": "Ouvrir sur l’hôte",
-  "20b4665c78f801c3": "Ouvrir sur {host}",
   "258d16c1554b734c": "Copier le lien",
   "c3d96c942dc3125d": "Impossible de copier le lien",
   "05cf59d40e17ba63": "Revue demandée",
@@ -7433,10 +7467,10 @@
   "14a07a8f2b0df4dc": "{closed, plural, one {{closed} pull request fermée} other {{closed} pull requests fermées}}",
   "48e3a799c1225e8d": "Impossible de mettre à jour la pull request du fil",
   "7e8a1a9a7355ac10": "Rechercher dans le contenu du projet…",
-  "acd933aed79835b4": "Rechercher dans le contenu des fichiers de {project}",
   "99ab4b9c352f4896": "Respecter la casse",
   "c016508e99843b2e": "Mot entier",
   "ee02309150562d1c": "Utiliser une expression régulière",
+  "acd933aed79835b4": "Rechercher dans le contenu des fichiers de {project}",
   "ab8e1a4faff53e30": "Rechercher dans {project}",
   "8127302f62f40118": "{results} résultats pour l’instant, {files} fichiers modifiés pas encore lus",
   "e9ad895089ba776a": "{results}+ résultats dans {files} fichiers modifiés",
@@ -7449,8 +7483,13 @@
   "89d70d36e84662ce": "Aucun résultat dans les fichiers modifiés. Seuls les fichiers modifiés sont recherchés ici.",
   "45c063246b34dde6": "Aucun résultat trouvé.",
   "f7cc78806ceb0fc1": "Tapez pour rechercher dans tout votre projet.",
+  "0e26be3c45a5e3fc": "Publié sur {host}",
+  "315dfd7929b01119": "{host} ne peut pas chercher avec : {options}",
+  "92266fcb6c54253e": "{results}+ résultats",
+  "8af853a5f5c7524a": "{results} résultats",
   "87cdf1594c1d940e": "Recherche…",
   "131f2af2717d2232": "Expression régulière non valide",
+  "5d3ba10f8a218b92": "Recherche dans les fichiers publiés…",
   "c9f4f66bd6337fb4": "L’API Presse-papiers n’est pas disponible pour copier la version.",
   "60b53cc903821cbb": "Impossible de copier la version dans le presse-papiers.",
   "0cb463936215a3cc": "Impossible de copier la version",
