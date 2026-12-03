@@ -276,6 +276,11 @@ describe("host index search", () => {
           .readFile({ cwd: project, relativePath: "../README.md", ref: "r41" })
           .pipe(Effect.flip);
         assert.strictEqual(outside.message, "The path must be relative to the project folder.");
+        // A revision is one argument of the plugin's command, never an option of its tool.
+        const option = yield* index
+          .readFile({ cwd: project, relativePath: "session/refresh.ts", ref: "--output=x" })
+          .pipe(Effect.flip);
+        assert.strictEqual(option.message, "The file or the revision cannot be named to the host.");
         const gone = yield* index
           .readFile({ cwd: project, relativePath: "session/refresh.ts", ref: "r40" })
           .pipe(Effect.flip);

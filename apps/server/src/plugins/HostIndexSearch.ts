@@ -278,6 +278,9 @@ const make = Effect.gen(function* () {
         return yield* refuse("No host plugin reads published files for this folder.");
       if (!isSafePath(input.relativePath))
         return yield* refuse("The path must be relative to the project folder.");
+      // Both reach the plugin's command as arguments, where a leading dash reads as an option.
+      if (input.relativePath.startsWith("-") || !/^[^-\s][^\0\r\n]*$/.test(input.ref))
+        return yield* refuse("The file or the revision cannot be named to the host.");
       const repositoryPath =
         located.projectPath === ""
           ? input.relativePath
