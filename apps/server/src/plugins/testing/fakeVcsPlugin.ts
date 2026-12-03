@@ -390,19 +390,33 @@ switch (command) {
     process.stdout.write(ref + "\n");
     break;
   }
-  // Switches to a branch, starting it from a fetched server branch, whose files it brings.
+  // Switches to a branch, starting it from a fetched server branch, whose files it brings. Each
+  // branch left keeps its files in .kite/branches/<branch>/ for when it is checked out again.
   case "checkout-branch": {
     const [newRef, baseRef] = args;
-    if (!["main", ...readRefs()].includes(newRef)) {
-      if (fs.existsSync(serverBranch(baseRef))) {
-        // As a VCS does, only the files it tracks change: an untracked or ignored one stays.
-        for (const file of walk(path.join(kite, "base"))) fs.rmSync(path.join(root, file), { force: true });
-        fs.rmSync(path.join(kite, "base"), { recursive: true, force: true });
-        copyTree(serverBranch(baseRef), root);
-        copyTree(serverBranch(baseRef), path.join(kite, "base"));
-      }
-      fs.writeFileSync(path.join(kite, "refs.json"), JSON.stringify([...readRefs(), newRef]));
+    const base = path.join(kite, "base");
+    const kept = (ref) => path.join(kite, "branches", ref);
+    const exists = ["main", ...readRefs()].includes(newRef);
+    const source = exists
+      ? fs.existsSync(kept(newRef)) ? kept(newRef) : null
+      : fs.existsSync(serverBranch(baseRef)) ? serverBranch(baseRef) : null;
+    if (source !== null) {
+      // As a VCS does, it refuses to overwrite an untracked file the branch tracks.
+      const tracked = new Set(walk(base));
+      const clash = walk(source).find(
+        (file) => !tracked.has(file) && fs.existsSync(path.join(root, file)) && !sameContents(path.join(root, file), path.join(source, file)),
+      );
+      if (clash !== undefined) fail("untracked file " + clash + " would be overwritten");
+      const current = fs.readFileSync(path.join(kite, "HEAD"), "utf8").trim();
+      fs.rmSync(kept(current), { recursive: true, force: true });
+      copyTree(base, kept(current));
+      // Only the files it tracks change: an untracked or ignored one stays.
+      for (const file of tracked) fs.rmSync(path.join(root, file), { force: true });
+      fs.rmSync(base, { recursive: true, force: true });
+      copyTree(source, root);
+      copyTree(source, base);
     }
+    if (!exists) fs.writeFileSync(path.join(kite, "refs.json"), JSON.stringify([...readRefs(), newRef]));
     fs.writeFileSync(path.join(kite, "HEAD"), newRef + "\n");
     break;
   }
