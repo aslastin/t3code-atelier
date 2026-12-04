@@ -14,6 +14,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   canStartThreadPullRequestWatch,
+  hostOffersThreadPullRequestWatch,
   planThreadPullRequestMutation,
 } from "@t3tools/client-runtime/thread-pull-request-compatibility";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
@@ -152,12 +153,12 @@ export function useLinkedPullRequestActions(input: {
     return [
       { id: "copy", title: gt("Copy link"), image: "link" },
       { id: "browser", title: gt("Open in browser"), image: "safari" },
-      // Atelier fork: a watch reads the change request by number, which a host plugin cannot.
       ...((watching
         ? canWatch
         : canStartWatch &&
-          sourceControlClients.findByChangeRequestUrl(link.url)?.changeRequestsOpenInBrowser !==
-            true) && open
+          hostOffersThreadPullRequestWatch(
+            sourceControlClients.findByChangeRequestUrl(link.url),
+          )) && open
         ? [
             {
               id: "watch",

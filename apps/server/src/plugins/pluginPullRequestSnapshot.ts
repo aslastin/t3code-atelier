@@ -40,6 +40,7 @@ export function pluginPullRequestSnapshotFields(
     | "closedAt"
     | "isDraft"
     | "mergeable"
+    | "conflicting"
     | "mergeBlockedReason"
   >,
   nowIso: string,
@@ -71,9 +72,12 @@ export function pluginPullRequestSnapshotFields(
     baseBranch: found.baseRef,
     isDraft,
     // Only the host's yes offers a merge; a no keeps its reason for the row.
-    ...(found.state !== "open" || found.mergeable === undefined
+    ...(found.state !== "open" || (found.mergeable === undefined && found.conflicting !== true)
       ? {}
-      : { mergeability: found.mergeable ? "mergeable" : "unknown" }),
+      : {
+          mergeability:
+            found.conflicting === true ? "conflicting" : found.mergeable ? "mergeable" : "unknown",
+        }),
     ...(found.state === "open" && found.mergeable === false && found.mergeBlockedReason
       ? { mergeBlockedReason: found.mergeBlockedReason }
       : {}),

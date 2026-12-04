@@ -10,7 +10,11 @@ import {
   resolveThreadPullRequestChains,
   visibleThreadPullRequests,
 } from "@t3tools/client-runtime/thread-pull-requests";
-import { canStartThreadPullRequestWatch } from "@t3tools/client-runtime/thread-pull-request-compatibility";
+import { usePluginWatchTooltip } from "./usePluginWatchTooltip";
+import {
+  canStartThreadPullRequestWatch,
+  hostOffersThreadPullRequestWatch,
+} from "@t3tools/client-runtime/thread-pull-request-compatibility";
 import {
   ArrowUpRightIcon,
   EyeIcon,
@@ -131,6 +135,7 @@ function LinkRowImpl({
   const clients = useAtomValue(sourceControlClientsAtom);
   const linkHost = clients.findByChangeRequestUrl(link.url) ?? UNKNOWN_SOURCE_CONTROL_CLIENT;
   const markHost = useChangeRequestMarkHost(link.url);
+  const pluginWatchTooltip = usePluginWatchTooltip(linkHost, false);
   const linkHostActions = linkHost.changeRequestActions;
   const actionEntry =
     projectId !== null && snapshot !== null && snapshot.state !== "merged"
@@ -228,10 +233,12 @@ function LinkRowImpl({
                       <EyeIcon role="img" aria-label={gt("Watching")} className="size-3.5" />
                     </TooltipTrigger>
                     <TooltipPopup>
-                      <T>
-                        Watching: the agent wakes when checks finish, someone comments, or the
-                        branch conflicts
-                      </T>
+                      {pluginWatchTooltip ?? (
+                        <T>
+                          Watching: the agent wakes when checks finish, someone comments, or the
+                          branch conflicts
+                        </T>
+                      )}
                     </TooltipPopup>
                   </Tooltip>
                 ) : null}
@@ -383,8 +390,7 @@ function LinkRowImpl({
             </MenuItem>
             {onSetWatching !== null &&
             open &&
-            // Atelier fork: a watch reads the change request by number, which a host plugin cannot.
-            (watching || (canStartWatch && linkHost.changeRequestsOpenInBrowser !== true)) ? (
+            (watching || (canStartWatch && hostOffersThreadPullRequestWatch(linkHost))) ? (
               <MenuItem onClick={() => onSetWatching(link, !watching)}>
                 {watching ? <EyeOffIcon className="size-3.5" /> : <EyeIcon className="size-3.5" />}
                 {watching ? gt("Stop watching") : gt("Watch for changes")}

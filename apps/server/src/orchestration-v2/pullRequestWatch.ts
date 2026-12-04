@@ -7,12 +7,33 @@ import type {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
+import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
+
 /** Bounds consecutive comment-only wakes to stop bot reply loops; check, conflict, or push news resets it. */
 export const PULL_REQUEST_WATCH_WAKE_LIMIT = 10;
 /** How long a head may go without any check before the agent is told none reported. */
 export const PULL_REQUEST_WATCH_NO_CHECKS_MS = 15 * 60_000;
 const LISTED_ITEMS = 10;
 const SNIPPET_LENGTH = 200;
+
+/** Atelier fork: the host plugin a change request is on, if any. */
+export const pluginWatchHost = (link: { readonly url: string }) => {
+  const host = sourceControlDefinitions.findByChangeRequestUrl(link.url);
+  return host?.changeRequestsOpenInBrowser === true ? host : undefined;
+};
+
+/**
+ * Atelier fork: a host plugin whose lookups are all it reports a watch: the state, and conflicts
+ * when they print them. The pull request sync already reads those into the link's snapshot, so
+ * the watch follows the snapshot instead of reading the host. One with `listChecks` or
+ * `listComments` is read as built-in hosts are.
+ */
+export const followsSnapshot = (link: { readonly url: string }) => {
+  const host = pluginWatchHost(link);
+  return (
+    host !== undefined && host.pluginWatch?.checks !== true && host.pluginWatch?.comments !== true
+  );
+};
 
 export type PullRequestWatchChange =
   | { readonly kind: "checks-failed"; readonly failed: ReadonlyArray<PullRequestCheck> }
@@ -198,7 +219,10 @@ export function evaluatePullRequestWatch(
     headMoved || watch.awaitingBaseline === "all"
       ? DateTime.formatIso(DateTime.makeUnsafe(now))
       : (watch.checksAwaitedSince ?? null);
-  let checksAwaitedSince = checks.length > 0 ? null : awaitedBefore;
+  // A host that never lists checks has none to wait for.
+  const neverListed = detail.checks.some((check) => check.neverListed === true);
+  if (neverListed) checksPending = false;
+  let checksAwaitedSince = checks.length > 0 || neverListed ? null : awaitedBefore;
   const awaitedMs = checksAwaitedSince === null ? 0 : now - Date.parse(checksAwaitedSince);
   if (!unread && awaitedMs >= PULL_REQUEST_WATCH_NO_CHECKS_MS) {
     if (detail.capabilities.checksAlwaysReport === true) {

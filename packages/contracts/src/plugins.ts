@@ -127,6 +127,10 @@ export const HostPluginCommands = Schema.Struct({
   searchContents: Schema.optionalKey(PluginArgv),
   /** Prints the text of `{path}` at `{ref}`: an exact revision or a named ref. */
   readFileAtRef: Schema.optionalKey(PluginArgv),
+  /** Lists the checks of a change request's head, so a watch wakes when they finish. */
+  listChecks: Schema.optionalKey(PluginArgv),
+  /** Lists a change request's comments, so a watch wakes for new ones. */
+  listComments: Schema.optionalKey(PluginArgv),
 });
 export type HostPluginCommands = typeof HostPluginCommands.Type;
 export type HostPluginCommandName = keyof HostPluginCommands;
@@ -202,6 +206,13 @@ export const HostPluginManifest = Schema.Struct({
       messageFromBody: Schema.optionalKey(Schema.Boolean),
     }),
   ),
+  /** What `findByBranch` and `findByNumber` print beyond the required fields. */
+  lookup: Schema.optionalKey(
+    Schema.Struct({
+      /** They print `conflicting`, so a watch wakes when the change request conflicts. */
+      conflicting: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
 });
 export type HostPluginManifest = typeof HostPluginManifest.Type;
 
@@ -238,6 +249,18 @@ export const HostPluginDefinitionData = Schema.Struct({
     Schema.Struct({
       methods: Schema.Array(PullRequestMergeMethod),
       messageFromBody: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
+  /**
+   * A watch can follow its change requests: `findByNumber` keeps their state current once their
+   * branch is gone, so a merge is never missed. Beyond that, the events its commands and lookups
+   * report: checks, comments and conflicts.
+   */
+  watch: Schema.optionalKey(
+    Schema.Struct({
+      checks: Schema.optionalKey(Schema.Boolean),
+      comments: Schema.optionalKey(Schema.Boolean),
+      conflicts: Schema.optionalKey(Schema.Boolean),
     }),
   ),
 });
@@ -420,6 +443,8 @@ export const HostPluginFindByBranchOutput = Schema.NullOr(
     mergeBlockedReason: NullAsAbsent(PluginReason),
     /** The commit at the head of the change request, which an agent's merge is checked against. */
     headSha: NullAsAbsent(TrimmedNonEmptyString),
+    /** Open and conflicting with its base. Declare `lookup.conflicting` when printed. */
+    conflicting: Schema.optionalKey(Schema.Boolean),
   }),
 );
 export type HostPluginFindByBranchOutput = typeof HostPluginFindByBranchOutput.Type;
@@ -511,6 +536,38 @@ export const HostPluginSearchContentsOutput = Schema.Struct({
   ),
 });
 export type HostPluginSearchContentsOutput = typeof HostPluginSearchContentsOutput.Type;
+/**
+ * What `listChecks` prints: the checks the change request's head has reported. One the host has
+ * not started is left out, so T3 Code never waits on one that may never run.
+ */
+export const HostPluginListChecksOutput = Schema.Array(
+  Schema.Struct({
+    name: TrimmedNonEmptyString,
+    status: Schema.Literals(["pending", "success", "failure", "cancelled", "skipped", "neutral"]),
+    /** Whether merging waits for it. Without any, every check counts. */
+    required: Schema.optionalKey(Schema.Boolean),
+    url: NullAsAbsent(TrimmedNonEmptyString),
+    description: NullAsAbsent(PluginReason),
+  }),
+);
+export type HostPluginListChecksOutput = typeof HostPluginListChecksOutput.Type;
+
+/** What `listComments` prints: the change request's published comments, the oldest first. */
+export const HostPluginListCommentsOutput = Schema.Array(
+  Schema.Struct({
+    /** Stays the same when the comment is edited. */
+    id: TrimmedNonEmptyString,
+    /** The author's login, which tells the account's own comments apart. */
+    author: TrimmedNonEmptyString,
+    body: Schema.String,
+    createdAt: PluginTime,
+    editedAt: Schema.optionalKey(Schema.NullOr(PluginTime)),
+    url: NullAsAbsent(TrimmedNonEmptyString),
+    /** For a comment on a line: the file it is on. */
+    path: NullAsAbsent(TrimmedNonEmptyString),
+  }),
+);
+export type HostPluginListCommentsOutput = typeof HostPluginListCommentsOutput.Type;
 
 export const VcsPluginListCommitsOutput = Schema.Struct({
   commits: Schema.Array(
