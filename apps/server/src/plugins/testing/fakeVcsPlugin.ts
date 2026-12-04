@@ -145,6 +145,8 @@ const readRefs = () => {
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
 };
 const serverBranch = (name) => path.join(kite, "server", name);
+// The files of a branch the folder left, kept for when it is checked out again.
+const kept = (ref) => path.join(kite, "branches", ref);
 // A worktree is a checkout of the same repository, so it has the same remote.
 const shareRemote = (target) => {
   const file = path.join(kite, "remote");
@@ -231,10 +233,11 @@ switch (command) {
   }
   case "worktree-attach": {
     const [target, ref] = args;
-    copyTree(path.join(kite, "base"), target);
+    const source = fs.existsSync(kept(ref)) ? kept(ref) : path.join(kite, "base");
+    copyTree(source, target);
     fs.mkdirSync(path.join(target, ".kite"), { recursive: true });
     fs.writeFileSync(path.join(target, ".kite", "HEAD"), ref + "\n");
-    copyTree(path.join(kite, "base"), path.join(target, ".kite", "base"));
+    copyTree(source, path.join(target, ".kite", "base"));
     shareRemote(target);
     fs.writeFileSync(path.join(kite, "worktrees.json"), JSON.stringify([...readList().filter((p) => p !== target), target]));
     break;
@@ -402,7 +405,6 @@ switch (command) {
   case "checkout-branch": {
     const [newRef, baseRef] = args;
     const base = path.join(kite, "base");
-    const kept = (ref) => path.join(kite, "branches", ref);
     const exists = ["main", ...readRefs()].includes(newRef);
     const source = exists
       ? fs.existsSync(kept(newRef)) ? kept(newRef) : null
