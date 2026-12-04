@@ -273,12 +273,13 @@ describe("resolveWelcomeEnvironmentId", () => {
   const resolve = (
     requested: EnvironmentId | undefined,
     phase: EnvironmentConnectionPhase | undefined,
-    overrides: { primary?: EnvironmentId | null; catalogReady?: boolean } = {},
+    overrides: { primary?: EnvironmentId | null; catalogReady?: boolean; fellBack?: boolean } = {},
   ) =>
     resolveWelcomeEnvironmentId({
       requested,
       primary: overrides.primary === undefined ? primary : overrides.primary,
       catalogReady: overrides.catalogReady ?? true,
+      fellBack: overrides.fellBack ?? false,
       phaseOf: (environmentId) => (environmentId === remote ? phase : "connected"),
     });
 
@@ -294,6 +295,10 @@ describe("resolveWelcomeEnvironmentId", () => {
     }
     expect(resolve(undefined, undefined)).toBe(primary);
     expect(resolve(primary, undefined)).toBe(primary);
+  });
+
+  it("stays on the primary computer after falling back, even once the requested one connects", () => {
+    expect(resolve(remote, "connected", { fellBack: true })).toBe(primary);
   });
 
   it("waits for the primary computer only until the catalog loads", () => {

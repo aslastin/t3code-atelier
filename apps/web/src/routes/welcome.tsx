@@ -39,13 +39,24 @@ function WelcomeRouteView() {
   const requestedEnvironmentId = useSearch({ from: "/welcome", shouldThrow: false })?.environmentId;
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { environments, isReady } = useEnvironments();
+  // The requested computer this visit fell back from; picking a computer clears it.
+  const [fellBackFrom, setFellBackFrom] = useState<EnvironmentId | undefined>(undefined);
   const environmentId = resolveWelcomeEnvironmentId({
     requested: requestedEnvironmentId,
     primary: primaryEnvironmentId,
     catalogReady: isReady,
     phaseOf: (id) =>
       environments.find((environment) => environment.environmentId === id)?.connection.phase,
+    fellBack: fellBackFrom !== undefined && fellBackFrom === requestedEnvironmentId,
   });
+  if (
+    requestedEnvironmentId !== undefined &&
+    requestedEnvironmentId !== environmentId &&
+    environmentId &&
+    fellBackFrom !== requestedEnvironmentId
+  ) {
+    setFellBackFrom(requestedEnvironmentId);
+  }
   // The root can remount this pending outlet after navigation; do not reopen setup.
   const isWelcomeRoute = useLocation({ select: (location) => location.pathname === "/welcome" });
   const [dismissed, setDismissed] = useState(false);
@@ -56,9 +67,10 @@ function WelcomeRouteView() {
     <WelcomePage
       key={environmentId}
       environmentId={environmentId}
-      onEnvironmentChange={(next) =>
-        navigate({ to: "/welcome", search: { environmentId: next }, replace: true })
-      }
+      onEnvironmentChange={(next) => {
+        setFellBackFrom(undefined);
+        void navigate({ to: "/welcome", search: { environmentId: next }, replace: true });
+      }}
       onDone={async (projectRef) => {
         setDismissed(true);
         if (projectRef !== undefined) {
