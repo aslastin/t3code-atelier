@@ -49,7 +49,7 @@ export const COMMAND_PLACEHOLDERS: Readonly<Record<ManifestCommandName, Readonly
   push: ["repositoryRoot"],
   pull: ["repositoryRoot"],
   createWorktree: ["repositoryRoot", "worktreePath", "newRef", "baseRef"],
-  removeWorktree: ["repositoryRoot", "worktreePath", "force"],
+  removeWorktree: ["repositoryRoot", "worktreePath", "force", "keepRef"],
   attachWorktree: ["repositoryRoot", "worktreePath", "ref"],
   listWorktrees: ["repositoryRoot"],
   captureCheckpoint: ["repositoryRoot"],

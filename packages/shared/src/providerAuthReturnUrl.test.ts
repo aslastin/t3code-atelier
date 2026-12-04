@@ -11,6 +11,17 @@ describe("provider auth return destinations", () => {
         ),
       ).toBe(`${scheme}://app/welcome?environmentId=machine-id`);
       expect(
+        providerAuthReturnUrl(
+          `${scheme}://app/welcome?from=settings&code=secret&environmentId=machine-id`,
+        ),
+      ).toBe(`${scheme}://app/welcome?environmentId=machine-id&from=settings`);
+      expect(providerAuthReturnUrl(`${scheme}://app/welcome?from=elsewhere`)).toBe(
+        `${scheme}://app/welcome`,
+      );
+      expect(providerAuthReturnUrl(`${scheme}://app/welcome?from=settings&from=x`)).toBe(
+        `${scheme}://app/welcome?from=settings`,
+      );
+      expect(
         providerAuthReturnUrl(`${scheme}://app/settings/providers?instanceId=work&code=secret`),
       ).toBe(`${scheme}://app/settings/providers?instanceId=work`);
     },

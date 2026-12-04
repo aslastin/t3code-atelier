@@ -31,6 +31,8 @@ export interface TaskFoldersTestState {
   /** The local refs a VCS plugin lists, and the worktrees it was asked to create. */
   pluginRefs?: ReadonlyArray<{ readonly name: string; readonly isDefault?: boolean }>;
   pluginCreated?: Array<{ readonly path: string; readonly refName: string }>;
+  /** The worktrees a VCS plugin was asked to remove, and whether to keep their branch. */
+  pluginRemoved?: Array<{ readonly path: string; readonly keepRef: boolean | undefined }>;
   /** The branch a VCS plugin names instead of the one asked for. */
   pluginNamesBranch?: string;
   /** Checkouts whose plugin status fails, as one whose store is gone. */
@@ -78,7 +80,12 @@ export const layerTaskFoldersWithGit = (state: TaskFoldersTestState) => {
             };
           }),
         listRefs: () => Effect.sync(() => ({ refs: state.pluginRefs ?? [] }) as never),
-        removeWorktree: git.removeWorktree,
+        removeWorktree: (input) =>
+          Effect.gen(function* () {
+            if (!(yield* isKite(input.cwd))) return yield* git.removeWorktree(input);
+            (state.pluginRemoved ??= []).push({ path: input.path, keepRef: input.keepRef });
+            yield* fs.remove(input.path, { recursive: true }).pipe(Effect.orDie);
+          }),
         deleteLocalBranch: git.deleteLocalBranch,
         listLocalBranchNames: (cwd) =>
           Effect.gen(function* () {

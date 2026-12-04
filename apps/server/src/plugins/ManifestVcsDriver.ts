@@ -823,6 +823,7 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
               repositoryRoot: root,
               worktreePath: target,
               force: request.force === true ? "true" : "false",
+              keepRef: request.keepRef === false ? "false" : "true",
             },
             timeoutMs: null,
           })

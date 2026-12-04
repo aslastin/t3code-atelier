@@ -623,11 +623,18 @@ const make = Effect.gen(function* () {
   ) => withExclusiveWorkspaceReservation(fs, path, protectedRoot, withWorkspaceLease(root, effect));
 
   const removeWorktree = Effect.fn("StorageCleanup.removeWorktree")(function* (
-    input: VcsRemoveWorktreeInput,
+    requested: VcsRemoveWorktreeInput,
   ) {
+    // Atelier fork: the branch may go only with a worktree no thread uses.
+    const { keepRef, ...rest } = requested;
+    const input = { ...rest, keepRef: keepRef !== false || requested.onlyIfUnused !== true };
     const remove = Effect.gen(function* () {
       const removed = yield* taskFolders
-        .removeIfTaskFolder({ path: input.path, force: input.force === true })
+        .removeIfTaskFolder({
+          path: input.path,
+          force: input.force === true,
+          keepRef: input.keepRef,
+        })
         .pipe(
           Effect.mapError(
             (cause) =>
@@ -1399,6 +1406,10 @@ const make = Effect.gen(function* () {
       ),
     )).filter((thread) => thread.worktreePath !== null && thread.branch !== null);
     const snapshot = yield* readThreads();
+    // Atelier fork: a plugin may drop the branch only when no live thread is on it, here or in a
+    // worktree of its own.
+    const keepsRef = (branch: string | null, forgotten: boolean) =>
+      !forgotten || branch === null || snapshot.threads.some((live) => live.branch === branch);
     const threadsById = new Map(snapshot.threads.map((thread) => [thread.id, thread]));
     // Failures are cached too, so one broken repository costs one fetch per sweep.
     const refreshedDefaultRefs = new Map<string, Map<string, Exit.Exit<void, GitCommandError>>>();
@@ -1737,6 +1748,7 @@ const make = Effect.gen(function* () {
                 force: false,
                 // A live thread sharing the folder, such as a subagent, still needs its layout.
                 forget: deleted && group.length === 0,
+                keepRef: keepsRef(thread.branch, deleted && group.length === 0),
                 inspect: (checkout) =>
                   inspectCheckout(
                     checkout,
@@ -1876,6 +1888,7 @@ const make = Effect.gen(function* () {
                 // Held on the driver's own last look: a commit, a branch change, a tracked edit
                 // or a file listed since keeps the checkout.
                 onlyIfUnchanged: { refName: thread.branch, files: last.paths },
+                keepRef: keepsRef(thread.branch, forgotten),
               });
               entries.push({
                 ...entry,

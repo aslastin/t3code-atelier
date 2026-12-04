@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 
 import { NoProjectsHero } from "../components/NoProjectsHero";
 import { WelcomePage } from "../components/onboarding/WelcomePage";
+import { useNavigateBack } from "../components/sidebar/mainAppLocation";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { resolveWelcomeEnvironmentId } from "../onboarding/welcomePage.logic";
 import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
@@ -19,24 +20,31 @@ import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments"
 const decodeEnvironmentId = Schema.decodeUnknownOption(EnvironmentId);
 
 export const Route = createFileRoute("/welcome")({
-  validateSearch: (raw: Record<string, unknown>): { environmentId?: EnvironmentId } =>
-    Option.match(decodeEnvironmentId(raw.environmentId), {
-      onNone: () => ({}),
-      onSome: (environmentId) => ({ environmentId }),
-    }),
   beforeLoad: ({ context }) => {
     const { authGateState } = context;
     if (authGateState.status !== "authenticated" && authGateState.status !== "hosted-static") {
       throw redirect({ to: "/pair", replace: true });
     }
   },
+  validateSearch: (
+    raw: Record<string, unknown>,
+  ): { environmentId?: EnvironmentId; from?: "settings" } => ({
+    ...Option.match(decodeEnvironmentId(raw.environmentId), {
+      onNone: () => ({}),
+      onSome: (environmentId) => ({ environmentId }),
+    }),
+    // Settings opens the page to look around, so it can close; first run cannot.
+    ...(raw.from === "settings" ? { from: "settings" as const } : {}),
+  }),
   component: WelcomeRouteView,
 });
 
 function WelcomeRouteView() {
   const navigate = useNavigate();
   // Read leniently: the root can keep this outlet mounted after leaving /welcome.
-  const requestedEnvironmentId = useSearch({ from: "/welcome", shouldThrow: false })?.environmentId;
+  const search = useSearch({ from: "/welcome", shouldThrow: false });
+  const requestedEnvironmentId = search?.environmentId;
+  const openedFromSettings = search?.from === "settings";
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { environments, isReady } = useEnvironments();
   // The requested computer this visit fell back from; picking a computer clears it.
@@ -61,6 +69,7 @@ function WelcomeRouteView() {
   const isWelcomeRoute = useLocation({ select: (location) => location.pathname === "/welcome" });
   const [dismissed, setDismissed] = useState(false);
   const openNewThread = useNewThreadHandler();
+  const navigateBack = useNavigateBack();
   if (environmentId === undefined) return null;
   if (environmentId === null || !isWelcomeRoute || dismissed) return <NoProjectsHero />;
   return (
@@ -69,8 +78,13 @@ function WelcomeRouteView() {
       environmentId={environmentId}
       onEnvironmentChange={(next) => {
         setFellBackFrom(undefined);
-        void navigate({ to: "/welcome", search: { environmentId: next }, replace: true });
+        void navigate({
+          to: "/welcome",
+          search: (previous) => ({ ...previous, environmentId: next }),
+          replace: true,
+        });
       }}
+      onClose={openedFromSettings ? () => void navigateBack("/settings") : undefined}
       onDone={async (projectRef) => {
         setDismissed(true);
         if (projectRef !== undefined) {
