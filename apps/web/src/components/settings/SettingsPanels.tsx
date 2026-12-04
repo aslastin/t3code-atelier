@@ -2540,7 +2540,11 @@ export function AboutSettingsPanel() {
             {...setting("welcome-page")}
             description={gt`See your agents, import projects, and set up your phone.`}
             control={
-              <Button size="sm" variant="outline" render={<Link to="/welcome" />}>
+              <Button
+                size="sm"
+                variant="outline"
+                render={<Link to="/welcome" search={{ from: "settings" }} />}
+              >
                 <T context="verb, opens a page">Open</T>
               </Button>
             }

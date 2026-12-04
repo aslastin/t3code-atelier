@@ -15,6 +15,7 @@ import {
 } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { act, render } from "../../../test/render";
@@ -37,6 +38,7 @@ const state = vi.hoisted(() => ({
   mutateProviderInstance: vi.fn(),
   completeOnboarding: vi.fn(),
   onDone: vi.fn(),
+  onClose: vi.fn(),
   scan: vi.fn(),
   refreshScan: vi.fn(),
   waitForProject: vi.fn(),
@@ -175,7 +177,8 @@ vi.mock(import("../../state/terminalSessions"), async (original) => {
 });
 vi.mock(import("../ThreadTerminalDrawer"), async (original) => ({
   ...(await original()),
-  TerminalViewport: () => <div />,
+  // Focusable but not a field, like the real viewport and its scrollback control.
+  TerminalViewport: () => <div tabIndex={-1} />,
 }));
 vi.mock(import("../../state/use-atom-command"), async (original) => ({
   ...(await original()),
@@ -316,12 +319,16 @@ async function click(label: string) {
 }
 
 // Agent history is read only after "Find my projects", so most cases press it right away.
-async function mountWelcome({ findProjects = true } = {}) {
+async function mountWelcome({ findProjects = true, closable = false } = {}) {
   await using stack = new AsyncDisposableStack();
   const screen = stack.use(
     await render(
       <RegistryContext.Provider value={appAtomRegistry}>
-        <WelcomePage environmentId={primaryId} onDone={state.onDone} />
+        <WelcomePage
+          environmentId={primaryId}
+          onClose={closable ? state.onClose : undefined}
+          onDone={state.onDone}
+        />
       </RegistryContext.Provider>,
     ),
   );
@@ -360,6 +367,7 @@ function setup() {
   state.mutateProviderInstance.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.completeOnboarding.mockReset().mockResolvedValue(undefined);
   state.onDone.mockReset();
+  state.onClose.mockReset();
   state.scan.mockReset();
   state.refreshScan.mockReset();
   state.waitForProject.mockReset().mockImplementation(waitForRecordedProject);
@@ -437,6 +445,46 @@ it("waits for a ready agent to start, and Start without an agent still finishes 
   expect(state.createProject).not.toHaveBeenCalled();
 });
 
+it("closes on Esc or the close button, except from a field or while an import finishes", async () => {
+  using _now = setup();
+  const creation = deferred<void>();
+  state.createProject.mockImplementationOnce(async (input: CreateProjectInput) => {
+    await creation.promise;
+    return recordProject(input);
+  });
+  await using screen = await mountWelcome({ closable: true });
+  const field = document.createElement("input");
+  screen.container.querySelector("h1")!.after(field);
+
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  field.focus();
+  await userEvent.keyboard("{Escape}");
+  field.blur();
+  // The page surface itself takes focus from a press on its background.
+  screen.container.querySelector("main")!.focus();
+  await userEvent.keyboard("{Escape}");
+  expect(state.onClose).toHaveBeenCalledTimes(3);
+  // The press above closed the tooltip; hovering again reopens it.
+  await userEvent.unhover(screen.getByRole("button", { name: "Close" }));
+  await userEvent.hover(screen.getByRole("button", { name: "Close" }));
+  await expect.element(page.getByText("Close (Esc)")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  expect(state.onClose).toHaveBeenCalledTimes(4);
+  await userEvent.unhover(screen.getByRole("button", { name: "Close" }));
+
+  await click("Import 2 projects and start");
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(state.onClose).toHaveBeenCalledTimes(4);
+  expect(state.completeOnboarding).not.toHaveBeenCalled();
+  await act(async () => {
+    creation.resolve();
+    await creation.promise;
+  });
+  await vi.waitFor(() => expect(state.onDone).toHaveBeenCalledOnce());
+});
+
 it("checks an agent again once its install command finishes in the setup terminal", async () => {
   using _now = setup();
   appAtomRegistry.set(
@@ -452,10 +500,20 @@ it("checks an agent again once its install command finishes in the setup termina
   appAtomRegistry.set(state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>, [
     { ...readyClaude, installed: false, status: "error", auth: { status: "unknown" } },
   ]);
-  await using _screen = await mountWelcome();
+  await using screen = await mountWelcome({ closable: true });
   await vi.waitFor(() => button("Install"));
   await click("Install");
   await vi.waitFor(() => expect(state.writeTerminal).toHaveBeenCalledOnce());
+  const terminalViewport = await vi.waitFor(() => {
+    const element = screen.container.querySelector<HTMLElement>(
+      "[data-welcome-terminal] [tabindex]",
+    );
+    expect(element).not.toBeNull();
+    return element!;
+  });
+  terminalViewport.focus();
+  await userEvent.keyboard("{Escape}");
+  expect(state.onClose).not.toHaveBeenCalled();
   const { terminalId } = state.openTerminal.mock.calls[0]![0].input;
   const runningTerminalIds = state.runningTerminalIds as Atom.Writable<ReadonlyArray<string>>;
   const recheck = { environmentId: primaryId, input: { instanceId: readyClaude.instanceId } };

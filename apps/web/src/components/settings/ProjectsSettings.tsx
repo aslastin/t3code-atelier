@@ -49,7 +49,13 @@ export function ProjectsSettings() {
               <Button
                 size="sm"
                 variant="outline"
-                render={<Link to="/welcome" hash={`projects:${environment.environmentId}`} />}
+                render={
+                  <Link
+                    to="/welcome"
+                    search={{ from: "settings" }}
+                    hash={`projects:${environment.environmentId}`}
+                  />
+                }
               >
                 <T context="verb, opens a page">Open</T>
               </Button>

@@ -6,6 +6,7 @@ import { render } from "../../../test/render";
 import {
   startMainAppLocationTracking,
   useCloseAppModal,
+  useNavigateBack,
   useNavigateToMainApp,
 } from "./mainAppLocation";
 
@@ -14,8 +15,12 @@ const THREAD_PATH = "/environment-one/thread-one";
 function ReturnControls() {
   const closeAppModal = useCloseAppModal();
   const navigateToMainApp = useNavigateToMainApp();
+  const navigateBack = useNavigateBack();
   return (
     <>
+      <button type="button" onClick={() => void navigateBack("/settings")}>
+        Back
+      </button>
       <button type="button" onClick={() => void closeAppModal()}>
         Close modal
       </button>
@@ -47,6 +52,61 @@ describe("main app return location", () => {
     await vi.waitFor(() => expect(router.state.location.pathname).toBe(THREAD_PATH));
     // Only the thread's own entry, never the entry before this document.
     expect(go.mock.calls).toEqual([[-1]]);
+  });
+
+  it("closes Settings to the page it opened over, after Welcome went back to it or from Welcome", async () => {
+    await using screen = await render(<ReturnControls />, { router: THREAD_PATH });
+    const router = screen.router!;
+    using _tracking = { [Symbol.dispose]: startMainAppLocationTracking(router) };
+
+    await settled(router, router.navigate({ href: "/settings/general" }));
+    await settled(router, router.navigate({ href: "/welcome?from=settings" }));
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/settings/general"));
+    await userEvent.click(screen.getByRole("button", { name: "Close modal" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe(THREAD_PATH));
+
+    await settled(router, router.navigate({ href: "/welcome?from=settings" }));
+    await settled(router, router.navigate({ href: "/settings/providers" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close modal" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/welcome"));
+  });
+
+  it("closes Settings to the page a redirect into it replaced", async () => {
+    await using screen = await render(<ReturnControls />, { router: THREAD_PATH });
+    const router = screen.router!;
+    using _tracking = { [Symbol.dispose]: startMainAppLocationTracking(router) };
+
+    await settled(router, router.navigate({ href: "/settings/snap-shot", replace: true }));
+    await userEvent.click(screen.getByRole("button", { name: "Close modal" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe(THREAD_PATH));
+  });
+
+  it("closes Settings past a page whose entry a later push discarded", async () => {
+    const otherThreadPath = "/environment-one/thread-two";
+    await using screen = await render(<ReturnControls />, { router: THREAD_PATH });
+    const router = screen.router!;
+    using _tracking = { [Symbol.dispose]: startMainAppLocationTracking(router) };
+
+    await settled(router, router.navigate({ href: otherThreadPath }));
+    router.history.back();
+    await vi.waitFor(() => expect(router.state.resolvedLocation?.pathname).toBe(THREAD_PATH));
+    // Settings opens before the next thread resolves, so only the push itself is seen.
+    router.history.push("/environment-one/thread-three");
+    await settled(router, router.navigate({ href: "/settings/general" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close modal" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe(THREAD_PATH));
+  });
+
+  it("goes back to the fallback without leaving the document it started on", async () => {
+    await using screen = await render(<ReturnControls />, { router: "/welcome?from=settings" });
+    const router = screen.router!;
+    using _tracking = { [Symbol.dispose]: startMainAppLocationTracking(router) };
+    using back = vi.spyOn(router.history, "back");
+
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/settings"));
+    expect(back).not.toHaveBeenCalled();
   });
 
   it("leaves no stop on Settings for history back after it closes", async () => {
