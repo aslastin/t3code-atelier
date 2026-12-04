@@ -242,8 +242,15 @@ switch (command) {
     fs.writeFileSync(path.join(kite, "worktrees.json"), JSON.stringify([...readList().filter((p) => p !== target), target]));
     break;
   }
+  // "false" for keepRef forgets the checkout's branch: no thread will check it out again.
   case "worktree-remove": {
-    const [target] = args;
+    const [target, , keepRef] = args;
+    const head = path.join(target, ".kite", "HEAD");
+    if (keepRef === "false" && fs.existsSync(head)) {
+      const ref = fs.readFileSync(head, "utf8").trim();
+      fs.writeFileSync(path.join(kite, "refs.json"), JSON.stringify(readRefs().filter((name) => name !== ref)));
+      fs.rmSync(kept(ref), { recursive: true, force: true });
+    }
     fs.rmSync(target, { recursive: true, force: true });
     fs.writeFileSync(path.join(kite, "worktrees.json"), JSON.stringify(readList().filter((p) => p !== target)));
     break;
@@ -610,7 +617,7 @@ export function writeFakeVcsPlugin(directory: string, options: FakeVcsPluginOpti
             diffCommit: [kite, "commit-diff", "{revision}", "{ignoreWhitespace}"],
             findMergeBase: [kite, "merge-base", "{baseRef}"],
             createWorktree: [kite, "worktree-add", "{worktreePath}", "{newRef}", "{baseRef}"],
-            removeWorktree: [kite, "worktree-remove", "{worktreePath}", "{force}"],
+            removeWorktree: [kite, "worktree-remove", "{worktreePath}", "{force}", "{keepRef}"],
             attachWorktree: [kite, "worktree-attach", "{worktreePath}", "{ref}"],
             listWorktrees: [kite, "worktree-list"],
             captureCheckpoint: [kite, "snapshot"],

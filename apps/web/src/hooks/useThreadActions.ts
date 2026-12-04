@@ -685,6 +685,8 @@ export function useThreadActions() {
             path: orphanedWorktreePath,
             onlyIfUnused: true,
             force: true,
+            // Its only thread is gone, so no turn will check the branch out again.
+            keepRef: false,
           },
         })
       : AsyncResult.failure(

@@ -1876,6 +1876,7 @@ const make = Effect.gen(function* () {
                 // Held on the driver's own last look: a commit, a branch change, a tracked edit
                 // or a file listed since keeps the checkout.
                 onlyIfUnchanged: { refName: thread.branch, files: last.paths },
+                keepRef: !forgotten,
               });
               entries.push({
                 ...entry,

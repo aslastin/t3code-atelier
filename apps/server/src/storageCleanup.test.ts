@@ -2526,10 +2526,15 @@ describe("VCS plugin worktrees", () => {
           : row.reason,
       });
       expect(yield* fixture.fs.exists(fixture.pluginWorktree)).toBe(row.removed !== true);
-      // The plugin's driver is told what to find again on its own last look.
+      // The plugin's driver is told what to find again on its own last look, and that only a
+      // deleted thread will never check the branch out again.
       if (row.removed)
         expect(fixture.pluginRemovals()).toMatchObject([
-          { path: fixture.pluginWorktree, onlyIfUnchanged: { refName: "feature" } },
+          {
+            path: fixture.pluginWorktree,
+            onlyIfUnchanged: { refName: "feature" },
+            keepRef: row.deleted !== true,
+          },
         ]);
     }).pipe(Effect.provide(cleanupTestLayer)),
   );
