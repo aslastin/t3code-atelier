@@ -63,6 +63,10 @@ Each finished fork feature is numbered here, in the order it was finished.
     its folder first, so the last segment stays whole. A search underlines its match, keeps the
     matched folder in view, and folds folders typed from the start of the name into `…`, so the
     rest of each name lines up.
+13. **[SSH environments](#ssh-environments).** An SSH environment runs the fork's own `t3` server,
+    downloaded from this repository's releases, so fork features work on the remote host. It keeps
+    its data in `~/.t3-atelier` and listens from port 4773, next to an official T3 Code server on
+    the same host, and the app pairs only with a fork server.
 
 ### Plan mode
 
