@@ -214,6 +214,8 @@ export class TaskFolders extends Context.Service<
       /** Anything but permitted leaves the project's teardown command out. */
       readonly projectCommands: ProjectCommandsNow;
       readonly deleteBranch?: string | undefined;
+      /** Atelier fork: false when no thread will check the branch out again. */
+      readonly keepRef?: boolean | undefined;
       readonly inspect?: (checkout: TaskFolderCheckout) => Effect.Effect<TaskFolderVerdict>;
     }) => Effect.Effect<TaskFolderRemoval, TaskFolderError>;
     /**
@@ -224,6 +226,7 @@ export class TaskFolders extends Context.Service<
       readonly path: string;
       readonly force: boolean;
       readonly projectCommands: ProjectCommandsNow;
+      readonly keepRef?: boolean | undefined;
     }) => Effect.Effect<boolean, TaskFolderError>;
     /** Renames the branch in every checkout to one name free in all of them. */
     readonly renameBranch: (input: {
@@ -1063,12 +1066,15 @@ const make = Effect.gen(function* () {
     checkout: TaskFolderCheckout,
     force: boolean,
     deleteBranch: string | undefined,
+    keepRef: boolean,
     onlyIfUnchanged?: UnchangedCheckout,
   ) {
     yield* git.removeWorktree({
       cwd: checkout.repositoryPath,
       path: checkout.worktreePath,
       force,
+      // A branch about to be deleted need not be kept by a plugin either.
+      keepRef: keepRef && deleteBranch === undefined,
       ...(onlyIfUnchanged === undefined ? {} : { onlyIfUnchanged }),
     });
     if (deleteBranch !== undefined) {
@@ -1167,6 +1173,7 @@ const make = Effect.gen(function* () {
         checkout,
         force,
         keepBranchIn.has(checkout.repositoryPath) ? undefined : input.deleteBranch,
+        input.keepRef !== false,
         onlyIfUnchanged,
       ).pipe(
         Effect.as(true),
@@ -1305,7 +1312,12 @@ const make = Effect.gen(function* () {
           occupied(worktreePath).pipe(
             Effect.flatMap((left) =>
               left
-                ? removeCheckout({ repositoryPath: repository.path, worktreePath }, true, undefined)
+                ? removeCheckout(
+                    { repositoryPath: repository.path, worktreePath },
+                    true,
+                    undefined,
+                    false,
+                  )
                 : Effect.void,
             ),
             Effect.ignoreCause({ log: true }),
@@ -1743,7 +1755,7 @@ const make = Effect.gen(function* () {
             });
             yield* onBranch("add-repository", folder.name, branch, made).pipe(
               Effect.tapError(() =>
-                removeCheckout({ repositoryPath, worktreePath }, true, undefined).pipe(
+                removeCheckout({ repositoryPath, worktreePath }, true, undefined, false).pipe(
                   Effect.ignoreCause({ log: true }),
                 ),
               ),
@@ -1759,6 +1771,7 @@ const make = Effect.gen(function* () {
                       { repositoryPath, worktreePath },
                       true,
                       existing ? undefined : branch,
+                      true,
                     )
                   : Effect.void,
               ),
@@ -1783,6 +1796,7 @@ const make = Effect.gen(function* () {
                 { repositoryPath, worktreePath },
                 true,
                 existing ? undefined : branch,
+                true,
               ).pipe(Effect.ignoreCause({ log: true }), Effect.andThen(relink)),
             ),
           );
@@ -1808,6 +1822,7 @@ const make = Effect.gen(function* () {
       force: input.force,
       forget: true,
       projectCommands: input.projectCommands,
+      keepRef: input.keepRef,
     });
     if (kept.length > 0) {
       return yield* new TaskFolderError({

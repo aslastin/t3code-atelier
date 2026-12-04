@@ -497,6 +497,7 @@ describe("t3_worktree_handoff", () => {
         cwd: workspaceRoot,
         path: "/worktrees/project/feature/dispatch-defect",
         force: true,
+        keepRef: false,
       });
     });
   });

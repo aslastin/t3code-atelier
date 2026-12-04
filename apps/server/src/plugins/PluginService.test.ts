@@ -1096,10 +1096,14 @@ describe("ManifestVcsDriver", () => {
       NodeFS.rmSync(`${worktree.path}/theirs`, { recursive: true });
 
       // Callers pass the thread's folder, the subfolder; the whole checkout goes, as with Git.
-      // Not forced, the plugin is told local changes must not go.
+      // Not forced, the plugin is told local changes must not go, and to keep the branch.
       yield* workflow.removeWorktree!({ cwd: `${repository}/sub`, path: worktree.projectPath! });
       assert.isFalse(NodeFS.existsSync(worktree.path));
-      assert.include(fakeCalls(repository), `worktree-remove ${worktree.path} false`);
+      assert.include(fakeCalls(repository), `worktree-remove ${worktree.path} false true`);
+      assert.include(
+        (yield* workflow.listRefs!({ cwd: repository })).refs.map((ref) => ref.name),
+        "t3code/feature",
+      );
       assert.deepStrictEqual(yield* workflow.listWorktrees!({ cwd: repository }), []);
 
       // Never into a folder that holds files: the plugin's command could write over them.
@@ -1128,16 +1132,22 @@ describe("ManifestVcsDriver", () => {
       );
       assert.include(fakeCalls(repository), `worktree-attach ${worktree.path} t3code/feature`);
 
-      // Forced for cleanup, the untracked file it saw listed goes with the checkout.
+      // Forced for cleanup, the untracked file it saw listed goes with the checkout. Removed with
+      // its last thread, the plugin may let the branch go too.
       NodeFS.writeFileSync(`${worktree.path}/scratch.tmp`, "scratch\n");
       yield* workflow.removeWorktree!({
         cwd: `${repository}/sub`,
         path: worktree.path,
         force: true,
         onlyIfUnchanged: { refName: "t3code/feature", files: ["scratch.tmp"] },
+        keepRef: false,
       });
       assert.isFalse(NodeFS.existsSync(worktree.path));
-      assert.include(fakeCalls(repository), `worktree-remove ${worktree.path} true`);
+      assert.include(fakeCalls(repository), `worktree-remove ${worktree.path} true false`);
+      assert.notInclude(
+        (yield* workflow.listRefs!({ cwd: repository })).refs.map((ref) => ref.name),
+        "t3code/feature",
+      );
     }).pipe(Effect.provide(layer), Effect.scoped),
   );
 
