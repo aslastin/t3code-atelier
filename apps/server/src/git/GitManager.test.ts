@@ -6587,7 +6587,11 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         remoteDir,
       );
       // The plugin prints the branch and no repository, and publishes no ref for the head.
-      const pluginManager = (headRefName: string, state: "open" | "merged" = "open") =>
+      const pluginManager = (
+        headRefName: string,
+        state: "open" | "merged" = "open",
+        headSha?: string,
+      ) =>
         makeManager({
           providerScenario: {
             kind: "perch",
@@ -6599,6 +6603,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
               headRefName,
               state,
               isCrossRepository: false,
+              ...(headSha === undefined ? {} : { headSha }),
             },
           },
         });
@@ -6630,6 +6635,14 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         mode: "worktree",
       });
       expect(reused).toMatchObject({ worktreePath: worktreeDir, isOnPullRequestHead: false });
+      // Nor is it when the host reports another head commit and the branch cannot be fetched.
+      const movedOn = yield* pluginManager("feature/in-worktree", "open", heads["feature/here"]);
+      const behind = yield* preparePullRequestThread(movedOn.manager, {
+        cwd: repoDir,
+        reference: "7",
+        mode: "worktree",
+      });
+      expect(behind).toMatchObject({ worktreePath: worktreeDir, isOnPullRequestHead: false });
 
       // Here, as `gh pr checkout` does for GitHub: tracked changes refuse it.
       const here = yield* pluginManager("feature/here");

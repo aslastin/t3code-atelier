@@ -3841,6 +3841,14 @@ export const make = Effect.gen(function* () {
       const fromHostPlugin =
         sourceControlDefinitions.get(pullRequestSummary.provider).changeRequestsOpenInBrowser ===
         true;
+      // A host plugin's branch, fetched now or kept from before, may not be at the head it reported.
+      const atHostPluginHead = (cwd: string) =>
+        !fromHostPlugin || pullRequestSummary.headSha === undefined
+          ? Effect.succeed(true)
+          : gitCore.resolveCommit({ cwd, revision: "HEAD" }).pipe(
+              Effect.map(({ commitSha }) => commitSha === pullRequestSummary.headSha),
+              Effect.orElseSucceed(() => false),
+            );
       if (fromHostPlugin && pullRequest.state !== "open")
         return yield* new GitManagerError({
           operation: "preparePullRequestThread",
@@ -4020,7 +4028,7 @@ export const make = Effect.gen(function* () {
           pullRequest,
           branch: localPullRequestBranch,
           ...binding,
-          isOnPullRequestHead: refreshed.onTarget,
+          isOnPullRequestHead: refreshed.onTarget && (yield* atHostPluginHead(worktreePath)),
         };
       });
 
@@ -4240,14 +4248,7 @@ export const make = Effect.gen(function* () {
       yield* ensureExistingWorktreeUpstream(worktree.worktree.path);
       const binding = worktreeBinding(worktree.worktree.path, worktree.worktree.projectPath);
       yield* maybeRunSetupScript(binding.worktreePath);
-      // The branch fetched for a host plugin's change request may have moved past its head.
-      const isOnPullRequestHead =
-        !fromHostPlugin ||
-        pullRequestSummary.headSha === undefined ||
-        (yield* gitCore.resolveCommit({ cwd: worktree.worktree.path, revision: "HEAD" }).pipe(
-          Effect.map(({ commitSha }) => commitSha === pullRequestSummary.headSha),
-          Effect.orElseSucceed(() => false),
-        ));
+      const isOnPullRequestHead = yield* atHostPluginHead(worktree.worktree.path);
 
       return {
         pullRequest,
