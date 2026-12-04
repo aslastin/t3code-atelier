@@ -36,6 +36,7 @@ import {
   PlusIcon,
   SmartphoneIcon,
   TerminalIcon,
+  XIcon,
 } from "lucide-react";
 import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
@@ -48,7 +49,9 @@ import { usePersistEnvironmentProviderInstanceMutation } from "../../hooks/useSe
 import { useCloudLinkState } from "../../cloud/cloudLinkState";
 import { hasCloudPublicConfig } from "../../cloud/publicConfig";
 import { PRIVACY_POLICY_URL } from "../../legalLinks";
+import { isEditableFocused } from "../../lib/editableFocus";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
+import { registerCommands } from "../../shortcuts/dispatcher";
 import { retryClerkLoad, useClerkLoadFailed } from "../clerk/clerkLoadFailure";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
 import { completeOnboarding } from "../../onboarding/firstRun";
@@ -128,9 +131,12 @@ const SCAN_LIMIT_MESSAGE = msg(
  */
 export function WelcomePage({
   environmentId,
+  onClose,
   onDone,
 }: {
   readonly environmentId: EnvironmentId;
+  /** Present when the page may be left without finishing setup. */
+  readonly onClose?: (() => void) | undefined;
   readonly onDone: (projectRef?: ScopedProjectRef) => void | Promise<void>;
 }) {
   const { environments } = useEnvironments();
@@ -165,20 +171,49 @@ export function WelcomePage({
   const [isImporting, setIsImporting] = useState(false);
   // True from Start until the landing; leaving earlier would drop the import or the landing.
   const holdPageRef = useRef(false);
+  const holdingPage = () => {
+    if (!holdPageRef.current) return false;
+    toastManager.add({
+      id: "welcome-finishing",
+      type: "info",
+      title: gt("Finishing setup"),
+      description: gt("One moment."),
+    });
+    return true;
+  };
   useBlocker({
-    shouldBlockFn: () => {
-      if (!holdPageRef.current) return false;
-      toastManager.add({
-        id: "welcome-finishing",
-        type: "info",
-        title: gt("Finishing setup"),
-        description: gt("One moment."),
-      });
-      return true;
-    },
+    shouldBlockFn: holdingPage,
     // Electron cancels a quit silently when unload is blocked. A later visit resumes the import.
     enableBeforeUnload: false,
   });
+  const closable = onClose !== undefined;
+  const close = () => {
+    if (!holdingPage()) onClose?.();
+  };
+  const closeOnEscape = useEffectEvent(close);
+  const pageRef = useRef<HTMLDivElement>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes Esc in the app's key dispatcher while the page can close
+  useEffect(() => {
+    if (!closable) return;
+    // An observer, so dialogs, menus and popovers that close on Esc take it first.
+    return registerCommands(
+      {},
+      {
+        observe: (event, consumed) => {
+          if (consumed || event.repeat || event.isComposing || event.key !== "Escape") return;
+          // Layers outside the page (Clerk, toasts) and fields, including the setup
+          // terminal's textarea, keep Esc for themselves.
+          const target = event.target;
+          const onPage =
+            target === document.body ||
+            (target instanceof Node && pageRef.current?.contains(target) === true);
+          if (!onPage || isEditableFocused(target)) return;
+          event.preventDefault();
+          closeOnEscape();
+        },
+      },
+    );
+  }, [closable]);
   const finishingPromiseRef = useRef<Promise<boolean> | null>(null);
   // Starting before the project list loads keeps saved picks, such as an import a quit cut short.
   const keepChoicesRef = useRef(false);
@@ -274,9 +309,13 @@ export function WelcomePage({
       role="main"
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+      <div ref={pageRef} className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         {/* The desktop window only moves where CSS opts in, so keep a titlebar strip. */}
-        {isElectron ? <WorkspacePageHeader electron /> : null}
+        {isElectron || closable ? (
+          <WorkspacePageHeader electron={isElectron} className="justify-end">
+            {closable ? <WelcomeCloseButton onClose={close} /> : null}
+          </WorkspacePageHeader>
+        ) : null}
         <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
           <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-6 pt-12 pb-8 sm:pt-20">
             <h1 className="text-2xl font-semibold tracking-tight text-foreground">
@@ -340,6 +379,24 @@ export function WelcomePage({
         </div>
       </div>
     </SidebarInset>
+  );
+}
+
+function WelcomeCloseButton({ onClose }: { readonly onClose: () => void }) {
+  const gt = useGT();
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button size="icon-sm" variant="ghost" aria-label={gt("Close")} onClick={onClose} />
+        }
+      >
+        <XIcon />
+      </TooltipTrigger>
+      <TooltipPopup side="bottom">
+        <T>Close (Esc)</T>
+      </TooltipPopup>
+    </Tooltip>
   );
 }
 

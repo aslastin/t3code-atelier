@@ -17,6 +17,7 @@ import {
 } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { act, render } from "../../../test/render";
@@ -38,6 +39,7 @@ const state = vi.hoisted(() => ({
   refreshProviders: vi.fn(),
   completeOnboarding: vi.fn(),
   onDone: vi.fn(),
+  onClose: vi.fn(),
   scan: vi.fn(),
   refreshScan: vi.fn(),
   waitForProject: vi.fn(),
@@ -316,10 +318,14 @@ async function click(label: string) {
   await act(async () => target.click());
 }
 
-async function mountWelcome() {
+async function mountWelcome({ closable = false } = {}) {
   return render(
     <RegistryContext.Provider value={appAtomRegistry}>
-      <WelcomePage environmentId={primaryId} onDone={state.onDone} />
+      <WelcomePage
+        environmentId={primaryId}
+        onClose={closable ? state.onClose : undefined}
+        onDone={state.onDone}
+      />
     </RegistryContext.Provider>,
   );
 }
@@ -353,6 +359,7 @@ function setup() {
   state.refreshProviders.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.completeOnboarding.mockReset().mockResolvedValue(undefined);
   state.onDone.mockReset();
+  state.onClose.mockReset();
   state.scan.mockReset();
   state.refreshScan.mockReset();
   state.waitForProject.mockReset().mockImplementation(waitForRecordedProject);
@@ -505,6 +512,36 @@ it("blocks leaving the page until the imported projects have landed", async () =
   await vi.waitFor(() => expect(state.onDone).toHaveBeenCalledOnce());
   expect(screen.router?.state.location.pathname).toBe("/");
   expect(state.createProject).toHaveBeenCalledTimes(2);
+});
+
+it("closes on Esc or the close button, except from a field or while an import finishes", async () => {
+  using _now = setup();
+  const creation = deferred<void>();
+  state.createProject.mockImplementationOnce(async (input: CreateProjectInput) => {
+    await creation.promise;
+    return recordProject(input);
+  });
+  await using screen = await mountWelcome({ closable: true });
+  const field = document.createElement("input");
+  screen.container.querySelector("h1")!.after(field);
+
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  field.focus();
+  await userEvent.keyboard("{Escape}");
+  field.blur();
+  expect(state.onClose).toHaveBeenCalledTimes(2);
+
+  await click("Import 2 projects and start");
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(state.onClose).toHaveBeenCalledTimes(2);
+  expect(state.completeOnboarding).not.toHaveBeenCalled();
+  await act(async () => {
+    creation.resolve();
+    await creation.promise;
+  });
+  await vi.waitFor(() => expect(state.onDone).toHaveBeenCalledOnce());
 });
 
 it("gives projects a later scan finds the default, unless the main box was unchecked", async () => {

@@ -18,12 +18,11 @@ export function providerAuthReturnUrl(value: string | undefined): string | undef
     )
       return undefined;
     for (const key of Array.from(url.searchParams.keys())) {
-      if (
-        url.pathname === "/welcome" ||
-        !["machine", "project", "checkout", "environmentId", "instanceId"].includes(key)
-      ) {
-        url.searchParams.delete(key);
-      }
+      const kept =
+        url.pathname === "/welcome"
+          ? key === "from" && url.searchParams.get(key) === "settings"
+          : ["machine", "project", "checkout", "environmentId", "instanceId"].includes(key);
+      if (!kept) url.searchParams.delete(key);
     }
     if (url.pathname !== "/welcome" || !/^#agents:[\w-]+$/u.test(url.hash)) url.hash = "";
     return url.toString();

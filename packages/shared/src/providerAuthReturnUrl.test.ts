@@ -9,6 +9,12 @@ describe("provider auth return destinations", () => {
         `${scheme}://app/welcome#agents:machine-id`,
       );
       expect(
+        providerAuthReturnUrl(`${scheme}://app/welcome?from=settings&code=secret#agents:id`),
+      ).toBe(`${scheme}://app/welcome?from=settings#agents:id`);
+      expect(providerAuthReturnUrl(`${scheme}://app/welcome?from=elsewhere`)).toBe(
+        `${scheme}://app/welcome`,
+      );
+      expect(
         providerAuthReturnUrl(`${scheme}://app/settings/providers?instanceId=work&code=secret`),
       ).toBe(`${scheme}://app/settings/providers?instanceId=work`);
     },

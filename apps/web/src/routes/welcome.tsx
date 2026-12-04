@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 
 import { NoProjectsHero } from "../components/NoProjectsHero";
 import { WelcomePage } from "../components/onboarding/WelcomePage";
+import { useNavigateBack } from "../components/sidebar/mainAppLocation";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
 
@@ -18,6 +19,9 @@ export const Route = createFileRoute("/welcome")({
       throw redirect({ to: "/pair", replace: true });
     }
   },
+  // Settings opens the page to look around, so it can close; first run cannot.
+  validateSearch: (raw: Record<string, unknown>): { from?: "settings" } =>
+    raw.from === "settings" ? { from: "settings" } : {},
   component: WelcomeRouteView,
 });
 
@@ -41,12 +45,15 @@ function WelcomeRouteView() {
   const isWelcomeRoute = useLocation({ select: (location) => location.pathname === "/welcome" });
   const [dismissed, setDismissed] = useState(false);
   const openNewThread = useNewThreadHandler();
+  const openedFromSettings = Route.useSearch({ select: (search) => search.from === "settings" });
+  const navigateBack = useNavigateBack();
   if (waitingForCatalog) return null;
   if (environmentId === null || !isWelcomeRoute || dismissed) return <NoProjectsHero />;
   return (
     <WelcomePage
       key={environmentId}
       environmentId={environmentId}
+      onClose={openedFromSettings ? () => void navigateBack("/settings") : undefined}
       onDone={async (projectRef) => {
         setDismissed(true);
         if (projectRef !== undefined) {
