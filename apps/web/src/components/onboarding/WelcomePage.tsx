@@ -191,7 +191,7 @@ export function WelcomePage({
     if (!holdingPage()) onClose?.();
   };
   const closeOnEscape = useEffectEvent(close);
-  const pageRef = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLElement>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes Esc in the app's key dispatcher while the page can close
   useEffect(() => {
     if (!closable) return;
@@ -305,11 +305,12 @@ export function WelcomePage({
 
   return (
     <SidebarInset
+      ref={pageRef}
       {...workspaceAreaProps("home", 1, gt("Welcome"))}
       role="main"
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
-      <div ref={pageRef} className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         {/* The desktop window only moves where CSS opts in, so keep a titlebar strip. */}
         {isElectron || closable ? (
           <WorkspacePageHeader electron={isElectron} className="justify-end">

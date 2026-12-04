@@ -530,12 +530,15 @@ it("closes on Esc or the close button, except from a field or while an import fi
   field.focus();
   await userEvent.keyboard("{Escape}");
   field.blur();
-  expect(state.onClose).toHaveBeenCalledTimes(2);
+  // The page surface itself takes focus from a press on its background.
+  screen.container.querySelector("main")!.focus();
+  await userEvent.keyboard("{Escape}");
+  expect(state.onClose).toHaveBeenCalledTimes(3);
 
   await click("Import 2 projects and start");
   await userEvent.keyboard("{Escape}");
   await userEvent.click(screen.getByRole("button", { name: "Close" }));
-  expect(state.onClose).toHaveBeenCalledTimes(2);
+  expect(state.onClose).toHaveBeenCalledTimes(3);
   expect(state.completeOnboarding).not.toHaveBeenCalled();
   await act(async () => {
     creation.resolve();

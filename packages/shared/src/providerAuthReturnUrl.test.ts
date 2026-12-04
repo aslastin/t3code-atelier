@@ -14,6 +14,9 @@ describe("provider auth return destinations", () => {
       expect(providerAuthReturnUrl(`${scheme}://app/welcome?from=elsewhere`)).toBe(
         `${scheme}://app/welcome`,
       );
+      expect(providerAuthReturnUrl(`${scheme}://app/welcome?from=settings&from=x`)).toBe(
+        `${scheme}://app/welcome?from=settings`,
+      );
       expect(
         providerAuthReturnUrl(`${scheme}://app/settings/providers?instanceId=work&code=secret`),
       ).toBe(`${scheme}://app/settings/providers?instanceId=work`);

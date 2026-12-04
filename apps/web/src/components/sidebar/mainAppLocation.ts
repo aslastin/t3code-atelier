@@ -15,46 +15,68 @@ export function isSidebarUtilityPage(pathname: string) {
   );
 }
 
-// Shell-less pages and the Welcome setup page are never a page to return to. Other
-// paths seen before auth or on a prompt-link landing are still recorded; they are
-// real app URLs, so returning to one is harmless.
-const NEVER_RETURN_PATHS = new Set([
-  "/pair",
-  "/connect",
-  "/connect-agent",
-  GUEST_PAGE_PATH,
-  "/welcome",
-]);
+// Pages the root route always renders without the app shell, so they are never
+// a page to return to. Other paths seen before auth or on a prompt-link landing
+// are still recorded; they are real app URLs, so returning to one is harmless.
+const SHELL_LESS_PATHS = new Set(["/pair", "/connect", "/connect-agent", GUEST_PAGE_PATH]);
+
+interface ReturnLocation {
+  readonly href: string;
+  /** Null when the entry is not exactly `href`, so it cannot be stepped back to. */
+  readonly historyIndex: number | null;
+  readonly threadTarget: ThreadRouteTarget | null;
+}
 
 let mainAppHref: string | null = null;
-let appModalReturnHref: string | null = null;
-let appModalReturnHistoryIndex: number | null = null;
-let appModalReturnThreadTarget: ThreadRouteTarget | null = null;
+// Keyed by history index, so after stepping back into Settings (as Welcome's close does)
+// the modal still returns to the page before it, not to the page it came back from.
+const returnLocations = new Map<number, ReturnLocation>();
+let trackedRouter: AnyRouter | null = null;
 let initialHistoryIndex = 0;
 
 /** Remembers where Settings, Usage, and the utility pages lead back to. */
 export function startMainAppLocationTracking(router: AnyRouter): () => void {
+  trackedRouter = router;
+  returnLocations.clear();
   initialHistoryIndex = router.state.location.state.__TSR_index;
   const record = () => {
-    const { pathname } = router.state.location;
-    if (isAppModalPage(pathname) || NEVER_RETURN_PATHS.has(pathname)) return;
+    const { pathname, state } = router.state.location;
+    const index = state.__TSR_index;
+    if (isAppModalPage(pathname) || SHELL_LESS_PATHS.has(pathname)) {
+      returnLocations.delete(index);
+      return;
+    }
     const href = withoutAssistantCitationHash(router.state.location.href);
-    appModalReturnHref = href;
-    // Only an entry that is exactly the return location can be stepped back to.
-    appModalReturnHistoryIndex =
-      href === router.state.location.href ? router.state.location.state.__TSR_index : null;
-    appModalReturnThreadTarget = resolveThreadRouteTarget(
-      router.state.matches.at(-1)?.params ?? {},
-    );
+    returnLocations.set(index, {
+      href,
+      historyIndex: href === router.state.location.href ? index : null,
+      threadTarget: resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {}),
+    });
     if (!isSidebarUtilityPage(pathname)) mainAppHref = href;
   };
   record();
   return router.subscribe("onResolved", record);
 }
 
+/** The latest recorded entry before the current one: the page Settings or Usage opened over. */
+function appModalReturnLocation(currentIndex: number): ReturnLocation | null {
+  let found: ReturnLocation | null = null;
+  let foundIndex = -Infinity;
+  for (const [index, location] of returnLocations) {
+    if (index < currentIndex && index > foundIndex) {
+      found = location;
+      foundIndex = index;
+    }
+  }
+  return found;
+}
+
 /** The thread Settings or Usage opened over, for views mounted while the modal is open. */
 export function getAppModalReturnThreadTarget() {
-  return appModalReturnThreadTarget;
+  if (trackedRouter === null) return null;
+  return (
+    appModalReturnLocation(trackedRouter.state.location.state.__TSR_index)?.threadTarget ?? null
+  );
 }
 
 export function useNavigateToMainApp() {
@@ -67,9 +89,11 @@ export function useCloseAppModal() {
   const navigate = useNavigate();
   const router = useRouter();
   return () => {
-    const href = appModalReturnHref ?? mainAppHref ?? "/";
-    const returnIndex = appModalReturnHistoryIndex ?? 0;
-    const steps = router.state.location.state.__TSR_index - returnIndex;
+    const currentIndex = router.state.location.state.__TSR_index;
+    const returnLocation = appModalReturnLocation(currentIndex);
+    const href = returnLocation?.href ?? "/";
+    const returnIndex = returnLocation?.historyIndex ?? 0;
+    const steps = currentIndex - returnIndex;
     // Stepping back past this document's first entry reloads the page. Written as a negated
     // comparison so a missing (NaN) history index also falls back to client navigation.
     if (!(returnIndex > initialHistoryIndex && steps > 0)) return navigate({ href, replace: true });

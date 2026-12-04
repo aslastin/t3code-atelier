@@ -70,7 +70,7 @@ describe("main app return location", () => {
     expect(go).not.toHaveBeenCalled();
   });
 
-  it("closes Settings to the thread after Welcome went back to it", async () => {
+  it("closes Settings to the page it opened over, after Welcome went back to it or from Welcome", async () => {
     await using screen = await render(<ReturnControls />, { router: THREAD_PATH });
     const router = screen.router!;
     using _tracking = { [Symbol.dispose]: startMainAppLocationTracking(router) };
@@ -81,6 +81,11 @@ describe("main app return location", () => {
     await vi.waitFor(() => expect(router.state.location.pathname).toBe("/settings/general"));
     await userEvent.click(screen.getByRole("button", { name: "Close modal" }));
     await vi.waitFor(() => expect(router.state.location.pathname).toBe(THREAD_PATH));
+
+    await settled(router, router.navigate({ href: "/welcome?from=settings" }));
+    await settled(router, router.navigate({ href: "/settings/providers" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close modal" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/welcome"));
   });
 
   it("goes back to the fallback without leaving the document it started on", async () => {
