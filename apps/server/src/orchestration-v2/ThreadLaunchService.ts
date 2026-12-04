@@ -1294,6 +1294,7 @@ const make = Effect.gen(function* () {
                         cwd: project.workspaceRoot,
                         path: removedPath,
                         force: true,
+                        keepRef: removedBranch === null,
                       })
                       .pipe(
                         Effect.andThen(

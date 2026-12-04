@@ -443,10 +443,24 @@ it.live(
         state.pluginCreated?.map((created) => created.refName),
         ["main"],
       );
+      // The plugin keeps the branch for a thread that may come back, and is told when none will.
+      yield* taskFolders.remove({ root: taskFolder.root, force: true, forget: false });
+      const { taskFolder: forgotten } = yield* create("forgotten");
+      yield* taskFolders.remove({
+        root: forgotten.root,
+        force: true,
+        forget: true,
+        keepRef: false,
+      });
       // A plugin that names the branch its own way cannot join a folder of one branch.
       state.pluginNamesBranch = "kite/other";
       const renamed = yield* create("second").pipe(Effect.flip);
       assert.include(renamed.detail, "is on kite/other, not second");
+      // Rolled back, the branch made for the folder need not be kept either.
+      assert.deepEqual(
+        state.pluginRemoved?.map((removed) => removed.keepRef),
+        [true, false, false],
+      );
     }).pipe(
       Effect.provide(
         layerFor(state).pipe(

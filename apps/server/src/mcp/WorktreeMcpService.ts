@@ -318,7 +318,12 @@ const make = Effect.gen(function* () {
           (): Effect.Effect<unknown, VcsWorkflowCommandError | TaskFolderError> =>
             worktree.taskFolder === null
               ? gitWorkflow
-                  .removeWorktree({ cwd: projectCwd, path: worktree.path, force: true })
+                  .removeWorktree({
+                    cwd: projectCwd,
+                    path: worktree.path,
+                    force: true,
+                    keepRef: false,
+                  })
                   .pipe(
                     Effect.andThen(
                       Effect.suspend(() =>
