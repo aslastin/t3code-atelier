@@ -1,4 +1,6 @@
+import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import {
+  type EnvironmentId,
   isProviderAvailable,
   managedCapabilityDenial,
   type ManagedPolicySummary,
@@ -135,6 +137,28 @@ export function codexNeedsSetup(
     state === "signIn" ||
     (state === "attention" && isProviderAvailable(provider))
   );
+}
+
+/**
+ * The computer `/welcome` sets up, or undefined while that is not known yet. Another computer
+ * than the primary one is used once connected and waited for during its first connection; an
+ * unknown, turned off, or failing one falls back to the primary computer.
+ */
+export function resolveWelcomeEnvironmentId(input: {
+  readonly requested: EnvironmentId | undefined;
+  readonly primary: EnvironmentId | null;
+  readonly catalogReady: boolean;
+  readonly phaseOf: (environmentId: EnvironmentId) => EnvironmentConnectionPhase | undefined;
+}): EnvironmentId | null | undefined {
+  const { requested, primary, catalogReady } = input;
+  if (requested !== undefined && requested !== primary) {
+    if (!catalogReady) return undefined;
+    const phase = input.phaseOf(requested);
+    if (phase === "connected") return requested;
+    if (phase === "connecting") return undefined;
+  }
+  if (primary === null && !catalogReady) return undefined;
+  return primary;
 }
 
 /**

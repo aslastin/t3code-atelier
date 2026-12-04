@@ -5,6 +5,11 @@ workspaces skip it. It shows what T3 Code found on the computer you are using,
 on one page: your agents, projects from your Claude Code, Codex, and Pi history,
 and the phone app. Only an agent is needed to start chatting.
 
+With another computer connected, such as one added over SSH, select the computer's
+name after **Setting up** to set that computer up instead: its agents, the projects
+in its history, and their import. The phone app section stays with the computer
+you are using.
+
 To see the page again, go to **Settings → About → Welcome page** and select
 **Open**. Direct links, such as Settings, open normally before setup is done.
 
