@@ -22,6 +22,7 @@ import * as Sqlite from "./persistence/Sqlite.ts";
 import { checkpointRefForScopeOrdinal } from "./orchestration-v2/CheckpointService.ts";
 import {
   DEFAULT_SERVER_SETTINGS,
+  GitCommandError,
   type WorktreeKeepWhen,
   type StorageCleanupSettings,
   type TerminalMetadataStreamEvent,
@@ -354,6 +355,8 @@ const cleanupFixture = (
     readonly innerMount?: string;
     /** The Git worktree is a file system mounted of its own. */
     readonly gitWorktreeMounted?: boolean;
+    /** The checkout is an empty mount point, as a virtual one is after a restart. */
+    readonly unmounted?: boolean;
   },
 ) =>
   Effect.gen(function* () {
@@ -387,6 +390,8 @@ const cleanupFixture = (
     let pluginStatusReads = 0;
     let duringLastPluginStatus: Effect.Effect<void> = Effect.void;
     const pluginRemovals: Array<{ readonly path: string }> = [];
+    const pluginAttaches: Array<{ readonly path: string; readonly refName: string }> = [];
+    let pluginAttachFailure: string | null = null;
     let pluginLookups = 0;
     let pluginStatus = {
       refName: "feature",
@@ -394,7 +399,8 @@ const cleanupFixture = (
       aheadCount: 0,
       repositoryBranches: ["feature"] as ReadonlyArray<string>,
     };
-    if (plugin) {
+    if (plugin?.unmounted) yield* fs.makeDirectory(pluginWorktree, { recursive: true });
+    else if (plugin) {
       yield* fs.makeDirectory(`${pluginWorktree}/.kite`, { recursive: true });
       yield* fs.writeFileString(`${pluginWorktree}/.kite/HEAD`, "feature\n");
     }
@@ -565,6 +571,35 @@ const cleanupFixture = (
               })),
             ),
           listLocalBranchNames: () => Effect.sync(() => pluginStatus.repositoryBranches),
+          // The plugin's worktree list says which branch each checkout holds.
+          listRefs: () =>
+            Effect.sync(() => ({
+              refs: [
+                {
+                  name: pluginStatus.refName,
+                  current: false,
+                  isDefault: false,
+                  worktreePath: pluginWorktree,
+                },
+              ],
+            })),
+          // Brings an unmounted checkout back, as the plugin's `attachWorktree` does.
+          createWorktree: (input: { readonly path: string; readonly refName: string }) =>
+            Effect.gen(function* () {
+              pluginAttaches.push({ path: input.path, refName: input.refName });
+              if (pluginAttachFailure !== null)
+                return yield* new GitCommandError({
+                  operation: "kite.attachWorktree",
+                  command: "attachWorktree",
+                  cwd: repo,
+                  detail: pluginAttachFailure,
+                });
+              yield* fs.makeDirectory(`${input.path}/.kite`).pipe(Effect.orDie);
+              yield* fs
+                .writeFileString(`${input.path}/.kite/HEAD`, `${input.refName}\n`)
+                .pipe(Effect.orDie);
+              return { worktree: { path: input.path, refName: input.refName } };
+            }),
           // The project's own repository belongs to the Kite plugin.
           vcsKind: () => Effect.succeed("kite"),
           removeWorktree: (input: { readonly path: string }) => {
@@ -654,7 +689,7 @@ const cleanupFixture = (
             if (pluginPullRequestLater !== undefined) pluginPullRequest = pluginPullRequestLater;
             pluginLookups += 1;
             if (pluginLookups === 2) yield* duringSecondPluginLookup;
-            return state !== null && input.cwd === pluginWorktree
+            return state !== null && (input.cwd === pluginWorktree || input.cwd === repo)
               ? {
                   number: 41,
                   title: "Feature",
@@ -706,6 +741,10 @@ const cleanupFixture = (
         pluginPullRequestLater = later;
       },
       pluginRemovals: () => pluginRemovals,
+      pluginAttaches: () => pluginAttaches,
+      failPluginAttach: (detail: string) => {
+        pluginAttachFailure = detail;
+      },
       duringSecondPluginLookup: (run: Effect.Effect<void>) => {
         duringSecondPluginLookup = run;
       },
@@ -2572,6 +2611,112 @@ describe("VCS plugin worktrees", () => {
         reason: "Outside the managed worktree folder",
       });
       expect(yield* fixture.fs.exists(fixture.pluginWorktree)).toBe(true);
+    }).pipe(Effect.provide(cleanupTestLayer)),
+  );
+
+  // A restart leaves a virtual checkout an empty mount point the plugin still lists. Only a due one
+  // is mounted again: a process per mounted worktree keeps running.
+  it.effect.each([
+    { name: "a settled thread's", removed: "Settled for 20 days" },
+    {
+      name: "a merged pull request's",
+      pullRequest: "merged" as const,
+      removed: "Pull request was merged",
+    },
+    { name: "an open pull request's", pullRequest: "open" as const, kept: "Not merged" },
+    {
+      name: "a settled thread's changed",
+      files: [{ path: "a.txt" }],
+      mounted: true,
+      kept: "Has uncommitted changes (1 file)",
+    },
+    {
+      name: "a settled thread's moved",
+      listedRef: "other",
+      mounted: true,
+      kept: "Repository or branch changed",
+    },
+  ])("mounts $name unmounted VCS plugin worktree only when it is due", (row) =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(NOW_MS);
+      const fixture = yield* cleanupFixture(
+        {
+          ...DEFAULT_SERVER_SETTINGS.storageCleanup,
+          worktreeAfterDays: null,
+          worktreeSettledAfterDays: row.pullRequest ? null : 8,
+          worktreeOnMerge: row.pullRequest !== undefined,
+        },
+        undefined,
+        { recreates: true, unmounted: true },
+      );
+      fixture.setPluginPullRequest(row.pullRequest ?? null);
+      fixture.setPluginStatus({
+        refName: row.listedRef ?? "feature",
+        files: row.files ?? [],
+        aheadCount: 0,
+        repositoryBranches: ["feature"],
+      });
+      const thread = shell({
+        branch: "feature",
+        worktreePath: fixture.pluginWorktree,
+        settledAt: row.pullRequest ? null : at(-20 * DAY_MS),
+      });
+      fixture.setThreads([thread]);
+      const entry = (yield* fixture.service.runNow).entries.find(
+        (candidate) => candidate.threadId === thread.id,
+      );
+      expect(entry).toMatchObject({
+        path: fixture.pluginWorktree,
+        outcome: row.removed ? "removed" : "kept",
+        reason: row.removed ?? row.kept,
+      });
+      // At the branch the plugin lists for it, and only once it is due.
+      expect(fixture.pluginAttaches()).toEqual(
+        row.removed || row.mounted
+          ? [{ path: fixture.pluginWorktree, refName: row.listedRef ?? "feature" }]
+          : [],
+      );
+      expect(yield* fixture.fs.exists(fixture.pluginWorktree)).toBe(!row.removed);
+      // The protocol has no command to unmount it, so a worktree kept after mounting stays so.
+      if (!row.removed)
+        expect(yield* fixture.fs.exists(`${fixture.pluginWorktree}/.kite/HEAD`)).toBe(
+          row.mounted === true,
+        );
+      if (row.removed)
+        expect(fixture.pluginRemovals()).toMatchObject([
+          { path: fixture.pluginWorktree, onlyIfUnchanged: { refName: "feature" } },
+        ]);
+    }).pipe(Effect.provide(cleanupTestLayer)),
+  );
+
+  it.effect("keeps an unmounted VCS plugin worktree whose plugin cannot mount it", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(NOW_MS);
+      const fixture = yield* cleanupFixture(
+        {
+          ...DEFAULT_SERVER_SETTINGS.storageCleanup,
+          worktreeAfterDays: null,
+          worktreeSettledAfterDays: 8,
+        },
+        undefined,
+        { recreates: true, unmounted: true },
+      );
+      fixture.failPluginAttach("Kite could not mount the checkout.");
+      const thread = shell({
+        branch: "feature",
+        worktreePath: fixture.pluginWorktree,
+        settledAt: at(-20 * DAY_MS),
+      });
+      fixture.setThreads([thread]);
+      const entry = (yield* fixture.service.runNow).entries.find(
+        (candidate) => candidate.threadId === thread.id,
+      );
+      expect(entry).toMatchObject({
+        outcome: "failed",
+        reason: "attachWorktree: Kite could not mount the checkout.",
+      });
+      expect(yield* fixture.fs.exists(fixture.pluginWorktree)).toBe(true);
+      expect(fixture.pluginRemovals()).toEqual([]);
     }).pipe(Effect.provide(cleanupTestLayer)),
   );
 
