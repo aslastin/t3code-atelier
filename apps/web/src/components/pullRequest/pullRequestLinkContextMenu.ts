@@ -12,7 +12,11 @@ import { readLocalApi } from "~/localApi";
 
 import { toastManager } from "../ui/toast";
 
-export type PullRequestLinkContextMenuAction = "copy-link" | "open-external";
+export type PullRequestLinkContextMenuAction =
+  | "copy-link"
+  | "open-external"
+  | "checkout-worktree"
+  | "checkout-local";
 
 export const openOnHostLabel = (
   host: SourceControlDefinition,
@@ -24,10 +28,17 @@ export const openOnHostLabel = (
 
 function pullRequestLinkContextMenuItems(
   openLabel: string,
+  checkout: boolean,
 ): readonly ContextMenuItem<PullRequestLinkContextMenuAction>[] {
   return [
     { id: "copy-link", label: m(msg("Copy link")), icon: "copy" },
     { id: "open-external", label: openLabel },
+    ...(checkout
+      ? ([
+          { id: "checkout-worktree", label: m(msg("Check out in a separate worktree")) },
+          { id: "checkout-local", label: m(msg("Check out in this repository")) },
+        ] as const)
+      : []),
   ];
 }
 
@@ -36,22 +47,29 @@ export async function showPullRequestLinkContextMenu({
   openLabel,
   position,
   source,
+  onCheckout,
 }: {
   readonly url: string;
   readonly openLabel: string;
   readonly position: { readonly x: number; readonly y: number };
   readonly source: ContextMenuSource;
+  /** Atelier fork: a host plugin's row, which has no panel, starts a thread on it from here. */
+  readonly onCheckout?: ((mode: "worktree" | "local") => void) | undefined;
 }): Promise<void> {
   const api = readLocalApi();
   if (!api) return;
   let action: PullRequestLinkContextMenuAction | null = null;
   try {
     action = await api.contextMenu.show(
-      pullRequestLinkContextMenuItems(openLabel),
+      pullRequestLinkContextMenuItems(openLabel, onCheckout !== undefined),
       position,
       source,
     );
   } catch {
+    return;
+  }
+  if (action === "checkout-worktree" || action === "checkout-local") {
+    onCheckout?.(action === "checkout-worktree" ? "worktree" : "local");
     return;
   }
   try {

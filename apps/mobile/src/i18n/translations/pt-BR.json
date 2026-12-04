@@ -11891,6 +11891,19 @@
   "f3174755b76d201b": ["Concluída: ", ["title"]],
   "bffbde386696893e": "Não foi possível salvar a descrição",
   "f8b4193df470d2e8": "Não foi possível atualizar os arquivos visualizados.",
+  "b9aec805064734b0": "Fazer checkout exige acesso de escrita ao controle de versão.",
+  "81cba6228da9a640": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "Este repositório não consegue fazer checkout de solicitações de alteração em um worktree separado.",
+        "mr": "Este repositório não consegue fazer checkout de merge requests em um worktree separado.",
+        "other": "Este repositório não consegue fazer checkout de pull requests em um worktree separado."
+      }
+    ]
+  ],
+  "079fb7e887ddc2e6": "Fazer checkout em um worktree separado",
   "67f3bf55b1e3c2b9": "Não foi possível restaurar os rascunhos de revisão. Reabra esta tela para tentar novamente.",
   "c0b63ef11f7acaf9": ["Perguntar sobre #", ["number"]],
   "875071cd22e01c61": "Não foi possível colar a imagem",

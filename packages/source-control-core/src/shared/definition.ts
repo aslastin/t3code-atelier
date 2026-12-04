@@ -300,6 +300,8 @@ export interface SourceControlDefinition {
   readonly vcs?: ReadonlyArray<string>;
   /** Atelier fork: true when the host's change requests have no view in the app. */
   readonly changeRequestsOpenInBrowser?: boolean;
+  /** Atelier fork: true when a host plugin reads a change request by number, to check it out. */
+  readonly readsChangeRequestByNumber?: boolean;
   /** Atelier fork: what a host plugin's index searches: files by path, matching lines. */
   readonly indexSearch?: ReadonlySet<"entries" | "contents">;
   /**

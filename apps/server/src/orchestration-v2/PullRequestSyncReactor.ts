@@ -716,10 +716,10 @@ export const make = Effect.gen(function* () {
         url: first.link.url,
       });
       const read = byNumber?.found ?? null;
-      // The answer names no branch, and may leave the title and base out: each link keeps
-      // what it was last seen with.
+      // The answer may leave the branch, the title and the base out: each link keeps what it was
+      // last seen with.
       const ownFields = ({ link }: LinkEntry) => ({
-        headRef: link.snapshot?.headBranch ?? UNKNOWN_BASE_BRANCH,
+        headRef: read?.headRef ?? link.snapshot?.headBranch ?? UNKNOWN_BASE_BRANCH,
         ...(read?.titled === false && link.snapshot != null ? { title: link.snapshot.title } : {}),
         ...(read?.baseRef === UNKNOWN_BASE_BRANCH && link.snapshot != null
           ? { baseRef: link.snapshot.baseBranch }

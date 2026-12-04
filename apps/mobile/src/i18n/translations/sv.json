@@ -11808,6 +11808,19 @@
   "f3174755b76d201b": ["Klar: ", ["title"]],
   "bffbde386696893e": "Kunde inte spara beskrivningen",
   "f8b4193df470d2e8": "Kunde inte uppdatera visade filer.",
+  "b9aec805064734b0": "Utcheckning kräver skrivåtkomst till versionshanteringen.",
+  "81cba6228da9a640": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "Det här repot kan inte checka ut ändringsförfrågningar i en separat worktree.",
+        "mr": "Det här repot kan inte checka ut merge requests i en separat worktree.",
+        "other": "Det här repot kan inte checka ut pull requests i en separat worktree."
+      }
+    ]
+  ],
+  "079fb7e887ddc2e6": "Checka ut i en separat worktree",
   "67f3bf55b1e3c2b9": "Kunde inte återställa granskningsutkast. Öppna skärmen igen för att försöka på nytt.",
   "c0b63ef11f7acaf9": ["Fråga om #", ["number"]],
   "875071cd22e01c61": "Kunde inte klistra in bilden",

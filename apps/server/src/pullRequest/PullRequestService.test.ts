@@ -467,6 +467,7 @@ it.effect("leaves a host plugin's list the filters it applies, and applies the r
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
           hostPlugin: {
+            reads: false,
             lists: true,
             appliesFilters: ["author"],
             listsByPath: false,
@@ -502,6 +503,7 @@ it.effect("leaves a host plugin's list the filters it applies, and applies the r
     assert.deepStrictEqual(yield* service.servesProject("p1" as ProjectId), {
       actions: ["merge", "ready", "draft", "close", "reopen"],
       creates: false,
+      reads: false,
       lists: true,
       authoringHint: false,
     });
@@ -523,7 +525,13 @@ it.effect("lists a host plugin's repository by project folder, a folder inside a
       ],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
-          hostPlugin: { lists: true, appliesFilters: [], listsByPath: true, unreported: [] },
+          hostPlugin: {
+            reads: false,
+            lists: true,
+            appliesFilters: [],
+            listsByPath: true,
+            unreported: [],
+          },
           listChangeRequests: ({ path }) => {
             sent.push(path);
             const numbers = path === "a" ? [1, 2] : path === "b" ? [1, 3] : [1, 2, 3, 4];
@@ -564,7 +572,13 @@ it.effect("lists no host whose provider only acts, but gives agents its actions 
       projects: [project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" })],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
-          hostPlugin: { lists: false, appliesFilters: [], listsByPath: false, unreported: [] },
+          hostPlugin: {
+            reads: false,
+            lists: false,
+            appliesFilters: [],
+            listsByPath: false,
+            unreported: [],
+          },
           getViewer: () =>
             Effect.fail(
               new PullRequestProviderError({
@@ -599,6 +613,7 @@ it.effect("lists no host whose provider only acts, but gives agents its actions 
     assert.deepStrictEqual(yield* service.servesProject("p1" as ProjectId), {
       actions: ["merge", "ready", "draft", "close", "reopen"],
       creates: false,
+      reads: false,
       lists: false,
       authoringHint: false,
     });
@@ -614,6 +629,7 @@ it.effect("lists no host whose provider only acts, but gives agents its actions 
     assert.deepStrictEqual(yield* creating(true), {
       actions: [],
       creates: true,
+      reads: false,
       lists: false,
       authoringHint: true,
     });
@@ -2487,6 +2503,7 @@ it.effect.each([{ hostPlugin: false }, { hostPlugin: true }])(
             ...(hostPlugin
               ? {
                   hostPlugin: {
+                    reads: true,
                     lists: true,
                     appliesFilters: [],
                     listsByPath: false,

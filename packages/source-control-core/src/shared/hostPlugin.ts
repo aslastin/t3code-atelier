@@ -264,6 +264,7 @@ export function definitionFromManifest(data: HostPluginDefinitionData): SourceCo
     parseChangeRequestUrl,
     changeRequestUrlFromReferenceAutolink: () => null,
     changeRequestActions: new Set(data.actions ?? []),
+    ...(data.readsByNumber === true ? { readsChangeRequestByNumber: true } : {}),
     ...(data.search === undefined ? {} : { indexSearch: new Set(data.search) }),
     ...(data.fileUrl === undefined
       ? {}

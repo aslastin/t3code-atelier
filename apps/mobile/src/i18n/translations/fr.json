@@ -11962,6 +11962,19 @@
   "f3174755b76d201b": ["Clos : ", ["title"]],
   "bffbde386696893e": "Impossible d’enregistrer la description",
   "f8b4193df470d2e8": "Impossible de mettre à jour les fichiers consultés.",
+  "b9aec805064734b0": "La récupération nécessite un accès en écriture au contrôle de version.",
+  "81cba6228da9a640": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "Ce dépôt ne peut pas récupérer les demandes de modification dans un worktree séparé.",
+        "mr": "Ce dépôt ne peut pas récupérer les merge requests dans un worktree séparé.",
+        "other": "Ce dépôt ne peut pas récupérer les pull requests dans un worktree séparé."
+      }
+    ]
+  ],
+  "079fb7e887ddc2e6": "Récupérer dans un worktree séparé",
   "67f3bf55b1e3c2b9": "Impossible de restaurer les brouillons de revue. Rouvrez cet écran pour réessayer.",
   "c0b63ef11f7acaf9": ["Poser une question sur #", ["number"]],
   "875071cd22e01c61": "Impossible de coller l’image",

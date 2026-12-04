@@ -11,6 +11,7 @@ import * as NodePath from "node:path";
 import {
   makeFakeRepository,
   setFakeListedChangeRequests,
+  setFakeServerBranch,
   writeFakeHostPlugin,
   writeFakeVcsPlugin,
 } from "../src/plugins/testing/fakeVcsPlugin.ts";
@@ -78,6 +79,12 @@ makeFakeRepository(repo, {
 });
 // Perch serves a Kite repository whose remote it matches.
 NodeFS.writeFileSync(NodePath.join(repo, ".kite", "remote"), "kite://demo\n");
+// The open rows' branches are on the server, with their code, for starting a thread on one.
+for (const number of [101, 102, 103, 104])
+  setFakeServerBranch(repo, `feature/${number}`, {
+    "README.md": "# Kite demo\n",
+    "src/index.ts": `export const greeting = "hello from #${number}";\n`,
+  });
 process.stdout.write(
   [
     `VCS plugin:  ${plugin}`,

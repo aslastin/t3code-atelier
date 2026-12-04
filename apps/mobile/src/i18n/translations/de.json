@@ -11932,6 +11932,19 @@
   "f3174755b76d201b": ["Erledigt: ", ["title"]],
   "bffbde386696893e": "Die Beschreibung konnte nicht gespeichert werden",
   "f8b4193df470d2e8": "Angesehene Dateien konnten nicht aktualisiert werden.",
+  "b9aec805064734b0": "Zum Auschecken ist Schreibzugriff auf die Versionsverwaltung nötig.",
+  "81cba6228da9a640": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "Dieses Repository kann Änderungsanfragen nicht in einem separaten Worktree auschecken.",
+        "mr": "Dieses Repository kann Merge Requests nicht in einem separaten Worktree auschecken.",
+        "other": "Dieses Repository kann Pull Requests nicht in einem separaten Worktree auschecken."
+      }
+    ]
+  ],
+  "079fb7e887ddc2e6": "In einem separaten Worktree auschecken",
   "67f3bf55b1e3c2b9": "Review-Entwürfe konnten nicht wiederhergestellt werden. Öffne diese Ansicht erneut, um es noch einmal zu versuchen.",
   "c0b63ef11f7acaf9": ["Zu #", ["number"], " fragen"],
   "875071cd22e01c61": "Bild konnte nicht eingefügt werden",

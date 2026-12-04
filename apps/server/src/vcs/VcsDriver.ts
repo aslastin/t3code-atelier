@@ -213,6 +213,14 @@ export interface VcsWorkflowOps {
     void
   >;
   /**
+   * Atelier fork: switches the checkout to branch `refName`, starting it from `baseRef` first when
+   * there is none.
+   */
+  readonly checkoutBranch?: WorkflowOperation<
+    { readonly cwd: string; readonly refName: string; readonly baseRef: string },
+    void
+  >;
+  /**
    * Atelier fork: renames a branch. Unless `exactName`, a taken name gets a free variant; the
    * name it took is returned.
    */

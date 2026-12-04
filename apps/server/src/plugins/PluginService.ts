@@ -146,6 +146,9 @@ const hostData = (entry: PluginEntry): HostPluginDefinitionData | null => {
     // Only a checked plugin's driver searches, so clients ask no other.
     ...(entry.host?.index == null ? {} : { search: entry.host.index.targets }),
     ...hostActionsData(manifest, entry.host !== null),
+    ...(entry.host !== null && manifest.commands?.findByNumber !== undefined
+      ? { readsByNumber: true }
+      : {}),
   };
 };
 

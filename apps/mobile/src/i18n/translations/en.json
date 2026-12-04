@@ -11717,6 +11717,19 @@
   "f3174755b76d201b": ["Settled: ", ["title"]],
   "bffbde386696893e": "Could not save the description",
   "f8b4193df470d2e8": "Could not update viewed files.",
+  "b9aec805064734b0": "Checking out requires source control write access.",
+  "81cba6228da9a640": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "This repository can't check out change requests in a separate worktree.",
+        "mr": "This repository can't check out merge requests in a separate worktree.",
+        "other": "This repository can't check out pull requests in a separate worktree."
+      }
+    ]
+  ],
+  "079fb7e887ddc2e6": "Check out in a separate worktree",
   "67f3bf55b1e3c2b9": "Could not restore review drafts. Reopen this screen to retry.",
   "c0b63ef11f7acaf9": ["Ask about #", ["number"]],
   "875071cd22e01c61": "Could not paste image",

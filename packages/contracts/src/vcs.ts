@@ -56,6 +56,11 @@ export const VcsDriverCapabilities = Schema.Struct({
    */
   supportsChangeRequests: Schema.optionalKey(Schema.Boolean),
   /**
+   * Atelier fork: where a host plugin's change request can be checked out for a thread, in the
+   * project folder or a worktree. Absent for a host T3 Code ships.
+   */
+  changeRequestCheckout: Schema.optionalKey(Schema.Array(Schema.Literals(["local", "worktree"]))),
+  /**
    * Atelier fork: the diff panel views a VCS plugin offers. When absent, `supportsReviewDiff`
    * offers all of them or none.
    */

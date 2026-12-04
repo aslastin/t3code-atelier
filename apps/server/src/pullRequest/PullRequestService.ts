@@ -270,6 +270,7 @@ export class PullRequestService extends Context.Service<
       | {
           readonly actions: ReadonlyArray<PullRequestAction>;
           readonly creates: boolean;
+          readonly reads: boolean;
           readonly lists: boolean;
           readonly authoringHint: boolean;
         }
@@ -1313,11 +1314,13 @@ export const make = Effect.gen(function* () {
           ...new Set(supported.flatMap((project) => project.api.capabilities.actions)),
         ];
         const creates = plugins.some((plugin) => plugin.creates);
+        const reads = supported.some((project) => project.api.hostPlugin?.reads === true);
         const lists = supported.some((project) => project.api.hostPlugin?.lists === true);
-        if (actions.length === 0 && !creates && !lists) return false;
+        if (actions.length === 0 && !creates && !reads && !lists) return false;
         return {
           actions,
           creates,
+          reads,
           lists,
           authoringHint: plugins.some((plugin) => plugin.authoringHint),
         };

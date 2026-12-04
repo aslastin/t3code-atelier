@@ -12909,6 +12909,19 @@
   "f3174755b76d201b": ["Dokończone: ", ["title"]],
   "bffbde386696893e": "Nie udało się zapisać opisu",
   "f8b4193df470d2e8": "Nie udało się zaktualizować obejrzanych plików.",
+  "b9aec805064734b0": "Checkout wymaga uprawnień do zapisu w kontroli wersji.",
+  "81cba6228da9a640": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "To repozytorium nie obsługuje checkoutu zgłoszeń zmian w osobnym worktree.",
+        "mr": "To repozytorium nie obsługuje checkoutu merge requestów w osobnym worktree.",
+        "other": "To repozytorium nie obsługuje checkoutu pull requestów w osobnym worktree."
+      }
+    ]
+  ],
+  "079fb7e887ddc2e6": "Checkout w osobnym worktree",
   "67f3bf55b1e3c2b9": "Nie udało się przywrócić szkiców przeglądu. Otwórz ponownie ten ekran, aby spróbować ponownie.",
   "c0b63ef11f7acaf9": ["Zapytaj o #", ["number"]],
   "875071cd22e01c61": "Nie udało się wkleić obrazu",

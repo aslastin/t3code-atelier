@@ -64,6 +64,10 @@ describe("pluginManifest", () => {
           icon: "../icon.svg",
         },
       });
+      const manifestFile = path.join(directory, "plugin.json");
+      const written = JSON.parse(yield* fs.readFileString(manifestFile));
+      written.commands.checkoutBranch = ["./bin/kite.mjs", "checkout-branch", "{newRef}"];
+      yield* fs.writeFileString(manifestFile, JSON.stringify(written));
       const { manifest: decoded, errors } = yield* readManifest(fs, path, directory);
       assert.isNull(decoded);
       assert.deepStrictEqual(errors, [
@@ -75,6 +79,7 @@ describe("pluginManifest", () => {
         'detect.markers: "./.kite/HEAD" must be a path inside the repository folder, with no spaces around it and `/` between folders.',
         'detect.markers: ".kite\\HEAD" must be a path inside the repository folder, with no spaces around it and `/` between folders.',
         "icon: must be an .svg file inside the plugin folder.",
+        "commands.checkoutBranch: must take {newRef} and {baseRef}.",
         "checkpoints: each strategy can be listed once.",
       ]);
     }).pipe(Effect.provide(NodeServices.layer)),

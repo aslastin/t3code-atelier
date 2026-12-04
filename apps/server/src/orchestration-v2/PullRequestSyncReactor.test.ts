@@ -708,7 +708,9 @@ describe("PullRequestSyncReactor", () => {
         repositoryKey: "perch.example/nest",
         titled: true,
       };
-      let byNumber: { readonly found: typeof read | null } | null = { found: read };
+      let byNumber: { readonly found: GitManager.PluginPullRequestRead | null } | null = {
+        found: read,
+      };
       let byBranch: GitManager.GitBranchPullRequest | null = null;
       // One read per thread for a branch, and one per change request for a number.
       const reads: Array<"number" | "branch"> = [];
@@ -790,6 +792,10 @@ describe("PullRequestSyncReactor", () => {
             ["second", link.snapshot!.title, link.snapshot!.baseBranch],
           ],
         );
+
+        // A host that prints the branch by number names it.
+        byNumber = { found: { ...read, headRef: "feature/landing" } };
+        assert.deepInclude((yield* resync())[0], { headBranch: "feature/landing" });
 
         // While a branch has it, the number is not asked.
         byBranch = { ...read, state: "open", headRef: "feature" };

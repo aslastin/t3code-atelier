@@ -11912,6 +11912,19 @@
   "f3174755b76d201b": ["Resuelto: ", ["title"]],
   "bffbde386696893e": "No se pudo guardar la descripción",
   "f8b4193df470d2e8": "No se pudieron actualizar los archivos vistos.",
+  "b9aec805064734b0": "Hacer checkout requiere acceso de escritura al control de versiones.",
+  "81cba6228da9a640": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "Este repositorio no puede hacer checkout de solicitudes de cambio en un worktree separado.",
+        "mr": "Este repositorio no puede hacer checkout de merge requests en un worktree separado.",
+        "other": "Este repositorio no puede hacer checkout de pull requests en un worktree separado."
+      }
+    ]
+  ],
+  "079fb7e887ddc2e6": "Hacer checkout en un worktree separado",
   "67f3bf55b1e3c2b9": "No se pudieron restaurar los borradores de revisión. Vuelve a abrir esta pantalla para reintentarlo.",
   "c0b63ef11f7acaf9": ["Preguntar sobre #", ["number"]],
   "875071cd22e01c61": "No se pudo pegar la imagen",
