@@ -1,9 +1,17 @@
+// @effect-diagnostics nodeBuiltinImport:off -- A random name for the request's temporary file.
+import * as NodeCrypto from "node:crypto";
+import * as NodeOS from "node:os";
+
 import {
   HostPluginCreateChangeRequestOutput,
   HostPluginFindByBranchOutput,
   HostPluginListChangeRequestsOutput,
   HostPluginListLabelsOutput,
   HostPluginListFiltersFile,
+  HostPluginSearchContentsOutput,
+  HostPluginSearchEntriesOutput,
+  HostPluginListChecksOutput,
+  HostPluginListCommentsOutput,
   SourceControlProviderError,
   SourceControlProviderKind,
   type ChangeRequest,
@@ -15,6 +23,7 @@ import {
   type HostPluginManifest,
   type PullRequestInvolvement,
   type PullRequestListState,
+  type HostPluginSearchTarget,
   type PullRequestMergeMethod,
   type VcsError,
 } from "@t3tools/contracts";
@@ -35,6 +44,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Path from "effect/Path";
 
 import { makePluginCommandRunner } from "./pluginCommandRunner.ts";
 import { usesPlaceholder } from "./pluginManifest.ts";
@@ -79,6 +89,55 @@ const encodeFilters = (filters: HostPluginListFiltersFile) =>
 /** A row `listChangeRequests` printed, with the link T3 Code builds and its times normalized. */
 export type ListedChangeRequest = HostPluginListChangeRequestsOutput["items"][number];
 
+// An index answers in well under a second; a command still silent by now has hung.
+const INDEX_TIMEOUT_MS = 15_000;
+/** A published file is shown up to this size, as the largest file local text search reads. */
+const HOST_FILE_MAX_BYTES = 1024 * 1024;
+
+/** What `{requestFile}` holds for a search of the host's index. */
+export interface HostIndexRequest {
+  readonly repositoryRoot: string;
+  /** The project's folder from the repository root, `""` at the root. */
+  readonly projectPath: string;
+  readonly query: string;
+  readonly limit: number;
+  /** Text options, for `searchContents`. */
+  readonly caseSensitive?: boolean;
+  readonly wholeWord?: boolean;
+  readonly regex?: boolean;
+}
+
+const requestFileText = (request: HostIndexRequest) => JSON.stringify(request);
+
+/** A host plugin's index: published files found without reading the checkout. */
+export interface HostPluginIndex {
+  readonly targets: ReadonlyArray<HostPluginSearchTarget>;
+  /** The least time between two of its commands' starts, from `search.requestsPerSecond`. */
+  readonly intervalMs: number;
+  readonly searchEntries: (input: {
+    readonly cwd: string;
+    readonly context: SourceControlProvider.SourceControlProviderContext;
+    readonly request: HostIndexRequest;
+  }) => Effect.Effect<HostPluginSearchEntriesOutput, SourceControlProviderError>;
+  readonly searchContents: (input: {
+    readonly cwd: string;
+    readonly context: SourceControlProvider.SourceControlProviderContext;
+    readonly request: HostIndexRequest;
+  }) => Effect.Effect<HostPluginSearchContentsOutput, SourceControlProviderError>;
+  /** Null without `readFileAtRef`. `path` is from the repository root. */
+  readonly readFile:
+    | ((input: {
+        readonly cwd: string;
+        readonly context: SourceControlProvider.SourceControlProviderContext;
+        readonly path: string;
+        readonly ref: string;
+      }) => Effect.Effect<
+        { readonly contents: string; readonly truncated: boolean },
+        SourceControlProviderError
+      >)
+    | null;
+}
+
 /** A host plugin's driver, with what only a plugin host can do. */
 export interface HostPluginDriverInstance extends SourceControlDriverInstance {
   /**
@@ -95,6 +154,22 @@ export interface HostPluginDriverInstance extends SourceControlDriverInstance {
         (ChangeRequest & { readonly titled: boolean }) | null,
         SourceControlProviderError
       >)
+    | null;
+  /** Null without `listChecks`. */
+  readonly listChecks:
+    | ((input: {
+        readonly cwd: string;
+        readonly context: SourceControlProvider.SourceControlProviderContext;
+        readonly number: number;
+      }) => Effect.Effect<HostPluginListChecksOutput, SourceControlProviderError>)
+    | null;
+  /** Null without `listComments`. */
+  readonly listComments:
+    | ((input: {
+        readonly cwd: string;
+        readonly context: SourceControlProvider.SourceControlProviderContext;
+        readonly number: number;
+      }) => Effect.Effect<HostPluginListCommentsOutput, SourceControlProviderError>)
     | null;
   /** The actions its commands turn on, which `runAction` takes. */
   readonly actions: ReadonlyArray<HostPluginAction>;
@@ -141,6 +216,8 @@ export interface HostPluginDriverInstance extends SourceControlDriverInstance {
         readonly limit: number;
       }) => Effect.Effect<HostPluginListLabelsOutput["labels"], SourceControlProviderError>)
     | null;
+  /** Null when the manifest has neither search command. */
+  readonly index: HostPluginIndex | null;
 }
 
 export interface ManifestSourceControlDriverInput {
@@ -169,6 +246,7 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
     const kind = SourceControlProviderKind.make(manifest.id);
     const runner = yield* makePluginCommandRunner(input);
     const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
     const pattern = compileRemoteMatch(manifest.remotes.match);
     const commands = manifest.commands ?? {};
     const shortLabel = manifest.changeRequest?.shortLabel ?? "PR";
@@ -244,6 +322,9 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
         ? { mergeBlockedReason: found.mergeBlockedReason.trim() }
         : {}),
       ...(found.headSha === undefined ? {} : { headSha: found.headSha }),
+      ...(found.state === "open" && found.conflicting !== undefined
+        ? { conflicting: found.conflicting }
+        : {}),
     });
 
     const failed =
@@ -516,6 +597,28 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
       checkoutChangeRequest: (request) => unsupported("checkoutChangeRequest", request.cwd),
     });
 
+    const listChecks: HostPluginDriverInstance["listChecks"] = runner.has("listChecks")
+      ? Effect.fn("ManifestSourceControlDriver.listChecks")((request) =>
+          runner
+            .runJson("listChecks", HostPluginListChecksOutput, {
+              cwd: request.cwd,
+              values: { ...groupsOf(request.context), number: String(request.number) },
+            })
+            .pipe(Effect.mapError(failed("listChecks", request.cwd))),
+        )
+      : null;
+
+    const listComments: HostPluginDriverInstance["listComments"] = runner.has("listComments")
+      ? Effect.fn("ManifestSourceControlDriver.listComments")((request) =>
+          runner
+            .runJson("listComments", HostPluginListCommentsOutput, {
+              cwd: request.cwd,
+              values: { ...groupsOf(request.context), number: String(request.number) },
+            })
+            .pipe(Effect.mapError(failed("listComments", request.cwd))),
+        )
+      : null;
+
     const actions: ReadonlyArray<HostPluginAction> = [
       ...(runner.has("markReady") ? (["ready"] as const) : []),
       ...(runner.has("mergeChangeRequest") && manifest.merge !== undefined
@@ -631,9 +734,97 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
             return out.labels;
           });
 
+    // The request reaches the command as a file: a query is free text, and never an argument.
+    const withRequestFile = <A, E>(
+      request: HostIndexRequest,
+      use: (requestFile: string) => Effect.Effect<A, E>,
+    ) =>
+      Effect.acquireUseRelease(
+        Effect.gen(function* () {
+          const file = path.join(NodeOS.tmpdir(), `t3-plugin-${NodeCrypto.randomUUID()}.json`);
+          // The query is the user's text: no other account on the machine reads it.
+          yield* fileSystem
+            .writeFileString(file, requestFileText(request), { mode: 0o600, flag: "wx" })
+            .pipe(Effect.orDie);
+          return file;
+        }),
+        use,
+        (file) => fileSystem.remove(file, { force: true }).pipe(Effect.ignore),
+      );
+    const targets: ReadonlyArray<HostPluginSearchTarget> = [
+      ...(runner.has("searchEntries") ? (["entries"] as const) : []),
+      ...(runner.has("searchContents") ? (["contents"] as const) : []),
+    ];
+    const index: HostPluginIndex | null =
+      targets.length === 0
+        ? null
+        : {
+            targets,
+            intervalMs:
+              manifest.search?.requestsPerSecond === undefined
+                ? 0
+                : Math.ceil(1_000 / manifest.search.requestsPerSecond),
+            // A host that is down fails every keystroke's search: shown beside the results,
+            // not as the plugin's last error in Settings.
+            searchEntries: Effect.fn("ManifestSourceControlDriver.searchEntries")(
+              function* (request) {
+                return yield* withRequestFile(request.request, (requestFile) =>
+                  runner.runJson("searchEntries", HostPluginSearchEntriesOutput, {
+                    cwd: request.cwd,
+                    values: { ...groupsOf(request.context), requestFile },
+                    timeoutMs: INDEX_TIMEOUT_MS,
+                    reportFailures: false,
+                  }),
+                ).pipe(Effect.mapError(failed("searchEntries", request.cwd)));
+              },
+            ),
+            searchContents: Effect.fn("ManifestSourceControlDriver.searchContents")(
+              function* (request) {
+                return yield* withRequestFile(request.request, (requestFile) =>
+                  runner.runJson("searchContents", HostPluginSearchContentsOutput, {
+                    cwd: request.cwd,
+                    values: { ...groupsOf(request.context), requestFile },
+                    timeoutMs: INDEX_TIMEOUT_MS,
+                    // Up to 500 lines of 512 characters, and their paths.
+                    maxOutputBytes: 4 * 1024 * 1024,
+                    reportFailures: false,
+                  }),
+                ).pipe(Effect.mapError(failed("searchContents", request.cwd)));
+              },
+            ),
+            readFile: runner.has("readFileAtRef")
+              ? Effect.fn("ManifestSourceControlDriver.readFileAtRef")(function* (request) {
+                  const output = yield* runner
+                    .run("readFileAtRef", {
+                      cwd: request.cwd,
+                      values: {
+                        ...groupsOf(request.context),
+                        path: request.path,
+                        ref: request.ref,
+                      },
+                      maxOutputBytes: HOST_FILE_MAX_BYTES,
+                      // Has a larger file cut at the limit instead of failing the read.
+                      onStdoutChunk: () => undefined,
+                      reportFailures: false,
+                    })
+                    .pipe(Effect.mapError(failed("readFileAtRef", request.cwd)));
+                  if (output.stdout.includes("\0"))
+                    return yield* new SourceControlProviderError({
+                      provider: kind,
+                      operation: "readFileAtRef",
+                      cwd: request.cwd,
+                      detail: `${request.path} is not a text file.`,
+                    });
+                  return { contents: output.stdout, truncated: output.stdoutTruncated };
+                })
+              : null,
+          };
+
     return {
       sourceControl,
       findByNumber,
+      listChecks,
+      listComments,
       actions,
       mergeMethods,
       runAction,
@@ -643,6 +834,7 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
       listReports: listCommand === undefined ? [] : (manifest.list?.reports ?? []),
       listsByPath: listCommand !== undefined && usesPlaceholder(listCommand, "path"),
       listLabels,
+      index,
       discovery: {
         type: "api",
         kind,

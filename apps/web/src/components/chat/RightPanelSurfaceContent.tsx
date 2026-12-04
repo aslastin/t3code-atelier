@@ -37,6 +37,7 @@ const DevicePanel = lazy(() =>
   import("../device/DevicePanel").then((module) => ({ default: module.DevicePanel })),
 );
 const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
+const HostFilePanel = lazy(() => import("../hostSearch/HostFilePanel"));
 
 type RightPanelTerminalProps = Omit<
   PersistentThreadTerminalPanelProps,
@@ -246,6 +247,20 @@ export function RightPanelSurfaceContent(props: {
               props.onCloseSurface(surface);
               useRightPanelStore.getState().show(threadRef);
             }}
+          />
+        </Suspense>
+      );
+    case "host-file":
+      // Atelier fork: the plugin's command runs in the project folder, so the tab needs one.
+      if (!props.files.workspaceRoot) return null;
+      return (
+        <Suspense fallback={null}>
+          <HostFilePanel
+            key={`${props.environmentId}:${surface.id}`}
+            environmentId={props.environmentId}
+            cwd={props.files.workspaceRoot}
+            threadRef={threadRef}
+            surface={surface}
           />
         </Suspense>
       );

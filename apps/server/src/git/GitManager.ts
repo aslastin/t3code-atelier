@@ -128,6 +128,7 @@ export type GitBranchPullRequest = NonNullable<VcsStatusResult["pr"]> & {
   /** Atelier fork: whether a host plugin says it would merge now, and why not. */
   readonly mergeable?: boolean | undefined;
   readonly mergeBlockedReason?: string | undefined;
+  readonly conflicting?: boolean | undefined;
 };
 
 /**
@@ -376,12 +377,14 @@ interface PullRequestInfo extends OpenPrInfo, PullRequestHeadRemoteInfo {
   /** Atelier fork: whether a host plugin says it would merge now, and why not. */
   mergeable?: boolean | undefined;
   mergeBlockedReason?: string | undefined;
+  conflicting?: boolean | undefined;
 }
 
 interface NotedPullRequestState extends Pick<PullRequestInfo, "url" | "number" | "state"> {
   readonly isDraft?: boolean | undefined;
   readonly mergeable?: boolean | undefined;
   readonly mergeBlockedReason?: string | undefined;
+  readonly conflicting?: boolean | undefined;
 }
 
 const pullRequestUpdatedAtDescOrder: Order.Order<PullRequestInfo> = Order.mapInput(
@@ -627,6 +630,7 @@ function toPullRequestInfo(summary: ChangeRequest): PullRequestInfo {
     ...(summary.mergeBlockedReason !== undefined
       ? { mergeBlockedReason: summary.mergeBlockedReason }
       : {}),
+    ...(summary.conflicting !== undefined ? { conflicting: summary.conflicting } : {}),
   };
 }
 
@@ -1587,6 +1591,7 @@ export const make = Effect.gen(function* () {
       readonly isDraft: boolean;
       readonly mergeable: boolean | undefined;
       readonly mergeBlockedReason: string | undefined;
+      readonly conflicting: boolean | undefined;
     }
   >();
   const noteLookupState = (pr: NotedPullRequestState) =>
@@ -1606,11 +1611,13 @@ export const make = Effect.gen(function* () {
         isDraft: pr.isDraft === true,
         mergeable: pr.mergeable,
         mergeBlockedReason: pr.mergeBlockedReason,
+        conflicting: pr.conflicting,
       });
       return (previous?.state ?? "open") === pr.state &&
         (previous?.isDraft === true) === (pr.isDraft === true) &&
         previous?.mergeable === pr.mergeable &&
-        previous?.mergeBlockedReason === pr.mergeBlockedReason
+        previous?.mergeBlockedReason === pr.mergeBlockedReason &&
+        previous?.conflicting === pr.conflicting
         ? Effect.void
         : PubSub.publish(pullRequestStateChanges, key);
     });
@@ -3572,6 +3579,7 @@ export const make = Effect.gen(function* () {
       ...(latest.mergeBlockedReason !== undefined
         ? { mergeBlockedReason: latest.mergeBlockedReason }
         : {}),
+      ...(latest.conflicting !== undefined ? { conflicting: latest.conflicting } : {}),
       // Hosting CLIs may target upstream; the PR URL identifies its actual repository.
       repositoryKey: pullRequestRepositoryKey(latest.url),
     };

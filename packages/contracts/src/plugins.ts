@@ -126,6 +126,16 @@ export const HostPluginCommands = Schema.Struct({
   listChangeRequests: Schema.optionalKey(PluginArgv),
   /** Finds labels by name, for the page's label filter. */
   listLabels: Schema.optionalKey(PluginArgv),
+  /** Asks the host's index for files by name or path, for `@`; reads `{requestFile}`. */
+  searchEntries: Schema.optionalKey(PluginArgv),
+  /** Asks the host's index for matching lines, for project text search; reads `{requestFile}`. */
+  searchContents: Schema.optionalKey(PluginArgv),
+  /** Prints the text of `{path}` at `{ref}`: an exact revision or a named ref. */
+  readFileAtRef: Schema.optionalKey(PluginArgv),
+  /** Lists the checks of a change request's head, so a watch wakes when they finish. */
+  listChecks: Schema.optionalKey(PluginArgv),
+  /** Lists a change request's comments, so a watch wakes for new ones. */
+  listComments: Schema.optionalKey(PluginArgv),
 });
 export type HostPluginCommands = typeof HostPluginCommands.Type;
 export type HostPluginCommandName = keyof HostPluginCommands;
@@ -158,6 +168,16 @@ export const HostPluginManifest = Schema.Struct({
   }),
   webUrl: TrimmedNonEmptyString.check(Schema.isMaxLength(1_024)),
   changeRequestUrl: TrimmedNonEmptyString.check(Schema.isMaxLength(1_024)),
+  /** A file's page at a revision or ref, for a search result the plugin cannot read. */
+  fileUrl: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(1_024))),
+  search: Schema.optionalKey(
+    Schema.Struct({
+      /** How often T3 Code may start an index command, across projects and clients. */
+      requestsPerSecond: Schema.optionalKey(
+        Schema.Number.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(100)),
+      ),
+    }),
+  ),
   changeRequest: Schema.optionalKey(HostPluginChangeRequestTerms),
   body: Schema.optionalKey(
     Schema.Struct({
@@ -191,6 +211,13 @@ export const HostPluginManifest = Schema.Struct({
       messageFromBody: Schema.optionalKey(Schema.Boolean),
     }),
   ),
+  /** What `findByBranch` and `findByNumber` print beyond the required fields. */
+  lookup: Schema.optionalKey(
+    Schema.Struct({
+      /** They print `conflicting`, so a watch wakes when the change request conflicts. */
+      conflicting: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
 });
 export type HostPluginManifest = typeof HostPluginManifest.Type;
 
@@ -199,6 +226,10 @@ export type PluginManifest = VcsPluginManifest | HostPluginManifest;
 /** The change request actions a host plugin's commands can turn on. */
 export const HostPluginAction = Schema.Literals(["ready", "merge"]);
 export type HostPluginAction = typeof HostPluginAction.Type;
+
+/** What a host plugin's index answers: files by path for `@`, or matching lines. */
+export const HostPluginSearchTarget = Schema.Literals(["entries", "contents"]);
+export type HostPluginSearchTarget = typeof HostPluginSearchTarget.Type;
 
 /**
  * What every client needs to recognize a host plugin's remotes and links and to draw its icons:
@@ -214,6 +245,9 @@ export const HostPluginDefinitionData = Schema.Struct({
   changeRequest: Schema.optionalKey(HostPluginChangeRequestTerms),
   iconSvg: Schema.NullOr(Schema.String),
   changeRequestIconSvg: Schema.NullOr(Schema.String),
+  fileUrl: Schema.optionalKey(Schema.String),
+  /** What its index searches, once its check passed; a client asks it for nothing else. */
+  search: Schema.optionalKey(Schema.Array(HostPluginSearchTarget)),
   /** What its commands let a client offer on a change request. */
   actions: Schema.optionalKey(Schema.Array(HostPluginAction)),
   /** Whether it reads a change request by number, which checking one out needs. */
@@ -222,6 +256,18 @@ export const HostPluginDefinitionData = Schema.Struct({
     Schema.Struct({
       methods: Schema.Array(PullRequestMergeMethod),
       messageFromBody: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
+  /**
+   * A watch can follow its change requests: `findByNumber` keeps their state current once their
+   * branch is gone, so a merge is never missed. Beyond that, the events its commands and lookups
+   * report: checks, comments and conflicts.
+   */
+  watch: Schema.optionalKey(
+    Schema.Struct({
+      checks: Schema.optionalKey(Schema.Boolean),
+      comments: Schema.optionalKey(Schema.Boolean),
+      conflicts: Schema.optionalKey(Schema.Boolean),
     }),
   ),
 });
@@ -409,6 +455,8 @@ export const HostPluginFindByBranchOutput = Schema.NullOr(
      * Absent for one from another repository, whose branch this repository does not hold.
      */
     head: NullAsAbsent(TrimmedNonEmptyString),
+    /** Open and conflicting with its base. Declare `lookup.conflicting` when printed. */
+    conflicting: Schema.optionalKey(Schema.Boolean),
   }),
 );
 export type HostPluginFindByBranchOutput = typeof HostPluginFindByBranchOutput.Type;
@@ -464,6 +512,74 @@ export const HostPluginListLabelsOutput = Schema.Struct({
   labels: Schema.Array(PluginLabel).check(Schema.isMaxLength(500)),
 });
 export type HostPluginListLabelsOutput = typeof HostPluginListLabelsOutput.Type;
+
+/** Text options of a search; a command names the ones it could not honor for a query. */
+export const HostPluginSearchOption = Schema.Literals(["caseSensitive", "wholeWord", "regex"]);
+export type HostPluginSearchOption = typeof HostPluginSearchOption.Type;
+
+const HostPluginIndexFields = {
+  /** The ref the index follows, such as `main`. */
+  ref: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+  /** The revision the index held for this answer, when it can name one. */
+  indexRevision: NullAsAbsent(TrimmedNonEmptyString.check(Schema.isMaxLength(256))),
+  /** More matched than was printed. */
+  truncated: Schema.optionalKey(Schema.Boolean),
+};
+
+/** What `searchEntries` prints: files, by path from the repository root. */
+export const HostPluginSearchEntriesOutput = Schema.Struct({
+  ...HostPluginIndexFields,
+  entries: Schema.Array(Schema.Struct({ path: PluginPath })),
+});
+export type HostPluginSearchEntriesOutput = typeof HostPluginSearchEntriesOutput.Type;
+
+/** What `searchContents` prints. With `unsupported`, the host's results are not shown. */
+export const HostPluginSearchContentsOutput = Schema.Struct({
+  ...HostPluginIndexFields,
+  unsupported: Schema.optionalKey(Schema.Array(HostPluginSearchOption)),
+  matches: Schema.Array(
+    Schema.Struct({
+      path: PluginPath,
+      line: PositiveInt,
+      text: Schema.String,
+      /** Where the query matched in `text`, as `[start, end)` counted in characters. */
+      ranges: Schema.optionalKey(Schema.Array(Schema.Tuple([NonNegativeInt, NonNegativeInt]))),
+    }),
+  ),
+});
+export type HostPluginSearchContentsOutput = typeof HostPluginSearchContentsOutput.Type;
+/**
+ * What `listChecks` prints: the checks the change request's head has reported. One the host has
+ * not started is left out, so T3 Code never waits on one that may never run.
+ */
+export const HostPluginListChecksOutput = Schema.Array(
+  Schema.Struct({
+    name: TrimmedNonEmptyString,
+    status: Schema.Literals(["pending", "success", "failure", "cancelled", "skipped", "neutral"]),
+    /** Whether merging waits for it. Without any, every check counts. */
+    required: Schema.optionalKey(Schema.Boolean),
+    url: NullAsAbsent(TrimmedNonEmptyString),
+    description: NullAsAbsent(PluginReason),
+  }),
+);
+export type HostPluginListChecksOutput = typeof HostPluginListChecksOutput.Type;
+
+/** What `listComments` prints: the change request's published comments, the oldest first. */
+export const HostPluginListCommentsOutput = Schema.Array(
+  Schema.Struct({
+    /** Stays the same when the comment is edited. */
+    id: TrimmedNonEmptyString,
+    /** The author's login, which tells the account's own comments apart. */
+    author: TrimmedNonEmptyString,
+    body: Schema.String,
+    createdAt: PluginTime,
+    editedAt: Schema.optionalKey(Schema.NullOr(PluginTime)),
+    url: NullAsAbsent(TrimmedNonEmptyString),
+    /** For a comment on a line: the file it is on. */
+    path: NullAsAbsent(TrimmedNonEmptyString),
+  }),
+);
+export type HostPluginListCommentsOutput = typeof HostPluginListCommentsOutput.Type;
 
 export const VcsPluginListCommitsOutput = Schema.Struct({
   commits: Schema.Array(

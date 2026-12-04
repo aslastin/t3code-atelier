@@ -248,6 +248,23 @@ describe("host plugins", () => {
           }),
           ["commands.findByNumber: must take {number}."],
         );
+        // A watch reads checks with the change request's state and head.
+        assert.deepStrictEqual(
+          yield* errors({
+            extraManifest: {
+              commands: {
+                listChecks: ["./bin/perch.mjs", "list-checks"],
+                listComments: ["./bin/perch.mjs", "list-comments"],
+              },
+            },
+          }),
+          [
+            "commands.listChecks: must take {number}.",
+            "commands.listChecks: needs commands.findByNumber.",
+            "commands.listComments: must take {number}.",
+            "commands.listComments: needs commands.findByNumber.",
+          ],
+        );
         // Ready and a merge read the change request first; a merge takes a method the host lists.
         assert.deepStrictEqual(
           yield* errors({
@@ -291,6 +308,36 @@ describe("host plugins", () => {
             "commands.listLabels: must take {query}.",
             "commands.listLabels: needs commands.listChangeRequests.",
           ],
+        );
+        // Index commands read their request from a file, and a file's link names the file.
+        assert.deepStrictEqual(
+          yield* errors({
+            extraManifest: {
+              commands: {
+                searchEntries: ["./bin/perch.mjs", "search-entries", "{query}"],
+                searchContents: ["./bin/perch.mjs", "search-contents"],
+                readFileAtRef: ["./bin/perch.mjs", "read", "{path}"],
+              },
+              fileUrl: "{webUrl}/{owner}/files/{path}?line={line}",
+            },
+          }),
+          [
+            "commands.searchEntries: {query} is not available here.",
+            "commands.searchEntries: must take {requestFile}.",
+            "commands.searchContents: must take {requestFile}.",
+            "commands.readFileAtRef: must take {path} and {ref}.",
+            "fileUrl: {owner} is not available here.",
+            "fileUrl: must start with {webUrl} and contain {path} and {ref}.",
+            "fileUrl: {line} must come after a #.",
+          ],
+        );
+        assert.deepStrictEqual(
+          yield* errors({
+            extraManifest: {
+              commands: { searchContents: ["./bin/perch.mjs", "search-contents", "{requestFile}"] },
+            },
+          }),
+          ["commands: a search command needs commands.readFileAtRef or fileUrl."],
         );
         // A group that could never be a placeholder, a host T3 Code ships, and templates whose
         // own links would not read back.
@@ -701,6 +748,11 @@ describe("host plugins", () => {
           ),
           "The head is now c0ffee41",
         );
+        // Reading again cannot fix that, so a watch counts it towards giving up.
+        assert.strictEqual(
+          (yield* Effect.flip(provider.getChangeRequest({ ...ref, repository: "other" }))).reason,
+          "not-found",
+        );
         for (const action of ["merge", "ready"] as const)
           assert.include(
             yield* detail(provider.runAction({ ...ref, repository: "other", action })),
@@ -734,10 +786,12 @@ describe("host plugins", () => {
         const perch = () => hosts.entries().find((candidate) => candidate.kind === PERCH)?.data;
         assert.deepStrictEqual(perch()?.actions, ["ready", "merge"]);
         assert.isTrue(perch()?.readsByNumber);
+        assert.deepStrictEqual(perch()?.watch, {});
         NodeFS.writeFileSync(`${installed}/check-problem`, "");
         yield* plugins.recheck("perch");
         assert.isUndefined(perch()?.actions);
         assert.isUndefined(perch()?.readsByNumber);
+        assert.isUndefined(perch()?.watch);
         assert.deepStrictEqual(perch()?.merge?.methods, ["squash", "merge"]);
       }),
     ),
@@ -1004,6 +1058,119 @@ describe("host plugins", () => {
           })
           .pipe(Effect.flip);
         assert.include(refused.detail, "does not offer this");
+      }),
+    ),
+  );
+
+  it.live("reads an open change request's checks, comments and conflicts for a watch", () =>
+    run(
+      Effect.gen(function* () {
+        const { changeRequests, hosts, installed, providers, repository } = yield* setup({
+          findByNumber: true,
+          checks: true,
+          comments: true,
+          extraManifest: { lookup: { conflicting: true } },
+        });
+        NodeFS.writeFileSync(`${repository}/.kite/HEAD`, "feature\n");
+        yield* changeRequests.pushAndCreate({ cwd: repository, title: "Land", body: "Body" });
+        const entry = hosts.entries().find((candidate) => candidate.kind === PERCH)!;
+        assert.deepStrictEqual(entry.data.watch, {
+          checks: true,
+          comments: true,
+          conflicts: true,
+        });
+        const provider = makePluginPullRequestProvider({
+          kind: PERCH,
+          label: "Perch",
+          instance: entry.instance!,
+          account: () => entry.account,
+          resolveContext: (cwd) =>
+            providers.resolveHandle({ cwd }).pipe(
+              Effect.map((handle) => handle.context),
+              Effect.orElseSucceed(() => null),
+            ),
+        });
+        const ref = { cwd: repository, repository: "nest", host: "perch.example", number: 41 };
+        const listed = () =>
+          NodeFS.readFileSync(`${installed}/calls.log`, "utf8")
+            .split("\n")
+            .filter((line) => line.startsWith('["list-checks"')).length;
+        setFakeChangeRequestFields(installed, "feature", {
+          checks: [
+            { name: "build", status: "success", required: true, url: "https://ci.example/1" },
+            { name: "lint", status: "pending", description: null },
+          ],
+        });
+        assert.deepStrictEqual((yield* provider.getChangeRequest(ref)).checks, [
+          {
+            name: "build",
+            status: "success",
+            description: null,
+            url: "https://ci.example/1",
+            required: true,
+          },
+          { name: "lint", status: "pending", description: null, url: null },
+        ]);
+        // A status only GitHub has is not the plugin's to print. A list that fails reads as none
+        // listed, so the read, and a watch, go on.
+        setFakeChangeRequestFields(installed, "feature", {
+          checks: [{ name: "deploy", status: "action-required" }],
+        });
+        assert.deepInclude((yield* provider.getChangeRequest(ref)).checks[0], {
+          placeholder: true,
+          neverListed: true,
+        });
+        assert.include(
+          (yield* provider.getChangeRequest(ref)).checks[0]?.description,
+          "Perch could not list its checks",
+        );
+        // The account its check names is the viewer, whose own comments a watch passes over.
+        assert.strictEqual(yield* provider.getViewer({ cwd: repository }), "wren");
+        setFakeChangeRequestFields(installed, "feature", {
+          comments: [
+            {
+              id: "7",
+              author: "owl",
+              body: "Slow it a little more.",
+              createdAt: "2026-08-28T12:00:00.000Z",
+              path: "src/landing.ts",
+            },
+            { id: "8", author: "wren", body: "Done.", createdAt: "2026-08-28T12:05:00.000Z" },
+          ],
+          conflicting: true,
+        });
+        assert.deepInclude(yield* provider.getChangeRequestActivity(ref), {
+          comments: [
+            {
+              id: "7",
+              kind: "review-comment",
+              author: { login: "owl", name: null, avatarUrl: null },
+              body: "Slow it a little more.",
+              createdAt: "2026-08-28T12:00:00.000Z",
+              url: null,
+              path: "src/landing.ts",
+              reviewState: null,
+            },
+            {
+              id: "8",
+              kind: "issue-comment",
+              author: { login: "wren", name: null, avatarUrl: null },
+              body: "Done.",
+              createdAt: "2026-08-28T12:05:00.000Z",
+              url: null,
+              path: null,
+              reviewState: null,
+            },
+          ],
+          commentsTruncated: false,
+          reviewThreadsTruncated: true,
+        });
+        assert.strictEqual((yield* provider.getChangeRequest(ref)).mergeability, "conflicting");
+        // An ended one's checks are not asked for.
+        const before = listed();
+        setFakeChangeRequestState(installed, "feature", "merged");
+        assert.strictEqual((yield* provider.getChangeRequest(ref)).state, "merged");
+        assert.strictEqual(listed(), before);
       }),
     ),
   );

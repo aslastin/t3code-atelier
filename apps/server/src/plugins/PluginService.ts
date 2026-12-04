@@ -142,6 +142,9 @@ const hostData = (entry: PluginEntry): HostPluginDefinitionData | null => {
     ...(manifest.changeRequest === undefined ? {} : { changeRequest: manifest.changeRequest }),
     iconSvg: entry.iconSvg,
     changeRequestIconSvg: entry.changeRequestIconSvg,
+    ...(manifest.fileUrl === undefined ? {} : { fileUrl: manifest.fileUrl }),
+    // Only a checked plugin's driver searches, so clients ask no other.
+    ...(entry.host?.index == null ? {} : { search: entry.host.index.targets }),
     ...hostActionsData(manifest, entry.host !== null),
     ...(entry.host !== null && manifest.commands?.findByNumber !== undefined
       ? { readsByNumber: true }
@@ -150,13 +153,14 @@ const hostData = (entry: PluginEntry): HostPluginDefinitionData | null => {
 };
 
 /**
- * The actions the manifest's commands turn on, as `ManifestSourceControlDriver` runs them: none
- * until the check passed, since only a checked plugin's driver runs them.
+ * The actions the manifest's commands turn on, as `ManifestSourceControlDriver` runs them, and
+ * whether a watch can follow its change requests: none until the check passed, since only a
+ * checked plugin's driver runs them.
  */
 const hostActionsData = (
   manifest: Extract<PluginManifest, { kind: "host" }>,
   checked: boolean,
-): Pick<HostPluginDefinitionData, "actions" | "merge"> => {
+): Pick<HostPluginDefinitionData, "actions" | "merge" | "watch"> => {
   const merges =
     manifest.commands?.mergeChangeRequest !== undefined && manifest.merge !== undefined;
   const actions = !checked
@@ -169,6 +173,15 @@ const hostActionsData = (
   return {
     ...(actions.length === 0 ? {} : { actions }),
     ...(manifest.merge === undefined ? {} : { merge: manifest.merge }),
+    ...(checked && manifest.commands?.findByNumber !== undefined
+      ? {
+          watch: {
+            ...(manifest.commands.listChecks === undefined ? {} : { checks: true }),
+            ...(manifest.commands.listComments === undefined ? {} : { comments: true }),
+            ...(manifest.lookup?.conflicting === true ? { conflicts: true } : {}),
+          },
+        }
+      : {}),
   };
 };
 

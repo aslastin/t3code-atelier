@@ -108,6 +108,17 @@ export interface IssueBinding {
   readonly scope: string;
 }
 
+/** Atelier fork: a file on a host, as a search of the host's index names it. */
+export interface HostFileTarget {
+  /** The remote's `repository` group, when the host's links need one. */
+  readonly repository?: string | undefined;
+  /** From the repository root. */
+  readonly path: string;
+  /** An exact revision or a named ref. */
+  readonly ref: string;
+  readonly line?: number | undefined;
+}
+
 /** Atelier fork: a repository's VCS kind, and whether a VCS plugin adds that kind. */
 export interface RepositoryVcs {
   readonly kind: string;
@@ -290,6 +301,13 @@ export interface SourceControlDefinition {
   readonly changeRequestsOpenInBrowser?: boolean;
   /** Atelier fork: true when a host plugin reads a change request by number, to check it out. */
   readonly readsChangeRequestByNumber?: boolean;
+  /** Atelier fork: what a host plugin's index searches: files by path, matching lines. */
+  readonly indexSearch?: ReadonlySet<"entries" | "contents">;
+  /**
+   * Atelier fork: a published file's page on a host plugin's site, at a revision or a ref. Null
+   * when the template cannot name it; absent when the plugin has no template.
+   */
+  readonly fileUrl?: (target: HostFileTarget) => string | null;
   /**
    * Atelier fork: a host plugin's merge methods, the default first, and whether the host writes
    * the merge commit from the change request's text. Absent when it cannot merge.
@@ -297,6 +315,15 @@ export interface SourceControlDefinition {
   readonly pluginMerge?: {
     readonly methods: ReadonlyArray<PullRequestMergeMethod>;
     readonly messageFromBody?: boolean;
+  };
+  /**
+   * Atelier fork: a host plugin whose change requests a watch can follow, and the events it
+   * reports beyond a merge or close. Absent when a watch cannot follow them.
+   */
+  readonly pluginWatch?: {
+    readonly checks: boolean;
+    readonly comments: boolean;
+    readonly conflicts: boolean;
   };
   /** Further words settings search finds this host by, besides its label. */
   readonly searchKeywords?: ReadonlyArray<string>;

@@ -1180,6 +1180,14 @@ describe("evaluatePullRequestWatch", () => {
       placeholder: true,
       neverListed: true,
     };
+    // A host that never lists checks has none to wait for.
+    assert.isFalse(
+      evaluatePullRequestWatch(
+        watch({ headSha: "aaaaaaaaaa", checksPending: false }),
+        detail({ headSha: "bbbbbbbbbb", capabilities: capabilities(false), checks: [neverListed] }),
+        noRemarks,
+      ).next.checksPending,
+    );
     for (const [checksAlwaysReport, checks] of [
       [true, []],
       [false, []],

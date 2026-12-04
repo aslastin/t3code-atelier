@@ -26,6 +26,21 @@ export const projectContentSearch = createEnvironmentRpcQueryAtomFamily(connecti
   idleTtlMs: 60_000,
 });
 
+// Atelier fork: published files through a host plugin's index. Asked again on every mount:
+// answers are not kept, and one a newer query replaced is not an answer.
+export const projectHostSearch = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
+  label: "environment-data:projects:search-host",
+  tag: WS_METHODS.projectsSearchHost,
+  staleTimeMs: 0,
+  idleTtlMs: 30_000,
+});
+export const projectHostFile = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
+  label: "environment-data:projects:read-host-file",
+  tag: WS_METHODS.projectsReadHostFile,
+  staleTimeMs: 60_000,
+  idleTtlMs: 60_000,
+});
+
 export const defaultProjectFallbackReadyAtom = Atom.family((projectKey: string | null) =>
   Atom.make((get) => {
     const remembered = projectKey === null ? null : parseScopedProjectKey(projectKey);

@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { sourceControlClientsAtom } from "@t3tools/client-runtime/source-control-clients";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import type { ComposerPathSearchTarget } from "@t3tools/client-runtime/state/threads";
 import {
@@ -8,6 +10,7 @@ import {
   type EnvironmentId,
   type EnvironmentMachineKind,
   type ProjectEntry,
+  type ProjectHostSearchSource,
   type ProviderDriverKind,
   type ProviderInstanceId,
   type PullRequestContextMetadata,
@@ -19,6 +22,7 @@ import {
   BlocksIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  EllipsisIcon,
   FolderIcon,
   MessagesSquareIcon,
   PackageIcon,
@@ -32,7 +36,7 @@ import { memo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { type ComposerSlashCommand, type ComposerTriggerKind } from "../../composer-logic";
 import { cn } from "~/lib/utils";
 import { Badge } from "../ui/badge";
-import { Command, CommandGroup, CommandItem, CommandList } from "../ui/command";
+import { Command, CommandGroup, CommandGroupLabel, CommandItem, CommandList } from "../ui/command";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PierreEntryIcon } from "./PierreEntryIcon";
@@ -40,7 +44,11 @@ import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { modelMentionAccent } from "./ModelMentionChip";
 import { ComposerBanner } from "./ComposerBanner";
 import { resolvePullRequestState } from "../pullRequest/pullRequestPresentation";
-import { HostPluginChangeRequestMark, useChangeRequestMarkHost } from "../HostPluginIcon";
+import {
+  HostPluginChangeRequestMark,
+  HostPluginIcon,
+  useChangeRequestMarkHost,
+} from "../HostPluginIcon";
 
 export type ComposerCommandItem =
   | {
@@ -49,6 +57,26 @@ export type ComposerCommandItem =
       path: string;
       pathKind: ProjectEntry["kind"];
       searchTarget: ComposerPathSearchTarget;
+      label: string;
+      description: string;
+    }
+  /** Atelier fork: a published file a host plugin's index found, below the local suggestions. */
+  | {
+      id: string;
+      type: "host-file";
+      path: string;
+      source: ProjectHostSearchSource;
+      searchTarget: ComposerPathSearchTarget;
+      label: string;
+      description: string;
+    }
+  /** Atelier fork: asks the host for a longer list than the one it cut. */
+  | {
+      id: string;
+      type: "host-more";
+      source: ProjectHostSearchSource;
+      searchTarget: ComposerPathSearchTarget;
+      more: "ask" | "loading" | "cut";
       label: string;
       description: string;
     }
@@ -179,20 +207,23 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
             }
             className="max-h-72 min-h-0 scroll-pb-6"
           >
-            <CommandGroup>
-              {props.items.map((item) => (
-                <ComposerCommandMenuItem
-                  key={item.id}
-                  optionId={composerSuggestionOptionId(props.listId, item.id)}
-                  item={item}
-                  triggerKind={props.triggerKind}
-                  resolvedTheme={props.resolvedTheme}
-                  isActive={props.activeItemId === item.id}
-                  onHighlight={props.onHighlightedItemChange}
-                  onSelect={props.onSelect}
-                />
-              ))}
-            </CommandGroup>
+            {groupComposerItems(props.items).map((group) => (
+              <CommandGroup key={group.source?.provider ?? "local"}>
+                {group.source ? <HostFilesLabel source={group.source} /> : null}
+                {group.items.map((item) => (
+                  <ComposerCommandMenuItem
+                    key={item.id}
+                    optionId={composerSuggestionOptionId(props.listId, item.id)}
+                    item={item}
+                    triggerKind={props.triggerKind}
+                    resolvedTheme={props.resolvedTheme}
+                    isActive={props.activeItemId === item.id}
+                    onHighlight={props.onHighlightedItemChange}
+                    onSelect={props.onSelect}
+                  />
+                ))}
+              </CommandGroup>
+            ))}
           </CommandList>
         ) : (
           <div className="px-5 pt-3.5 pb-7">
@@ -263,12 +294,15 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
         props.onSelect(props.item);
       }}
     >
-      {props.item.type === "path" ? (
+      {props.item.type === "path" || props.item.type === "host-file" ? (
         <PierreEntryIcon
           pathValue={props.item.path}
-          kind={props.item.pathKind}
+          kind={props.item.type === "path" ? props.item.pathKind : "file"}
           theme={props.resolvedTheme}
         />
+      ) : null}
+      {props.item.type === "host-more" ? (
+        <EllipsisIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
       ) : null}
       {props.item.type === "thread" ? (
         <MessagesSquareIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
@@ -298,7 +332,14 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
         />
       ) : null}
       <span className="flex min-w-0 flex-1 items-center gap-2">
-        <span className="min-w-0 max-w-[45%] shrink-0 truncate font-sans text-xs font-medium">
+        <span
+          className={cn(
+            "min-w-0 shrink-0 truncate font-sans text-xs font-medium",
+            // Atelier fork: the row about more files has no description to leave room for.
+            props.item.type === "host-more" ? "max-w-full" : "max-w-[45%]",
+            props.item.type === "host-more" && props.item.more !== "ask" && "text-secondary-label",
+          )}
+        >
           {isSlashSkill ? (
             <>
               <span className="text-secondary-label">/skill:</span>
@@ -336,6 +377,34 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
     </CommandItem>
   );
 });
+
+/** Atelier fork: the host's files come last, so they split off as one group under its name. */
+function groupComposerItems(items: ReadonlyArray<ComposerCommandItem>) {
+  const hostedAt = items.findIndex(
+    (item) => item.type === "host-file" || item.type === "host-more",
+  );
+  const first = items[hostedAt];
+  if (first?.type !== "host-file" && first?.type !== "host-more")
+    return [{ source: undefined, items }];
+  return [
+    ...(hostedAt === 0 ? [] : [{ source: undefined, items: items.slice(0, hostedAt) }]),
+    { source: first.source, items: items.slice(hostedAt) },
+  ];
+}
+
+/** Atelier fork: names the host and the ref its index follows above the files it found. */
+function HostFilesLabel(props: { source: ProjectHostSearchSource }) {
+  const host = useAtomValue(sourceControlClientsAtom).find(props.source.provider);
+  return (
+    <CommandGroupLabel>
+      <span className="flex items-center gap-1.5">
+        {host?.iconSvg ? <HostPluginIcon svg={host.iconSvg} className="size-3" /> : null}
+        <span>{host?.label ?? props.source.provider}</span>
+        <span className="font-mono font-normal">{props.source.ref}</span>
+      </span>
+    </CommandGroupLabel>
+  );
+}
 
 /** Heads the `@` menu's effort step with the chosen model; Back returns to the model list. */
 export function ComposerModelEffortHeader(props: {
