@@ -10,6 +10,7 @@ import {
 } from "./baseSchemas.ts";
 import {
   PullRequestActor,
+  PullRequestChangeBreakdown,
   PullRequestChecksState,
   PullRequestMergeability,
   PullRequestReviewDecision,
@@ -48,10 +49,14 @@ export const ThreadPullRequestSnapshot = Schema.Struct({
   additions: Schema.optional(NonNegativeInt),
   deletions: Schema.optional(NonNegativeInt),
   changedFiles: Schema.optional(NonNegativeInt),
+  /** Atelier fork: set for a host plugin's change request, whose detail no client can ask for. */
+  changeBreakdown: Schema.optional(PullRequestChangeBreakdown),
   reviewDecision: Schema.optional(Schema.NullOr(PullRequestReviewDecision)),
   checksState: Schema.optional(Schema.NullOr(PullRequestChecksState)),
   mergeability: Schema.optional(PullRequestMergeability),
   rebaseRequired: Schema.optional(Schema.Boolean),
+  /** Atelier fork: why a host plugin cannot merge it now, as the plugin put it. */
+  mergeBlockedReason: Schema.optional(Schema.String),
 });
 export type ThreadPullRequestSnapshot = typeof ThreadPullRequestSnapshot.Type;
 

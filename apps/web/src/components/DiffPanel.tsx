@@ -1,4 +1,4 @@
-import { vcsAllows } from "@t3tools/client-runtime/state/vcs-capabilities";
+import { vcsAllows, vcsExpandsDiffContext } from "@t3tools/client-runtime/state/vcs-capabilities";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { useAtomValue } from "@effect/atom-react";
@@ -42,7 +42,7 @@ import { useCheckpointDiff, useTurnItemDetail } from "~/state/queries";
 import { revisionedQuery } from "~/state/revisionedQuery";
 import { cn } from "~/lib/utils";
 import {
-  type DiffPanelSelection,
+  resolveOfferedDiffSelection,
   resolveToolCallDiffTarget,
   selectThreadBranchBaseRef,
   selectThreadDiffPanelSelection,
@@ -117,6 +117,11 @@ import { createGitDiffFileContentsLoader } from "../lib/diffFileContents";
 
 import { observeIntersection } from "~/lib/observeIntersection";
 import { useReviewFilePatches } from "./diffs/useReviewFilePatches";
+import { BranchNameTooltip } from "./BranchNameTooltip";
+import { RefName } from "./RefName";
+import { MiddleTruncate } from "./ui/middle-truncate";
+import { collapsesRefFolders } from "./RefName.logic";
+import { FetchRefsPickerItem, useFetchRefsByPrefix } from "./FetchRefsPickerItem";
 import { DiffFileLoadingBoundary } from "./diffs/DiffFileLoadingBoundary";
 import { DiffFileStatus } from "./diffs/DiffFileStatus";
 import { useThreadRouteRef } from "../hooks/useThreadRouteTarget";
@@ -260,6 +265,7 @@ export default function DiffPanel({
   );
   const [hideTestFiles, setHideTestFiles] = useHideTestFiles();
   const [baseRefQuery, setBaseRefQuery] = useState("");
+  const highlightedBaseRefRef = useRef<string | null>(null);
   // The open commit menu keeps the list it opened with, so rows do not move under the pointer.
   const [openCommitMenu, setOpenCommitMenu] = useState<ReviewBranchCommitsResult | null>(null);
 
@@ -350,10 +356,9 @@ export default function DiffPanel({
   const hasRepositoryChanges = turnDiffSummaries.some(
     (summary) => summary.repositories !== undefined,
   );
-  // A plain folder holding tracked repositories has no branch or working tree of its own; every
-  // way into the panel lands on its latest turn.
-  // A VCS plugin's repository has turn diffs, but no Git branch, working-tree or commit views.
-  // A selected repository answers for itself: it may belong to a plugin the thread's folder does not.
+  // A plain folder holding tracked repositories has no branch or working tree: every way in lands
+  // on its latest turn. A VCS plugin offers only the views its commands allow. A selected
+  // repository answers for itself: it may belong to a plugin the thread's folder does not.
   const selectedRepositoryStatusQuery = useEnvironmentQuery(
     activeThread != null && gitRepository !== null
       ? vcsEnvironment.status({
@@ -362,18 +367,22 @@ export default function DiffPanel({
         })
       : null,
   );
-  const offersGitScopes = vcsAllows(
-    gitRepository === null ? gitStatusQuery.data : selectedRepositoryStatusQuery.data,
-    "reviewDiff",
-  );
+  const scopeStatusQuery = gitRepository === null ? gitStatusQuery : selectedRepositoryStatusQuery;
+  const scopeStatus = scopeStatusQuery.data;
+  const offersGitScopes = vcsAllows(scopeStatus, "reviewDiff");
+  const offersBranchScope = vcsAllows(scopeStatus, "diffBranch");
+  const offersUncommittedScope = vcsAllows(scopeStatus, "workingTreeDiff");
+  const offersCommitScopes = vcsAllows(scopeStatus, "diffCommit");
   const turnDiffsOnly = (!isGitRepo && hasRepositoryChanges) || (isGitRepo && !offersGitScopes);
-  const diffSelection: DiffPanelSelection =
-    turnDiffsOnly &&
-    latestTurn !== undefined &&
-    storedDiffSelection.kind !== "turn" &&
-    storedDiffSelection.kind !== "tool-call"
-      ? { kind: "turn", turnId: latestTurn.runId, filePath: null, revealRequestId: 0 }
-      : storedDiffSelection;
+  const diffSelection = resolveOfferedDiffSelection(storedDiffSelection, {
+    turnDiffsOnly,
+    latestTurnId: latestTurn?.runId ?? null,
+    offers: {
+      branch: offersBranchScope,
+      unstaged: offersUncommittedScope,
+      commit: offersCommitScopes,
+    },
+  });
   const rememberedBaseRef = useDiffPanelStore((state) =>
     selectThreadBranchBaseRef(state, routeThreadRef),
   );
@@ -453,8 +462,15 @@ export default function DiffPanel({
     },
     { enabled: (isGitRepo || hasRepositoryChanges) && selectedTurn !== undefined },
   );
+  // A selection no view backs, as when a plugin offers only commits and none is picked yet.
+  const offersSelectedGitScope =
+    selectedCommitSha !== null
+      ? offersCommitScopes
+      : selectedGitScope === "unstaged"
+        ? offersUncommittedScope
+        : offersBranchScope;
   const branchDiffPreviewInput =
-    canReadFiles && offersGitScopes && isGitSelection && activeThread && gitCwd
+    canReadFiles && offersSelectedGitScope && isGitSelection && activeThread && gitCwd
       ? {
           cwd: gitCwd,
           ...(selectedBaseRef ? { baseRef: selectedBaseRef } : {}),
@@ -472,7 +488,7 @@ export default function DiffPanel({
         }
       : undefined;
   const canRefreshGitDiff =
-    isGitRepo && offersGitScopes && isGitSelection && activeThread != null && gitCwd != null;
+    isGitRepo && offersSelectedGitScope && isGitSelection && activeThread != null && gitCwd != null;
   // Read under the workspace mutation id, so each mutation refetches the diff; the panel stays
   // mounted while hidden, so a mutation made then is already reflected when it shows.
   const branchDiffPreview = useEnvironmentQuery(
@@ -488,7 +504,7 @@ export default function DiffPanel({
     messages,
   );
   const branchCommitsQuery = useEnvironmentQuery(
-    visible && isGitRepo && offersGitScopes && canReadFiles && activeThread && gitCwd
+    visible && isGitRepo && offersCommitScopes && canReadFiles && activeThread && gitCwd
       ? reviewEnvironment.branchCommits({
           environmentId: activeThread.environmentId,
           input: {
@@ -521,9 +537,12 @@ export default function DiffPanel({
     selectedGitSource?.baseRef ??
     selectedBaseRef ??
     gt("Automatic", { $context: "compare against the default base ref" });
+  // A VCS plugin's commit patch carries no subject; the branch's commit list has it.
   const selectedCommitSubject =
     selectedCommitSha !== null && selectedGitSource?.headRef === selectedCommitSha
-      ? selectedGitSource.commitSubject
+      ? (selectedGitSource.commitSubject ??
+        (branchCommits?.commits.find((commit) => commit.sha === selectedCommitSha)?.subject ||
+          undefined))
       : undefined;
   const selectedGitScopeLabel =
     selectedCommitSha !== null
@@ -655,7 +674,13 @@ export default function DiffPanel({
         )
       : null;
   const currentLoadDiffFiles =
-    isGitSelection && activeThread && preview && selectedGitSource && canReadFiles
+    isGitSelection &&
+    activeThread &&
+    preview &&
+    selectedGitSource &&
+    // A status that failed names no VCS: expand as for Git; the server refuses a plugin.
+    vcsExpandsDiffContext(scopeStatus ?? (scopeStatusQuery.error ? {} : null), selectedGitSource) &&
+    canReadFiles
       ? createGitDiffFileContentsLoader(getDiffFileContents, {
           environmentId: activeThread.environmentId,
           cwd: preview.cwd,
@@ -706,14 +731,35 @@ export default function DiffPanel({
     remoteBranchRefs.data?.refs ?? [],
   );
   const matchingBaseRefChoices = filterBaseRefChoices(baseRefChoices, baseRefQuery);
+  const baseRefName = (choice: (typeof baseRefChoices)[number]) => ({
+    name: choice.label,
+    remoteName: choice.local ? undefined : choice.remote?.remoteName,
+  });
+  const collapseBaseRefFolders = collapsesRefFolders(
+    matchingBaseRefChoices.map(baseRefName),
+    baseRefQuery,
+  );
   const valueForBaseRefChoice = (choice: (typeof baseRefChoices)[number]) =>
     selectedBaseRef && selectedBaseRef === choice.remote?.name
       ? selectedBaseRef
       : (choice.local?.name ?? choice.remote?.name ?? choice.id);
-  const baseRefItems = [AUTOMATIC_BASE_REF, ...baseRefChoices.map(valueForBaseRefChoice)];
+  const fetchRefsByPrefix = useFetchRefsByPrefix({
+    environmentId: canSelectBranchBase && activeThread ? activeThread.environmentId : null,
+    cwd: branchRefsCwd ?? null,
+    status: scopeStatus,
+    query: baseRefQuery,
+  });
+  const fetchRefsItemValue = fetchRefsByPrefix.itemValue;
+  const fetchRefsItems = fetchRefsItemValue ? [fetchRefsItemValue] : [];
+  const baseRefItems = [
+    AUTOMATIC_BASE_REF,
+    ...baseRefChoices.map(valueForBaseRefChoice),
+    ...fetchRefsItems,
+  ];
   const filteredBaseRefItems = [
     ...(baseRefQuery.trim().length === 0 ? [AUTOMATIC_BASE_REF] : []),
     ...matchingBaseRefChoices.map(valueForBaseRefChoice),
+    ...fetchRefsItems,
   ];
   const {
     isPending: areFilePatchesPending,
@@ -857,7 +903,14 @@ export default function DiffPanel({
     if (revealDiffFile(selectedFilePath)) {
       externalRevealRef.current = key;
     }
-  }, [collapseScopeKey, selectedFilePath, selectedFileRevealRequestId, revealDiffFile]);
+    // The compiler cannot tell this ref is stable once the selection comes from a helper.
+  }, [
+    collapseScopeKey,
+    selectedFilePath,
+    selectedFileRevealRequestId,
+    revealDiffFile,
+    externalRevealRef,
+  ]);
 
   // A tracked repository's file is named from the thread's folder; on disk it belongs to the
   // repository's own folder, which may sit outside the thread's.
@@ -942,6 +995,9 @@ export default function DiffPanel({
   };
   const selectBranchBaseRef = (baseRef: string | null) => {
     if (!routeThreadRef) return;
+    // The list and the row's remote switch both pick here.
+    if (baseRef !== null && baseRefChoices.some((choice) => choice.remote?.name === baseRef))
+      fetchRefsByPrefix.reportPick({ name: baseRef, isRemote: true });
     useDiffPanelStore.getState().selectBranchBaseRef(routeThreadRef, baseRef);
   };
   const selectGitRepository = (value: string) => {
@@ -1037,16 +1093,20 @@ export default function DiffPanel({
             <DropdownMenuRadioGroup value={selectedScopeValue} onValueChange={selectScopeValue}>
               {turnDiffsOnly ? null : (
                 <>
-                  <DropdownMenuRadioItem value="branch" closeOnClick>
-                    <span>
-                      <T>Changes</T>
-                    </span>
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="unstaged" closeOnClick>
-                    <span>
-                      <T>Uncommitted</T>
-                    </span>
-                  </DropdownMenuRadioItem>
+                  {offersBranchScope ? (
+                    <DropdownMenuRadioItem value="branch" closeOnClick>
+                      <span>
+                        <T>Changes</T>
+                      </span>
+                    </DropdownMenuRadioItem>
+                  ) : null}
+                  {offersUncommittedScope ? (
+                    <DropdownMenuRadioItem value="unstaged" closeOnClick>
+                      <span>
+                        <T>Uncommitted</T>
+                      </span>
+                    </DropdownMenuRadioItem>
+                  ) : null}
                 </>
               )}
               <DropdownMenuRadioItem value="latest" closeOnClick>
@@ -1085,7 +1145,7 @@ export default function DiffPanel({
                 </DropdownMenuRadioGroup>
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-            {turnDiffsOnly ? null : (
+            {turnDiffsOnly || !offersCommitScopes ? null : (
               <DropdownMenuSub
                 onOpenChange={(open) => {
                   setOpenCommitMenu(open ? (branchCommitsQuery.data ?? null) : null);
@@ -1191,42 +1251,43 @@ export default function DiffPanel({
           </DropdownMenuContent>
         </DropdownMenu>
         {/* Still offered on a plugin repository's turn diffs, the thread's own folder included,
-            so another repository can be chosen. */}
-        {(isGitSelection || (isGitRepo && !offersGitScopes)) && gitRepositories.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={<Button size="xs" variant="ghost-muted" />}
-              className="min-w-14 max-w-48 shrink"
-              aria-label={gt("Repository: {name}", {
-                name: gitRepository?.name ?? threadFolderName,
-              })}
-            >
-              <span className="truncate">{gitRepository?.name ?? threadFolderName}</span>
-              <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-h-80 max-w-72">
-              <DropdownMenuRadioGroup
-                value={gitRepository?.repositoryPath ?? THREAD_FOLDER}
-                onValueChange={selectGitRepository}
+            so another repository can be chosen when no branch or uncommitted view leads back. */}
+        {(isGitSelection || (isGitRepo && !offersBranchScope && !offersUncommittedScope)) &&
+          gitRepositories.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<Button size="xs" variant="ghost-muted" />}
+                className="min-w-14 max-w-48 shrink"
+                aria-label={gt("Repository: {name}", {
+                  name: gitRepository?.name ?? threadFolderName,
+                })}
               >
-                {threadFolderIsRepo ? (
-                  <DropdownMenuRadioItem value={THREAD_FOLDER} closeOnClick>
-                    <span className="min-w-0 truncate">{threadFolderName}</span>
-                  </DropdownMenuRadioItem>
-                ) : null}
-                {gitRepositories.map((repository) => (
-                  <DropdownMenuRadioItem
-                    key={repository.repositoryPath}
-                    value={repository.repositoryPath}
-                    closeOnClick
-                  >
-                    <span className="min-w-0 truncate">{repository.name}</span>
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+                <span className="truncate">{gitRepository?.name ?? threadFolderName}</span>
+                <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="max-h-80 max-w-72">
+                <DropdownMenuRadioGroup
+                  value={gitRepository?.repositoryPath ?? THREAD_FOLDER}
+                  onValueChange={selectGitRepository}
+                >
+                  {threadFolderIsRepo ? (
+                    <DropdownMenuRadioItem value={THREAD_FOLDER} closeOnClick>
+                      <span className="min-w-0 truncate">{threadFolderName}</span>
+                    </DropdownMenuRadioItem>
+                  ) : null}
+                  {gitRepositories.map((repository) => (
+                    <DropdownMenuRadioItem
+                      key={repository.repositoryPath}
+                      value={repository.repositoryPath}
+                      closeOnClick
+                    >
+                      <span className="min-w-0 truncate">{repository.name}</span>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         {repositorySections.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -1305,21 +1366,26 @@ export default function DiffPanel({
               onOpenChange={(open) => {
                 if (!open) setBaseRefQuery("");
               }}
+              onItemHighlighted={(value) => {
+                highlightedBaseRefRef.current = typeof value === "string" ? value : null;
+              }}
               onValueChange={(value) => {
-                if (!value) return;
+                if (!value || value === fetchRefsItemValue) return;
                 selectBranchBaseRef(value === AUTOMATIC_BASE_REF ? null : value);
               }}
             >
-              <ComboboxTrigger
-                render={<Button variant="ghost-muted" size="xs" />}
-                className="min-w-9 max-w-48 shrink-0"
-                aria-label={gt("Change comparison target. Currently {base}", {
-                  base: comparisonBaseRef,
-                })}
-              >
-                <span className="min-w-0 truncate">{comparisonBaseRef}</span>
-                <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
-              </ComboboxTrigger>
+              <BranchNameTooltip name={comparisonBaseRef}>
+                <ComboboxTrigger
+                  render={<Button variant="ghost-muted" size="xs" />}
+                  className="min-w-9 max-w-48 shrink-0"
+                  aria-label={gt("Change comparison target. Currently {base}", {
+                    base: comparisonBaseRef,
+                  })}
+                >
+                  <MiddleTruncate value={comparisonBaseRef} showTitle={false} />
+                  <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
+                </ComboboxTrigger>
+              </BranchNameTooltip>
               <ComboboxPopup
                 align="start"
                 className="w-72 min-w-0 max-w-[calc(100vw-1rem)] overflow-hidden"
@@ -1328,6 +1394,22 @@ export default function DiffPanel({
                   placeholder={gt("Search refs...")}
                   value={baseRefQuery}
                   onChange={(event) => setBaseRefQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    // Enter on the fetch row fetches and keeps the list open with its search.
+                    if (
+                      event.key !== "Enter" ||
+                      event.nativeEvent.isComposing ||
+                      event.keyCode === 229 ||
+                      fetchRefsItemValue === null ||
+                      highlightedBaseRefRef.current !== fetchRefsItemValue
+                    )
+                      return;
+                    (
+                      event as typeof event & { preventBaseUIHandler?: () => void }
+                    ).preventBaseUIHandler?.();
+                    event.preventDefault();
+                    fetchRefsByPrefix.fetch();
+                  }}
                 />
                 <div className="grid shrink-0 grid-cols-[1rem_minmax(0,1fr)] items-center gap-2 border-b border-border/70 ps-3 pe-6.5 pt-2 pb-1.5 font-medium text-3xs text-muted-foreground uppercase tracking-wide">
                   <span aria-hidden="true" />
@@ -1344,15 +1426,18 @@ export default function DiffPanel({
                   <T>No matching refs.</T>
                 </ComboboxEmpty>
                 <ComboboxList className="max-h-64 min-w-0 overflow-x-hidden">
-                  <ComboboxItem
-                    className="w-full min-w-0 grid-cols-[1rem_minmax(0,1fr)]"
-                    value={AUTOMATIC_BASE_REF}
-                  >
-                    <span className="block min-w-0 truncate">
-                      <T context="compare against the default base ref">Automatic</T>
-                    </span>
-                  </ComboboxItem>
-                  {baseRefChoices.map((choice) => {
+                  {/* Rendered as filtered, so keyboard highlighting reaches every row. */}
+                  {filteredBaseRefItems.includes(AUTOMATIC_BASE_REF) ? (
+                    <ComboboxItem
+                      className="w-full min-w-0 grid-cols-[1rem_minmax(0,1fr)]"
+                      value={AUTOMATIC_BASE_REF}
+                    >
+                      <span className="block min-w-0 truncate">
+                        <T context="compare against the default base ref">Automatic</T>
+                      </span>
+                    </ComboboxItem>
+                  ) : null}
+                  {matchingBaseRefChoices.map((choice) => {
                     const item = valueForBaseRefChoice(choice);
                     const hasBoth = choice.local !== null && choice.remote !== null;
                     const useRemote = choice.remote?.name === item;
@@ -1363,7 +1448,14 @@ export default function DiffPanel({
                         value={item}
                       >
                         <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_2rem] items-center overflow-hidden">
-                          <span className="block min-w-0 truncate pe-2">{choice.label}</span>
+                          <BranchNameTooltip name={choice.label}>
+                            <RefName
+                              {...baseRefName(choice)}
+                              query={baseRefQuery}
+                              collapse={collapseBaseRefFolders}
+                              className="pe-2"
+                            />
+                          </BranchNameTooltip>
                           {hasBoth ? (
                             <div
                               className="flex justify-end"
@@ -1406,6 +1498,16 @@ export default function DiffPanel({
                       </ComboboxItem>
                     );
                   })}
+                  {fetchRefsItemValue && fetchRefsByPrefix.prefix ? (
+                    <FetchRefsPickerItem
+                      value={fetchRefsItemValue}
+                      prefix={fetchRefsByPrefix.prefix}
+                      pendingPrefix={fetchRefsByPrefix.pendingPrefix}
+                      failureMessage={fetchRefsByPrefix.failureMessage}
+                      onFetch={fetchRefsByPrefix.fetch}
+                      className="w-full min-w-0"
+                    />
+                  ) : null}
                 </ComboboxList>
               </ComboboxPopup>
             </Combobox>

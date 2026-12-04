@@ -607,7 +607,7 @@ interface FileRevealState {
   restoreFrameId: number | null;
 }
 
-function useFileLineReveal(
+export function useFileLineReveal(
   relativePath: string | null,
   revealLine: number | null,
   revealRequestId: number,
@@ -1865,6 +1865,7 @@ export default function FilePreviewPanel({
                 }
                 selectedPathRevealId={revealRequestId}
                 onOpenFile={onOpenFile}
+                threadRef={threadRef}
                 answersPanelFind={!previewPath}
                 workspaceMutationId={workspaceMutationId}
                 {...(previewPath && !isMedia && !isPdf

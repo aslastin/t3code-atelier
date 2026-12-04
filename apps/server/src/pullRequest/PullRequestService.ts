@@ -18,6 +18,8 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import {
   PullRequestOperationError,
   PullRequestUnavailableError,
+  pullRequestFilterAsksUnsaid,
+  pullRequestFiltersLeft,
   resolvePullRequestAuthorFilter,
   type OrchestrationProjectShell,
   type ProjectId,
@@ -40,6 +42,7 @@ import {
   type PullRequestReportStateInput,
   type PullRequestListEntry,
   type PullRequestListFilters,
+  type PullRequestListRowField,
   type PullRequestListInput,
   type PullRequestListProjectError,
   type PullRequestListResult,
@@ -256,8 +259,21 @@ export class PullRequestService extends Context.Service<
     ) => Effect.Effect<PullRequestActivity, PullRequestError>;
     /** Emits when the host reports a change; empty where the host has no event feed. */
     readonly changes: (input: PullRequestRef) => Stream.Stream<void>;
-    /** Whether the project's checkout is on a forge T3 reads change requests from. */
-    readonly servesProject: (projectId: ProjectId) => Effect.Effect<boolean>;
+    /**
+     * Whether the project's checkout is on a forge T3 reads change requests from. Atelier fork:
+     * a host plugin's forge says which actions it takes, whether it opens and lists change
+     * requests, and whether it has a hint for writing their bodies.
+     */
+    readonly servesProject: (projectId: ProjectId) => Effect.Effect<
+      | boolean
+      | {
+          readonly actions: ReadonlyArray<PullRequestAction>;
+          readonly creates: boolean;
+          readonly reads: boolean;
+          readonly lists: boolean;
+          readonly authoringHint: boolean;
+        }
+    >;
     readonly threadComments: (
       input: PullRequestThreadCommentsInput,
     ) => Effect.Effect<PullRequestThreadCommentsResult, PullRequestError>;
@@ -363,6 +379,8 @@ export interface SupportedProject {
   /** Unlike Azure repository names, remotes are unique across an organization. */
   readonly remote: string;
   readonly repositoryKey: string | null;
+  /** Atelier fork: the folder a host plugin that lists by path lists, `""` at the root. */
+  readonly path?: string;
 }
 
 interface WorkspaceProjects {
@@ -410,6 +428,42 @@ function parseListCursor(raw: string): ListCursor | null {
 
 function listCursorKey(host: string, repository: string): string {
   return `${host} ${repository.toLowerCase()}`;
+}
+
+// Atelier fork: a project's folder within its checkout, `/`-separated and `""` at the root.
+function folderWithin(root: string | undefined, folder: string): string {
+  const trim = (value: string) => value.replaceAll("\\", "/").replace(/\/+$/, "");
+  if (root === undefined) return "";
+  const base = trim(root);
+  const inner = trim(folder);
+  return inner.startsWith(`${base}/`) ? inner.slice(base.length + 1) : "";
+}
+
+// Atelier fork: a folder listed already lists the folders inside it.
+function withoutNestedFolders(
+  projects: ReadonlyArray<SupportedProject>,
+): ReadonlyArray<SupportedProject> {
+  const covers = (outer: string, inner: string) =>
+    outer === "" || inner === outer || inner.startsWith(`${outer}/`);
+  return projects.filter(
+    (project) =>
+      project.path === undefined ||
+      !projects.some(
+        (other) =>
+          other !== project &&
+          other.path !== undefined &&
+          repositoryCursorKey(other) === repositoryCursorKey(project) &&
+          covers(other.path, project.path!) &&
+          (other.path !== project.path || projects.indexOf(other) < projects.indexOf(project)),
+      ),
+  );
+}
+
+// Atelier fork: the key of the repository a project lists, whichever folder it lists.
+function repositoryCursorKey(project: SupportedProject): string {
+  return project.path === undefined
+    ? project.cursorKey
+    : project.cursorKey.slice(0, project.cursorKey.length - project.path.length - 2);
 }
 
 // Preserve exclusions across slices sharing a timestamp to avoid redelivery.
@@ -562,6 +616,7 @@ function withRateLimitBackoff(
       ? {}
       : { readsPublicHostWithoutCheckout: api.readsPublicHostWithoutCheckout }),
     ...(api.batchesReads === undefined ? {} : { batchesReads: api.batchesReads }),
+    ...(api.hostPlugin === undefined ? {} : { hostPlugin: api.hostPlugin }),
     getViewer:
       options?.viewerAllowsPause === true
         ? interactive("getViewer", api.getViewer)
@@ -1013,7 +1068,13 @@ export const make = Effect.gen(function* () {
           }
           const repositoryKey =
             api?.repositoryKey?.({ canonicalKey: identity.canonicalKey }) ?? null;
-          const key = listCursorKey(host, repositoryKey ?? repository);
+          const path =
+            api?.hostPlugin?.listsByPath === true
+              ? folderWithin(identity.rootPath, project.workspaceRoot)
+              : undefined;
+          const key =
+            listCursorKey(host, repositoryKey ?? repository) +
+            (path === undefined ? "" : ` /${path}`);
           if (seen.has(key)) continue;
           seen.add(key);
           if (api === null) {
@@ -1035,11 +1096,41 @@ export const make = Effect.gen(function* () {
               repositoryKey === null
                 ? null
                 : sourceControlDefinitions.canonicalRepositoryKey(repositoryKey.toLowerCase()),
+            ...(path === undefined ? {} : { path }),
           });
         }
-        return { supported, unimplemented, viewerRoots, refinedProjectIdsByHost };
+        return {
+          supported: withoutNestedFolders(supported),
+          unimplemented,
+          viewerRoots,
+          refinedProjectIdsByHost,
+        };
       }),
     );
+
+  // Atelier fork: a host plugin without a list command acts on one change request only, so
+  // pages show its host as one they cannot browse.
+  const browsable = (workspace: WorkspaceProjects): WorkspaceProjects => {
+    const actionsOnly = workspace.supported.filter(
+      (project) => project.api.hostPlugin?.lists === false,
+    );
+    if (actionsOnly.length === 0) return workspace;
+    const unimplemented = new Map(workspace.unimplemented);
+    for (const { host, api } of actionsOnly) {
+      const counted = unimplemented.get(host);
+      unimplemented.set(host, {
+        kind: api.kind,
+        projectCount: (counted?.projectCount ?? 0) + 1,
+      });
+    }
+    const hosts = new Set(actionsOnly.map((project) => project.host));
+    return {
+      ...workspace,
+      supported: workspace.supported.filter((project) => project.api.hostPlugin?.lists !== false),
+      unimplemented,
+      viewerRoots: new Map([...workspace.viewerRoots].filter(([host]) => !hosts.has(host))),
+    };
+  };
 
   // Azure derives organization from the checkout; require the matching repository.
   const requireProject = (ref: PullRequestRef): Effect.Effect<SupportedProject, PullRequestError> =>
@@ -1162,7 +1253,28 @@ export const make = Effect.gen(function* () {
   // A failed read keeps the tools: their calls report the failure.
   const servesProject: PullRequestService["Service"]["servesProject"] = (projectId) =>
     listWorkspaceProjects({ projectId }).pipe(
-      Effect.map(({ supported }) => supported.length > 0),
+      Effect.map(({ supported, unimplemented }) => {
+        if (supported.some((project) => project.api.hostPlugin === undefined)) return true;
+        // A host plugin may create without acting on one, and then has no provider here.
+        const plugins = [
+          ...supported.map((project) => project.api.kind),
+          ...[...unimplemented.values()].map((host) => host.kind),
+        ].flatMap((kind) => registry.hostPluginCreates?.(kind) ?? []);
+        const actions = [
+          ...new Set(supported.flatMap((project) => project.api.capabilities.actions)),
+        ];
+        const creates = plugins.some((plugin) => plugin.creates);
+        const reads = supported.some((project) => project.api.hostPlugin?.reads === true);
+        const lists = supported.some((project) => project.api.hostPlugin?.lists === true);
+        if (actions.length === 0 && !creates && !reads && !lists) return false;
+        return {
+          actions,
+          creates,
+          reads,
+          lists,
+          authoringHint: plugins.some((plugin) => plugin.authoringHint),
+        };
+      }),
       Effect.orElseSucceed(() => true),
     );
 
@@ -1314,8 +1426,11 @@ export const make = Effect.gen(function* () {
     item: ProviderChangeRequest,
     filters: PullRequestListFilters | undefined,
     viewer: string,
+    /** Atelier fork: what a host plugin's rows leave unsaid, which no filter on it matches. */
+    unreported: ReadonlyArray<PullRequestListRowField> = [],
   ): boolean => {
     if (filters === undefined) return true;
+    if (pullRequestFilterAsksUnsaid(filters, unreported)) return false;
     const labels = new Set(item.labels.map((label) => label.name.trim().toLowerCase()));
     const holds = (label: string) => labels.has(label.trim().toLowerCase());
     return (
@@ -1335,6 +1450,15 @@ export const make = Effect.gen(function* () {
           resolvePullRequestAuthorFilter(filters.author, viewer).toLowerCase())
     );
   };
+
+  // Atelier fork: a host plugin's list applies the filters it names with the host's meaning.
+  const filtersLeftFor = (
+    project: SupportedProject,
+    filters: PullRequestListFilters | undefined,
+  ): PullRequestListFilters | undefined =>
+    filters === undefined
+      ? undefined
+      : pullRequestFiltersLeft(filters, project.api.hostPlugin?.appliesFilters);
 
   const toEntry = (input: {
     readonly project: SupportedProject;
@@ -1377,6 +1501,9 @@ export const make = Effect.gen(function* () {
       ...(input.item.reviewDecision === undefined || input.item.reviewDecision === null
         ? {}
         : { reviewDecision: input.item.reviewDecision }),
+      ...(input.project.api.hostPlugin?.unreported.length
+        ? { unreported: input.project.api.hostPlugin.unreported }
+        : {}),
     };
   };
 
@@ -1391,7 +1518,7 @@ export const make = Effect.gen(function* () {
       unimplemented,
       viewerRoots,
       refinedProjectIdsByHost,
-    } = yield* listWorkspaceProjects(input);
+    } = browsable(yield* listWorkspaceProjects(input));
     const projectCounts = new Map<string, number>();
     for (const { host } of projects) {
       projectCounts.set(host, (projectCounts.get(host) ?? 0) + 1);
@@ -1405,8 +1532,12 @@ export const make = Effect.gen(function* () {
 
     const providers: ReadonlyArray<PullRequestProviderSummary> = [
       ...viewerResults.map((result) => {
-        const capabilities = projects.find((project) => project.host === result.host)?.api
-          .capabilities;
+        const api = projects.find((project) => project.host === result.host)?.api;
+        const capabilities = api?.capabilities;
+        const applied = api?.hostPlugin?.appliesFilters;
+        const folderProjectIds = projects
+          .filter((project) => project.host === result.host && project.path !== undefined)
+          .map(({ project }) => project.id);
         return {
           host: result.host,
           kind: result.kind,
@@ -1416,6 +1547,9 @@ export const make = Effect.gen(function* () {
           projectIds: refinedProjectIdsByHost.get(result.host),
           configured: result.viewer !== null,
           detail: result.error === null ? null : providerDetail(requirementOf, result.error),
+          ...(applied === undefined || applied.length === 0 ? {} : { appliesFilters: applied }),
+          ...(folderProjectIds.length === 0 ? {} : { folderProjectIds }),
+          ...(api?.hostPlugin?.unreported.length ? { unreported: api.hostPlugin.unreported } : {}),
         };
       }),
       ...[...unimplemented].map(([host, { kind, projectCount }]) => ({
@@ -1489,6 +1623,7 @@ export const make = Effect.gen(function* () {
             limit,
             query: input.query,
             filters: input.filters,
+            ...(project.path === undefined ? {} : { path: project.path }),
             ...(cursor === undefined
               ? {}
               : {
@@ -1514,10 +1649,13 @@ export const make = Effect.gen(function* () {
                         item.updatedAt !== cursor.updatedBefore ||
                         !cursor.seenAt.includes(item.number),
                     );
+              const left = filtersLeftFor(project, input.filters);
               return {
                 key,
                 entries: items
-                  .filter((item) => matchesRowFilters(item, input.filters, viewer))
+                  .filter((item) =>
+                    matchesRowFilters(item, left, viewer, project.api.hostPlugin?.unreported),
+                  )
                   .map((item) => toEntry({ project, item, viewer, observedAt })),
                 errors: [],
                 truncated: page.truncated,
@@ -1547,8 +1685,9 @@ export const make = Effect.gen(function* () {
                         : `${project.repository} could not be read. ${error.accessHint}`,
                   },
                 ],
-                truncated: false,
-                nextCursor: null,
+                // A page further on that failed can be asked for again.
+                truncated: cursor !== undefined,
+                nextCursor: cursor === undefined ? null : (input.cursors?.[key] ?? null),
               }),
             ),
           );
@@ -1559,11 +1698,26 @@ export const make = Effect.gen(function* () {
     // reading until it has a page's worth or runs out. The reads are bounded: a filter that
     // matches nothing would otherwise walk the repository's whole history in one request.
     const readRepository = (project: SupportedProject): Effect.Effect<RepositoryBatch> => {
+      // Atelier fork: a filter on what the host never says matches none of its rows.
+      const left = input.filters === undefined ? undefined : filtersLeftFor(project, input.filters);
+      if (
+        left !== undefined &&
+        pullRequestFilterAsksUnsaid(left, project.api.hostPlugin?.unreported)
+      ) {
+        return Effect.succeed({
+          key: project.cursorKey,
+          entries: [],
+          errors: [],
+          truncated: false,
+          nextCursor: null,
+        });
+      }
       const fill = (batch: RepositoryBatch, reads: number): Effect.Effect<RepositoryBatch> => {
         const cursor = batch.nextCursor === null ? null : parseListCursor(batch.nextCursor);
         if (
           input.filters === undefined ||
           cursor === null ||
+          batch.errors.length > 0 ||
           batch.entries.length >= limit ||
           reads >= FILTERED_LIST_READS
         ) {
@@ -1571,9 +1725,15 @@ export const make = Effect.gen(function* () {
         }
         return readSlice(project, cursor).pipe(
           Effect.flatMap((next) =>
-            // A slice that failed keeps the cursor before it, so the reader can try again.
+            // A slice that failed keeps the cursor before it, so the reader can try again. With
+            // no rows read yet it says why; rows read keep the project usable, and the retry
+            // starting at the failed slice reports it.
             next.errors.length > 0
-              ? Effect.succeed(batch)
+              ? Effect.succeed(
+                  batch.entries.length === 0
+                    ? { ...batch, errors: [...batch.errors, ...next.errors] }
+                    : batch,
+                )
               : fill({ ...next, entries: [...batch.entries, ...next.entries] }, reads + 1),
           ),
         );
@@ -1694,8 +1854,20 @@ export const make = Effect.gen(function* () {
     for (const batch of batches) {
       if (batch.nextCursor !== null) nextCursors[batch.key] = batch.nextCursor;
     }
+    // Atelier fork: sibling folders of one repository share the change requests touching both.
+    const repositoryOf = new Map(
+      readable.map((project) => [project.cursorKey, repositoryCursorKey(project)] as const),
+    );
+    const listed = new Set<string>();
     const entries = batches
-      .flatMap((batch) => batch.entries)
+      .flatMap((batch) =>
+        batch.entries.filter((entry) => {
+          const key = `${repositoryOf.get(batch.key) ?? batch.key}\n${entry.number}`;
+          if (listed.has(key)) return false;
+          listed.add(key);
+          return true;
+        }),
+      )
       .toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt));
     // Hover cards on listed rows read from here. A pinned account or a mid-read refresh is another
     // scope; half the cache stays free for previews read directly.
@@ -2378,7 +2550,19 @@ export const make = Effect.gen(function* () {
                 Effect.mapError(toPullRequestError("runAction")),
                 Effect.flatMap(Effect.fromResult),
               )
-          : operation;
+          : project.api.hostPlugin !== undefined
+            ? // Atelier fork: thread links read a host plugin's change request themselves, and
+              // show what an action left or a refused one found, keyed as the link names it.
+              operation.pipe(
+                Effect.ensuring(
+                  PubSub.publish(stateChanges, {
+                    host: input.host ?? project.host,
+                    repository: input.repository.trim(),
+                    number: input.number,
+                  }),
+                ),
+              )
+            : operation;
       }),
     );
 
@@ -2741,10 +2925,10 @@ export const make = Effect.gen(function* () {
   const filterOptions: PullRequestService["Service"]["filterOptions"] = Effect.fn(
     "PullRequestService.filterOptions",
   )(function* (input) {
-    const { supported } = yield* listWorkspaceProjects(input);
+    const { supported } = browsable(yield* listWorkspaceProjects(input));
     // Worktrees of one checkout are separate projects over the same repository.
     const repositories = [
-      ...new Map(supported.map((project) => [project.cursorKey, project])).values(),
+      ...new Map(supported.map((project) => [repositoryCursorKey(project), project])).values(),
     ];
     const refOf = (project: SupportedProject) => ({
       cwd: project.project.workspaceRoot,
@@ -3966,6 +4150,8 @@ export const make = Effect.gen(function* () {
     yield* readCache.invalidate(refScope(ref));
     const { repository, summary } = yield* runAction(input).pipe(
       Effect.ensuring(readCache.invalidate(refScope(ref))),
+      // A refusal can come from a change on the host, such as a new head, so readers refresh.
+      Effect.tapError(() => Effect.sync(() => bumpRefEpoch(ref))),
     );
     bumpRefEpoch({ ...ref, repository });
     listingsEpoch = ++epochCounter;

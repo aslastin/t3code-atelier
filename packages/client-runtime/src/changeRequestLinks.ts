@@ -74,8 +74,10 @@ export function resolveChangeRequestLinkTarget<Project extends ChangeRequestProj
   readonly number: number;
   readonly host?: string;
 } | null {
-  const link = sourceControlClients.parseChangeRequestUrl(url)?.link;
-  if (link === undefined) return null;
+  const parsed = sourceControlClients.parseChangeRequestUrl(url);
+  // Atelier fork: a host plugin's change requests have no view in the app yet.
+  if (parsed === null || parsed.definition.changeRequestsOpenInBrowser === true) return null;
+  const { link } = parsed;
   // Matching remotes do not make project ids usable outside the link's environment.
   const candidates = (
     environmentId === undefined
@@ -111,8 +113,10 @@ export function resolvePullRequestPreviewTarget({
   url: string;
 }): { environmentId: EnvironmentId; input: PullRequestRef } | null {
   if (!pullRequestsEnabled || environmentId === null) return null;
-  const parsed = sourceControlClients.parseChangeRequestUrl(url)?.link;
-  if (parsed === undefined) return null;
+  const found = sourceControlClients.parseChangeRequestUrl(url);
+  // Atelier fork: the server cannot read a host plugin's change request for a preview.
+  if (found === null || found.definition.changeRequestsOpenInBrowser === true) return null;
+  const parsed = found.link;
   const project = findProjectForChangeRequest(
     projects.filter((candidate) => candidate.environmentId === environmentId),
     parsed,
@@ -167,4 +171,56 @@ export function projectCommitUrl(
       ...(identity.webUrl !== undefined ? { webUrl: identity.webUrl } : {}),
     }) ?? null
   );
+}
+
+/** Atelier fork: whether a listed change request of that provider kind opens in the browser. */
+export function listedChangeRequestOpensInBrowser(entry: {
+  readonly url: string;
+  readonly provider?: string | undefined;
+}): boolean {
+  // The row names its provider; a plugin's link pattern can also match a built-in host's links.
+  const host = entry.provider === undefined ? undefined : sourceControlClients.find(entry.provider);
+  return host === undefined
+    ? changeRequestOpensInBrowser(entry.url)
+    : host.changeRequestsOpenInBrowser === true;
+}
+
+/**
+ * Atelier fork: whether a change request named by a link, or one on the host of that kind, has
+ * no view in the app: a host plugin's. Such a one opens in the browser.
+ */
+export function changeRequestOpensInBrowser(
+  reference: string,
+  hostKind?: string | null | undefined,
+): boolean {
+  const host =
+    sourceControlClients.findByChangeRequestUrl(reference) ??
+    (hostKind == null ? undefined : sourceControlClients.find(hostKind));
+  return host?.changeRequestsOpenInBrowser === true;
+}
+
+/** Atelier fork: whether a listed host plugin's change request can be checked out for a thread. */
+export function listedChangeRequestChecksOut(entry: {
+  readonly url: string;
+  readonly provider?: string | undefined;
+  readonly state: string;
+}): boolean {
+  const host =
+    entry.provider === undefined
+      ? sourceControlClients.findByChangeRequestUrl(entry.url)
+      : sourceControlClients.find(entry.provider);
+  // Only an open one's branch holds its code.
+  return entry.state === "open" && host?.readsChangeRequestByNumber === true;
+}
+
+/**
+ * Atelier fork: whether a reference to check out names a host plugin's change request on another
+ * host than the project's, which the project's host cannot read.
+ */
+export function changeRequestOnOtherPluginHost(
+  reference: string,
+  hostKind: string | null | undefined,
+): boolean {
+  const host = sourceControlClients.findByChangeRequestUrl(reference);
+  return host?.changeRequestsOpenInBrowser === true && host.kind !== hostKind;
 }

@@ -17,6 +17,12 @@ import {
   linkedThreadSurface,
   type LinkedThreadSurface,
 } from "./linkedThreadSurface";
+import {
+  decodeHostFileSurface,
+  hostFileSurface,
+  type HostFileSurface,
+  type HostFileTarget,
+} from "./hostFileSurface";
 import type { ThreadPanelPresentation } from "./rightPanelLayout";
 import type { ChatFileAttachment } from "./types";
 
@@ -32,6 +38,7 @@ const RIGHT_PANEL_KINDS = [
   "issue",
   "thread",
   "linked-thread",
+  "host-file",
 ] as const;
 export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
 
@@ -109,7 +116,9 @@ export type RightPanelSurface =
    */
   | ThreadSurface
   /** A linked environment's thread, read through `viaEnvironmentId`; it has no thread here. */
-  | LinkedThreadSurface;
+  | LinkedThreadSurface
+  /** Atelier fork: a published file from a host plugin's index, read-only. */
+  | HostFileSurface;
 
 export type ThreadSurface = { id: `thread:${string}`; kind: "thread"; threadId: ThreadId };
 
@@ -187,7 +196,7 @@ interface RightPanelStoreState {
     ref: ScopedThreadRef,
     kind: Exclude<
       RightPanelKind,
-      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread"
+      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread" | "host-file"
     >,
   ) => void;
   /** Opens a side chat or subagent of `ref`'s environment as a tab; `ref` itself has no tab. */
@@ -199,6 +208,10 @@ interface RightPanelStoreState {
   renameDevice: (ref: ScopedThreadRef, surfaceId: string, title: string) => void;
   openBrowser: (ref: ScopedThreadRef, tabId: string | null) => void;
   openFile: (ref: ScopedThreadRef, relativePath: string, line?: number) => void;
+  /** Atelier fork: a published file from a host's index; a tab already on it gets the new line. */
+  openHostFile: (ref: ScopedThreadRef, target: HostFileTarget, line?: number) => void;
+  /** Atelier fork: replaces a host file tab's indexed line with the ref's file as it is now. */
+  showCurrentHostFile: (ref: ScopedThreadRef, surfaceId: string) => void;
   /** Moves in place; "" opens the root explorer. folderTrail keeps the return path; keepSource opens beside the source. */
   navigateFolder: (
     ref: ScopedThreadRef,
@@ -253,6 +266,8 @@ interface RightPanelStoreState {
     hiddenTabIds?: ReadonlySet<string>,
   ) => void;
   reconcileFileSurfaces: (ref: ScopedThreadRef, workspaceAvailable: boolean) => void;
+  /** Atelier fork: workspace file tabs at or below `from` follow it to `to`, or close when null. */
+  moveFileSurfaces: (ref: ScopedThreadRef, from: string, to: string | null) => void;
   show: (ref: ScopedThreadRef) => void;
   close: (ref: ScopedThreadRef) => void;
   setMaximized: (ref: ScopedThreadRef, maximized: boolean) => void;
@@ -261,7 +276,7 @@ interface RightPanelStoreState {
     ref: ScopedThreadRef,
     kind: Exclude<
       RightPanelKind,
-      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread"
+      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread" | "host-file"
     >,
   ) => void;
   setThreadPanelOpen: (
@@ -287,7 +302,14 @@ const DEFAULT_THREAD_PANEL_VISIBILITY: ThreadPanelVisibility = {
 const singletonSurface = (
   kind: Exclude<
     RightPanelKind,
-    "file" | "preview" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread"
+    | "file"
+    | "preview"
+    | "terminal"
+    | "pull-request"
+    | "issue"
+    | "thread"
+    | "linked-thread"
+    | "host-file"
   >,
 ): RightPanelSurface => {
   switch (kind) {
@@ -335,6 +357,74 @@ const terminalSurface = (terminalId: string): RightPanelSurface => ({
   terminalIds: [terminalId],
   activeTerminalId: terminalId,
 });
+
+const isAtOrBelow = (path: string, folder: string) =>
+  path === folder || path.startsWith(`${folder}/`);
+
+/**
+ * Atelier fork: workspace file tabs at or below `from` follow a rename to `to`, or close when
+ * `to` is null. Folder trails below `from` follow too, or are dropped. Attachments stay.
+ */
+function moveWorkspaceFileSurfaces(
+  current: ThreadRightPanelState,
+  from: string,
+  to: string | null,
+): ThreadRightPanelState {
+  const move = (path: string) => (to === null ? null : `${to}${path.slice(from.length)}`);
+  let activeSurfaceId = current.activeSurfaceId;
+  let changed = false;
+  const surfaces: RightPanelSurface[] = [];
+  for (const surface of current.surfaces) {
+    const workspaceFile = surface.kind === "file" && surface.attachment === undefined;
+    if (!workspaceFile && surface.kind !== "files") {
+      surfaces.push(surface);
+      continue;
+    }
+    let next: RightPanelSurface = surface;
+    if (surface.folderTrail !== undefined && isAtOrBelow(surface.folderTrail, from)) {
+      const { folderTrail: _trail, ...rest } = surface;
+      const trail = move(surface.folderTrail);
+      next = (trail === null ? rest : { ...rest, folderTrail: trail }) as RightPanelSurface;
+    }
+    if (next.kind === "file" && workspaceFile && isAtOrBelow(next.relativePath, from)) {
+      const relativePath = move(next.relativePath);
+      if (relativePath === null) {
+        changed = true;
+        if (activeSurfaceId === surface.id) activeSurfaceId = null;
+        continue;
+      }
+      next = { ...next, id: `file:${relativePath}`, relativePath };
+    }
+    if (next === surface) {
+      surfaces.push(surface);
+      continue;
+    }
+    changed = true;
+    if (activeSurfaceId === surface.id) activeSurfaceId = next.id;
+    surfaces.push(next);
+  }
+  if (!changed) return current;
+  // Opening a file replaced the Files tab, so deleting the last file brings the browser back.
+  if (
+    current.surfaces.some((surface) => surface.kind === "file" || surface.kind === "files") &&
+    !surfaces.some((surface) => surface.kind === "file" || surface.kind === "files")
+  ) {
+    surfaces.push(singletonSurface("files"));
+    if (activeSurfaceId === null) activeSurfaceId = "files";
+  }
+  // A tab already open at the new path stays the one tab there.
+  const unique = surfaces.filter(
+    (surface, index) => surfaces.findIndex((other) => other.id === surface.id) === index,
+  );
+  return {
+    ...current,
+    isOpen: unique.length > 0 ? current.isOpen : false,
+    surfaces: unique,
+    activeSurfaceId: unique.some((surface) => surface.id === activeSurfaceId)
+      ? activeSurfaceId
+      : (unique.at(-1)?.id ?? null),
+  };
+}
 
 export type PullRequestSurface = Extract<RightPanelSurface, { kind: "pull-request" }>;
 
@@ -618,6 +708,10 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                     if (!(RIGHT_PANEL_KINDS as ReadonlyArray<unknown>).includes(kind)) return [];
                     if (surface.kind === "linked-thread") {
                       const decoded = decodeLinkedThreadSurface(surface);
+                      return decoded === null ? [] : [decoded];
+                    }
+                    if (surface.kind === "host-file") {
+                      const decoded = decodeHostFileSurface(surface);
                       return decoded === null ? [] : [decoded];
                     }
                     if (
@@ -1038,6 +1132,36 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             };
           }),
         ),
+      openHostFile: (ref, target, line) =>
+        set((state) =>
+          userAction(state, scopedThreadKey(ref), (current) => {
+            const fresh = hostFileSurface(target, normalizeRevealLine(line), 1);
+            const existing = current.surfaces.find(
+              (entry): entry is HostFileSurface =>
+                entry.id === fresh.id && entry.kind === "host-file",
+            );
+            const surface = { ...fresh, revealRequestId: (existing?.revealRequestId ?? 0) + 1 };
+            return {
+              ...current,
+              isOpen: true,
+              activeSurfaceId: surface.id,
+              surfaces: existing
+                ? current.surfaces.map((entry) => (entry.id === surface.id ? surface : entry))
+                : [...current.surfaces, surface],
+            };
+          }),
+        ),
+      showCurrentHostFile: (ref, surfaceId) =>
+        set((state) =>
+          userAction(state, scopedThreadKey(ref), (current) => ({
+            ...current,
+            surfaces: current.surfaces.map((surface) =>
+              surface.id === surfaceId && surface.kind === "host-file"
+                ? { ...surface, current: true, revealLine: null }
+                : surface,
+            ),
+          })),
+        ),
       navigateFolder: (ref, surfaceId, relativePath, folderTrail, keepSource = false) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => {
@@ -1286,6 +1410,12 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
                 : (surfaces.at(-1)?.id ?? null),
             };
           }),
+        ),
+      moveFileSurfaces: (ref, from, to) =>
+        set((state) =>
+          automaticUpdate(state, scopedThreadKey(ref), (current) =>
+            moveWorkspaceFileSurfaces(current, from, to),
+          ),
         ),
       show: (ref) =>
         set((state) =>

@@ -6,6 +6,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import type { PluginManifest } from "@t3tools/contracts";
 
 import {
   checkpointStrategies,
@@ -63,6 +64,10 @@ describe("pluginManifest", () => {
           icon: "../icon.svg",
         },
       });
+      const manifestFile = path.join(directory, "plugin.json");
+      const written = JSON.parse(yield* fs.readFileString(manifestFile));
+      written.commands.checkoutBranch = ["./bin/kite.mjs", "checkout-branch", "{newRef}"];
+      yield* fs.writeFileString(manifestFile, JSON.stringify(written));
       const { manifest: decoded, errors } = yield* readManifest(fs, path, directory);
       assert.isNull(decoded);
       assert.deepStrictEqual(errors, [
@@ -74,6 +79,7 @@ describe("pluginManifest", () => {
         'detect.markers: "./.kite/HEAD" must be a path inside the repository folder, with no spaces around it and `/` between folders.',
         'detect.markers: ".kite\\HEAD" must be a path inside the repository folder, with no spaces around it and `/` between folders.',
         "icon: must be an .svg file inside the plugin folder.",
+        "commands.checkoutBranch: must take {newRef} and {baseRef}.",
         "checkpoints: each strategy can be listed once.",
       ]);
     }).pipe(Effect.provide(NodeServices.layer)),
@@ -93,14 +99,16 @@ describe("pluginManifest", () => {
 
       // Every strategy the commands allow, native first; full only when listed.
       const full = yield* read(() => {});
-      assert.deepStrictEqual(checkpointStrategies(full.manifest!), ["native", "changed-files"]);
+      const strategies = (read: { readonly manifest: PluginManifest | null }) =>
+        read.manifest?.kind === "vcs" ? checkpointStrategies(read.manifest) : null;
+      assert.deepStrictEqual(strategies(full), ["native", "changed-files"]);
 
       // Only `check` and `status`: valid, with no checkpoints.
       const minimal = yield* read((manifest) => {
         manifest.commands = { status: manifest.commands.status };
       });
       assert.deepStrictEqual(minimal.errors, []);
-      assert.deepStrictEqual(checkpointStrategies(minimal.manifest!), []);
+      assert.deepStrictEqual(strategies(minimal), []);
 
       // A field, a command, or a strategy this server does not know still loads, with a note.
       const unknown = yield* read((manifest) => {
@@ -109,12 +117,55 @@ describe("pluginManifest", () => {
         manifest.checkpoints = ["future", "full"];
       });
       assert.deepStrictEqual(unknown.errors, []);
-      assert.deepStrictEqual(checkpointStrategies(unknown.manifest!), ["full"]);
+      assert.deepStrictEqual(strategies(unknown), ["full"]);
       assert.deepStrictEqual(unknown.notes, [
         "capabilities: not a field this server knows; ignored.",
         "commands.worktreeLst: not a command this server knows; ignored.",
         'checkpoints: "future" is not a strategy this server knows; skipped.',
       ]);
+    }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+  );
+
+  it.effect("refuses each old command name and names the one to use", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const directory = writeFakeVcsPlugin(yield* fs.makeTempDirectoryScoped(), { remotes: true });
+      const renames = [
+        ["refList", "listRefs"],
+        ["refForget", "forgetRefs"],
+        ["branchCreate", "createBranch"],
+        ["branchRename", "renameBranch"],
+        ["branchDiff", "diffBranch"],
+        ["commitList", "listCommits"],
+        ["commitDiff", "diffCommit"],
+        ["worktreeCreate", "createWorktree"],
+        ["worktreeRemove", "removeWorktree"],
+        ["worktreeAttach", "attachWorktree"],
+        ["worktreeList", "listWorktrees"],
+        ["checkpointCapture", "captureCheckpoint"],
+        ["checkpointDiff", "diffCheckpoints"],
+        ["checkpointRestore", "restoreCheckpoint"],
+        ["checkpointDelete", "deleteCheckpoint"],
+        ["remoteList", "listRemotes"],
+        ["changedFiles", "listChangedFiles"],
+        ["revisionFiles", "listRevisionFiles"],
+        ["mergeBase", "findMergeBase"],
+      ] as const;
+      const manifest = JSON.parse(NodeFS.readFileSync(`${directory}/plugin.json`, "utf8"));
+      for (const [old, renamed] of renames) {
+        manifest.commands[old] = manifest.commands[renamed];
+        delete manifest.commands[renamed];
+      }
+      NodeFS.writeFileSync(`${directory}/plugin.json`, JSON.stringify(manifest));
+
+      const read = yield* readManifest(fs, path, directory);
+      assert.isNull(read.manifest);
+      assert.deepStrictEqual(
+        read.errors,
+        renames.map(([old, renamed]) => `Rename \`${old}\` to \`${renamed}\`.`),
+      );
+      assert.deepStrictEqual(read.notes, []);
     }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
   );
 

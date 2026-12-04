@@ -39,11 +39,31 @@ appears in the app version as `+atelier.<N>`.
    pending pull request reviews have **Edit** next to Delete, and saving keeps the comment's place
    in the composer.
 7. **[Telemetry controls](./docs/user/telemetry.md).** Choose product analytics, T3 Connect tracing, or your own OpenTelemetry receiver per environment and pause all exports with one switch.
-8. **[VCS plugins](./docs/user/vcs-plugins.md).** Import a plugin folder in **Settings → Source
-   control & issues** to work with a version control system T3 Code does not ship: branches,
-   commits, push and pull, worktrees, and each turn's diff and rollback. File search stays off in
-   its repositories and in folders with a mount below, so a large or mounted checkout is never
-   read in full.
+8. **[VCS and host plugins](./docs/user/vcs-plugins.md).** Import a plugin folder in **Settings →
+   Source control & issues** to work with a version control system T3 Code does not ship:
+   branches, commits, push and pull, worktrees, and each turn's diff and rollback. In its
+   repositories, file search covers the files the working copy and its branch changed, so a large
+   or mounted checkout is never read in full. A host plugin adds a pull request host: create a
+   pull request, or have the agent open one, see when a branch's one merged, mark it ready or
+   merge it from the thread, watch it so the agent wakes for its checks, comments, conflicts,
+   merge or close, list its pull requests on the Pull requests page, start a thread on one with
+   its code, and open it in the browser. A host plugin that searches its index adds the published
+   files to `@` and to text search, and opens them read-only beside the thread.
+9. **[Diff panel views for VCS plugins](./docs/user/vcs-plugins.md#operations).** A plugin
+   that declares the commands gets the diff panel's Uncommitted, Changes (against a base you pick)
+   and Commits views, and the unchanged lines around a change expand as with Git.
+10. **Files panel entries.** Create, rename, and delete files and folders from the Files panel's
+    menu, its header, or F2, typing names in the tree. Git and VCS plugins with `renamePath` record
+    renames, so tracked files stay tracked, and open files and their unsaved edits follow them.
+11. **[Remote branches for VCS plugins](./docs/user/vcs-plugins.md#operations).** A plugin with
+    `fetchRemote` keeps its remote branches current in the background, on the Git fetch interval.
+    One with `fetchRefs` adds **Fetch branches starting with "…"** to the ref pickers, so a branch
+    the checkout never fetched can still be picked as a base. One with `forgetRefs` then forgets the
+    branches such a fetch brought that nobody picked.
+12. **Readable long branch names.** Ref pickers start each name with its path and cut the end of
+    its folder first, so the last segment stays whole. A search underlines its match, keeps the
+    matched folder in view, and folds folders typed from the start of the name into `…`, so the
+    rest of each name lines up.
 
 ### Plan mode
 
@@ -294,8 +314,19 @@ An `upstream-candidate` that adds behavior users see is also a fork feature: it 
 `atelier-feature` too and gets a number and an entry in "Differences from upstream". When it
 is `upstream-merged`, its entry leaves the list and its number stays used.
 
-`label:atelier-feature` lists every fork feature, and `label:upstream-candidate` lists what is
-waiting to go upstream.
+Every issue carries one priority label, proposed in its draft and confirmed with the text:
+
+- `priority: high` gets in the way of daily work, or risks losing data.
+- `priority: medium` is noticeable, but there is a workaround.
+- `priority: low` is a rare scenario or a cosmetic problem.
+
+An issue that only tracks a plan, like
+[#19](https://github.com/aslastin/t3code-atelier/issues/19), carries `epic` instead: its list
+gives the order of the work it tracks. An issue with neither label has not been assessed yet.
+
+`label:atelier-feature` lists every fork feature, `label:upstream-candidate` lists what is
+waiting to go upstream, `label:"priority: high"` lists what to do first, and `label:epic` lists
+the plans.
 
 ## Known limitations
 

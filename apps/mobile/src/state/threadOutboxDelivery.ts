@@ -1,4 +1,5 @@
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { planThreadPullRequestMutation } from "@t3tools/client-runtime/thread-pull-request-compatibility";
 import { changeRequestTermKind } from "../lib/changeRequestTerm";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import * as Dialog from "../components/ui/Dialog";
@@ -1257,6 +1258,24 @@ export function createThreadOutboxDelivery(): {
       return yield* recoverEditedCreationAfterDelivery(persistedMessage);
     }
     if (outcome !== "removed") return yield* retryDelivery;
+    // As on web, the thread links the pull request it was started on: a host plugin may not find
+    // it by branch. Best effort, as the thread exists already.
+    const url = creation.pullRequestReference;
+    const parsed = url === undefined ? undefined : sourceControlClients.parseChangeRequestUrl(url);
+    const link =
+      url === undefined || parsed == null
+        ? null
+        : planThreadPullRequestMutation({
+            capabilities: currentConfig.environment.capabilities,
+            threadId: queuedMessage.threadId,
+            reference: { ...parsed.link, url },
+            linked: true,
+          });
+    if (link?.type === "thread.pull-request.link")
+      yield* deliveryCommand(threadEnvironment.linkPullRequest, {
+        environmentId: queuedMessage.environmentId,
+        input: link.input,
+      });
   });
 
   /** The head of one thread's queue, as the inputs stand now. */

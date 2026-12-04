@@ -609,6 +609,7 @@ function SubagentTimelineTooltip(
   return (
     <SubagentTooltipContent
       title={formatSubagentDisplayTitle(child?.title ?? props.title)}
+      environmentId={environmentId}
       model={props.model}
       providerInstanceId={props.providerInstanceId}
       origin={props.origin}

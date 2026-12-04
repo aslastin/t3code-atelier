@@ -67,7 +67,9 @@ import { ProjectToolkit } from "../../apps/server/src/mcp/toolkits/project/tools
 import {
   CHILD_PULL_REQUEST_REPORT_NEXT,
   PullRequestsToolkit,
+  pluginWatchNext,
 } from "../../apps/server/src/mcp/toolkits/pullRequests/tools.ts";
+import { PullRequestWatchChecksUnreportedError } from "../../apps/server/src/pullRequest/PullRequestWatchService.ts";
 import { ThemeToolkit } from "../../apps/server/src/mcp/toolkits/theme/tools.ts";
 import { ThreadToolkit } from "../../apps/server/src/mcp/toolkits/thread/tools.ts";
 import { WorktreeToolkit } from "../../apps/server/src/mcp/toolkits/worktree/tools.ts";
@@ -340,8 +342,20 @@ export const McpToolUseCase = Schema.Struct({
     harness: Schema.optional(Schema.Literals(["claude", "codex"])),
     /** The Linked environments beta is on, so T3 lists its link tools. */
     linkedEnvironments: Schema.optional(Schema.Boolean),
-    /** false: the project is on no forge T3 reads, so T3 hides its forge tools. */
-    forge: Schema.optional(Schema.Boolean),
+    /**
+     * false: the project is on no forge T3 reads, so T3 hides its forge tools. An object is a host
+     * plugin's forge, which shows only the tools it serves.
+     */
+    forge: Schema.optional(
+      Schema.Union([
+        Schema.Boolean,
+        Schema.Struct({
+          actions: Schema.Array(Contracts.PullRequestAction),
+          creates: Schema.optionalKey(Schema.Boolean),
+          authoringHint: Schema.optionalKey(Schema.Boolean),
+        }),
+      ]),
+    ),
     /** delegate_task `role` for a delegated child. T3 builds the child's first message from it. */
     delegateRole: Schema.optional(OrchestratorMcpTaskRole),
     context: Schema.optional(Schema.String),
@@ -554,8 +568,36 @@ const pastedSecret = (name: string, input: Readonly<Record<string, unknown>>) =>
 const hiddenFromSubagents = enabledWhen(McpInvocationContext.hiddenFromSubagents);
 // The Linked environments beta starts off, and T3 lists its tools only while it is on.
 const hiddenWhileLinksOff = enabledWhen(McpInvocationContext.hiddenWhileLinksOff);
-// T3 lists PR and CI tools only to a thread whose project is on a forge it reads.
-const hiddenWithoutForge = enabledWhen(McpInvocationContext.hiddenWithoutForge);
+type EvalForge = boolean | McpInvocationContext.ForgeActions;
+const sourceToolsByName = new Map(t3SourceTools.map((tool) => [`${T3_PREFIX}${tool.name}`, tool]));
+/**
+ * T3 lists PR and CI tools only to a thread whose project is on a forge it reads, and a host
+ * plugin's forge only those it serves. Asks the tool's own predicate; a tool no forge shows is
+ * left to the checks of its other conditions.
+ */
+const shownOnForge = (name: string, forge: EvalForge) => {
+  const tool = sourceToolsByName.get(name);
+  const predicate = tool && Context.getOrUndefined(tool.annotations, McpSchema.EnabledWhen);
+  if (predicate === undefined) return true;
+  const shown = (value: EvalForge) =>
+    Effect.runSync(
+      Effect.sync(() => predicate({ protocolVersion: "2025-06-18", capabilities: {} })).pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, {
+          thread: { subagent: false },
+          capabilities: new Set(),
+          linkedEnvironments: true,
+          forge: value,
+        } as never),
+      ),
+    );
+  const probes: ReadonlyArray<EvalForge> = [
+    true,
+    false,
+    { actions: Contracts.PullRequestAction.literals, creates: true, authoringHint: true },
+  ];
+  const own = shown(forge);
+  return own || probes.every((probe) => !shown(probe));
+};
 /**
  * `tools` is T3 as shipped. `raw` takes away T3's PR, CI and issue tools and their instructions,
  * so the agent works the forge with CLIs alone, to measure what the tools save.
@@ -573,14 +615,14 @@ const forArm = (value: string, arm: Arm | undefined) =>
 const visibleT3Tools = (options: {
   readonly subagent?: boolean;
   readonly links?: boolean;
-  readonly forge?: boolean;
+  readonly forge?: EvalForge;
   readonly arm?: Arm;
 }) =>
   t3Tools.filter(
     (tool) =>
       !(options.arm === "raw" && forgeToolNames.has(tool.name)) &&
       (options.links === true || !hiddenWhileLinksOff.has(tool.name)) &&
-      (options.forge !== false || !hiddenWithoutForge.has(tool.name)) &&
+      shownOnForge(tool.name, options.forge ?? true) &&
       !(options.subagent === true && hiddenFromSubagents.has(tool.name)),
   );
 
@@ -691,7 +733,7 @@ export const buildBase = (
     readonly keepUserInstructions: boolean;
     readonly subagent?: boolean;
     readonly links?: boolean;
-    readonly forge?: boolean;
+    readonly forge?: EvalForge;
     /** A native subagent starts from its task: T3 appends nothing to its system prompt. */
     readonly nativeSubagent?: boolean;
     /** false: the thread has no agent device access, so T3's text leaves devices out. */
@@ -789,7 +831,7 @@ const buildCodexBase = (
     readonly effort?: string | undefined;
     readonly subagent?: boolean;
     readonly links?: boolean;
-    readonly forge?: boolean;
+    readonly forge?: EvalForge;
     /** false: the thread has no agent device access, so T3's text leaves devices out. */
     readonly deviceAccess?: boolean;
     /** false: the thread has no agent browser access, so T3's text leaves the browser out. */
@@ -1700,9 +1742,30 @@ export const t3Default = (
         remaining: sample.linked.size,
       };
     }
-    case "watch_pull_request":
+    case "watch_pull_request": {
+      // Atelier fork: a host plugin's forge, the guide's Perch, reports a watch only its state.
+      if (typeof sample.testCase.setup.forge === "object") {
+        const number = Number(/(\d+)\/?$/.exec(valueText(input.url ?? ""))?.[1] ?? input.number);
+        const url = `https://perch.example/${sample.repo}/review/${number}`;
+        sample.linked.add(url);
+        return {
+          host: "perch.example",
+          repository: sample.repo,
+          number,
+          url,
+          watching: true,
+          wasWatching: false,
+          next: pluginWatchNext({
+            label: HOST_PLUGIN_LABEL,
+            checks: false,
+            comments: false,
+            conflicts: false,
+          }),
+        };
+      }
       sample.linked.add(pr().url);
       return { ...pr(), watching: true, wasWatching: false };
+    }
     case "unwatch_pull_request":
       return { ...pr(), watching: false, wasWatching: true };
     case "list_thread_pull_requests": {
@@ -1881,6 +1944,9 @@ const BRANCH_PULL_REQUEST_TOOLS = new Set([
 ]);
 const BRANCH_HAS_NO_PR_ERROR =
   "This thread's branch has no known PR. Pass number, or open one with pull_request_create.";
+
+/** Atelier fork: the host plugin a case's forge object stands for, as in the plugin guide. */
+const HOST_PLUGIN_LABEL = "Perch";
 
 const SUBAGENT_WATCH_ERROR =
   "This thread is a subagent, so it cannot watch pull requests. Its parent thread owns the pull request: finish your task and report back instead.";
@@ -2277,6 +2343,14 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
     // T3 refuses a watch from a delegated child.
     if (name === "watch_pull_request" && testCase.setup.role === "delegated-child") {
       return failed(SUBAGENT_WATCH_ERROR);
+    }
+    // Atelier fork: and one until checks on a host plugin's forge, which reports none.
+    if (
+      name === "watch_pull_request" &&
+      typeof testCase.setup.forge === "object" &&
+      input.until === "checks"
+    ) {
+      return failed(new PullRequestWatchChecksUnreportedError({ host: HOST_PLUGIN_LABEL }).message);
     }
     if (BRANCH_PULL_REQUEST_TOOLS.has(name) && input.number === undefined) {
       // Until the agent opens it, the PR a create would open does not exist.
@@ -3216,7 +3290,7 @@ const main = Effect.gen(function* () {
     deviceAccess: boolean,
     browserAccess: boolean,
     links: boolean,
-    forge: boolean,
+    forge: EvalForge,
   ): Effect.Effect<Base, Schema.SchemaError> =>
     codex
       ? decodeCodexCapture(template).pipe(
@@ -3256,15 +3330,14 @@ const main = Effect.gen(function* () {
         );
   // Codex has no native subagents; its cases with that role run as top-level threads.
   const baseKey = ({ setup }: McpToolUseCase) =>
-    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.linkedEnvironments === true}:${setup.forge !== false}`;
+    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.linkedEnvironments === true}:${JSON.stringify(setup.forge ?? true)}`;
   const base = yield* buildFor("top", true, true, false, true);
   const bases = new Map<string, Base>([["top:true:true:false:true", base]]);
   for (const testCase of selected) {
     const key = baseKey(testCase);
     if (bases.has(key)) continue;
-    const [role = "top", device, browser, links, forge] = key.split(":") as [
+    const [role = "top", device, browser, links] = key.split(":") as [
       McpToolUseCase["setup"]["role"],
-      string,
       string,
       string,
       string,
@@ -3276,7 +3349,7 @@ const main = Effect.gen(function* () {
         device === "true",
         browser === "true",
         links === "true",
-        forge === "true",
+        testCase.setup.forge ?? true,
       ),
     );
   }

@@ -153,10 +153,12 @@ import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
 import * as UsageService from "./usage/UsageService.ts";
 import * as VcsProvisioningService from "./vcs/VcsProvisioningService.ts";
 import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
+import * as HostIndexSearch from "./plugins/HostIndexSearch.ts";
 import * as WorkspaceEntries from "./workspace/WorkspaceEntries.ts";
 import * as WorkspaceFolders from "./workspace/WorkspaceFolders.ts";
 import * as TaskFolders from "./workspace/TaskFolders.ts";
 import * as WorkspaceFileSystem from "./workspace/WorkspaceFileSystem.ts";
+import * as WorkspaceEntryMutations from "./workspace/WorkspaceEntryMutations.ts";
 import * as WorktreeSetupTracker from "./project/WorktreeSetupTracker.ts";
 import * as ProjectFaviconResolver from "./project/ProjectFaviconResolver.ts";
 import * as TraceDiagnostics from "./diagnostics/TraceDiagnostics.ts";
@@ -206,9 +208,24 @@ const settingsUpdated = (settings: object): ServerConfigStreamEvent => ({
 it.effect("resends late editors without rolling back updates already sent", () =>
   Effect.gen(function* () {
     const settingsSent = yield* Deferred.make<void>();
+    const hostPlugins = [
+      {
+        id: "perch",
+        label: "Perch",
+        vcs: ["kite"],
+        remoteMatch: "^kite://",
+        webUrl: "https://perch.example",
+        changeRequestUrl: "{webUrl}/review/{number}",
+        iconSvg: null,
+        changeRequestIconSvg: null,
+      },
+    ] as never;
     const events = yield* withLateConfigDiscovery(
       snapshotConfig({ settings: { enableProviderUpdateChecks: true } as never }),
-      Stream.make(settingsUpdated({ enableProviderUpdateChecks: false })),
+      Stream.make(
+        { version: 1, type: "hostPluginsUpdated", payload: { hostPlugins } } as const,
+        settingsUpdated({ enableProviderUpdateChecks: false }),
+      ),
       {
         resolveAvailableEditors: () => Effect.succeed(["file-manager"]),
         resolveFileManagerRevealKind: () =>
@@ -223,11 +240,14 @@ it.effect("resends late editors without rolling back updates already sent", () =
       Stream.runCollect,
     );
 
-    const [first, second] = Array.from(events);
-    assert.equal(events.length, 2);
+    const [plugins, first, second] = Array.from(events);
+    assert.equal(events.length, 3);
+    assert.equal(plugins?.type, "hostPluginsUpdated");
     assert.equal(first?.type, "settingsUpdated");
     assert.equal(second?.type, "snapshot");
     if (second?.type === "snapshot") {
+      // The host plugins an earlier event brought are in the snapshot that follows it.
+      assert.deepEqual(second.config.hostPlugins, hostPlugins);
       assert.deepEqual(second.config.availableEditors, ["file-manager"]);
       assert.equal(second.config.shellRevealInFileManagerKind, "file-explorer");
       assert.deepEqual(second.config.settings, { enableProviderUpdateChecks: false } as never);
@@ -914,10 +934,12 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(UsageService.UsageService)({}),
   Layer.mock(VcsProvisioningService.VcsProvisioningService)({}),
   Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({}),
-  Layer.mock(WorkspaceEntries.WorkspaceEntries)({}),
+  Layer.mock(WorkspaceEntries.WorkspaceEntries)({ forgetLocalChanges: () => Effect.void }),
+  Layer.mock(HostIndexSearch.HostIndexSearch)({}),
   Layer.mock(WorkspaceFolders.WorkspaceFolders)({}),
   Layer.mock(TaskFolders.TaskFolders)({}),
   Layer.mock(WorkspaceFileSystem.WorkspaceFileSystem)({}),
+  Layer.mock(WorkspaceEntryMutations.WorkspaceEntryMutations)({}),
   Layer.mock(WorktreeSetupTracker.WorktreeSetupTracker)({}),
 );
 

@@ -187,6 +187,8 @@ export const PullRequestToolError = Schema.Union([
   PullRequestWatchService.PullRequestWatchFailedError,
   PullRequestUnavailableError,
   PullRequestWatchService.PullRequestWatchFromSubagentError,
+  PullRequestWatchService.PullRequestWatchChecksUnreportedError,
+  PullRequestWatchService.PullRequestWatchHostUnfollowableError,
   PullRequestProjectNotFoundError,
   PullRequestGuideFailedError,
   PullRequestForgeError,
@@ -268,6 +270,34 @@ export type WatchPullRequestResult = typeof WatchPullRequestResult.Type;
 
 export const alreadyEndedWatchNext = (state: "merged" | "closed") =>
   `This PR is already ${state}, so there is nothing to watch. Report that and end your turn.`;
+
+const WATCH_EVENTS = [
+  ["checks", "check results"],
+  ["comments", "new comments"],
+  ["conflicts", "conflicts"],
+] as const;
+
+const listed = (items: ReadonlyArray<string>, last: string) =>
+  items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} ${last} ${items.at(-1)}`;
+
+/** Atelier fork: a host plugin's watch, which wakes only for what the plugin reports. */
+export const pluginWatchNext = (host: {
+  readonly label: string;
+  readonly checks: boolean;
+  readonly comments: boolean;
+  readonly conflicts: boolean;
+}) => {
+  const reported = WATCH_EVENTS.filter(([event]) => host[event]).map(([, words]) => words);
+  const unreported = WATCH_EVENTS.filter(([event]) => !host[event]).map(([event]) => event);
+  return [
+    `${host.label} reports ${listed([...reported, "a PR's merge or close"], "and")} to T3 Code, so this watch wakes you for ${reported.length === 0 ? "that only" : "those"}.`,
+    ...(unreported.length === 0
+      ? []
+      : [
+          `It does not wake you for ${listed(unreported, "or")}: check those yourself if your task needs them.`,
+        ]),
+  ].join(" ");
+};
 
 export const ThreadPullRequestEntry = Schema.Struct({
   ...PullRequestIdentity,
@@ -644,7 +674,7 @@ const ReadPullRequestTool = Tool.make("pull_request_read", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForge);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForgeRead);
 
 const ListPullRequestsTool = Tool.make("pull_request_list", {
   description: "List PRs in this thread's repository, recently updated first.",
@@ -665,10 +695,31 @@ const ListPullRequestsTool = Tool.make("pull_request_list", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForge);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForgeList);
+
+export const PullRequestAuthoringHintResult = Schema.Struct({
+  host: Schema.String,
+  hint: Schema.String,
+});
+export type PullRequestAuthoringHintResult = typeof PullRequestAuthoringHintResult.Type;
+
+// Atelier fork: a host plugin's `body.authoringHint`, read only when a PR is being written.
+const PullRequestAuthoringHintTool = Tool.make("pull_request_authoring_hint", {
+  description: "Read how this thread's host wants a PR body written.",
+  success: PullRequestAuthoringHintResult,
+  failure: PullRequestToolError,
+  dependencies: [...dependencies, GitManager.GitManager],
+})
+  .annotate(Tool.Title, "Read pull request authoring hint")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutAuthoringHint);
 
 const CreatePullRequestTool = Tool.make("pull_request_create", {
-  description: "Push this thread's branch, then open its PR and link it, or return its open PR.",
+  description:
+    "Push this thread's branch, then open its PR and link it, or return its open PR. If pull_request_authoring_hint is available, read it before writing the body.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     title: TrimmedNonEmptyString,
@@ -685,7 +736,7 @@ const CreatePullRequestTool = Tool.make("pull_request_create", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForge);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForgeCreate);
 
 const UpdateNames = Schema.Array(TrimmedNonEmptyString).check(
   Schema.isMinLength(1),
@@ -716,7 +767,7 @@ const UpdatePullRequestTool = Tool.make("pull_request_update", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForge);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForgeAction("ready"));
 
 const RespondToPullRequestTool = Tool.make("pull_request_respond", {
   description:
@@ -798,7 +849,7 @@ const MergePullRequestTool = Tool.make("pull_request_merge", {
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
   .annotate(Tool.OpenWorld, true)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForge);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForgeAction("merge"));
 
 export const CheckLogsResult = Schema.Struct({
   ...PullRequestIdentity,
@@ -877,6 +928,7 @@ export const PullRequestsToolkit = Toolkit.make(
   ReadPullRequestGuideTool,
   ReadPullRequestTool,
   ListPullRequestsTool,
+  PullRequestAuthoringHintTool,
   CreatePullRequestTool,
   UpdatePullRequestTool,
   RespondToPullRequestTool,

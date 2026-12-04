@@ -53,6 +53,7 @@ import { useLogicalProjectEnvironments } from "../hooks/useLogicalProjectEnviron
 import { useStableCallback } from "../hooks/useStableCallback";
 import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
 import { RightPanelSurfaceContent } from "./chat/RightPanelSurfaceContent";
+import { watchFileEntryMoves } from "./files/fileEntryMoves";
 import { usePendingThreadRequests } from "./chat/usePendingThreadRequests";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { resolveWorktreeRepositorySelection } from "@t3tools/client-runtime/state/thread-repositories";
@@ -210,6 +211,7 @@ import { LinkPullRequestDialogHost } from "./pullRequest/LinkPullRequestDialog";
 import { GuestPendingMessages } from "./chat/GuestShareControls";
 import { useDeviceState } from "~/state/device";
 import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
+import { useVcsPlugin } from "./VcsKindIcon";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { isEditableFocused } from "../lib/editableFocus";
@@ -1755,6 +1757,7 @@ export default function ChatView(props: ChatViewProps) {
     data: useAtomValue(gitStatusAtom ? chatGitStatusAtom(gitStatusAtom) : NO_CHAT_GIT_STATUS_ATOM),
     refresh: useEnvironmentQueryRefresh(gitStatusAtom).refresh,
   };
+  const vcsPlugin = useVcsPlugin(environmentId, gitStatusQuery.data?.capabilities?.kind);
   useWorkspaceMutationRefresh({
     enabled: gitStatusCwd !== null,
     mutationId: workspaceMutationId,
@@ -1837,6 +1840,11 @@ export default function ChatView(props: ChatViewProps) {
   const activeProjectCwd = activeProject?.workspaceRoot ?? null;
   const activeThreadWorktreePath = activeThread?.worktreePath ?? null;
   const activeWorkspaceRoot = activeThreadWorktreePath ?? activeProjectCwd ?? undefined;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- moves or closes this thread's file tabs for Files panel renames and deletions made in other threads on its workspace
+  useEffect(() => {
+    if (!activeThreadRef || !activeWorkspaceRoot) return;
+    return watchFileEntryMoves(activeThreadRef, activeThreadRef.environmentId, activeWorkspaceRoot);
+  }, [activeThreadRef, activeWorkspaceRoot]);
   const activeTerminalLaunchContext =
     terminalUiLaunchContext?.threadId === activeThreadId ? terminalUiLaunchContext : null;
   const liveIsGitRepo = gitStatusQuery.data?.isRepo;
@@ -2809,6 +2817,7 @@ export default function ChatView(props: ChatViewProps) {
         {
           mismatchKey: activeBranchMismatchKey,
           mismatch: localCheckoutBranchMismatch,
+          vcsPlugin,
           restoreDisabled: !canWriteSourceControl || isRestoringThreadBranch,
           restoring: isRestoringThreadBranch,
           onRestore: handleRestoreThreadBranchStable,

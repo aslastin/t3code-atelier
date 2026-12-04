@@ -47,6 +47,9 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
+import { HostPluginDrivers } from "../plugins/HostPluginDrivers.ts";
+import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
+import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
 import {
   fromRunner,
   decodeJsonReply,
@@ -654,10 +657,47 @@ function makeManager(input?: {
     ProjectionStore.ProjectionStoreV2Error | ProjectStore.ProjectStoreV2Error,
     ProjectionStore.ProjectionStoreV2 | ProjectStore.ProjectStoreV2
   >;
+  /** Makes the repository's host a host plugin whose manifest carries this writing guidance. */
+  hostAuthoringHint?: string;
 }) {
   const { service: fakeProvider, calls: providerCalls } = createFakeSourceControlProvider(
     input?.providerScenario,
   );
+  const layerHostPlugins =
+    input?.hostAuthoringHint === undefined
+      ? Layer.empty
+      : Layer.merge(
+          // A Git repository: its change requests are not read through a VCS plugin.
+          Layer.mock(PluginChangeRequests)({
+            readsByNumber: () => false,
+            handles: () => Effect.succeed(false),
+            hostCreates: () => true,
+          }),
+          Layer.succeed(HostPluginDrivers, {
+            entries: () => [
+              {
+                kind: fakeProvider.kind,
+                data: {
+                  id: fakeProvider.kind,
+                  label: "Host",
+                  vcs: ["git"],
+                  remoteMatch: ".*",
+                  webUrl: "https://host.example",
+                  changeRequestUrl: "{webUrl}/{number}",
+                  iconSvg: null,
+                  changeRequestIconSvg: null,
+                },
+                authoringHint: input.hostAuthoringHint ?? null,
+                commands: [],
+                instance: null,
+                account: null,
+              },
+            ],
+            ready: Effect.void,
+            changes: Stream.empty,
+            subscribeChanges: Effect.succeed(Stream.empty),
+          }),
+        );
   const textGeneration = createTextGeneration(input?.textGeneration);
   const layerServerConfig = ServerConfig.layerTest(process.cwd(), {
     prefix: "t3-git-manager-test-",
@@ -746,6 +786,7 @@ function makeManager(input?: {
 
   const layerManager = Layer.mergeAll(
     Layer.succeed(TextGeneration.TextGeneration, textGeneration),
+    layerHostPlugins,
     Layer.mock(PullRequestService.PullRequestService)(input?.pullRequests ?? {}),
     Layer.mock(ProviderRegistry.ProviderRegistry)({
       getProviders: Effect.succeed([]),
@@ -1137,6 +1178,16 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         providerScenario: {
           prListSequence: [
             ...drafts.map((isDraft) => [{ ...pullRequest, isDraft }]),
+            // A host plugin's lookup also says whether it would merge now, and why not.
+            [
+              {
+                ...pullRequest,
+                isDraft: true,
+                mergeable: false,
+                mergeBlockedReason: "Needs a ship",
+              },
+            ],
+            [{ ...pullRequest, isDraft: true, mergeable: true }],
             [
               {
                 ...pullRequest,
@@ -1156,6 +1207,12 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         );
         expect(pr?.isDraft === true).toBe(isDraft);
       }
+      for (let read = 0; read < 2; read++) {
+        yield* manager.branchPullRequest(
+          { cwd: repoDir, branch: "feature/draft-status" },
+          { refresh: true },
+        );
+      }
       // A different PR ends collection without waiting on a background stream consumer.
       yield* manager.branchPullRequest(
         { cwd: repoDir, branch: "feature/draft-status" },
@@ -1164,12 +1221,110 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       const events = yield* Stream.runCollect(
         changes.pipe(Stream.takeUntil((event) => event.number === 2, { excludeLast: true })),
       );
-      expect(events).toEqual([
-        { host: "github.com", repository: "pingdotgg/codething-mvp", number: 1 },
-        { host: "github.com", repository: "pingdotgg/codething-mvp", number: 1 },
-        { host: "github.com", repository: "pingdotgg/codething-mvp", number: 1 },
-      ]);
+      expect(events).toEqual(
+        Array.from({ length: 5 }, () => ({
+          host: "github.com",
+          repository: "pingdotgg/codething-mvp",
+          number: 1,
+        })),
+      );
     }),
+  );
+
+  // A worktree folder can outlive its .git, or be gone.
+  it.effect.each([{ folder: "without .git" }, { folder: "gone" }])(
+    "a thread's branch PR is read in the project folder once its worktree is $folder",
+    ({ folder }) =>
+      Effect.gen(function* () {
+        const repoDir = yield* makeTempDir("t3code-git-manager-");
+        yield* initRepo(repoDir);
+        yield* runGit(repoDir, ["checkout", "-b", "feature/emptied"]);
+        const remoteDir = yield* createBareRemote();
+        yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
+        yield* runGit(repoDir, ["push", "-u", "origin", "feature/emptied"]);
+        const parent = yield* makeTempDir("t3code-git-manager-emptied-");
+        const emptied = folder === "gone" ? NodePath.join(parent, "worktree") : parent;
+        const projectId = ProjectId.make("project:emptied-worktree");
+        const threadId = ThreadId.make("thread:emptied-worktree");
+        const providerInstanceId = ProviderInstanceId.make("codex");
+        const createdAt = DateTime.makeUnsafe("2026-09-27T00:00:00.000Z");
+        const { manager } = yield* makeManager({
+          providerScenario: {
+            prListSequence: [
+              [
+                {
+                  number: 16,
+                  title: "Emptied worktree",
+                  url: "https://github.com/pingdotgg/codething-mvp/pull/16",
+                  baseRefName: "main",
+                  headRefName: "feature/emptied",
+                },
+              ],
+            ],
+          },
+          seed: Effect.gen(function* () {
+            yield* (yield* ProjectStore.ProjectStoreV2).apply({
+              sequence: 1,
+              eventId: EventId.make("event:emptied-worktree:project"),
+              aggregateKind: "project",
+              aggregateId: projectId,
+              occurredAt: DateTime.formatIso(createdAt),
+              commandId: null,
+              causationEventId: null,
+              correlationId: null,
+              metadata: {},
+              type: "project.created",
+              payload: {
+                projectId,
+                title: "Emptied worktree",
+                workspaceRoot: repoDir,
+                defaultModelSelection: null,
+                scripts: [],
+                createdAt: DateTime.formatIso(createdAt),
+                updatedAt: DateTime.formatIso(createdAt),
+              },
+            });
+            yield* (yield* ProjectionStore.ProjectionStoreV2).apply({
+              id: EventId.make("event:emptied-worktree:thread"),
+              type: "thread.created",
+              threadId,
+              providerInstanceId,
+              occurredAt: createdAt,
+              payload: {
+                createdBy: "user",
+                creationSource: "web",
+                id: threadId,
+                projectId,
+                title: "Emptied worktree",
+                providerInstanceId,
+                modelSelection: { instanceId: providerInstanceId, model: "gpt-5" },
+                runtimeMode: "full-access",
+                interactionMode: "default",
+                branch: "feature/emptied",
+                worktreePath: emptied,
+                activeProviderThreadId: null,
+                lineage: {
+                  parentThreadId: null,
+                  relationshipToParent: null,
+                  rootThreadId: threadId,
+                },
+                forkedFrom: null,
+                createdAt,
+                updatedAt: createdAt,
+                archivedAt: null,
+                settledOverride: null,
+                settledAt: null,
+                lastVisitedAt: null,
+                deletedAt: null,
+              },
+            });
+          }),
+        });
+
+        const pr = yield* manager.threadBranchPullRequest(threadId, { refresh: true });
+
+        expect(pr?.number).toBe(16);
+      }),
   );
 
   it.effect("a settled branch PR is rechecked only when the branch moves or every 15 minutes", () =>
@@ -4963,6 +5118,23 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       expect(actions).toMatchObject([
         { repository: "pingdotgg/codething-mvp", number: 7, action: "draft" },
       ]);
+      // A host plugin's open PR is returned as it is: the plugin drafts only when it opens one.
+      const pluginRetry = yield* makeManager({
+        hostAuthoringHint: "",
+        providerScenario: { prListSequence: [[open]] },
+        pullRequests: {
+          summary: () => Effect.die("A host plugin's PR is not read to draft it."),
+        },
+      });
+      expect(
+        yield* pluginRetry.manager.createPullRequest({
+          cwd: repoDir,
+          projectId: ProjectId.make("project-1"),
+          title: "Feature",
+          body: "Body",
+          draft: true,
+        }),
+      ).toMatchObject({ status: "opened_existing", number: 7 });
 
       // A draft of a PR the host does not list yet fails, so a retry drafts it.
       const unlisted = yield* makeManager({
@@ -5121,6 +5293,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       const generatedInputs: TextGeneration.PrContentGenerationInput[] = [];
       const { manager, providerCalls } = yield* makeManager({
         providerScenario: { prListSequence: [[], []] },
+        hostAuthoringHint: "Write notes as {% note %}.",
         textGeneration: {
           generatePrContent: (input) => {
             generatedInputs.push(input);
@@ -5133,6 +5306,12 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       expect(result.pr.status).toBe("created");
       expect(generatedInputs).toHaveLength(1);
       const generated = generatedInputs[0]!;
+      // A host plugin's writing guidance goes with the repository's template.
+      expect.soft(generated.changeRequestAuthoringHint).toBe("Write notes as {% note %}.");
+      // An agent reads the same guidance before writing a body itself.
+      expect
+        .soft(yield* manager.pullRequestAuthoringHint({ cwd: worktreePath }))
+        .toEqual({ host: "Host", hint: "Write notes as {% note %}." });
       expect.soft(generated.commitSummary).toContain("Feature commit");
       expect.soft(generated.commitSummary).not.toContain("Upstream release commit");
       expect.soft(generated.commitSummary).not.toContain("Fork release commit");
@@ -5149,6 +5328,110 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         ),
       ).toBe(true);
     }),
+  );
+
+  it.effect(
+    "tells a host plugin's repository from another by the plugin's reading of the remotes",
+    () =>
+      Effect.gen(function* () {
+        // The host's definition as its plugin supplies it, for as long as the test runs.
+        yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            sourceControlDefinitions.setHostPlugins("git-manager-test", [
+              {
+                id: SourceControlProviderKind.make("perch"),
+                label: "Perch",
+                vcs: ["git"],
+                remoteMatch:
+                  "^(?:https://host\\.example/scm/|git@host\\.example:)(?<repository>.+?)(?:\\.git)?$",
+                webUrl: "https://host.example",
+                changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+                iconSvg: null,
+                changeRequestIconSvg: null,
+              },
+            ]),
+          ),
+          () => Effect.sync(() => sourceControlDefinitions.setHostPlugins("git-manager-test", [])),
+        );
+        const repoDir = yield* makeTempDir("t3code-git-manager-");
+        yield* initRepo(repoDir);
+        const originDir = yield* createBareRemote();
+        const mirrorDir = yield* createBareRemote();
+        yield* runGit(repoDir, ["remote", "add", "origin", originDir]);
+        yield* runGit(repoDir, ["push", "-u", "origin", "main"]);
+        yield* runGit(repoDir, ["remote", "add", "mirror", mirrorDir]);
+        // The repository itself over SSH: another spelling, the same repository.
+        yield* runGit(repoDir, ["remote", "add", "publish", originDir]);
+        for (const [branch, remote] of [
+          ["spelled", "publish"],
+          ["tracked", "origin"],
+          ["feature", "mirror"],
+        ] as const) {
+          yield* runGit(repoDir, ["checkout", "-b", branch, "main"]);
+          yield* runGit(repoDir, ["push", "-u", remote, branch]);
+        }
+        // Tracks the repository's branch, yet pushes go to the mirror.
+        yield* runGit(repoDir, ["config", "branch.tracked.pushRemote", "mirror"]);
+        // Tracks the base and is published under its own name, over the SSH spelling.
+        yield* runGit(repoDir, ["checkout", "-b", "based", "main"]);
+        yield* runGit(repoDir, ["push", "publish", "based"]);
+        yield* runGit(repoDir, ["branch", "--set-upstream-to=origin/main", "based"]);
+        yield* runGit(repoDir, ["config", "branch.based.pushRemote", "publish"]);
+        // No upstream, on both remotes, and pushes go to the mirror.
+        yield* runGit(repoDir, ["checkout", "-b", "loose", "main"]);
+        yield* runGit(repoDir, ["push", "origin", "loose"]);
+        yield* runGit(repoDir, ["push", "mirror", "loose"]);
+        yield* runGit(repoDir, ["config", "branch.loose.pushRemote", "mirror"]);
+        // Never pushed: it tracks the base, and its push remote is not there.
+        yield* runGit(repoDir, ["checkout", "-b", "stale", "main"]);
+        yield* runGit(repoDir, ["branch", "--set-upstream-to=origin/main", "stale"]);
+        yield* runGit(repoDir, ["config", "branch.stale.pushRemote", "gone"]);
+        yield* runGit(repoDir, ["checkout", "feature"]);
+        for (const [remote, visible, local] of [
+          ["origin", "https://host.example/scm/team/app.git", originDir],
+          ["publish", "git@host.example:team/app.git", originDir],
+          // The same path on another host: a host plugin's commands take the branch name alone,
+          // so the change request of the host's own branch would answer for this one.
+          ["mirror", "https://other.example/scm/team/app.git", mirrorDir],
+        ] as const)
+          yield* configureVisibleRemoteUrlWithLocalRewrite(repoDir, remote, visible, local);
+        const own = (number: number, headRefName: string): FakeChangeRequest => ({
+          number,
+          title: `The host's own ${headRefName}`,
+          url: `https://host.example/team/app/review/${number}`,
+          baseRefName: "main",
+          headRefName,
+          state: "open",
+        });
+        const { manager, providerCalls } = yield* makeManager({
+          hostAuthoringHint: "",
+          providerScenario: {
+            kind: "perch",
+            prListByHeadSelector: {
+              stale: [own(93, "stale")],
+              loose: [own(94, "loose")],
+              main: [own(95, "main")],
+              based: [own(96, "based")],
+              spelled: [own(97, "spelled")],
+              tracked: [own(98, "tracked")],
+              feature: [own(99, "feature")],
+            },
+          },
+        });
+        const find = (branch: string) => manager.branchPullRequest({ cwd: repoDir, branch });
+        expect(yield* find("spelled")).toMatchObject({ number: 97 });
+        expect(yield* find("based")).toMatchObject({ number: 96 });
+        expect(yield* find("loose")).toBeNull();
+        expect(yield* find("stale")).toBeNull();
+        expect(yield* find("tracked")).toBeNull();
+        expect(yield* find("feature")).toBeNull();
+        const refused = yield* runStackedAction(manager, {
+          cwd: repoDir,
+          action: "create_pr",
+        }).pipe(Effect.flip);
+        expect(refused.message).toContain("pushed to another repository");
+        expect(created(providerCalls)).toEqual([]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect(
@@ -6257,6 +6540,161 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
           (yield* runGit(repoDir, ["rev-parse", "--abbrev-ref", "@{upstream}"])).stdout.trim(),
         ).toBe("origin/feature/pr-local-no-head-repo");
       }),
+  );
+
+  it.effect("checks a host plugin's pull request out from its branch, here and in a worktree", () =>
+    Effect.gen(function* () {
+      yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          sourceControlDefinitions.setHostPlugins("git-manager-checkout-test", [
+            {
+              id: SourceControlProviderKind.make("perch"),
+              label: "Perch",
+              vcs: ["git"],
+              remoteMatch: "^https://host\\.example/scm/(?<repository>.+?)(?:\\.git)?$",
+              webUrl: "https://host.example",
+              changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+              iconSvg: null,
+              changeRequestIconSvg: null,
+            },
+          ]),
+        ),
+        () =>
+          Effect.sync(() =>
+            sourceControlDefinitions.setHostPlugins("git-manager-checkout-test", []),
+          ),
+      );
+      const repoDir = yield* makeTempDir("t3code-git-manager-");
+      yield* initRepo(repoDir);
+      const remoteDir = yield* createBareRemote();
+      yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
+      yield* runGit(repoDir, ["push", "-u", "origin", "main"]);
+      const heads: Record<string, string> = {};
+      for (const branch of ["feature/in-worktree", "feature/here"]) {
+        yield* runGit(repoDir, ["checkout", "-b", branch, "main"]);
+        NodeFS.writeFileSync(NodePath.join(repoDir, "head.txt"), `${branch}\n`);
+        yield* runGit(repoDir, ["add", "head.txt"]);
+        yield* runGit(repoDir, ["commit", "-m", `Work on ${branch}`]);
+        yield* runGit(repoDir, ["push", "origin", branch]);
+        heads[branch] = (yield* runGit(repoDir, ["rev-parse", "HEAD"])).stdout.trim();
+        yield* runGit(repoDir, ["checkout", "main"]);
+        yield* runGit(repoDir, ["branch", "-D", branch]);
+      }
+      yield* configureVisibleRemoteUrlWithLocalRewrite(
+        repoDir,
+        "origin",
+        "https://host.example/scm/team/app.git",
+        remoteDir,
+      );
+      // The plugin prints the branch and no repository, and publishes no ref for the head.
+      const pluginManager = (
+        headRefName: string,
+        state: "open" | "merged" = "open",
+        headSha?: string,
+      ) =>
+        makeManager({
+          providerScenario: {
+            kind: "perch",
+            pullRequest: {
+              number: 7,
+              title: "Plugin PR",
+              url: "https://host.example/team/app/review/7",
+              baseRefName: "main",
+              headRefName,
+              state,
+              isCrossRepository: false,
+              ...(headSha === undefined ? {} : { headSha }),
+            },
+          },
+        });
+
+      const inWorktree = yield* pluginManager("feature/in-worktree");
+      const created = yield* preparePullRequestThread(inWorktree.manager, {
+        cwd: repoDir,
+        reference: "7",
+        mode: "worktree",
+      });
+      expect(created).toMatchObject({ branch: "feature/in-worktree", isOnPullRequestHead: true });
+      const worktreeDir = created.worktreePath as string;
+      expect((yield* runGit(worktreeDir, ["rev-parse", "HEAD"])).stdout.trim()).toBe(
+        heads["feature/in-worktree"],
+      );
+      expect(
+        (yield* runGit(worktreeDir, ["rev-parse", "--abbrev-ref", "@{upstream}"])).stdout.trim(),
+      ).toBe("origin/feature/in-worktree");
+      // Again, the branch is fetched: a remote-tracking branch kept from before is not its head.
+      yield* runGit(repoDir, ["push", "origin", "--delete", "feature/in-worktree"]);
+      yield* runGit(repoDir, [
+        "update-ref",
+        "refs/remotes/origin/feature/in-worktree",
+        heads["feature/in-worktree"] as string,
+      ]);
+      const reused = yield* preparePullRequestThread(inWorktree.manager, {
+        cwd: repoDir,
+        reference: "7",
+        mode: "worktree",
+      });
+      expect(reused).toMatchObject({ worktreePath: worktreeDir, isOnPullRequestHead: false });
+      // Nor is it when the host reports another head commit and the branch cannot be fetched.
+      const movedOn = yield* pluginManager("feature/in-worktree", "open", heads["feature/here"]);
+      const behind = yield* preparePullRequestThread(movedOn.manager, {
+        cwd: repoDir,
+        reference: "7",
+        mode: "worktree",
+      });
+      expect(behind).toMatchObject({ worktreePath: worktreeDir, isOnPullRequestHead: false });
+
+      // Here, as `gh pr checkout` does for GitHub: tracked changes refuse it.
+      const here = yield* pluginManager("feature/here");
+      NodeFS.writeFileSync(NodePath.join(repoDir, "README.md"), "edited\n");
+      const refused = yield* preparePullRequestThread(here.manager, {
+        cwd: repoDir,
+        reference: "7",
+        mode: "local",
+      }).pipe(Effect.flip);
+      expect(refused.message).toContain("uncommitted changes");
+      yield* runGit(repoDir, ["checkout", "--", "README.md"]);
+      const local = yield* preparePullRequestThread(here.manager, {
+        cwd: repoDir,
+        reference: "7",
+        mode: "local",
+      });
+      expect(local).toMatchObject({
+        branch: "feature/here",
+        worktreePath: null,
+        isOnPullRequestHead: true,
+      });
+      expect((yield* runGit(repoDir, ["rev-parse", "HEAD"])).stdout.trim()).toBe(
+        heads["feature/here"],
+      );
+      expect(
+        (yield* runGit(repoDir, ["rev-parse", "--abbrev-ref", "@{upstream}"])).stdout.trim(),
+      ).toBe("origin/feature/here");
+      // A host plugin has no checkout of its own: the branch is checked out instead.
+      expect(
+        [...inWorktree.providerCalls, ...here.providerCalls].some(
+          (call) => call.operation === "checkoutChangeRequest",
+        ),
+      ).toBe(false);
+
+      // A kept branch tracking another one is not taken for the head when its own is not fetched.
+      yield* runGit(repoDir, ["branch", "--track", "feature/gone", "origin/main"]);
+      const gone = yield* preparePullRequestThread((yield* pluginManager("feature/gone")).manager, {
+        cwd: repoDir,
+        reference: "7",
+        mode: "worktree",
+      });
+      expect(gone).toMatchObject({ branch: "feature/gone", isOnPullRequestHead: false });
+
+      // A merged one's branch may be gone or moved on.
+      const merged = yield* pluginManager("feature/here", "merged");
+      const closed = yield* preparePullRequestThread(merged.manager, {
+        cwd: repoDir,
+        reference: "7",
+        mode: "worktree",
+      }).pipe(Effect.flip);
+      expect(closed.message).toContain("only an open one");
+    }).pipe(Effect.scoped),
   );
 
   it.effect("prepares a worktree from the head branch when the host has no pull ref", () =>

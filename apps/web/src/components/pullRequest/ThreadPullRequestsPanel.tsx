@@ -1,6 +1,7 @@
 import type { ProjectId, ScopedThreadRef, ThreadPullRequestLink } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
 import {
-  sourceControlClients,
+  sourceControlClientsAtom,
   UNKNOWN_SOURCE_CONTROL_CLIENT,
 } from "@t3tools/client-runtime/source-control-clients";
 import {
@@ -9,7 +10,11 @@ import {
   resolveThreadPullRequestChains,
   visibleThreadPullRequests,
 } from "@t3tools/client-runtime/thread-pull-requests";
-import { canStartThreadPullRequestWatch } from "@t3tools/client-runtime/thread-pull-request-compatibility";
+import { usePluginWatchTooltip } from "./usePluginWatchTooltip";
+import {
+  canStartThreadPullRequestWatch,
+  hostOffersThreadPullRequestWatch,
+} from "@t3tools/client-runtime/thread-pull-request-compatibility";
 import {
   ArrowUpRightIcon,
   EyeIcon,
@@ -60,6 +65,7 @@ import {
   pullRequestChecksStatePresentation,
 } from "./pullRequestPresentation";
 import { PullRequestGlyph } from "./pullRequestIcons";
+import { HostPluginChangeRequestMark, useChangeRequestMarkHost } from "../HostPluginIcon";
 import { pullRequestQuickActions } from "./pullRequestList.logic";
 import { PullRequestSpeedActions, PullRequestSpeedModeContext } from "./PullRequestSpeedActions";
 
@@ -125,8 +131,11 @@ function LinkRowImpl({
   const snapshot = link.snapshot;
   const open = snapshot === null || snapshot.state === "open";
   const watching = link.watch !== undefined;
-  const linkHost =
-    sourceControlClients.findByChangeRequestUrl(link.url) ?? UNKNOWN_SOURCE_CONTROL_CLIENT;
+  // Atelier fork: a host plugin's name and icon arrive with its environment's config.
+  const clients = useAtomValue(sourceControlClientsAtom);
+  const linkHost = clients.findByChangeRequestUrl(link.url) ?? UNKNOWN_SOURCE_CONTROL_CLIENT;
+  const markHost = useChangeRequestMarkHost(link.url);
+  const pluginWatchTooltip = usePluginWatchTooltip(linkHost, false);
   const linkHostActions = linkHost.changeRequestActions;
   const actionEntry =
     projectId !== null && snapshot !== null && snapshot.state !== "merged"
@@ -138,6 +147,10 @@ function LinkRowImpl({
           number: link.number,
           state: snapshot.state,
           isDraft: snapshot.isDraft,
+          // Atelier fork: a host plugin's merge waits for the host to say it would merge now.
+          ...(linkHost.changeRequestsOpenInBrowser === true
+            ? { mergeable: snapshot.mergeability === "mergeable" }
+            : {}),
           ...(link.stack === null ? {} : { stack: link.stack }),
         }
       : null;
@@ -220,10 +233,12 @@ function LinkRowImpl({
                       <EyeIcon role="img" aria-label={gt("Watching")} className="size-3.5" />
                     </TooltipTrigger>
                     <TooltipPopup>
-                      <T>
-                        Watching: the agent wakes when checks finish, someone comments, or the
-                        branch conflicts
-                      </T>
+                      {pluginWatchTooltip ?? (
+                        <T>
+                          Watching: the agent wakes when checks finish, someone comments, or the
+                          branch conflicts
+                        </T>
+                      )}
                     </TooltipPopup>
                   </Tooltip>
                 ) : null}
@@ -271,7 +286,7 @@ function LinkRowImpl({
                   <TooltipPopup>
                     {stack.kind === "native"
                       ? gt("{host} stack of {size}: merging a layer lands the ones below it.", {
-                          host: sourceControlClients.hostLabelForChangeRequestUrl(link.url),
+                          host: clients.hostLabelForChangeRequestUrl(link.url),
                           size: stack.size,
                         })
                       : gt(
@@ -291,6 +306,7 @@ function LinkRowImpl({
                   labelClassName="max-w-28"
                 />
               ) : null}
+              {markHost ? <HostPluginChangeRequestMark host={markHost} /> : null}
               {snapshot !== null ? (
                 <>
                   <Tooltip>
@@ -372,7 +388,9 @@ function LinkRowImpl({
               <ArrowUpRightIcon className="size-3.5" />
               <T context="verb, open a link">Open</T>
             </MenuItem>
-            {onSetWatching !== null && open && (watching || canStartWatch) ? (
+            {onSetWatching !== null &&
+            open &&
+            (watching || (canStartWatch && hostOffersThreadPullRequestWatch(linkHost))) ? (
               <MenuItem onClick={() => onSetWatching(link, !watching)}>
                 {watching ? <EyeOffIcon className="size-3.5" /> : <EyeIcon className="size-3.5" />}
                 {watching ? gt("Stop watching") : gt("Watch for changes")}

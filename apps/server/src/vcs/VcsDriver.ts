@@ -5,6 +5,12 @@ import type {
   GitCommandError,
   GitRunStackedActionInput,
   GitRunStackedActionResult,
+  ReviewBranchCommitsInput,
+  ReviewBranchCommitsResult,
+  ReviewDiffFileContentsInput,
+  ReviewDiffFileContentsResult,
+  ReviewDiffPreviewInput,
+  ReviewDiffPreviewResult,
   VcsCreateRefInput,
   VcsCreateRefResult,
   VcsCreateWorktreeInput,
@@ -102,7 +108,10 @@ export interface VcsCheckpointOps {
   readonly restoreCheckpoint: (
     input: VcsRestoreCheckpointInput,
   ) => Effect.Effect<boolean, VcsError>;
-  /** Atelier fork: whether a restore would succeed now; `hasCheckpointRef` when absent. */
+  /**
+   * Atelier fork: whether a restore would succeed now; `hasCheckpointRef` when absent. A refusal
+   * with a reason for the user fails with `VcsUnsupportedOperationError`.
+   */
   readonly verifyRestorable?: (
     input: Omit<VcsRestoreCheckpointInput, "fallbackToHead">,
   ) => Effect.Effect<boolean, VcsError>;
@@ -117,11 +126,28 @@ export interface VcsCheckpointOps {
 
 type WorkflowOperation<Input, Output> = (input: Input) => Effect.Effect<Output, GitCommandError>;
 
+/** What cleanup found in a checkout, for a driver to find again right before it removes it. */
+export interface UnchangedCheckout {
+  /** The branch it is on. */
+  readonly refName: string | null;
+  /** Every file its status listed: one listed since, such as a repository moved in, stays. */
+  readonly files?: ReadonlyArray<string>;
+}
+
+/**
+ * Atelier fork: with `onlyIfUnchanged`, a VCS plugin's driver looks at the checkout once more
+ * right before it removes it, and refuses when it is on another branch, has a commit that is not
+ * pushed, or has a changed file that is not untracked. `force` then lets only untracked files go.
+ */
+export type RemoveWorktreeRequest = VcsRemoveWorktreeInput & {
+  readonly onlyIfUnchanged?: UnchangedCheckout;
+};
+
 export interface VcsWorkflowOps {
   readonly status?: WorkflowOperation<VcsStatusInput, VcsStatusResult>;
   readonly listRefs?: WorkflowOperation<VcsListRefsInput, VcsListRefsResult>;
   readonly createWorktree?: WorkflowOperation<VcsCreateWorktreeInput, VcsCreateWorktreeResult>;
-  readonly removeWorktree?: WorkflowOperation<VcsRemoveWorktreeInput, void>;
+  readonly removeWorktree?: WorkflowOperation<RemoveWorktreeRequest, void>;
   readonly listWorktrees?: WorkflowOperation<VcsStatusInput, ReadonlyArray<string>>;
   /** Uncommitted changes as a Git-format patch, to write a commit message from. */
   readonly workingDiff?: WorkflowOperation<
@@ -136,6 +162,14 @@ export interface VcsWorkflowOps {
   /** Starts a branch from the checkout and switches to it, keeping uncommitted changes. */
   readonly createBranch?: WorkflowOperation<
     { readonly cwd: string; readonly refName: string },
+    void
+  >;
+  /**
+   * Atelier fork: switches the checkout to branch `refName`, starting it from `baseRef` first when
+   * there is none.
+   */
+  readonly checkoutBranch?: WorkflowOperation<
+    { readonly cwd: string; readonly refName: string; readonly baseRef: string },
     void
   >;
   /**
@@ -159,6 +193,30 @@ export interface VcsWorkflowOps {
     { readonly cwd: string; readonly refName: string },
     { readonly baseRef: string }
   >;
+  /** Atelier fork: brings the branches the VCS picks up to date from the remote, in the background. */
+  readonly fetchRemote?: WorkflowOperation<{ readonly cwd: string }, void>;
+  /**
+   * Atelier fork: brings remote branches whose names start with `refPrefix` into the ref list.
+   * Returns the remote branches that were not listed before, when the driver can forget them,
+   * and the command's failure, which can come after it brought some.
+   */
+  readonly fetchRefs?: WorkflowOperation<
+    { readonly cwd: string; readonly refPrefix: string },
+    { readonly brought: ReadonlyArray<string>; readonly failure?: GitCommandError }
+  >;
+  /** Atelier fork: forgets fetched remote branches without touching the server or the checkout. */
+  readonly forgetRefs?: WorkflowOperation<
+    { readonly cwd: string; readonly refNames: ReadonlyArray<string> },
+    void
+  >;
+  /**
+   * Atelier fork: renames a file or folder in the checkout. Paths are absolute, and the new one
+   * is in the same folder.
+   */
+  readonly renamePath?: WorkflowOperation<
+    { readonly cwd: string; readonly oldPath: string; readonly newPath: string },
+    void
+  >;
   /** Forgets worktrees whose folder is gone, before one is created at the same path again. */
   readonly pruneWorktrees?: WorkflowOperation<{ readonly cwd: string }, void>;
   readonly commit?: WorkflowOperation<
@@ -171,10 +229,36 @@ export interface VcsWorkflowOps {
   readonly switchRef?: WorkflowOperation<VcsSwitchRefInput, VcsSwitchRefResult>;
 }
 
+/**
+ * Atelier fork: what a VCS plugin's working copy changed, for search in a repository whose tree
+ * is never walked. Paths are relative to `root`; deleted ones may still be listed.
+ */
+export interface VcsLocalChanges {
+  readonly root: string;
+  readonly paths: ReadonlyArray<string>;
+  /** Whether the paths include what the branch's commits changed, not only uncommitted edits. */
+  readonly includesCommits: boolean;
+}
+
+/** Atelier fork: the diff panel's working-tree, branch and commit views, for a VCS plugin. */
+export interface VcsReviewOps {
+  readonly getBranchCommits: (
+    input: ReviewBranchCommitsInput,
+  ) => Effect.Effect<ReviewBranchCommitsResult, GitCommandError>;
+  readonly getDiffPreview: (
+    input: ReviewDiffPreviewInput,
+  ) => Effect.Effect<ReviewDiffPreviewResult, GitCommandError>;
+  /** The whole file before and after, so the panel can show the unchanged lines too. */
+  readonly getDiffFileContents: (
+    input: ReviewDiffFileContentsInput,
+  ) => Effect.Effect<ReviewDiffFileContentsResult, GitCommandError>;
+}
+
 export class VcsDriver extends Context.Service<
   VcsDriver,
   {
     readonly workflow?: VcsWorkflowOps;
+    readonly review?: VcsReviewOps;
     readonly capabilities?: VcsDriverCapabilities;
     readonly execute: (
       input: Omit<VcsProcess.VcsProcessInput, "command">,
@@ -193,5 +277,7 @@ export class VcsDriver extends Context.Service<
       relativePaths: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyArray<string>, VcsError>;
     readonly initRepository: (input: VcsInitInput) => Effect.Effect<void, VcsError>;
+    /** Atelier fork: a VCS plugin's changed files, for search; drivers whose tree is walked leave it out. */
+    readonly listLocalChanges?: (cwd: string) => Effect.Effect<VcsLocalChanges, GitCommandError>;
   }
 >()("t3/vcs/VcsDriver") {}

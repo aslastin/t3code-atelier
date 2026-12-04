@@ -3,6 +3,7 @@ import { EyeIcon, LayersIcon, PenLineIcon, UsersIcon, type LucideIcon } from "lu
 import { useMessages } from "gt-react";
 import { useDeferredValue, type RefCallback } from "react";
 
+import { listedChangeRequestOpensInBrowser } from "@t3tools/client-runtime/change-request-links";
 import { cn } from "~/lib/utils";
 import { Separator } from "../ui/separator";
 import {
@@ -11,7 +12,7 @@ import {
   type EnvironmentPullRequestEntry,
   type PullRequestGroup,
 } from "./pullRequestList.logic";
-import { PullRequestRow, type PullRequestRowTarget } from "./PullRequestRow";
+import { PluginPullRequestRow, PullRequestRow, type PullRequestRowTarget } from "./PullRequestRow";
 import {
   PullRequestSpeedModeProvider,
   type PullRequestSpeedActionResult,
@@ -109,8 +110,11 @@ export function PullRequestListGroups({
             {group.entries.map((entry) => {
               const entryKey = pullRequestEntryKey(entry);
               const environmentLabel = environmentLabels?.get(entry.environmentId);
+              const Row = listedChangeRequestOpensInBrowser(entry)
+                ? PluginPullRequestRow
+                : PullRequestRow;
               return (
-                <PullRequestRow
+                <Row
                   key={entryKey}
                   statsKey={entryKey}
                   statsRef={statsRef}

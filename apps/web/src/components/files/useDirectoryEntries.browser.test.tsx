@@ -300,3 +300,66 @@ it("reloads a removed folder when it reappears under the same name", async () =>
   expect(state.view.entries).toEqual([folder, { path: "src/new.ts", kind: "file" }]);
   expect(state.view.isPending).toBe(false);
 });
+
+it("does not read a renamed folder under its new name until the rename lands", async () => {
+  const state = setup();
+  // The hook probe does not navigate.
+  await using _screen = await render(<state.Probe />, { router: false });
+  await state.settle(0, [{ path: "docs", kind: "directory" }]);
+  await act(async () => {
+    void state.view.load("docs");
+  });
+  await state.settle(1, [
+    { path: "docs/guide.md", kind: "file" },
+    { path: "docs/drafts", kind: "directory" },
+  ]);
+  // Expanded, its first listing still on the way.
+  await act(async () => {
+    void state.view.load("docs/drafts");
+  });
+
+  await act(async () => state.view.moveLocally("docs", "manual", true));
+  // The tree expands the moved rows while disk still says `docs`.
+  await act(async () => {
+    void state.view.load("manual");
+    void state.view.load("manual/drafts");
+  });
+  expect(state.calls).toHaveLength(3);
+  await state.settle(2, [{ path: "docs/drafts/old.md", kind: "file" }]);
+  expect(state.view.entries).toEqual([
+    { path: "manual", kind: "directory" },
+    { path: "manual/guide.md", kind: "file" },
+    { path: "manual/drafts", kind: "directory" },
+  ]);
+
+  await act(async () => state.view.refreshWithin("manual"));
+  expect(state.calls.map((call) => call.path)).toEqual([
+    "",
+    "docs",
+    "docs/drafts",
+    "manual",
+    "manual/drafts",
+  ]);
+  await state.settle(4, []);
+  await state.settle(3, [
+    { path: "manual/notes.md", kind: "file" },
+    { path: "manual/assets", kind: "directory" },
+  ]);
+  expect(state.view.entries).toEqual([
+    { path: "manual", kind: "directory" },
+    { path: "manual/notes.md", kind: "file" },
+    { path: "manual/assets", kind: "directory" },
+  ]);
+  expect(state.view.error).toBeNull();
+
+  // Never listed: expanding it under its new name waits for the rename too.
+  await act(async () => state.view.moveLocally("manual/assets", "manual/media", true));
+  await act(async () => {
+    void state.view.load("manual/media");
+  });
+  expect(state.calls).toHaveLength(5);
+  // Refused: back under the old name, read again from disk.
+  await act(async () => state.view.moveLocally("manual/media", "manual/assets", true));
+  await act(async () => state.view.refreshWithin("manual/assets"));
+  expect(state.calls.at(-1)?.path).toBe("manual/assets");
+});

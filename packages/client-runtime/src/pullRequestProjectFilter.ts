@@ -3,9 +3,24 @@ import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 interface FilterProject {
   readonly id: ProjectId;
   readonly environmentId: EnvironmentId;
-  readonly repositoryIdentity?: { readonly canonicalKey?: string | undefined } | null | undefined;
+  readonly repositoryIdentity?:
+    | { readonly canonicalKey?: string | undefined; readonly rootPath?: string | undefined }
+    | null
+    | undefined;
   readonly title: string;
   readonly workspaceRoot: string;
+}
+
+/** Atelier fork: a project's folder within its checkout, `/`-separated and `""` at the root. */
+export function pullRequestProjectFolder(
+  project: Pick<FilterProject, "repositoryIdentity" | "workspaceRoot">,
+): string {
+  const trim = (value: string) => value.replaceAll("\\", "/").replace(/\/+$/, "");
+  const root = project.repositoryIdentity?.rootPath;
+  if (!root) return "";
+  const base = trim(root);
+  const inner = trim(project.workspaceRoot);
+  return inner.startsWith(`${base}/`) ? inner.slice(base.length + 1) : "";
 }
 
 function distinguishTitles<Project extends FilterProject>(
@@ -27,13 +42,26 @@ export function pullRequestFilterProjects<Project extends FilterProject>(
   projects: ReadonlyArray<Project>,
   environmentLabels: ReadonlyMap<EnvironmentId, string>,
   selectedProject?: Pick<FilterProject, "id" | "environmentId">,
+  /** Atelier fork: whether the host lists this project by its folder. */
+  listsByFolder?: (project: Project) => boolean,
 ) {
+  const repositoryOf = (project: Project) =>
+    project.repositoryIdentity?.canonicalKey?.toLowerCase();
+  // Atelier fork: such a host lists each folder of the repository apart, so each is a choice,
+  // on every server holding it: a server whose rows another one reads never says so itself.
+  const byFolder = new Set(
+    projects.filter((project) => listsByFolder?.(project) === true).map(repositoryOf),
+  );
   const byRepository = new Map<string, Project>();
   for (const project of projects) {
-    const repository = project.repositoryIdentity?.canonicalKey?.toLowerCase();
+    const repository = repositoryOf(project);
     const key = JSON.stringify([
       project.environmentId,
-      repository ? ["repository", repository] : ["project", project.id],
+      repository
+        ? byFolder.has(repository)
+          ? ["repository", repository, pullRequestProjectFolder(project)]
+          : ["repository", repository]
+        : ["project", project.id],
     ]);
     const selected =
       project.id === selectedProject?.id && project.environmentId === selectedProject.environmentId;

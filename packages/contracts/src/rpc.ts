@@ -162,6 +162,8 @@ import {
   GitPreparePullRequestThreadInput,
   GitPreparePullRequestThreadResult,
   VcsPullInput,
+  VcsFetchRefsInput,
+  VcsRefPickedInput,
   GitPullRequestRefInput,
   VcsPullResult,
   VcsRemoveWorktreeInput,
@@ -309,6 +311,11 @@ import {
   ProjectSearchEntriesError,
   ProjectSearchEntriesInput,
   ProjectSearchEntriesResult,
+  ProjectSearchHostInput,
+  ProjectSearchHostResult,
+  ProjectReadHostFileError,
+  ProjectReadHostFileInput,
+  ProjectReadHostFileResult,
   ProjectWriteFileError,
   ProjectWriteFileInput,
   ProjectWriteFileResult,
@@ -454,6 +461,14 @@ import {
   ThreadTopicsSubscribeInput,
 } from "./threadTopics.ts";
 import {
+  ProjectCreateEntryInput,
+  ProjectDeleteEntryInput,
+  ProjectEntryError,
+  ProjectEntryResult,
+  ProjectRenameEntryInput,
+  ProjectRenameEntryResult,
+} from "./projectEntries.ts";
+import {
   PluginError,
   PluginIdInput,
   PluginImportInput,
@@ -492,6 +507,8 @@ export const WS_METHODS = {
   projectsReadFile: "projects.readFile",
   projectsSearchContents: "projects.searchContents",
   projectsSearchEntries: "projects.searchEntries",
+  projectsSearchHost: "projects.searchHost",
+  projectsReadHostFile: "projects.readHostFile",
   projectsWriteFile: "projects.writeFile",
   projectsRemovalPreview: "projects.removalPreview",
   projectsMutate: "projects.mutate",
@@ -541,6 +558,8 @@ export const WS_METHODS = {
   vcsPull: "vcs.pull",
   vcsRefreshStatus: "vcs.refreshStatus",
   vcsListRefs: "vcs.listRefs",
+  vcsFetchRefs: "vcs.fetchRefs",
+  vcsRefPicked: "vcs.refPicked",
   vcsCreateWorktree: "vcs.createWorktree",
   vcsRemoveWorktree: "vcs.removeWorktree",
   vcsCreateRef: "vcs.createRef",
@@ -727,6 +746,11 @@ export const WS_METHODS = {
   pluginsRemove: "plugins.remove",
   pluginsSetEnabled: "plugins.setEnabled",
   pluginsRecheck: "plugins.recheck",
+
+  // Atelier fork: Files panel entry actions.
+  projectsCreateEntry: "projects.createEntry",
+  projectsRenameEntry: "projects.renameEntry",
+  projectsDeleteEntry: "projects.deleteEntry",
 
   subscribeVcsStatus: "subscribeVcsStatus",
   subscribeVcsBranch: "subscribeVcsBranch",
@@ -1682,6 +1706,19 @@ const WsProjectsSearchContentsRpc = Rpc.make(WS_METHODS.projectsSearchContents, 
   error: Schema.Union([ProjectSearchContentsError, EnvironmentAuthorizationError]),
 });
 
+// Atelier fork: published files through a host plugin's index. A failed search is a result.
+const WsProjectsSearchHostRpc = Rpc.make(WS_METHODS.projectsSearchHost, {
+  payload: ProjectSearchHostInput,
+  success: ProjectSearchHostResult,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsProjectsReadHostFileRpc = Rpc.make(WS_METHODS.projectsReadHostFile, {
+  payload: ProjectReadHostFileInput,
+  success: ProjectReadHostFileResult,
+  error: Schema.Union([ProjectReadHostFileError, EnvironmentAuthorizationError]),
+});
+
 const WsProjectsListEntriesRpc = Rpc.make(WS_METHODS.projectsListEntries, {
   payload: ProjectListEntriesInput,
   success: ProjectListEntriesResult,
@@ -1704,6 +1741,24 @@ const WsProjectsWriteFileRpc = Rpc.make(WS_METHODS.projectsWriteFile, {
   payload: ProjectWriteFileInput,
   success: ProjectWriteFileResult,
   error: Schema.Union([ProjectWriteFileError, EnvironmentAuthorizationError]),
+});
+
+const WsProjectsCreateEntryRpc = Rpc.make(WS_METHODS.projectsCreateEntry, {
+  payload: ProjectCreateEntryInput,
+  success: ProjectEntryResult,
+  error: Schema.Union([ProjectEntryError, EnvironmentAuthorizationError]),
+});
+
+const WsProjectsRenameEntryRpc = Rpc.make(WS_METHODS.projectsRenameEntry, {
+  payload: ProjectRenameEntryInput,
+  success: ProjectRenameEntryResult,
+  error: Schema.Union([ProjectEntryError, EnvironmentAuthorizationError]),
+});
+
+const WsProjectsDeleteEntryRpc = Rpc.make(WS_METHODS.projectsDeleteEntry, {
+  payload: ProjectDeleteEntryInput,
+  success: ProjectEntryResult,
+  error: Schema.Union([ProjectEntryError, EnvironmentAuthorizationError]),
 });
 
 const WsProjectsRemovalPreviewRpc = Rpc.make(WS_METHODS.projectsRemovalPreview, {
@@ -1937,6 +1992,16 @@ const WsGitPreparePullRequestThreadRpc = Rpc.make(WS_METHODS.gitPreparePullReque
 const WsVcsListRefsRpc = Rpc.make(WS_METHODS.vcsListRefs, {
   payload: VcsListRefsInput,
   success: VcsListRefsResult,
+  error: Schema.Union([VcsWorkflowCommandError, EnvironmentAuthorizationError]),
+});
+
+const WsVcsFetchRefsRpc = Rpc.make(WS_METHODS.vcsFetchRefs, {
+  payload: VcsFetchRefsInput,
+  error: Schema.Union([VcsWorkflowCommandError, EnvironmentAuthorizationError]),
+});
+
+const WsVcsRefPickedRpc = Rpc.make(WS_METHODS.vcsRefPicked, {
+  payload: VcsRefPickedInput,
   error: Schema.Union([VcsWorkflowCommandError, EnvironmentAuthorizationError]),
 });
 
@@ -2358,6 +2423,8 @@ export const WsSubscribeServerConfigRpc = Rpc.make(WS_METHODS.subscribeServerCon
     providerCatalogDigests: Schema.optional(Schema.Boolean),
     /** Send provider changes as `providerStatusDeltas`; older clients reject the event type. */
     providerStatusDeltas: Schema.optional(Schema.Boolean),
+    /** Atelier fork: send `hostPluginsUpdated`; older clients reject the event type. */
+    hostPlugins: Schema.optional(Schema.Boolean),
   }),
   success: ServerConfigStreamEvent,
   error: Schema.Union([KeybindingsConfigError, ServerSettingsError, EnvironmentAuthorizationError]),
@@ -2613,10 +2680,15 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsReadFileRpc,
   WsProjectsSearchContentsRpc,
   WsProjectsSearchEntriesRpc,
+  WsProjectsSearchHostRpc,
+  WsProjectsReadHostFileRpc,
   WsProjectsEnsureScratchRpc,
   WsProjectsCreateNewRpc,
   WsProjectsCreateFromThreadRpc,
   WsProjectsWriteFileRpc,
+  WsProjectsCreateEntryRpc,
+  WsProjectsRenameEntryRpc,
+  WsProjectsDeleteEntryRpc,
   WsProjectsRemovalPreviewRpc,
   WsProjectsMutateRpc,
   WsShellOpenInEditorRpc,
@@ -2651,6 +2723,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsGitResolvePullRequestRpc,
   WsGitPreparePullRequestThreadRpc,
   WsVcsListRefsRpc,
+  WsVcsFetchRefsRpc,
+  WsVcsRefPickedRpc,
   WsVcsCreateWorktreeRpc,
   WsVcsRemoveWorktreeRpc,
   WsVcsCreateRefRpc,

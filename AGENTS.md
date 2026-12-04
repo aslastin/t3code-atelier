@@ -218,3 +218,5 @@ Architecture and its constraints: `docs/internals/overview.md`. Glossary: `docs/
 ## Fork: T3 Code Atelier
 
 This checkout is the T3 Code Atelier fork ([ATELIER.md](ATELIER.md)). To finish a fork feature, build or install the Atelier app, or sync with upstream, use the `atelier` skill (`.agents/skills/atelier/SKILL.md`).
+
+When you draft an issue for the fork's repository, propose its priority label with the text; [Working on the fork](ATELIER.md#working-on-the-fork) defines the levels.

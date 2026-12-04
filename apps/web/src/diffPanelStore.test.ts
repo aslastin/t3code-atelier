@@ -4,6 +4,7 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import {
+  resolveOfferedDiffSelection,
   resolveToolCallDiffTarget,
   useDiffPanelSessionStore,
   useDiffPanelStore,
@@ -133,5 +134,29 @@ describe("diffPanelStore", () => {
     store.selectTurnRepository(ref, RunId.make("run-2"), "/work/api");
     store.selectTurnRepository(ref, RunId.make("run-2"), null);
     expect(selection()).not.toHaveProperty("repository");
+  });
+
+  it("shows a view the repository's VCS offers in place of one it does not", () => {
+    const turnId = RunId.make("run-1");
+    const all = { branch: true, unstaged: true, commit: true };
+    const commit = { kind: "commit", sha: "abc", baseRef: "trunk" } as const;
+    const resolve = (
+      stored: Parameters<typeof resolveOfferedDiffSelection>[0],
+      offers: Partial<typeof all>,
+      turnDiffsOnly = false,
+    ) =>
+      resolveOfferedDiffSelection(stored, {
+        turnDiffsOnly,
+        latestTurnId: turnId,
+        offers: { branch: false, unstaged: false, commit: false, ...offers },
+      });
+    expect(resolve(commit, all)).toBe(commit);
+    expect(resolve(commit, { branch: true })).toEqual({ kind: "branch", baseRef: "trunk" });
+    expect(resolve({ kind: "branch", baseRef: null }, { unstaged: true })).toEqual({
+      kind: "unstaged",
+    });
+    const latest = { kind: "turn", turnId, filePath: null, revealRequestId: 0 };
+    expect(resolve({ kind: "unstaged" }, { commit: true })).toEqual(latest);
+    expect(resolve({ kind: "branch", baseRef: null }, all, true)).toEqual(latest);
   });
 });

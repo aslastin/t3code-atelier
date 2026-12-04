@@ -1785,6 +1785,9 @@ it.effect(
           ["parentToken", scopeFor("parentToken", false)],
           ["childToken", scopeFor("childToken", true)],
           ["noForgeToken", scopeFor("noForgeToken", false)],
+          ["readyOnlyToken", scopeFor("readyOnlyToken", false)],
+          ["createOnlyToken", scopeFor("createOnlyToken", false)],
+          ["readOnlyToken", scopeFor("readOnlyToken", false)],
         ]);
         const serverLayer = McpHttpServer.layerMcpTransport(
           McpHttpServer.layerPullRequestsToolkit,
@@ -1801,7 +1804,34 @@ it.effect(
               Layer.mock(ProjectService.ProjectService)({}),
               Layer.mock(PullRequestReviewGuideService.PullRequestReviewGuideService)({}),
               Layer.mock(PullRequestService.PullRequestService)({
-                servesProject: (projectId) => Effect.succeed(projectId !== "project-noForgeToken"),
+                servesProject: (projectId) =>
+                  Effect.succeed(
+                    projectId === "project-readyOnlyToken"
+                      ? {
+                          actions: ["ready"],
+                          creates: false,
+                          reads: true,
+                          lists: false,
+                          authoringHint: false,
+                        }
+                      : projectId === "project-createOnlyToken"
+                        ? {
+                            actions: [],
+                            creates: true,
+                            reads: false,
+                            lists: false,
+                            authoringHint: true,
+                          }
+                        : projectId === "project-readOnlyToken"
+                          ? {
+                              actions: [],
+                              creates: false,
+                              reads: true,
+                              lists: false,
+                              authoringHint: false,
+                            }
+                          : projectId !== "project-noForgeToken",
+                  ),
               }),
               Layer.mock(GitManager.GitManager)({}),
               Layer.mock(Orchestrator.OrchestratorV2)({}),
@@ -1871,6 +1901,9 @@ it.effect(
             "ci_rerun",
           ]),
         );
+        expect(parentTools).toContain("pull_request_create");
+        // Only a host plugin has a hint for writing bodies.
+        expect(parentTools).not.toContain("pull_request_authoring_hint");
         const noForgeTools = yield* listedTools("noForgeToken");
         expect(noForgeTools).toEqual(
           expect.arrayContaining(["link_pull_request", "watch_pull_request"]),
@@ -1878,6 +1911,27 @@ it.effect(
         expect(
           noForgeTools.filter((name) => name.startsWith("pull_request_") || name.startsWith("ci_")),
         ).toEqual([]);
+        // A host plugin's forge reads a change request and takes only the actions it names.
+        const readyOnlyTools = yield* listedTools("readyOnlyToken");
+        expect(
+          readyOnlyTools
+            .filter((name) => name.startsWith("pull_request_") || name.startsWith("ci_"))
+            .sort(),
+        ).toEqual(["pull_request_read", "pull_request_update"]);
+        // One that only creates opens a change request, after its hint, and reads none.
+        const createOnlyTools = yield* listedTools("createOnlyToken");
+        expect(
+          createOnlyTools
+            .filter((name) => name.startsWith("pull_request_") || name.startsWith("ci_"))
+            .sort(),
+        ).toEqual(["pull_request_authoring_hint", "pull_request_create"]);
+        // One that reads by number and takes no action still reads one.
+        const readOnlyTools = yield* listedTools("readOnlyToken");
+        expect(
+          readOnlyTools.filter(
+            (name) => name.startsWith("pull_request_") || name.startsWith("ci_"),
+          ),
+        ).toEqual(["pull_request_read"]);
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

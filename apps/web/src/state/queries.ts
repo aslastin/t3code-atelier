@@ -17,6 +17,7 @@ import {
 import {
   ProjectSearchContentsError,
   PROJECT_SEARCH_CONTENTS_QUERY_MAX_LENGTH,
+  PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
   PROJECT_SEARCH_UNAVAILABLE_DETAIL,
   THREAD_SEARCH_QUERY_MAX_LENGTH,
 } from "@t3tools/contracts";
@@ -28,6 +29,7 @@ import type {
   ProjectContentMatch,
   ProjectEntry,
   ProjectEntryKind,
+  ProjectSearchEntriesResult,
   ThreadId,
   TurnItemId,
   VcsListRefsResult,
@@ -36,7 +38,7 @@ import type {
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { m, type MessageResolver } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -53,6 +55,8 @@ const COMPOSER_PATH_SEARCH_LIMIT = 80;
 const PROJECT_CONTENT_SEARCH_DEBOUNCE_MS = 120;
 const PROJECT_CONTENT_SEARCH_LIMIT = 500;
 const PROJECT_CONTENT_SEARCH_SCAN_RETRY_MS = 30_000;
+// Atelier fork: a VCS plugin's text search that ran out of time to read asks again soon.
+const PROJECT_CONTENT_SEARCH_READ_RETRY_MS = 500;
 const isProjectSearchContentsError = Schema.is(ProjectSearchContentsError);
 const THREAD_SEARCH_DEBOUNCE_MS = 120;
 const VCS_REF_LIST_LIMIT = 100;
@@ -308,7 +312,11 @@ function areProjectPathSearchTargetsEqual(
 export function useProjectPathSearch(
   target: ProjectPathSearchTarget,
   limit: number,
-  options?: { readonly allowEmptyQuery?: boolean },
+  options?: {
+    readonly allowEmptyQuery?: boolean;
+    /** Atelier fork: serve the last changed-files result for the folder until a new query answers. */
+    readonly holdLocalChanges?: boolean;
+  },
   resolve: MessageResolver = m,
 ) {
   const allowEmptyQuery = options?.allowEmptyQuery === true;
@@ -343,9 +351,30 @@ export function useProjectPathSearch(
     resolve,
   );
   const hasTarget = searchTarget !== null;
+  const holdKey =
+    options?.holdLocalChanges === true &&
+    searchTarget !== null &&
+    normalizedTarget.environmentId === searchTarget.environmentId &&
+    normalizedTarget.cwd === searchTarget.input.cwd
+      ? `${searchTarget.environmentId}\0${searchTarget.input.cwd}`
+      : null;
+  const [held, setHeld] = useState<{
+    readonly key: string;
+    readonly data: ProjectSearchEntriesResult;
+  } | null>(null);
+  const answered = result.data;
+  if (holdKey !== null && answered) {
+    if (answered.scope === PROJECT_SEARCH_SCOPE_LOCAL_CHANGES) {
+      if (held?.key !== holdKey || held.data !== answered)
+        setHeld({ key: holdKey, data: answered });
+    } else if (held?.key === holdKey) {
+      setHeld(null);
+    }
+  }
+  const data = result.data ?? (result.isPending && held?.key === holdKey ? held.data : undefined);
 
   return {
-    entries: result.data?.entries ?? EMPTY_PROJECT_ENTRIES,
+    entries: data?.entries ?? EMPTY_PROJECT_ENTRIES,
     error:
       !hasTarget || fileAccess.isPending
         ? null
@@ -357,8 +386,10 @@ export function useProjectPathSearch(
       (hasTarget && (fileAccess.isPending || result.isPending)),
     searchedTarget: debouncedTarget,
     searchedQuery: debouncedTarget.query ?? "",
-    truncated: result.data?.truncated ?? false,
+    truncated: data?.truncated ?? false,
     unavailable: hasTarget && result.data?.unavailable === true,
+    // Atelier fork: a VCS plugin's repository, where only the changed files are searched.
+    localChangesOnly: hasTarget && data?.scope === PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
     refresh: result.refresh,
   };
 }
@@ -435,6 +466,31 @@ export function useProjectContentSearch(
       window.clearTimeout(timer);
     };
   }, [refresh, settledScanTimeout]);
+  const unreadFiles = result.data?.unreadFiles ?? 0;
+  const settledUnreadFiles = !result.isPending && unreadFiles > 0 ? unreadFiles : null;
+  const searchKey = JSON.stringify([
+    target.environmentId,
+    target.cwd,
+    debouncedQuery,
+    target.caseSensitive,
+    target.wholeWord,
+    target.useRegex,
+  ]);
+  const lastUnreadFiles = useRef<{ readonly key: string; readonly count: number } | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- retry timer: the server reads more of the listed files on each search, until no more come in
+  useEffect(() => {
+    if (settledUnreadFiles === null) return;
+    const previous = lastUnreadFiles.current;
+    // A search that read nothing more than the one before it stops asking.
+    if (previous?.key === searchKey && previous.count <= settledUnreadFiles) return;
+    const timer = window.setTimeout(() => {
+      lastUnreadFiles.current = { key: searchKey, count: settledUnreadFiles };
+      refresh();
+    }, PROJECT_CONTENT_SEARCH_READ_RETRY_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [refresh, searchKey, settledUnreadFiles]);
 
   return {
     canReadFiles,
@@ -453,13 +509,22 @@ export function useProjectContentSearch(
               )
             : isProjectSearchContentsError(result.failure) &&
                 result.failure.detail === PROJECT_SEARCH_UNAVAILABLE_DETAIL
-              ? resolve(msg("Text search is not available in this repository yet."))
+              ? resolve(msg("Text search isn't available in this folder."))
               : result.error,
+    // Atelier fork: a search that goes on reading changed files keeps the matches it has usable.
     isPending:
       isCheckingAccess ||
-      (canReadFiles && hasQuery && !queryTooLong && (query !== debouncedQuery || result.isPending)),
+      (canReadFiles &&
+        hasQuery &&
+        !queryTooLong &&
+        (query !== debouncedQuery || (result.isPending && unreadFiles === 0))),
     hasQuery,
     truncated: result.data?.truncated ?? false,
+    localChangesOnly: result.data?.scope === PROJECT_SEARCH_SCOPE_LOCAL_CHANGES,
+    // Atelier fork: the query as sent, after the typing pause, for a search beside this one.
+    searchedQuery: debouncedQuery,
+    unreadFiles,
+    resultKey: searchKey,
     invalidRegex: target.useRegex && result.data?.regexFallbackError !== undefined,
   };
 }

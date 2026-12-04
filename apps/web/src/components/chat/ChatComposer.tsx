@@ -89,6 +89,7 @@ import {
   replaceTextRange,
 } from "../../composer-logic";
 import { DEFAULT_COMPOSER_PLACEHOLDER } from "../../composerPlaceholder";
+import { useHostFileOpener, useWorkingCopyHasFile } from "../hostSearch/useHostFileOpener";
 import { deriveComposerSendState, getAntigravitySendBlockReason } from "../ChatView.logic";
 import { threadHasStarted } from "../../lib/chatThreadActions";
 import {
@@ -1183,6 +1184,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     items: triggerMenuItems,
     isLoading: isComposerMenuLoading,
     emptyState: composerMenuEmptyState,
+    notice: composerMenuNotice,
+    showMoreHostEntries,
   } = useComposerMenuItems({
     composerTrigger,
     environmentId,
@@ -2012,6 +2015,29 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // Built in handlers: the replacement reads refs, which a render must not.
   const modelEffortActions = () => modelEffort.withPrompt(applyPromptReplacement);
 
+  const insertPathMention = (item: {
+    readonly path: string;
+    readonly searchTarget: Extract<ComposerCommandItem, { type: "path" }>["searchTarget"];
+  }) => {
+    const { snapshot, trigger } = resolveActiveComposerTrigger();
+    if (!trigger || !isPathSuggestionCurrent(item.searchTarget, trigger, environmentId, gitCwd))
+      return;
+    const replacement = `${serializeComposerFileLink(item.path)} `;
+    const replacementRangeEnd = extendReplacementRangeForTrailingSpace(
+      snapshot.value,
+      trigger.rangeEnd,
+      replacement,
+    );
+    const applied = applyPromptReplacement(trigger.rangeStart, replacementRangeEnd, replacement, {
+      expectedText: snapshot.value.slice(trigger.rangeStart, replacementRangeEnd),
+    });
+    if (applied) {
+      setComposerHighlightedItemId(null);
+    }
+  };
+  const openHostFile = useHostFileOpener();
+  const workingCopyHasFile = useWorkingCopyHasFile();
+
   const { onUsageLimitsCommand } = props;
   const onSelectComposerItem = (item: ComposerCommandItem) => {
     if (composerSelectLockRef.current) return;
@@ -2026,19 +2052,43 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const { snapshot, trigger } = resolveActiveComposerTrigger();
     if (!trigger) return;
     if (item.type === "path") {
-      if (!isPathSuggestionCurrent(item.searchTarget, trigger, environmentId, gitCwd)) return;
-      const replacement = `${serializeComposerFileLink(item.path)} `;
-      const replacementRangeEnd = extendReplacementRangeForTrailingSpace(
-        snapshot.value,
-        trigger.rangeEnd,
-        replacement,
+      insertPathMention(item);
+      return;
+    }
+    if (item.type === "host-more") {
+      // Atelier fork: only for the text the list answers, as a file is chosen.
+      if (
+        item.more !== "ask" ||
+        !isPathSuggestionCurrent(item.searchTarget, trigger, environmentId, gitCwd)
+      )
+        return;
+      // The highlight moves to the last file shown, the host's or a local one, so the longer
+      // list reads on from there instead of jumping to its new end.
+      const lastFile = triggerMenuItems.findLast(
+        (shown) => shown.type === "host-file" || shown.type === "path",
       );
-      const applied = applyPromptReplacement(trigger.rangeStart, replacementRangeEnd, replacement, {
-        expectedText: snapshot.value.slice(trigger.rangeStart, replacementRangeEnd),
+      if (lastFile) setComposerHighlightedItemId(lastFile.id);
+      showMoreHostEntries();
+      return;
+    }
+    if (item.type === "host-file") {
+      // Atelier fork: a file the working copy has is an ordinary mention, whoever suggested it.
+      // One only the host has opens beside the thread, and the draft stays as typed.
+      if (gitCwd === null) return;
+      void workingCopyHasFile(environmentId, gitCwd, item.path).then((local) => {
+        // Without an answer the suggestion stays where it is, to be chosen again.
+        if (local === null) return;
+        if (local) insertPathMention(item);
+        else if (
+          isPathSuggestionCurrent(
+            item.searchTarget,
+            resolveActiveComposerTrigger().trigger,
+            environmentId,
+            gitCwd,
+          )
+        )
+          openHostFile(routeThreadRef, item.source, { path: item.path });
       });
-      if (applied) {
-        setComposerHighlightedItemId(null);
-      }
       return;
     }
     if (item.type === "slash-command") {
@@ -3826,6 +3876,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                           }
                         : undefined
                     }
+                    notice={composerMenuNotice}
                     emptyStateText={composerMenuEmptyState}
                     activeItemId={activeComposerMenuItem?.id ?? null}
                     onHighlightedItemChange={onComposerMenuItemHighlightedStable}

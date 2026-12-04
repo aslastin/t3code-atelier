@@ -334,6 +334,18 @@ export function createVcsEnvironmentAtoms<R, E>(
       concurrency: vcsCommandConcurrency,
       onSettled: invalidateRefs,
     }),
+    // Outside the serial queue: a network fetch must not hold up commits and checkouts.
+    fetchRefs: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:vcs:fetch-refs",
+      tag: WS_METHODS.vcsFetchRefs,
+      onSettled: invalidateRefs,
+    }),
+    // A pick can forget the other branches its fetch brought, so ref lists read again.
+    refPicked: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:vcs:ref-picked",
+      tag: WS_METHODS.vcsRefPicked,
+      onSettled: invalidateRefs,
+    }),
     refreshStatus: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:vcs:refresh-status",
       tag: WS_METHODS.vcsRefreshStatus,

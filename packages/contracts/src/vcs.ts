@@ -36,13 +36,41 @@ export const VcsDriverCapabilities = Schema.Struct({
   supportsPushDefaultRemote: Schema.Boolean,
   ignoreClassifier: Schema.Literals(["native", "git-compatible-fallback"]),
   /** Atelier fork: a VCS plugin can start a branch from the checkout, for "Commit on a new branch". */
-  supportsBranchCreate: Schema.optionalKey(Schema.Boolean),
+  supportsCreateBranch: Schema.optionalKey(Schema.Boolean),
   /** Atelier fork: false when a VCS plugin can only commit every change, not selected files. */
   supportsPartialCommit: Schema.optionalKey(Schema.Boolean),
   /** Atelier fork: whether a VCS plugin can pull. */
   supportsPull: Schema.optionalKey(Schema.Boolean),
   /** Atelier fork: whether a VCS plugin can fetch a worktree's base, for "Start from remote". */
   supportsFetchBase: Schema.optionalKey(Schema.Boolean),
+  /** Atelier fork: whether a VCS plugin can fetch remote branches by name prefix for a picker. */
+  supportsFetchRefs: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Atelier fork: whether a VCS plugin forgets the branches a prefix fetch brought in that nobody
+   * picked, so clients report the remote branches the user picks.
+   */
+  supportsForgetRefs: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Atelier fork: whether the repository's host plugin can create change requests. True makes
+   * them available in a VCS plugin's repository; false withholds creating in a Git one.
+   */
+  supportsChangeRequests: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Atelier fork: where a host plugin's change request can be checked out for a thread, in the
+   * project folder or a worktree. Absent for a host T3 Code ships.
+   */
+  changeRequestCheckout: Schema.optionalKey(Schema.Array(Schema.Literals(["local", "worktree"]))),
+  /**
+   * Atelier fork: the diff panel views a VCS plugin offers. When absent, `supportsReviewDiff`
+   * offers all of them or none.
+   */
+  reviewSources: Schema.optionalKey(
+    Schema.Array(Schema.Literals(["working-tree", "branch-range", "commit"])),
+  ),
+  /** Atelier fork: the views whose unchanged lines a VCS plugin can show; Git's all. */
+  expandableReviewSources: Schema.optionalKey(
+    Schema.Array(Schema.Literals(["working-tree", "branch-range", "commit"])),
+  ),
 });
 export type VcsDriverCapabilities = typeof VcsDriverCapabilities.Type;
 

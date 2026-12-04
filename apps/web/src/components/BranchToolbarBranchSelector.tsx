@@ -1,7 +1,10 @@
+import { useAtomValue } from "@effect/atom-react";
+import { sourceControlClientsAtom } from "@t3tools/client-runtime/source-control-clients";
 import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
 import { ComposerContextLabel } from "./ComposerContextLabel";
 import { useVcsPlugin, VcsKindIcon } from "./VcsKindIcon";
 import { vcsAllows } from "@t3tools/client-runtime/state/vcs-capabilities";
+import { changeRequestOnOtherPluginHost } from "@t3tools/client-runtime/change-request-links";
 import { useRightPanelStore } from "../rightPanelStore";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -77,6 +80,8 @@ import { ComboboxItem, ComboboxTrigger } from "./ui/combobox";
 import { ComposerControl } from "./chat/ComposerControl";
 import { MiddleTruncate } from "./ui/middle-truncate";
 import { BranchPicker, BranchPickerRefItem } from "./BranchPicker";
+import { collapsesRefFolders } from "./RefName.logic";
+import { FetchRefsPickerItem, useFetchRefsByPrefix } from "./FetchRefsPickerItem";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 
 export interface BranchToolbarBranchSelectorHandle {
@@ -308,7 +313,11 @@ export function BranchToolbarBranchSelector({
     canChangeThreadBranch &&
     prReference &&
     onCheckoutPullRequestRequest &&
-    vcsAllows(branchStatusQuery.data, "pullRequest")
+    vcsAllows(branchStatusQuery.data, "pullRequestCheckout") &&
+    !changeRequestOnOtherPluginHost(
+      prReference,
+      branchStatusQuery.data?.sourceControlProvider?.kind,
+    )
       ? `__checkout_pull_request__:${prReference}`
       : null;
   // A VCS plugin starts no branch in place and cannot switch one: only its worktrees are offered.
@@ -325,12 +334,24 @@ export function BranchToolbarBranchSelector({
     ? `__create_new_branch__:${trimmedBranchQuery}`
     : null;
   const pickerCreateBranchItemValue = hasExactBranchMatch ? null : createBranchItemValue;
+  const fetchRefsByPrefix = useFetchRefsByPrefix({
+    environmentId,
+    cwd: branchCwd,
+    status: branchStatusQuery.data,
+    query: branchQuery,
+  });
+  // Only a list that shows remote refs gains anything from fetching them.
+  const fetchRefsItemValue =
+    canChangeThreadBranch && (canSwitchRefs || isSelectingWorktreeBase)
+      ? fetchRefsByPrefix.itemValue
+      : null;
   const branchPickerItems = [
     ...(checkoutPullRequestItemValue ? [checkoutPullRequestItemValue] : []),
     ...refs
       .filter((ref) => canSwitchRefs || isSelectingWorktreeBase || ref.current || ref.worktreePath)
       .map((refName) => refName.name),
     ...(pickerCreateBranchItemValue ? [pickerCreateBranchItemValue] : []),
+    ...(fetchRefsItemValue ? [fetchRefsItemValue] : []),
   ];
   const filteredBranchPickerItems =
     normalizedBranchQuery.length === 0
@@ -341,8 +362,13 @@ export function BranchToolbarBranchSelector({
             normalizedQuery: normalizedBranchQuery,
             createBranchItemValue: pickerCreateBranchItemValue,
             checkoutPullRequestItemValue,
+            fetchRefsItemValue,
           }),
         );
+  const collapseFolders = collapsesRefFolders(
+    filteredBranchPickerItems.flatMap((itemValue) => branchByName.get(itemValue) ?? []),
+    branchQuery,
+  );
   const hasNextPage =
     branchRefState.data?.nextCursor !== null && branchRefState.data?.nextCursor !== undefined;
   const isFetchingNextPage = branchRefState.isFetchingNextPage;
@@ -351,6 +377,7 @@ export function BranchToolbarBranchSelector({
     branchStatusQuery.data?.refName ?? refs.find((refName) => refName.current)?.name ?? null;
   const sourceControlPresentation = getSourceControlPresentation(
     branchStatusQuery.data?.sourceControlProvider,
+    useAtomValue(sourceControlClientsAtom),
   );
   const SourceControlIcon = sourceControlPresentation.Icon;
   const canonicalActiveBranch = resolveBranchToolbarValue({
@@ -483,6 +510,8 @@ export function BranchToolbarBranchSelector({
     let latest = readLatestThreadState();
     if (isSelectingWorktreeBase) {
       if (latest.worktreePath) return;
+      // A switch reports itself on the server; a base waits in the draft until the launch.
+      fetchRefsByPrefix.reportPick(listedRef);
       setThreadBranch(listedRef.name, null);
       setIsBranchMenuOpen(false);
       onComposerFocusRequest?.();
@@ -748,6 +777,8 @@ export function BranchToolbarBranchSelector({
       onCheckoutPullRequestRequest(prReference);
     } else if (itemValue === createBranchItemValue) {
       createRef(trimmedBranchQuery);
+    } else if (itemValue === fetchRefsItemValue) {
+      fetchRefsByPrefix.fetch();
     } else {
       const refName = branchByName.get(itemValue);
       if (refName) void selectBranch(refName);
@@ -797,6 +828,20 @@ export function BranchToolbarBranchSelector({
       );
     }
 
+    if (fetchRefsItemValue && itemValue === fetchRefsItemValue && fetchRefsByPrefix.prefix) {
+      return (
+        <FetchRefsPickerItem
+          key={itemValue}
+          index={index}
+          value={itemValue}
+          prefix={fetchRefsByPrefix.prefix}
+          pendingPrefix={fetchRefsByPrefix.pendingPrefix}
+          failureMessage={fetchRefsByPrefix.failureMessage}
+          onFetch={() => selectPickerItem(itemValue)}
+        />
+      );
+    }
+
     const refName = branchByName.get(itemValue);
     if (!refName) return null;
 
@@ -806,6 +851,8 @@ export function BranchToolbarBranchSelector({
         projectCwd={activeProjectCwd}
         index={index}
         value={itemValue}
+        query={branchQuery}
+        collapse={collapseFolders}
         disabled={
           !canUpdateThreadBranch ||
           (!canWriteSourceControl &&
@@ -851,7 +898,9 @@ export function BranchToolbarBranchSelector({
           ? "checkout-pull-request"
           : item === createBranchItemValue
             ? "create-branch"
-            : "branch"
+            : item === fetchRefsItemValue
+              ? "fetch-refs"
+              : "branch"
       }
       originControl={
         isSelectingWorktreeBase && canStartFromRemote

@@ -185,5 +185,11 @@ export function applyServerConfigProjection(
         latestEvent: event,
         source: "live",
       }));
+    case "hostPluginsUpdated":
+      return Option.map(current, (projection) => ({
+        config: { ...projection.config, hostPlugins: event.payload.hostPlugins },
+        latestEvent: event,
+        source: "live",
+      }));
   }
 }

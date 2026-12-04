@@ -1,4 +1,4 @@
-import type { EnvironmentId, PullRequestLinkedThreadsResult } from "@t3tools/contracts";
+import type { EnvironmentId, PluginKind, PullRequestLinkedThreadsResult } from "@t3tools/contracts";
 
 import { dispatchCommandPalette, isCommandPaletteMounted } from "./commandPaletteStore";
 
@@ -11,6 +11,8 @@ export interface CommandPaletteOpenDetail {
   readonly open?: "add-project" | "new-thread-in";
   /** Atelier fork: opens to the environment's folders, to import a VCS plugin from one. */
   readonly importVcsPluginIn?: EnvironmentId;
+  /** The kind the opener imports: a folder holding the other kind is refused. */
+  readonly importPluginKind?: PluginKind;
   readonly query?: string;
   readonly linkedThreads?: CommandPaletteLinkedThreads;
 }
@@ -23,6 +25,7 @@ export function openCommandPalette(detail: CommandPaletteOpenDetail = {}): void 
     dispatchCommandPalette({
       _tag: "OpenImportVcsPlugin",
       environmentId: detail.importVcsPluginIn,
+      ...(detail.importPluginKind ? { pluginKind: detail.importPluginKind } : {}),
     });
   } else if (detail.open === "new-thread-in") {
     dispatchCommandPalette({ _tag: "OpenNewThreadIn" });

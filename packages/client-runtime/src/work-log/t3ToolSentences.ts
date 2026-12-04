@@ -98,6 +98,14 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
+    "Read\nReading\nRead\nthe host's writing hint",
+    {
+      detail: msg(
+        "{status, select, inProgress {Reading the host's writing hint} completed {Read the host's writing hint} failed {Failed to read the host's writing hint} declined {Declined to read the host's writing hint} stopped {Stopped reading the host's writing hint} other {Reading the host's writing hint}}",
+      ),
+    },
+  ],
+  [
     "Read\nReading\nRead\na review guide",
     {
       detail: msg(

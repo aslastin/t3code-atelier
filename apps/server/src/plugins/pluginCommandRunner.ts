@@ -1,11 +1,11 @@
 import {
   PLUGIN_PROTOCOL,
+  VcsDriverKind,
   VcsPluginOutputError,
   VcsProcessExitError,
   VcsUnsupportedOperationError,
-  type VcsDriverKind,
+  type PluginManifest,
   type VcsError,
-  type VcsPluginManifest,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -105,16 +105,19 @@ export interface PluginCommandRunner {
 
 export const makePluginCommandRunner = Effect.fn("pluginCommandRunner.make")(function* (input: {
   readonly directory: string;
-  readonly manifest: VcsPluginManifest;
+  readonly manifest: PluginManifest;
   readonly reportError: (operation: string, message: string) => Effect.Effect<void>;
 }) {
   const vcsProcess = yield* VcsProcess.VcsProcess;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const { manifest, directory } = input;
-  const kind = manifest.id;
+  // A host's id has the same shape as a VCS's, and names the plugin in errors the same way.
+  const kind = VcsDriverKind.make(manifest.id);
+  const commands: Readonly<Record<string, ReadonlyArray<string> | undefined>> =
+    manifest.commands ?? {};
   const argvFor = (command: ManifestCommandName) =>
-    command === "check" ? manifest.check : manifest.commands[command];
+    command === "check" ? manifest.check : commands[command];
 
   const unsupported = (command: ManifestCommandName, detail: string) =>
     new VcsUnsupportedOperationError({ operation: `${kind}.${command}`, kind, detail });
@@ -159,12 +162,23 @@ export const makePluginCommandRunner = Effect.fn("pluginCommandRunner.make")(fun
         allowNonZeroExit: true,
       });
       if (output.exitCode === 0) return output;
+      const detail = stderrReason(output.stderr) ?? "Process exited with a non-zero status.";
+      // The log keeps what was asked, to retry it by hand. Only the last stderr line is promised
+      // to be free of secrets, so earlier lines stay out.
+      yield* Effect.logWarning("Plugin command failed", {
+        plugin: manifest.id,
+        command,
+        argv: [resolved, ...rendered.argv.slice(1)],
+        cwd: options.cwd,
+        exitCode: output.exitCode,
+        reason: detail,
+      });
       return yield* new VcsProcessExitError({
         operation,
         command: resolved,
         cwd: options.cwd,
         exitCode: Number(output.exitCode),
-        detail: stderrReason(output.stderr) ?? "Process exited with a non-zero status.",
+        detail,
         stderrLength: output.stderr.length,
         stderrTruncated: output.stderrTruncated,
       });
@@ -197,7 +211,9 @@ export const makePluginCommandRunner = Effect.fn("pluginCommandRunner.make")(fun
         ),
       ),
       Effect.tapError((error) =>
-        error._tag === "VcsPluginOutputError" || error._tag === "VcsUnsupportedOperationError"
+        error._tag === "VcsPluginOutputError" ||
+        error._tag === "VcsUnsupportedOperationError" ||
+        options.reportFailures === false
           ? Effect.void
           : input.reportError(command, error.message),
       ),

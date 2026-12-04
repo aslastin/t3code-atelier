@@ -6,7 +6,21 @@ import {
   settlePromise,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, PullRequestAction } from "@t3tools/contracts";
+import { StackActions, useNavigation } from "@react-navigation/native";
+import {
+  AuthSourceControlWriteScope,
+  type EnvironmentId,
+  type PullRequestAction,
+} from "@t3tools/contracts";
+import { readEnvironmentScope } from "../../state/session";
+import { environmentProjects } from "../../state/projects";
+import { vcsEnvironment } from "../../state/vcs";
+import { vcsChangeRequestCheckoutModes } from "@t3tools/client-runtime/state/vcs-capabilities";
+import {
+  createNewTaskDraft,
+  updateComposerDraftSettings,
+  waitForComposerDraftsLoaded,
+} from "../../state/use-composer-drafts";
 import { Atom, AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
 import { use, useRef, useState } from "react";
@@ -20,6 +34,10 @@ import {
   pullRequestActionLabel,
 } from "./pullRequestActions";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import {
+  listedChangeRequestChecksOut,
+  listedChangeRequestOpensInBrowser,
+} from "@t3tools/client-runtime/change-request-links";
 import { changeRequestTermKind } from "../../lib/changeRequestTerm";
 import { scopedPullRequestListKey, type EnvironmentPullRequestListEntry } from "./pullRequestList";
 import { copyPullRequestLink, sharePullRequestLink } from "./pullRequestLink";
@@ -38,6 +56,7 @@ export function usePullRequestListActions(
   const registry = use(RegistryContext);
   const gt = useGT();
   const m = useMessages();
+  const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
   const openDetail = useOpenWorkspaceDetail();
   const permissionKey = JSON.stringify(environmentIds);
@@ -49,6 +68,9 @@ export function usePullRequestListActions(
   })();
   const writableEnvironments = useAtomValue(permissionAtom);
   const run = useAtomCommand(composerPullRequests.runAction, { reportFailure: false });
+  const refreshStatus = useAtomCommand(vcsEnvironment.refreshLocalStatusForPicker, {
+    reportFailure: false,
+  });
   const pending = useRef(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const params = (entry: EnvironmentPullRequestListEntry) => ({
@@ -158,6 +180,10 @@ export function usePullRequestListActions(
       sharePullRequestLink(entry);
       return;
     }
+    if (action === "checkout") {
+      void checkout(entry);
+      return;
+    }
     const supported = (["close", "reopen", "ready", "draft"] as const).find(
       (value) => value === action,
     );
@@ -176,8 +202,99 @@ export function usePullRequestListActions(
       },
     ]);
   };
+  // Atelier fork: a host plugin's pull request has no screen here, so its row starts the thread
+  // on it, which checks it out in its own worktree when the first message is sent.
+  const checkout = async (entry: EnvironmentPullRequestListEntry) => {
+    // A second tap while the status refreshes would open a second draft.
+    if (pending.current) return;
+    pending.current = true;
+    await openCheckoutDraft(entry).finally(() => {
+      pending.current = false;
+    });
+  };
+  const openCheckoutDraft = async (entry: EnvironmentPullRequestListEntry) => {
+    if (!readEnvironmentScope(entry.environmentId, AuthSourceControlWriteScope)) {
+      Dialog.alert(
+        gt("Couldn't open a thread"),
+        gt("Checking out requires source control write access."),
+      );
+      return;
+    }
+    // The composer has no other place to check it out: without a worktree it would start the
+    // thread on the project folder as it is.
+    const cwd = registry.get(
+      environmentProjects.projectAtom({
+        environmentId: entry.environmentId,
+        projectId: entry.projectId,
+      }),
+    )?.workspaceRoot;
+    const status =
+      cwd === undefined
+        ? undefined
+        : await refreshStatus({
+            environmentId: entry.environmentId,
+            input: { cwd, localOnly: true },
+          });
+    if (
+      status?._tag === "Success" &&
+      !vcsChangeRequestCheckoutModes(status.value).includes("worktree")
+    ) {
+      Dialog.alert(
+        gt("Couldn't open a thread"),
+        gt(
+          "{term, select, mr {This repository can't check out merge requests in a separate worktree.} cr {This repository can't check out change requests in a separate worktree.} other {This repository can't check out pull requests in a separate worktree.}}",
+          { term: changeRequestTermKind(sourceControlClients.get(entry.provider).changeRequest) },
+        ),
+      );
+      return;
+    }
+    await waitForComposerDraftsLoaded();
+    const draftKey = createNewTaskDraft({
+      environmentId: entry.environmentId,
+      projectId: entry.projectId,
+    });
+    updateComposerDraftSettings(draftKey, {
+      workspaceSelection: {
+        mode: "worktree",
+        branch: entry.headBranch,
+        worktreePath: null,
+        startFromOrigin: false,
+        pullRequestReference: entry.url,
+      },
+    });
+    navigation.dispatch(
+      StackActions.push("Thread", {
+        draft: { draftId: draftKey, title: `#${entry.number} · ${entry.title}` },
+      }),
+    );
+  };
   const actions = (entry: EnvironmentPullRequestListEntry): MenuProps["actions"] => {
     const terminology = sourceControlClients.get(entry.provider).changeRequest;
+    // Atelier fork: a host plugin's pull request opens on its host and has no actions here yet.
+    const link: MenuProps["actions"] = [
+      {
+        id: "share",
+        title: gt("Share…"),
+        image: "square.and.arrow.up",
+      },
+      { id: "copy", title: gt("Copy link"), image: "link" },
+      {
+        id: "provider",
+        title: openOnProviderLabel(entry.provider, m),
+        image: "safari",
+      },
+    ];
+    if (listedChangeRequestOpensInBrowser(entry))
+      return listedChangeRequestChecksOut(entry)
+        ? [
+            {
+              id: "checkout",
+              title: gt("Check out in a separate worktree"),
+              image: "arrow.triangle.branch",
+            },
+            ...link,
+          ]
+        : link;
     return [
       {
         id: "open",
@@ -215,17 +332,7 @@ export function usePullRequestListActions(
               },
             ]
           : []),
-      {
-        id: "share",
-        title: gt("Share…"),
-        image: "square.and.arrow.up",
-      },
-      { id: "copy", title: gt("Copy link"), image: "link" },
-      {
-        id: "provider",
-        title: openOnProviderLabel(entry.provider, m),
-        image: "safari",
-      },
+      ...link,
     ];
   };
   return { actions, select, busyKey };

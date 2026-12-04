@@ -8,14 +8,18 @@ import { useActiveProjectTarget, type ActiveProjectTarget } from "~/hooks/useAct
 import { useRenderedAppearance, useTheme } from "~/hooks/useTheme";
 import { cn } from "~/lib/utils";
 import { useRightPanelStore } from "~/rightPanelStore";
+import { useHostIndexSearch } from "~/state/hostSearch";
 import { useProjectContentSearch } from "~/state/queries";
 import { readEnvironmentScope } from "~/state/session";
 
 import { PierreEntryIcon } from "../chat/PierreEntryIcon";
+import { HostPluginIcon } from "../HostPluginIcon";
+import { useHostFileOpener } from "../hostSearch/useHostFileOpener";
 import { CommandPaletteContent } from "../CommandPaletteContent";
 import { ScrollArea } from "../ui/scroll-area";
 import { Toggle } from "../ui/toggle";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { appendNewMatches, selectionAfterLocalRows } from "./ProjectContentSearchDialog.logic";
 import { HighlightedSearchLine } from "./HighlightedSearchLine";
 
 interface ProjectContentSearchDialogProps {
@@ -24,6 +28,9 @@ interface ProjectContentSearchDialogProps {
 
 /** Syntax-highlighting all 500 result rows at once stalls the UI. */
 const VISIBLE_MATCH_WINDOW = 100;
+/** Atelier fork: lines asked of a host's index; the changed files' matches come first. */
+const HOST_MATCH_LIMIT = 100;
+const HOST_MATCH_MAX_LIMIT = 500;
 
 interface MatchGroup {
   readonly path: string;
@@ -37,11 +44,14 @@ function splitPath(path: string): { readonly name: string; readonly directory: s
     : { name: path.slice(separator + 1), directory: path.slice(0, separator) };
 }
 
-function groupMatches(matches: ReadonlyArray<ProjectContentMatch>): MatchGroup[] {
+function groupMatches(
+  matches: ReadonlyArray<ProjectContentMatch>,
+  firstResultIndex = 0,
+): MatchGroup[] {
   const groups = new Map<string, Array<ProjectContentMatch & { readonly resultIndex: number }>>();
-  matches.forEach((match, resultIndex) => {
+  matches.forEach((match, index) => {
     const group = groups.get(match.path);
-    const indexedMatch = { ...match, resultIndex };
+    const indexedMatch = { ...match, resultIndex: firstResultIndex + index };
     if (group) {
       group.push(indexedMatch);
     } else {
@@ -132,18 +142,67 @@ function OpenContentSearchDialog(props: {
     messages,
   );
   const canOpenMatches = search.canReadFiles && !search.isPending && search.error === null;
-  const matches = search.matches;
-  const [resultsFor, setResultsFor] = useState(matches);
-  if (resultsFor !== matches) {
-    setResultsFor(matches);
-    setSelectedIndex(0);
-    setVisibleCount(VISIBLE_MATCH_WINDOW);
+  // Atelier fork: published lines from the host's index, below the changed files' own.
+  const hosted = useHostIndexSearch({
+    environmentId: target.environmentId,
+    cwd: target.cwd,
+    target: "contents",
+    query: search.hasQuery ? search.searchedQuery : null,
+    limit: HOST_MATCH_LIMIT,
+    maxLimit: HOST_MATCH_MAX_LIMIT,
+    caseSensitive,
+    wholeWord,
+    useRegex,
+  });
+  const [shown, setShown] = useState({
+    key: search.resultKey,
+    from: search.matches,
+    unreadFiles: search.unreadFiles,
+    matches: search.matches,
+  });
+  if (shown.from !== search.matches) {
+    // Atelier fork: a search that goes on reading changed files keeps the rows it showed, until
+    // its query is cleared or file access is gone.
+    const continued =
+      shown.key === search.resultKey &&
+      shown.unreadFiles > 0 &&
+      search.hasQuery &&
+      search.canReadFiles;
+    const next = continued ? appendNewMatches(shown.matches, search.matches) : search.matches;
+    setShown({
+      key: search.resultKey,
+      from: search.matches,
+      unreadFiles: search.unreadFiles,
+      matches: next,
+    });
+    const selection = selectionAfterLocalRows(selectedIndex, {
+      before: shown.matches.length,
+      after: next.length,
+      published: hosted.matches.length + (hosted.more === null ? 0 : 1),
+      replaced: !continued,
+    });
+    if (selection !== selectedIndex) setSelectedIndex(selection);
+    if (!continued) setVisibleCount(VISIBLE_MATCH_WINDOW);
   }
+  const matches = shown.matches;
+  // While a typing pause is pending, the published rows still answer the previous text.
+  const hostRowsCurrent = query === search.searchedQuery && !hosted.isPending;
+  const openHostFile = useHostFileOpener();
+  // The row past the published lines: more of them to ask for, on their way, or not shown.
+  const moreIndex = matches.length + hosted.matches.length;
+  const rowCount = moreIndex + (hosted.more === null ? 0 : 1);
   if (selectedIndex >= visibleCount) {
     setVisibleCount(selectedIndex + VISIBLE_MATCH_WINDOW);
   }
   const visibleMatches = matches.slice(0, visibleCount);
   const groups = groupMatches(visibleMatches);
+  const hostGroups = groupMatches(
+    hosted.matches.slice(0, Math.max(0, visibleCount - matches.length)),
+    matches.length,
+  );
+  const hostLabel = hosted.host?.label;
+  // Still asking counts only where the local search says the host has something to add.
+  const showsHost = hostLabel !== undefined || (hosted.isPending && search.localChangesOnly);
 
   const observeLoadMoreSentinel = (sentinel: HTMLElement | null) => {
     if (!sentinel) return;
@@ -163,6 +222,78 @@ function OpenContentSearchDialog(props: {
     props.onOpenChange(false);
     useRightPanelStore.getState().openFile(target.threadRef, match.path, match.lineNumber);
   };
+  const openHostMatch = (match: ProjectContentMatch) => {
+    if (hosted.source === undefined || !hostRowsCurrent) return;
+    props.onOpenChange(false);
+    openHostFile(target.threadRef, hosted.source, {
+      path: match.path,
+      snippet: {
+        lineNumber: match.lineNumber,
+        lineContent: match.lineContent,
+        matchRanges: match.matchRanges,
+      },
+    });
+  };
+  const openRow = (index: number) => {
+    const local = matches[index];
+    if (local) {
+      if (canOpenMatches) openMatch(local);
+      return;
+    }
+    const published = hosted.matches[index - matches.length];
+    if (published) openHostMatch(published);
+    else if (index === moreIndex && hosted.more === "ask" && hostRowsCurrent) hosted.showMore();
+  };
+  const optionLabels = {
+    caseSensitive: gt("Match case"),
+    wholeWord: gt("Match whole word"),
+    regex: gt("Use regular expression"),
+  };
+  const renderGroup = (group: MatchGroup, open: (match: ProjectContentMatch) => void) => {
+    const path = splitPath(group.path);
+    return (
+      // One path can have matches in both sources.
+      <section className="pb-2" key={`${open === openMatch ? "local" : "host"}:${group.path}`}>
+        <div className="sticky top-0 z-10 flex h-8 items-center gap-2 bg-popover/95 px-3 text-xs backdrop-blur-sm">
+          <PierreEntryIcon
+            pathValue={group.path}
+            kind="file"
+            theme={resolvedTheme}
+            className="size-3.5"
+          />
+          <span className="font-medium text-foreground">{path.name}</span>
+          {path.directory ? (
+            <span className="min-w-0 truncate text-muted-foreground">{path.directory}</span>
+          ) : null}
+          <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 tabular-nums text-3xs text-muted-foreground">
+            {group.matches.length}
+          </span>
+        </div>
+        {group.matches.map((match) => (
+          <button
+            type="button"
+            key={`${match.path}:${match.lineNumber}:${match.resultIndex}`}
+            ref={match.resultIndex === selectedIndex ? scrollSelectedRowIntoView : undefined}
+            className={cn(
+              "flex min-h-7 w-full min-w-0 items-start gap-3 px-3 py-1.5 text-left font-mono text-xs hover:bg-accent/60 disabled:pointer-events-none",
+              match.resultIndex === selectedIndex && "bg-accent text-accent-foreground",
+            )}
+            disabled={open === openMatch ? !canOpenMatches : !hostRowsCurrent}
+            onMouseEnter={() => setSelectedIndex(match.resultIndex)}
+            onClick={() => open(match)}
+          >
+            <span className="w-10 shrink-0 text-right tabular-nums text-muted-foreground/70">
+              {match.lineNumber}
+            </span>
+            {/* The whole line, wrapped: a match far into a long line stays in view. */}
+            <span className="min-w-0 flex-1 wrap-anywhere whitespace-pre-wrap">
+              <HighlightedSearchLine match={match} path={group.path} theme={renderedAppearance} />
+            </span>
+          </button>
+        ))}
+      </section>
+    );
+  };
   const fileCount = new Set(matches.map((match) => match.path)).size;
   const showSearchStatus =
     search.canReadFiles &&
@@ -179,7 +310,10 @@ function OpenContentSearchDialog(props: {
             active={caseSensitive}
             disabled={!search.canReadFiles}
             label={gt("Match case")}
-            onClick={() => setCaseSensitive((current) => !current)}
+            onClick={() => {
+              setCaseSensitive((current) => !current);
+              setSelectedIndex(0);
+            }}
           >
             {/* oxlint-disable-next-line t3code/no-untranslated-copy -- match-case glyph; the label carries the meaning */}
             {"Aa"}
@@ -188,7 +322,10 @@ function OpenContentSearchDialog(props: {
             active={wholeWord}
             disabled={!search.canReadFiles}
             label={gt("Match whole word")}
-            onClick={() => setWholeWord((current) => !current)}
+            onClick={() => {
+              setWholeWord((current) => !current);
+              setSelectedIndex(0);
+            }}
           >
             <span className="underline decoration-2 underline-offset-2">ab</span>
           </SearchOptionButton>
@@ -196,7 +333,10 @@ function OpenContentSearchDialog(props: {
             active={useRegex}
             disabled={!search.canReadFiles}
             label={gt("Use regular expression")}
-            onClick={() => setUseRegex((current) => !current)}
+            onClick={() => {
+              setUseRegex((current) => !current);
+              setSelectedIndex(0);
+            }}
           >
             .*
           </SearchOptionButton>
@@ -208,27 +348,23 @@ function OpenContentSearchDialog(props: {
         placeholder: gt("Search in {project}", { project: target.projectName }),
         onKeyDown: (event) => {
           if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-          if (event.key === "ArrowDown" && matches.length > 0) {
+          if (event.key === "ArrowDown" && rowCount > 0) {
             event.preventDefault();
-            setSelectedIndex((current) => (current + 1) % matches.length);
-          } else if (event.key === "ArrowUp" && matches.length > 0) {
+            setSelectedIndex((current) => (current + 1) % rowCount);
+          } else if (event.key === "ArrowUp" && rowCount > 0) {
             event.preventDefault();
-            setSelectedIndex((current) => (current - 1 + matches.length) % matches.length);
+            setSelectedIndex((current) => (current - 1 + rowCount) % rowCount);
           } else if (event.key === "Enter") {
-            if (!canOpenMatches) {
-              event.preventDefault();
-              return;
-            }
-            const match = matches[selectedIndex];
-            if (match) {
-              event.preventDefault();
-              openMatch(match);
-            }
+            event.preventDefault();
+            openRow(selectedIndex);
           }
         },
       }}
       mode="none"
-      onValueChange={setQuery}
+      onValueChange={(value) => {
+        setQuery(value);
+        setSelectedIndex(0);
+      }}
       panelSize="fill"
       testId="project-content-search"
       value={query}
@@ -245,6 +381,24 @@ function OpenContentSearchDialog(props: {
             <span className="text-destructive">
               <T>Invalid regular expression</T>
             </span>
+          ) : search.localChangesOnly ? (
+            // Atelier fork: a VCS plugin's repository, where only the changed files are searched.
+            search.unreadFiles > 0 ? (
+              gt("{results} results so far, {files} changed files not read yet", {
+                results: matches.length.toLocaleString(),
+                files: search.unreadFiles.toLocaleString(),
+              })
+            ) : search.truncated ? (
+              gt("{results}+ results in {files} changed files", {
+                results: matches.length.toLocaleString(),
+                files: fileCount.toLocaleString(),
+              })
+            ) : (
+              gt("{results} results in {files} changed files", {
+                results: matches.length.toLocaleString(),
+                files: fileCount.toLocaleString(),
+              })
+            )
           ) : search.truncated ? (
             gt("{results}+ results in {files} files", {
               results: matches.length.toLocaleString(),
@@ -259,71 +413,103 @@ function OpenContentSearchDialog(props: {
         </div>
       ) : null}
 
-      {matches.length === 0 ? (
+      {matches.length === 0 && !showsHost ? (
         <div className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground">
           {search.isCheckingAccess
             ? gt("Checking file access…")
             : !search.canReadFiles
               ? search.error
               : search.hasQuery && !search.isPending && !search.error
-                ? gt("No results found.")
+                ? search.unreadFiles > 0
+                  ? gt("No results so far. {files} changed files not read yet.", {
+                      files: search.unreadFiles.toLocaleString(),
+                    })
+                  : search.localChangesOnly
+                    ? search.truncated
+                      ? gt(
+                          "No results in the changed files searched. The search stopped at its limit.",
+                        )
+                      : gt("No results in changed files. Only changed files are searched here.")
+                    : gt("No results found.")
                 : gt("Type to search across your project.")}
         </div>
       ) : (
         <ScrollArea className="min-h-0 flex-1" scrollFade>
           <div className="py-2">
-            {groups.map((group) => {
-              const path = splitPath(group.path);
-              return (
-                <section className="pb-2" key={group.path}>
-                  <div className="sticky top-0 z-10 flex h-8 items-center gap-2 bg-popover/95 px-3 text-xs backdrop-blur-sm">
-                    <PierreEntryIcon
-                      pathValue={group.path}
-                      kind="file"
-                      theme={resolvedTheme}
-                      className="size-3.5"
-                    />
-                    <span className="font-medium text-foreground">{path.name}</span>
-                    {path.directory ? (
-                      <span className="min-w-0 truncate text-muted-foreground">
-                        {path.directory}
+            {groups.map((group) => renderGroup(group, openMatch))}
+            {showsHost ? (
+              <div className="flex min-h-8 items-center gap-2 border-t px-3 py-1 text-xs text-muted-foreground">
+                {hostLabel === undefined ? (
+                  <span className="flex items-center gap-2">
+                    <Spinner size="sm" /> <T>Searching published files…</T>
+                  </span>
+                ) : (
+                  <>
+                    {hosted.host?.iconSvg ? (
+                      <HostPluginIcon svg={hosted.host.iconSvg} className="size-3.5" />
+                    ) : null}
+                    <span className="shrink-0 font-medium text-foreground">
+                      {gt("Published on {host}", { host: hostLabel })}
+                    </span>
+                    {hosted.source ? (
+                      <span className="shrink-0 font-mono">
+                        {hosted.source.indexRevision === undefined
+                          ? hosted.source.ref
+                          : `${hosted.source.ref} · ${hosted.source.indexRevision}`}
                       </span>
                     ) : null}
-                    <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 tabular-nums text-3xs text-muted-foreground">
-                      {group.matches.length}
-                    </span>
-                  </div>
-                  {group.matches.map((match) => (
-                    <button
-                      type="button"
-                      key={`${match.path}:${match.lineNumber}:${match.resultIndex}`}
-                      ref={
-                        match.resultIndex === selectedIndex ? scrollSelectedRowIntoView : undefined
-                      }
+                    <span
                       className={cn(
-                        "flex h-7 w-full min-w-0 items-center gap-3 px-3 text-left font-mono text-xs hover:bg-accent/60 disabled:pointer-events-none",
-                        match.resultIndex === selectedIndex && "bg-accent text-accent-foreground",
+                        "ml-auto min-w-0 truncate",
+                        hosted.failure !== null && "text-destructive",
                       )}
-                      disabled={!canOpenMatches}
-                      onMouseEnter={() => setSelectedIndex(match.resultIndex)}
-                      onClick={() => openMatch(match)}
                     >
-                      <span className="w-10 shrink-0 text-right tabular-nums text-muted-foreground/70">
-                        {match.lineNumber}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate whitespace-pre">
-                        <HighlightedSearchLine
-                          match={match}
-                          path={group.path}
-                          theme={renderedAppearance}
-                        />
-                      </span>
-                    </button>
-                  ))}
-                </section>
-              );
-            })}
-            {matches.length > visibleCount ? (
+                      {hosted.failure !== null
+                        ? gt("{host} search failed: {detail}", {
+                            host: hostLabel,
+                            detail: hosted.failure,
+                          })
+                        : hosted.unsupported !== null
+                          ? gt("{host} cannot search with: {options}", {
+                              host: hostLabel,
+                              options: hosted.unsupported
+                                .map((option) => optionLabels[option])
+                                .join(", "),
+                            })
+                          : hosted.truncated
+                            ? gt("{results}+ results", {
+                                results: hosted.matches.length.toLocaleString(),
+                              })
+                            : gt("{results} results", {
+                                results: hosted.matches.length.toLocaleString(),
+                              })}
+                    </span>
+                  </>
+                )}
+              </div>
+            ) : null}
+            {hostGroups.map((group) => renderGroup(group, openHostMatch))}
+            {hosted.more !== null && moreIndex <= visibleCount ? (
+              <button
+                type="button"
+                ref={selectedIndex === moreIndex ? scrollSelectedRowIntoView : undefined}
+                className={cn(
+                  "flex min-h-7 w-full items-center py-1.5 ps-16 pe-3 text-left text-xs hover:bg-accent/60 disabled:pointer-events-none",
+                  hosted.more !== "ask" && "text-muted-foreground",
+                  selectedIndex === moreIndex && "bg-accent text-accent-foreground",
+                )}
+                disabled={hosted.more !== "ask" || !hostRowsCurrent}
+                onMouseEnter={() => setSelectedIndex(moreIndex)}
+                onClick={hosted.showMore}
+              >
+                {hosted.more === "ask"
+                  ? gt("Show more results")
+                  : hosted.more === "loading"
+                    ? gt("Searching published files…")
+                    : gt("More results match. Narrow the search to see them.")}
+              </button>
+            ) : null}
+            {moreIndex > visibleCount ? (
               <div ref={observeLoadMoreSentinel} className="h-8" aria-hidden="true" />
             ) : null}
           </div>

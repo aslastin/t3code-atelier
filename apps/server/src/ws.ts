@@ -82,6 +82,7 @@ import {
   ProjectSearchContentsError,
   ProjectSearchEntriesError,
   ProjectWriteFileError,
+  ProjectEntryError,
   ProjectMutationError,
   ProviderUploadFeedbackError,
   ProviderSetupError,
@@ -214,11 +215,13 @@ import {
 import { parseBase64DataUrl } from "./imageMime.ts";
 import { deletePendingAttachment, issueAttachmentUploadUrl } from "./assets/AttachmentUpload.ts";
 import * as PortScanner from "./preview/PortScanner.ts";
+import * as HostIndexSearch from "./plugins/HostIndexSearch.ts";
 import * as WorkspaceEntries from "./workspace/WorkspaceEntries.ts";
 import * as WorkspaceFolders from "./workspace/WorkspaceFolders.ts";
 import * as TaskFolders from "./workspace/TaskFolders.ts";
 import * as KnownWorkspaces from "./workspace/KnownWorkspaces.ts";
 import * as WorkspaceFileSystem from "./workspace/WorkspaceFileSystem.ts";
+import * as WorkspaceEntryMutations from "./workspace/WorkspaceEntryMutations.ts";
 import { readWorkflowScript } from "./orchestration-v2/workflowScriptQuery.ts";
 import * as WorkspacePaths from "./workspace/WorkspacePaths.ts";
 import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
@@ -237,6 +240,7 @@ import * as ProjectCloneTracker from "./project/ProjectCloneTracker.ts";
 import * as TopicService from "./topics/TopicService.ts";
 import * as PluginService from "./plugins/PluginService.ts";
 import { VcsPluginDrivers } from "./plugins/VcsPluginDrivers.ts";
+import { HostPluginDrivers } from "./plugins/HostPluginDrivers.ts";
 import * as RepositoryIdentityResolver from "./project/RepositoryIdentityResolver.ts";
 import * as WorktreeSetupTracker from "./project/WorktreeSetupTracker.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
@@ -414,6 +418,9 @@ export const withLateConfigDiscovery = <E, R>(
             return [{ ...current, providers: event.payload.providers }, [event]];
           case "settingsUpdated":
             return [{ ...current, ...event.payload }, [event]];
+          // Atelier fork: a later snapshot must carry the host plugins this event brought.
+          case "hostPluginsUpdated":
+            return [{ ...current, hostPlugins: event.payload.hostPlugins }, [event]];
           // Themes and usage-limit sources survive snapshots because snapshots never include them.
           default:
             return [current, [event]];
@@ -663,6 +670,14 @@ function projectEntriesFailureContext(error: WorkspaceEntries.WorkspaceEntriesEr
         detail: PROJECT_SEARCH_UNAVAILABLE_DETAIL,
         message: error.message,
       };
+    // A VCS plugin's command failed while listing the changed files search covers.
+    case "WorkspaceEntriesLocalChangesError":
+      return {
+        failure: "search_index_search_failed",
+        normalizedCwd: error.cwd,
+        ...(error.detail.trim() ? { detail: error.detail.trim() } : {}),
+        message: error.message,
+      };
     default:
       return unexpectedCompatibilityError(error);
   }
@@ -689,6 +704,15 @@ function filesystemBrowseFailureContext(error: WorkspaceEntries.WorkspaceEntries
       return unexpectedCompatibilityError(error);
   }
 }
+
+// Atelier fork: Files panel entry actions.
+const toProjectEntryError = (error: WorkspaceEntryMutations.WorkspaceEntryMutationError) =>
+  new ProjectEntryError({
+    failure: error.failure,
+    relativePath: error.relativePath,
+    ...(error.detail === undefined ? {} : { detail: error.detail }),
+    message: error.message,
+  });
 
 function projectFileFailureContext(
   error:
@@ -1540,12 +1564,16 @@ export const layerWsRpc = (
       const projectCloneTracker = yield* ProjectCloneTracker.ProjectCloneTracker;
       const topics = yield* TopicService.TopicService;
       const plugins = yield* PluginService.PluginService;
+      // Atelier fork: absent only where a test builds the routes without the plugin services.
+      const hostPlugins = Option.getOrUndefined(yield* Effect.serviceOption(HostPluginDrivers));
+      const hostPluginData = () => hostPlugins?.entries().map((entry) => entry.data) ?? [];
       const withProjectLookup = <A, E>(effect: Effect.Effect<A, E>) =>
         Option.match(vcsRegistry, {
           onNone: () => effect,
           onSome: (registry) =>
             effect.pipe(Effect.provideService(VcsDriverRegistry.VcsDriverRegistry, registry)),
         }).pipe(Effect.provideService(ProjectStore.ProjectStoreV2, projectStore));
+      const fileSystem = yield* FileSystem.FileSystem;
       const repositoryIdentityResolver =
         yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
       const projectEnrichment = yield* ProjectEnrichmentService.ProjectEnrichmentService;
@@ -1592,9 +1620,11 @@ export const layerWsRpc = (
       const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
       const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
       const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
+      const hostIndexSearch = yield* HostIndexSearch.HostIndexSearch;
       const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
       const taskFolders = yield* TaskFolders.TaskFolders;
       const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+      const workspaceEntryMutations = yield* WorkspaceEntryMutations.WorkspaceEntryMutations;
       const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
       const backgroundPolicy = yield* BackgroundPolicy.BackgroundPolicy;
       const rpcClientIds = yield* Ref.make(new Set<RpcClientId>());
@@ -1922,13 +1952,24 @@ export const layerWsRpc = (
           newProjectsRoot: managedFolders.namedProjectsRoot,
           ...(lastEventLoopStall === undefined ? {} : { lastEventLoopStall }),
           serverTime: DateTime.formatIso(yield* DateTime.now),
+          hostPlugins: hostPluginData(),
         };
       });
 
+      // A commit, pull or branch change moves what search lists in a VCS plugin's repository.
       const refreshGitStatus = (cwd: string) =>
-        vcsStatusBroadcaster
-          .refreshStatus(cwd)
-          .pipe(Effect.ignoreCause({ log: true }), Effect.forkDetach, Effect.asVoid);
+        workspaceEntries
+          .forgetLocalChanges(cwd)
+          .pipe(
+            Effect.andThen(vcsStatusBroadcaster.refreshStatus(cwd)),
+            Effect.ignoreCause({ log: true }),
+            Effect.forkDetach,
+            Effect.asVoid,
+          );
+      const refreshAfterCheckout = (cwd: string) =>
+        workspaceEntries
+          .forgetLocalChanges(cwd)
+          .pipe(Effect.andThen(vcsStatusBroadcaster.refreshAfterCheckout(cwd)));
 
       const getOrchestrationV2ArchivedShellSnapshot = Effect.gen(function* () {
         const { threads, projects, snapshotSequence } = yield* loadShellSnapshotParts({
@@ -2993,7 +3034,8 @@ export const layerWsRpc = (
         [WS_METHODS.subscribeThreadTopics]: () => topics.stream,
         // The list names the projects a plugin leaves without checkpoints.
         [WS_METHODS.pluginsList]: () => withProjectLookup(plugins.list),
-        [WS_METHODS.pluginsImport]: (input) => withProjectLookup(plugins.importFolder(input.path)),
+        [WS_METHODS.pluginsImport]: (input) =>
+          withProjectLookup(plugins.importFolder(input.path, input.kind)),
         [WS_METHODS.pluginsRemove]: (input) => withProjectLookup(plugins.remove(input.id)),
         [WS_METHODS.pluginsSetEnabled]: (input) =>
           withProjectLookup(plugins.setEnabled(input.id, input.enabled)),
@@ -3033,6 +3075,8 @@ export const layerWsRpc = (
                 }),
             ),
           ),
+        [WS_METHODS.projectsSearchHost]: (input) => hostIndexSearch.search(input),
+        [WS_METHODS.projectsReadHostFile]: (input) => hostIndexSearch.readFile(input),
         [WS_METHODS.projectsListEntries]: (input) =>
           workspaceEntries.list(input).pipe(
             Effect.mapError(
@@ -3078,6 +3122,12 @@ export const layerWsRpc = (
                 }),
             ),
           ),
+        [WS_METHODS.projectsCreateEntry]: (input) =>
+          workspaceEntryMutations.create(input).pipe(Effect.mapError(toProjectEntryError)),
+        [WS_METHODS.projectsRenameEntry]: (input) =>
+          workspaceEntryMutations.rename(input).pipe(Effect.mapError(toProjectEntryError)),
+        [WS_METHODS.projectsDeleteEntry]: (input) =>
+          workspaceEntryMutations.delete(input).pipe(Effect.mapError(toProjectEntryError)),
         [WS_METHODS.projectsRemovalPreview]: () =>
           projectService.removalPreview().pipe(
             Effect.mapError(
@@ -3222,8 +3272,15 @@ export const layerWsRpc = (
           worktreeSetupTracker
             .cancel(input.threadId)
             .pipe(Effect.map((cancelled) => ({ cancelled }))),
+        // A client asks again when it comes back into view, after edits made elsewhere.
         [WS_METHODS.vcsRefreshStatus]: (input) =>
-          vcsStatusBroadcaster.refreshStatus(input.cwd, { localOnly: input.localOnly ?? false }),
+          workspaceEntries.forgetLocalChanges(input.cwd).pipe(
+            Effect.andThen(
+              vcsStatusBroadcaster.refreshStatus(input.cwd, {
+                localOnly: input.localOnly ?? false,
+              }),
+            ),
+          ),
         [WS_METHODS.vcsPull]: (input) =>
           gitWorkflow.pullCurrentBranch(input.cwd).pipe(
             Effect.matchCauseEffect({
@@ -3261,6 +3318,7 @@ export const layerWsRpc = (
                             RepositoryIdentityResolver.RepositoryIdentityResolver,
                             repositoryIdentityResolver,
                           ),
+                          Effect.provideService(FileSystem.FileSystem, fileSystem),
                         )
                     ).pipe(
                       Effect.andThen(
@@ -3285,6 +3343,8 @@ export const layerWsRpc = (
             .preparePullRequestThread(input)
             .pipe(Effect.tap(() => refreshGitStatus(input.cwd))),
         [WS_METHODS.vcsListRefs]: (input) => gitWorkflow.listRefs(input),
+        [WS_METHODS.vcsFetchRefs]: (input) => gitWorkflow.fetchRefs(input),
+        [WS_METHODS.vcsRefPicked]: (input) => gitWorkflow.refPicked(input),
         [WS_METHODS.vcsCreateWorktree]: (input) =>
           // A project that tracks repositories gets a task folder, as its new worktree threads do.
           taskFolders.createForProjectFolder(input).pipe(
@@ -3318,15 +3378,11 @@ export const layerWsRpc = (
             .createRef(input)
             .pipe(
               Effect.tap(() =>
-                input.switchRef
-                  ? vcsStatusBroadcaster.refreshAfterCheckout(input.cwd)
-                  : refreshGitStatus(input.cwd),
+                input.switchRef ? refreshAfterCheckout(input.cwd) : refreshGitStatus(input.cwd),
               ),
             ),
         [WS_METHODS.vcsSwitchRef]: (input) =>
-          gitWorkflow
-            .switchRef(input)
-            .pipe(Effect.tap(() => vcsStatusBroadcaster.refreshAfterCheckout(input.cwd))),
+          gitWorkflow.switchRef(input).pipe(Effect.tap(() => refreshAfterCheckout(input.cwd))),
         [WS_METHODS.vcsInit]: (input) =>
           vcsProvisioning.initRepository(input).pipe(Effect.tap(() => refreshGitStatus(input.cwd))),
         [WS_METHODS.reviewGetBranchCommits]: (input) => review.getBranchCommits(input),
@@ -3455,6 +3511,10 @@ export const layerWsRpc = (
               const keybindingsChanges = yield* keybindings.subscribeChanges;
               const settingsChanges = yield* serverSettings.subscribeChanges;
               const telemetryLimitChanges = yield* telemetry.subscribeLimitChanges;
+              const hostPluginChanges =
+                input.hostPlugins === true && hostPlugins !== undefined
+                  ? yield* hostPlugins.subscribeChanges
+                  : Stream.empty;
               const remoteTargets = yield* Effect.forkScoped(remoteOpenTargets.resolveTargets(), {
                 startImmediately: true,
               });
@@ -3557,13 +3617,30 @@ export const layerWsRpc = (
                 })),
               );
 
+              // Atelier fork: gated like the events above, which older clients reject.
+              const hostPluginUpdates = hostPluginChanges.pipe(
+                Stream.map(hostPluginData),
+                (updates) => Stream.concat(rpcInitialItems([config.hostPlugins]), updates),
+                Stream.changesWith(
+                  (previous, next) => JSON.stringify(previous) === JSON.stringify(next),
+                ),
+                Stream.drop(1),
+                Stream.map((plugins) => ({
+                  version: 1 as const,
+                  type: "hostPluginsUpdated" as const,
+                  payload: { hostPlugins: plugins },
+                })),
+              );
               const liveUpdates = Stream.merge(
                 keybindingsUpdates,
                 Stream.merge(
                   providerStatuses,
                   Stream.merge(
                     settingsUpdates,
-                    Stream.merge(environmentThemeUpdates, usageLimitSourceUpdates),
+                    Stream.merge(
+                      environmentThemeUpdates,
+                      Stream.merge(usageLimitSourceUpdates, hostPluginUpdates),
+                    ),
                   ),
                 ),
               );

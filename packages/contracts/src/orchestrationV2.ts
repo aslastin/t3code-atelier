@@ -3524,6 +3524,10 @@ export const OrchestrationV2Command = Schema.Union([
     }),
     branchPullRequest: Schema.NullOr(ThreadLinkedPullRequest),
     linkedPullRequest: Schema.optional(ThreadLinkedPullRequest),
+    /** Atelier fork: linked in the same commit, unless the thread has or dismissed that link. */
+    link: Schema.optional(
+      Schema.Struct({ ...ThreadPullRequestKey.fields, url: TrimmedNonEmptyString }),
+    ),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.title.regeneration.complete"),

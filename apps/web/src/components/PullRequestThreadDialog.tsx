@@ -21,6 +21,7 @@ import {
 } from "~/state/sourceControlActions";
 import { cn } from "~/lib/utils";
 import { parsePullRequestReference } from "@t3tools/client-runtime/pull-request-link-input";
+import { vcsChangeRequestCheckoutModes } from "@t3tools/client-runtime/state/vcs-capabilities";
 import { getSourceControlPresentation } from "~/sourceControlPresentation";
 import { useEnvironmentQuery } from "~/state/query";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
@@ -97,6 +98,8 @@ export function PullRequestThreadDialog({
           input: { cwd },
         }),
   );
+  // Atelier fork: a host plugin's change request may be checked out in only one of them.
+  const checkoutModes = vcsChangeRequestCheckoutModes(gitStatus);
   const sourceControlPresentation = getSourceControlPresentation(gitStatus?.sourceControlProvider);
   const terminology = sourceControlPresentation.terminology;
   const term = changeRequestTermKind(terminology);
@@ -135,7 +138,7 @@ export function PullRequestThreadDialog({
   const statusTone = pullRequestStatusTone(resolvedPullRequest?.state);
 
   const handleConfirm = async (mode: "local" | "worktree") => {
-    if (!preparePullRequestThreadAction.isAllowed) return;
+    if (!preparePullRequestThreadAction.isAllowed || !checkoutModes.includes(mode)) return;
     if (
       mode === "worktree" &&
       !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
@@ -263,7 +266,7 @@ export function PullRequestThreadDialog({
                 }
                 event.preventDefault();
                 if (!isResolving && !preparePullRequestThreadAction.isPending) {
-                  void handleConfirm("worktree");
+                  void handleConfirm(checkoutModes.includes("worktree") ? "worktree" : "local");
                 }
               }}
             />
@@ -324,6 +327,7 @@ export function PullRequestThreadDialog({
             onClick={() => handleConfirm("local")}
             disabled={
               !preparePullRequestThreadAction.isAllowed ||
+              !checkoutModes.includes("local") ||
               !cwd ||
               !resolvedPullRequest ||
               isResolving ||
@@ -341,6 +345,7 @@ export function PullRequestThreadDialog({
             disabled={
               !preparePullRequestThreadAction.isAllowed ||
               !canOperateThread ||
+              !checkoutModes.includes("worktree") ||
               !cwd ||
               !resolvedPullRequest ||
               isResolving ||

@@ -231,6 +231,31 @@ export const useDiffPanelSessionStore = create<DiffPanelSessionStoreState>()((se
   setIgnoreWhitespace: (ignoreWhitespace) => set({ ignoreWhitespace }),
 }));
 
+/**
+ * The selection the panel shows: a turn when the repository has only turn diffs, and in place of
+ * a view the repository's VCS does not offer, such as the default branch view, one it does.
+ */
+export function resolveOfferedDiffSelection(
+  stored: DiffPanelSelection,
+  input: {
+    readonly turnDiffsOnly: boolean;
+    readonly latestTurnId: RunId | null;
+    readonly offers: Readonly<Record<"branch" | "unstaged" | "commit", boolean>>;
+  },
+): DiffPanelSelection {
+  if (stored.kind === "turn" || stored.kind === "tool-call") return stored;
+  const latestTurn: DiffPanelSelection | null =
+    input.latestTurnId === null
+      ? null
+      : { kind: "turn", turnId: input.latestTurnId, filePath: null, revealRequestId: 0 };
+  if (input.turnDiffsOnly) return latestTurn ?? stored;
+  if (input.offers[stored.kind]) return stored;
+  if (input.offers.branch)
+    return { kind: "branch", baseRef: stored.kind === "commit" ? stored.baseRef : null };
+  if (input.offers.unstaged) return { kind: "unstaged" };
+  return latestTurn ?? stored;
+}
+
 export function selectThreadDiffPanelSelection(
   byThreadKey: Record<string, DiffPanelSelection>,
   ref: ScopedThreadRef | null | undefined,

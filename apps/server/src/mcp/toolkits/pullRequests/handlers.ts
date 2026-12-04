@@ -66,6 +66,7 @@ import {
   PullRequestsToolkit,
   type ThreadPullRequestEntry,
   alreadyEndedWatchNext,
+  pluginWatchNext,
   CHILD_PULL_REQUEST_REPORT_NEXT,
 } from "./tools.ts";
 
@@ -332,10 +333,12 @@ const make = Effect.gen(function* () {
     return yield* watches
       .setWatching({ threadId, target: input, watching, until: input.until })
       .pipe(
-        Effect.map((result) =>
-          result.state === undefined
-            ? result
-            : { ...result, next: alreadyEndedWatchNext(result.state) },
+        Effect.map(({ pluginHost, ...result }) =>
+          result.state !== undefined
+            ? { ...result, next: alreadyEndedWatchNext(result.state) }
+            : pluginHost !== undefined
+              ? { ...result, next: pluginWatchNext(pluginHost) }
+              : result,
         ),
         Effect.catchTags({
           PullRequestWatchThreadNotFoundError: (error) =>
@@ -1035,6 +1038,24 @@ const make = Effect.gen(function* () {
               ? null
               : listCursors.encode(listed.nextCursors),
         };
+      }),
+    ),
+    pull_request_authoring_hint: McpToolAccess.reads(() =>
+      Effect.gen(function* () {
+        const thread = yield* requireThread(PullRequestForgeError, undefined);
+        const project = yield* projectOf(thread, PullRequestForgeError);
+        if (project === undefined) {
+          return yield* new PullRequestProjectNotFoundError({ repository: "" });
+        }
+        const hint = yield* git
+          .pullRequestAuthoringHint({ cwd: thread.worktreePath ?? project.workspaceRoot })
+          .pipe(Effect.mapError(forgeFailure));
+        if (hint === null) {
+          return yield* new PullRequestForgeError({
+            detail: "This thread's host has no hint for writing a PR body.",
+          });
+        }
+        return hint;
       }),
     ),
     pull_request_create: McpToolAccess.writesWithCapability((input) =>

@@ -1,3 +1,4 @@
+import { pullRequestProjectFolder } from "@t3tools/client-runtime/pull-request-project-filter";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import {
   PULL_REQUEST_LIST_PROJECT_LIMIT,
@@ -13,14 +14,15 @@ export interface AssignableProject {
   readonly id: ProjectId;
   readonly environmentId: EnvironmentId;
   readonly repositoryIdentity?:
-    | Partial<Pick<RepositoryIdentity, "canonicalKey" | "provider" | "locator">>
+    | Partial<Pick<RepositoryIdentity, "canonicalKey" | "provider" | "locator" | "rootPath">>
     | null
     | undefined;
+  readonly workspaceRoot?: string;
 }
 
 export type PullRequestHostAvailability = ReadonlyMap<
   EnvironmentId,
-  Pick<PullRequestHostRead, "hosts" | "projectHosts">
+  Pick<PullRequestHostRead, "hosts" | "projectHosts" | "folderProjects">
 >;
 
 export type PullRequestHostRead = {
@@ -34,6 +36,8 @@ export type PullRequestHostRead = {
     ProjectId,
     { readonly host: string; readonly observedAt: number }
   >;
+  /** Atelier fork: projects whose host lists them by their folder. */
+  readonly folderProjects?: ReadonlySet<ProjectId>;
 };
 
 export function resetPullRequestHosts(
@@ -42,7 +46,13 @@ export function resetPullRequestHosts(
   return new Map(
     [...previous].map(([id, read]) => [
       id,
-      { ...read, resetAt: read.observedAt, hosts: new Map(), projectHosts: new Map() },
+      {
+        ...read,
+        resetAt: read.observedAt,
+        hosts: new Map(),
+        projectHosts: new Map(),
+        folderProjects: new Set(),
+      },
     ]),
   );
 }
@@ -83,6 +93,7 @@ export function rememberPullRequestHosts(
     if (observedAt <= (before?.resetAt ?? -Infinity)) continue;
     const hosts = new Map(before?.hosts);
     const projectHosts = new Map(before?.projectHosts);
+    const folderProjects = new Set(before?.folderProjects);
     let changed = false;
     let latestObservedAt = observedAt;
     for (const provider of providers) {
@@ -97,6 +108,12 @@ export function rememberPullRequestHosts(
         latestObservedAt = Math.max(latestObservedAt, active.observedAt);
         changed = true;
       }
+      for (const projectId of provider.folderProjectIds ?? []) {
+        if (!folderProjects.has(projectId)) {
+          folderProjects.add(projectId);
+          changed = true;
+        }
+      }
       for (const projectId of provider.projectIds ?? []) {
         if (observedAt > (projectHosts.get(projectId)?.observedAt ?? -Infinity)) {
           projectHosts.set(projectId, { host, observedAt });
@@ -110,9 +127,18 @@ export function rememberPullRequestHosts(
       observedAt: Math.max(before?.observedAt ?? -Infinity, latestObservedAt),
       hosts,
       projectHosts,
+      folderProjects,
     });
   }
   return next;
+}
+
+/** Atelier fork: whether the host lists this project by its folder. */
+export function listsByFolder(
+  hostAvailability: PullRequestHostAvailability | undefined,
+  project: Pick<AssignableProject, "id" | "environmentId">,
+): boolean {
+  return hostAvailability?.get(project.environmentId)?.folderProjects?.has(project.id) === true;
 }
 
 function repositoryKey(project: AssignableProject): string | undefined {
@@ -127,6 +153,19 @@ export function assignProjectsToEnvironments(
   unreachableEnvironmentIds: ReadonlySet<EnvironmentId> = new Set(),
 ): Map<EnvironmentId, ProjectId[]> {
   const rank = new Map(environmentIds.map((id, index) => [id, index] as const));
+  // Atelier fork: a repository listed by folder is read per folder, wherever each one lives.
+  const byFolder = new Set(
+    projects.filter((project) => listsByFolder(hostAvailability, project)).map(repositoryKey),
+  );
+  const ownerKey = (project: AssignableProject) => {
+    const key = repositoryKey(project);
+    return key && byFolder.has(key)
+      ? `${key}\n${pullRequestProjectFolder({
+          repositoryIdentity: project.repositoryIdentity,
+          workspaceRoot: project.workspaceRoot ?? "",
+        })}`
+      : key;
+  };
   const owner = new Map<string, AssignableProject>();
   const unreadable = (project: AssignableProject) => {
     const availability = hostAvailability?.get(project.environmentId);
@@ -141,7 +180,7 @@ export function assignProjectsToEnvironments(
   const cost = (project: AssignableProject) =>
     (unreachableEnvironmentIds.has(project.environmentId) ? 2 : 0) + (unreadable(project) ? 1 : 0);
   for (const project of projects) {
-    const key = repositoryKey(project);
+    const key = ownerKey(project);
     if (!key) continue;
     const environmentRank = rank.get(project.environmentId);
     if (environmentRank === undefined) continue;
@@ -167,7 +206,7 @@ export function assignProjectsToEnvironments(
   const assignment = new Map<EnvironmentId, ProjectId[]>();
   for (const project of projects) {
     if (!rank.has(project.environmentId)) continue;
-    const key = repositoryKey(project);
+    const key = ownerKey(project);
     if (key && owner.get(key)?.environmentId !== project.environmentId) continue;
     const listed = assignment.get(project.environmentId);
     if (listed === undefined) assignment.set(project.environmentId, [project.id]);

@@ -42,7 +42,9 @@ import { linkedPullRequestDetailAtom, useSharedPullRequestSummary } from "../sta
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { vcsEnvironment } from "../state/vcs";
 import { useUiStateStore } from "../uiStateStore";
+import { HostPluginChangeRequestMark, useChangeRequestMarkHost } from "./HostPluginIcon";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { changeRequestOpensInBrowser } from "@t3tools/client-runtime/change-request-links";
 import {
   pullRequestMatchesSearchQuery,
   resolveThreadLastVisitedAt,
@@ -98,7 +100,12 @@ export function useLinkedThreadPullRequest(
   const fallback =
     current === null ? ((!supportsLinks ? linkedPullRequest : null) ?? branchPullRequest) : null;
   // Preserve reference identity so sidebar renders do not touch the summary cache.
-  const reference = fallback == null ? null : linkedPullRequestReference(fallback);
+  // Atelier fork: the server cannot read a host plugin's change request by number, so none is
+  // asked for; the thread's link snapshot or its branch status shows it instead.
+  const reference =
+    fallback == null || changeRequestOpensInBrowser(fallback.url)
+      ? null
+      : linkedPullRequestReference(fallback);
   // Mounted for its answers, which land in the shared summary read below.
   useEnvironmentQuery(
     !enabled || environmentId === null || reference === null
@@ -578,6 +585,7 @@ function ThreadPullRequestMiniListItem({
   children?: ReactNode;
 }) {
   const Icon = presentation?.Icon ?? PullRequestGlyph.pullRequest;
+  const markHost = useChangeRequestMarkHost(url);
   const content = (
     <>
       <Icon
@@ -585,6 +593,7 @@ function ThreadPullRequestMiniListItem({
         className={cn("size-3 shrink-0", presentation?.toneClassName ?? "stroke-muted-foreground")}
       />
       <span className="shrink-0 font-mono tabular-nums">#{number}</span>
+      {markHost ? <HostPluginChangeRequestMark host={markHost} /> : null}
       <span className="min-w-0 truncate text-foreground/75">{title}</span>
       {children}
     </>

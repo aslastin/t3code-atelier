@@ -13,6 +13,7 @@ import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
+  GIT_VCS_KIND,
   SourceControlProviderKind,
   type ProjectId,
   type ScopedThreadRef,
@@ -42,6 +43,7 @@ import {
   CloudDownloadIcon,
   CloudUploadIcon,
   FileDiffIcon,
+  FolderXIcon,
   GitBranchPlusIcon,
   GitCommitIcon,
   InfoIcon,
@@ -128,6 +130,7 @@ import {
   THREAD_DETAILS_PANEL_CHEVRON_CLASS,
   THREAD_DETAILS_PANEL_ICON_CLASS,
   THREAD_DETAILS_PANEL_LABEL_CLASS,
+  THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
   THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,
   THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS,
 } from "./chat/threadDetailsPanelStyles";
@@ -136,10 +139,14 @@ import {
   isSourceControlProviderOffered,
   type OfferedSourceControlProviders,
 } from "@t3tools/client-runtime/operations/projects";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import {
+  sourceControlClients,
+  sourceControlClientsAtom,
+} from "@t3tools/client-runtime/source-control-clients";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { ChangeBreakdownGrid } from "./pullRequest/ChangeBreakdownGrid";
+import { PullRequestGlyph } from "./pullRequest/pullRequestIcons";
 import { useOpenLink } from "~/browser/useOpenLink";
 
 /** The folder a Git actions control acts on: a thread's own folder or a tracked repository. */
@@ -300,6 +307,15 @@ function GitActionItemIcon({
   if (icon === "commit") return <GitCommitIcon />;
   if (icon === "push") return <CloudUploadIcon />;
   return <SourceControlIcon />;
+}
+
+/** Atelier fork: a host plugin's mark is on the button; its menu shows the plain glyph. */
+function menuSourceControlIcon(
+  presentation: ReturnType<typeof getSourceControlPresentation>,
+): ReturnType<typeof getSourceControlPresentation>["Icon"] {
+  return presentation.definition.iconSvg === undefined
+    ? presentation.Icon
+    : PullRequestGlyph.pullRequest;
 }
 
 function GitQuickActionIcon({
@@ -1066,10 +1082,17 @@ function CheckoutGitActionsControl({
     reportFailure: false,
   });
   const { data: gitStatus, error: gitStatusError } = gitStatusQuery;
-  const sourceControlPresentation = getSourceControlPresentation(gitStatus?.sourceControlProvider);
+  // Atelier fork: a host plugin's name and icon arrive with its environment's config.
+  const sourceControlHosts = useAtomValue(sourceControlClientsAtom);
+  const sourceControlPresentation = getSourceControlPresentation(
+    gitStatus?.sourceControlProvider,
+    sourceControlHosts,
+  );
   const changeRequestTerminology = sourceControlPresentation.terminology;
   const SourceControlIcon = sourceControlPresentation.Icon;
+  const MenuSourceControlIcon = menuSourceControlIcon(sourceControlPresentation);
   const isRepo = gitStatus?.isRepo ?? true;
+  const nonRepositoryReason = gitStatus?.nonRepositoryReason;
   const hasPrimaryRemote = gitStatus?.hasPrimaryRemote ?? false;
   const gitStatusForActions = gitStatus;
   const ignoreWhitespaceSetting = useClientSettings((settings) => settings.diffIgnoreWhitespace);
@@ -1078,11 +1101,18 @@ function CheckoutGitActionsControl({
   const { canReadFiles } = useFilesystemReadAccess(activeEnvironmentId, messages);
   // Same input as the Diff panel's branch query, so both read one cached result. Status
   // totals join the revision because edits, pulls and resets outside a turn leave the mutation
-  // id as is.
+  // id as is. A VCS plugin's status may have no line counts, so its changed paths join too, in
+  // an order of their own, as a plugin may list them in any.
+  const pluginChangedPaths =
+    gitStatusForActions?.capabilities !== undefined &&
+    gitStatusForActions.capabilities.kind !== GIT_VCS_KIND
+      ? gitStatusForActions.workingTree.files.map((file) => file.path).toSorted()
+      : null;
   const changesRevision = gitStatusForActions
     ? JSON.stringify([
         workspaceMutationId,
         gitStatusForActions.refName,
+        pluginChangedPaths,
         gitStatusForActions.workingTree.insertions,
         gitStatusForActions.workingTree.deletions,
         gitStatusForActions.branchChanges?.baseRef,
@@ -1090,7 +1120,7 @@ function CheckoutGitActionsControl({
         gitStatusForActions.branchChanges?.deletions,
       ])
     : null;
-  // A VCS plugin's driver has no branch review diff; its turn diffs come from checkpoints.
+  // Changes opens the diff panel; a VCS plugin may offer some of its views, or none.
   const offersReviewDiff = vcsAllows(gitStatusForActions, "reviewDiff");
   // A VCS plugin's commit starts no branch of its own.
   const offersFeatureBranch = vcsAllows(gitStatusForActions, "featureBranch");
@@ -1100,10 +1130,16 @@ function CheckoutGitActionsControl({
     (pendingDefaultBranchAction?.action !== "push" || vcsAllows(gitStatusForActions, "switchRef"));
   // A plugin whose commit takes no file list commits every change: no file is left out.
   const offersPartialCommit = vcsAllows(gitStatusForActions, "partialCommit");
+  // A plugin with Uncommitted only: its status may carry no line counts, so the view gives them.
+  const changesSourceKind = vcsAllows(gitStatusForActions, "diffBranch")
+    ? "branch-range"
+    : vcsAllows(gitStatusForActions, "workingTreeDiff")
+      ? "working-tree"
+      : null;
   const changesPreview = useEnvironmentQuery(
     showChanges &&
       isRepo &&
-      offersReviewDiff &&
+      changesSourceKind !== null &&
       canReadFiles &&
       changesRevision !== null &&
       activeEnvironmentId !== null &&
@@ -1113,10 +1149,12 @@ function CheckoutGitActionsControl({
             environmentId: activeEnvironmentId,
             input: {
               cwd: gitCwd,
-              ...(changesBaseRef ? { baseRef: changesBaseRef } : {}),
+              ...(changesBaseRef && changesSourceKind === "branch-range"
+                ? { baseRef: changesBaseRef }
+                : {}),
               ignoreWhitespace,
               metadataOnly: true,
-              sourceKind: "branch-range",
+              sourceKind: changesSourceKind,
             },
           }),
           changesRevision,
@@ -1125,7 +1163,7 @@ function CheckoutGitActionsControl({
   );
   const resolvedChangesTotals = resolveChangesTotals(
     gitStatusForActions,
-    changesPreview.data?.sources.find((source) => source.kind === "branch-range"),
+    changesPreview.data?.sources.find((source) => source.kind === changesSourceKind),
   );
   const changesTotals = resolvedChangesTotals ?? { insertions: 0, deletions: 0 };
   const changesBreakdown = resolvedChangesTotals?.breakdown ?? null;
@@ -1540,7 +1578,7 @@ function CheckoutGitActionsControl({
                 render={<span className="block w-full cursor-not-allowed" />}
               >
                 <MenuItem className="w-full" disabled>
-                  <GitActionItemIcon icon={item.icon} SourceControlIcon={SourceControlIcon} />
+                  <GitActionItemIcon icon={item.icon} SourceControlIcon={MenuSourceControlIcon} />
                   <MenuItemLabel>{item.label}</MenuItemLabel>
                 </MenuItem>
               </PopoverTrigger>
@@ -1559,7 +1597,7 @@ function CheckoutGitActionsControl({
               openDialogForMenuItem(item);
             }}
           >
-            <GitActionItemIcon icon={item.icon} SourceControlIcon={SourceControlIcon} />
+            <GitActionItemIcon icon={item.icon} SourceControlIcon={MenuSourceControlIcon} />
             <MenuItemLabel>{item.label}</MenuItemLabel>
           </MenuItem>
         );
@@ -1598,7 +1636,20 @@ function CheckoutGitActionsControl({
 
   return (
     <>
-      {!showActions ? null : !isRepo ? (
+      {!showActions ? null : nonRepositoryReason === "folderMissing" ? (
+        <p
+          className={cn(
+            "flex items-center",
+            THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
+            "text-muted-foreground",
+          )}
+        >
+          <FolderXIcon className="size-3.5 shrink-0" aria-hidden />
+          <span className={cn("ml-0.5", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
+            <T>This folder no longer exists</T>
+          </span>
+        </p>
+      ) : nonRepositoryReason === "pluginCheckout" ? null : !isRepo ? (
         <ThreadDetailsControl
           size="xs"
           variant="ghost"

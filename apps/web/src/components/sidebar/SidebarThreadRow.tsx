@@ -1,6 +1,7 @@
 import { useAtomMount } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
 import { ThreadHoverCard, ThreadHoverCardPopup } from "../ThreadHoverCard";
+import { CheckoutBranchIcon } from "../VcsKindIcon";
 import { ThreadTerminalStatusButton } from "../ThreadStatusIndicators";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
 import { contextMenuSourceOf } from "../../contextMenuSource";
@@ -47,7 +48,6 @@ import {
   CircleDashedIcon,
   CircleDotDashedIcon,
   ClockIcon,
-  GitBranchIcon,
   HashIcon,
   MessageCircleQuestionIcon,
   PinIcon,
@@ -255,6 +255,7 @@ function SidebarProviderStack(props: {
 
 function SidebarThreadTooltip({
   thread,
+  branchCwd,
   project,
   projectDisplayName,
   topicTitle,
@@ -270,6 +271,7 @@ function SidebarThreadTooltip({
   terminalProcessCount,
 }: {
   thread: SidebarThreadSummary;
+  branchCwd: string | null;
   project: ProjectFaviconProject | null;
   projectDisplayName: string | null;
   topicTitle: string | null;
@@ -330,7 +332,11 @@ function SidebarThreadTooltip({
         ) : null}
         {thread.branch ? (
           <div className="flex min-w-0 items-center gap-2">
-            <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
+            <CheckoutBranchIcon
+              environmentId={thread.environmentId}
+              cwd={branchCwd}
+              className="stroke-muted-foreground"
+            />
             <MiddleTruncate value={thread.branch} className="flex" />
           </div>
         ) : null}
@@ -884,6 +890,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   const detailsTooltip = (
     <SidebarThreadTooltip
       thread={checkoutThread}
+      branchCwd={gitCwd}
       project={props.project}
       projectDisplayName={props.projectDisplayName}
       topicTitle={props.topicTitle ?? null}
@@ -1988,6 +1995,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
         </TooltipTrigger>
         <SidebarThreadTooltip
           thread={checkoutThread}
+          branchCwd={gitCwd}
           project={props.project}
           projectDisplayName={props.projectDisplayName}
           topicTitle={props.topicTitle ?? null}

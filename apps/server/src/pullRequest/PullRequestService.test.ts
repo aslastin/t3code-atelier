@@ -49,6 +49,7 @@ function project(input: {
   readonly provider?: string;
   readonly host?: string;
   readonly remoteUrl?: string;
+  readonly rootPath?: string;
 }): OrchestrationProjectShell {
   const host = input.host ?? (input.provider === "gitlab" ? "gitlab.com" : "github.com");
   return {
@@ -66,6 +67,7 @@ function project(input: {
             },
             provider: SourceControlProviderKind.make(input.provider ?? "github"),
             displayName: input.repository,
+            ...(input.rootPath === undefined ? {} : { rootPath: input.rootPath }),
           },
         }
       : {}),
@@ -326,6 +328,7 @@ function makeService(input: {
   readonly resolveHandle?: SourceControlProviderRegistry.SourceControlProviderRegistry["Service"]["resolveHandle"];
   readonly resolveRepositoryIdentity?: RepositoryIdentityResolver.RepositoryIdentityResolver["Service"]["resolve"];
   readonly onProjectRead?: () => void;
+  readonly hostPluginCreates?: PullRequestProviderRegistry.PullRequestProviderRegistry["Service"]["hostPluginCreates"];
 }) {
   // Build in the test scope; per-call Effect.provide would close the marks database on service acquisition.
   return Effect.flatMap(
@@ -334,10 +337,12 @@ function makeService(input: {
         Layer.mock(ServerSettingsService.ServerSettingsService)({
           getSettings: Effect.succeed(input.settings ?? DEFAULT_SERVER_SETTINGS),
         }),
-        Layer.succeed(
-          PullRequestProviderRegistry.PullRequestProviderRegistry,
-          PullRequestProviderRegistry.fromProviders(input.providers),
-        ),
+        Layer.succeed(PullRequestProviderRegistry.PullRequestProviderRegistry, {
+          ...PullRequestProviderRegistry.fromProviders(input.providers),
+          ...(input.hostPluginCreates === undefined
+            ? {}
+            : { hostPluginCreates: input.hostPluginCreates }),
+        }),
         Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
           resolveLink: () => undefined,
           resolveHandle:
@@ -596,6 +601,214 @@ it.effect("reads nothing from a host its provider does not serve, but reports it
         },
       ],
     );
+  }),
+);
+
+it.effect("leaves a host plugin's list the filters it applies, and applies the rest", () =>
+  Effect.gen(function* () {
+    const sent: Array<unknown> = [];
+    const coauthored = (number: number, labels: ReadonlyArray<string>) => ({
+      ...changeRequest(number, `2026-07-0${number}T00:00:00Z`),
+      // The host's author filter also matches coauthors, so the row names someone else.
+      author: { login: "wren", name: null, avatarUrl: null },
+      labels: labels.map((name) => ({ name, color: null })),
+    });
+    const service = yield* makeService({
+      projects: [project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" })],
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          hostPlugin: {
+            reads: false,
+            lists: true,
+            appliesFilters: ["author"],
+            listsByPath: false,
+            unreported: ["review"],
+          },
+          listChangeRequests: (input) => {
+            sent.push(input.filters);
+            return Effect.succeed({
+              items: [coauthored(1, ["bug"]), coauthored(2, [])],
+              truncated: false,
+              continues: false,
+            });
+          },
+        }),
+      ],
+    });
+
+    const filters = { author: "octocat", labels: [["bug"]] };
+    const result = yield* service.list({ state: "open", filters });
+    assert.deepStrictEqual(sent, [filters]);
+    assert.deepStrictEqual(
+      result.entries.map((entry) => entry.number),
+      [1],
+    );
+    // What its rows leave unsaid matches no filter, and clients are told so.
+    assert.deepStrictEqual(result.entries[0]?.unreported, ["review"]);
+    assert.deepStrictEqual(result.providers[0]?.unreported, ["review"]);
+    sent.length = 0;
+    const reviewed = yield* service.list({ state: "open", filters: { review: "approved" } });
+    assert.deepStrictEqual(reviewed.entries, []);
+    // Nothing it lists could match, so the host is not asked.
+    assert.deepStrictEqual(sent, []);
+    assert.deepStrictEqual(yield* service.servesProject("p1" as ProjectId), {
+      actions: ["merge", "ready", "draft", "close", "reopen"],
+      creates: false,
+      reads: false,
+      lists: true,
+      authoringHint: false,
+    });
+  }),
+);
+
+it.effect("lists a host plugin's repository by project folder, a folder inside another once", () =>
+  Effect.gen(function* () {
+    const sent: Array<string | undefined> = [];
+    const folder = (id: string, workspaceRoot: string, rootPath: string) =>
+      project({ id, title: id, workspaceRoot, repository: "acme/mono", rootPath });
+    const service = yield* makeService({
+      projects: [
+        folder("root", "/mono", "/mono"),
+        folder("a", "/mono/a", "/mono"),
+        folder("b", "/mono/b", "/mono"),
+        // Another checkout of the repository, in a folder inside `a`.
+        folder("ax", "/mono-2/a/x", "/mono-2"),
+      ],
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          hostPlugin: {
+            reads: false,
+            lists: true,
+            appliesFilters: [],
+            listsByPath: true,
+            unreported: [],
+          },
+          listChangeRequests: ({ path }) => {
+            sent.push(path);
+            const numbers = path === "a" ? [1, 2] : path === "b" ? [1, 3] : [1, 2, 3, 4];
+            return Effect.succeed({
+              items: numbers.map((number) => changeRequest(number, `2026-07-0${number}T00:00:00Z`)),
+              truncated: false,
+              continues: false,
+            });
+          },
+        }),
+      ],
+    });
+    const listed = (projectIds: ReadonlyArray<string>) =>
+      service
+        .list({ state: "open", projectIds: projectIds as ReadonlyArray<ProjectId> })
+        .pipe(Effect.map((result) => result.entries.map((entry) => entry.number)));
+
+    // The repository's root lists every folder in it.
+    assert.deepStrictEqual(yield* listed(["root", "a", "ax"]), [4, 3, 2, 1]);
+    assert.deepStrictEqual(sent.splice(0), [""]);
+    // Folders side by side are read apart, and what touches both is listed once.
+    assert.deepStrictEqual(yield* listed(["a", "b", "ax"]), [3, 2, 1]);
+    assert.deepStrictEqual(sent.splice(0).toSorted(), ["a", "b"]);
+    // Clients offer each folder the host lists as its own project choice.
+    const { providers } = yield* service.list({
+      state: "open",
+      projectIds: ["a" as ProjectId, "b" as ProjectId],
+    });
+    assert.deepStrictEqual(providers[0]?.folderProjectIds?.toSorted(), ["a", "b"]);
+  }),
+);
+
+it.effect("lists no host whose provider only acts, but gives agents its actions and creates", () =>
+  Effect.gen(function* () {
+    const reference = { projectId: "p1" as ProjectId, repository: "acme/web", number: 41 };
+    let head = "aaaaaaaaaa";
+    const service = yield* makeService({
+      projects: [project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" })],
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          hostPlugin: {
+            reads: false,
+            lists: false,
+            appliesFilters: [],
+            listsByPath: false,
+            unreported: [],
+          },
+          getViewer: () =>
+            Effect.fail(
+              new PullRequestProviderError({
+                provider: SourceControlProviderKind.make("github"),
+                operation: "getViewer",
+                reason: "failed",
+                detail: "An actions-only host has no viewer.",
+              }),
+            ),
+          getChangeRequest: () =>
+            Effect.sync(() => ({ ...hostedChangeRequest("Body"), headSha: head })),
+          runAction: ({ number }) =>
+            number === 42
+              ? Effect.fail(
+                  new PullRequestProviderError({
+                    provider: SourceControlProviderKind.make("github"),
+                    operation: "runAction",
+                    reason: "failed",
+                    detail: "Required checks have not started",
+                  }),
+                )
+              : Effect.void,
+        }),
+      ],
+    });
+
+    const result = yield* service.list({ state: "open" });
+    assert.deepStrictEqual(
+      result.providers.map(({ host, configured, detail }) => ({ host, configured, detail })),
+      [{ host: "github.com", configured: false, detail: "This host cannot be browsed here yet." }],
+    );
+    assert.deepStrictEqual(yield* service.servesProject("p1" as ProjectId), {
+      actions: ["merge", "ready", "draft", "close", "reopen"],
+      creates: false,
+      reads: false,
+      lists: false,
+      authoringHint: false,
+    });
+    // A host plugin that only creates has no provider, and agents still open change requests.
+    const creating = (creates: boolean) =>
+      makeService({
+        projects: [
+          project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" }),
+        ],
+        providers: [],
+        hostPluginCreates: () => ({ creates, authoringHint: creates }),
+      }).pipe(Effect.flatMap((created) => created.servesProject("p1" as ProjectId)));
+    assert.deepStrictEqual(yield* creating(true), {
+      actions: [],
+      creates: true,
+      reads: false,
+      lists: false,
+      authoringHint: true,
+    });
+    assert.isFalse(yield* creating(false));
+
+    // Its thread links read the change request again at once after an action, and after a
+    // refused one, whose refusal is news to a row that offered it.
+    const changes = yield* service.subscribeStateChanges;
+    yield* service.runAction({ ...reference, host: "github.com", action: "ready" });
+    const refusedRef = { ...reference, host: "github.com", number: 42 };
+    assert.strictEqual((yield* service.detail(refusedRef)).headSha, "aaaaaaaaaa");
+    head = "bbbbbbbbbb";
+    yield* Effect.flip(service.runAction({ ...refusedRef, action: "ready" }));
+    // A refusal can come from a change on the host, such as a new head, so it is read again.
+    assert.strictEqual((yield* service.detail(refusedRef)).headSha, "bbbbbbbbbb");
+    yield* service.reportState({
+      reference: { ...reference, host: "github.com", number: 2 },
+      state: "open",
+    });
+    const events = yield* Stream.runCollect(
+      changes.pipe(Stream.takeUntil((event) => event.number === 2, { excludeLast: true })),
+    );
+    assert.deepStrictEqual(events, [
+      { host: "github.com", repository: "acme/web", number: 41 },
+      { host: "github.com", repository: "acme/web", number: 42 },
+      // The read after the refusal saw the new head.
+      { host: "github.com", repository: "acme/web", number: 42 },
+    ]);
   }),
 );
 
@@ -4184,6 +4397,7 @@ it.effect("refuses a way of updating a branch that the host or the viewer does n
 it.effect("keeps reading a host's thinned-out slices until a filtered page is full", () =>
   Effect.gen(function* () {
     const reads: Array<number> = [];
+    let failFrom = Number.POSITIVE_INFINITY;
     const rows = Array.from({ length: 40 }, (_, index) => ({
       ...changeRequest(index + 1, `2026-07-${String(40 - index).padStart(2, "0")}T00:00:00Z`),
       labels: index % 2 === 0 ? [{ name: "bug", color: null }] : [],
@@ -4203,6 +4417,17 @@ it.effect("keeps reading a host's thinned-out slices until a filtered page is fu
           listChangeRequests: (input) => {
             const delivered = input.cursor?.delivered ?? 0;
             reads.push(delivered);
+            if (delivered >= failFrom) {
+              return Effect.fail(
+                new PullRequestProviderError({
+                  provider: SourceControlProviderKind.make("gitlab"),
+                  operation: "listChangeRequests",
+                  reason: "failed",
+                  detail: "rate limited",
+                  accessHint: "Too many requests.",
+                }),
+              );
+            }
             return Effect.succeed({
               items: rows.slice(delivered, delivered + input.limit),
               truncated: delivered + input.limit < rows.length,
@@ -4229,6 +4454,39 @@ it.effect("keeps reading a host's thinned-out slices until a filtered page is fu
     assert.deepStrictEqual(none.entries, []);
     assert.strictEqual(reads.length, 5);
     assert.match(Object.values(none.nextCursors)[0] ?? "", /\|20\|/);
+
+    // A slice that fails mid-page keeps the rows before it and the cursor before itself.
+    failFrom = 3;
+    const cut = yield* service.list({ state: "open", limit: 3, filters: { labels: [["bug"]] } });
+    assert.deepStrictEqual(
+      cut.entries.map((entry) => entry.number),
+      [1, 3],
+    );
+    assert.deepStrictEqual(cut.errors, []);
+    assert.match(Object.values(cut.nextCursors)[0] ?? "", /\|3\|/);
+    // Asked for, the failed slice says why and can be asked for again.
+    const retried = yield* service.list({
+      state: "open",
+      limit: 3,
+      filters: { labels: [["bug"]] },
+      cursors: cut.nextCursors,
+    });
+    assert.deepStrictEqual(
+      retried.errors.map((error) => error.message),
+      ["group/project could not be read. Too many requests."],
+    );
+    assert.isTrue(retried.truncated);
+    assert.deepStrictEqual(retried.nextCursors, cut.nextCursors);
+    // With nothing read before it, the failure says why.
+    const empty = yield* service.list({
+      state: "open",
+      limit: 3,
+      filters: { labels: [["missing"]] },
+    });
+    assert.deepStrictEqual(
+      empty.errors.map((error) => error.message),
+      ["group/project could not be read. Too many requests."],
+    );
   }),
 );
 
@@ -4996,6 +5254,10 @@ it.effect("keeps Azure continuation cursors separate for repositories with the s
     });
     const first = yield* service.list({ state: "open" });
     assert.lengthOf(Object.keys(first.nextCursors), 2);
+    assert.deepStrictEqual(first.entries.map((entry) => entry.projectId).toSorted(), [
+      "org-a",
+      "org-b",
+    ]);
     const key = Object.keys(first.nextCursors).find((key) => key.includes("org-b"))!;
     seen.length = 0;
     yield* service.list({ state: "open", cursors: { [key]: first.nextCursors[key]! } });

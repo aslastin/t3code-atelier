@@ -6,6 +6,7 @@ import {
   PreviewAutomationUnavailableError,
   type ProviderInstanceId,
   type ProviderInteractionMode,
+  type PullRequestAction,
   type OrchestrationV2LinkedSender,
   type RuntimeMode,
   type ThreadId,
@@ -157,8 +158,11 @@ export interface McpInvocationScope {
    * see the URL they were configured with, so links they must fetch carry it. Unset in-process.
    */
   readonly origin?: string | undefined;
-  /** False when the calling thread's project is on no forge T3 reads; `/mcp` reads it per request. */
-  readonly forge?: boolean;
+  /**
+   * False when the calling thread's project is on no forge T3 reads; `/mcp` reads it per request.
+   * Atelier fork: a host plugin's forge serves only what `ForgeActions` lists.
+   */
+  readonly forge?: boolean | ForgeActions;
 }
 
 /**
@@ -221,10 +225,61 @@ export const hiddenWhileLinksOff = (): boolean => {
 };
 
 /** `McpSchema.EnabledWhen` for tools that act on the thread's forge, hidden where it has none. */
-export const hiddenWithoutForge = (): boolean => {
+const currentForge = () => {
   const fiber = Fiber.getCurrent();
-  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
-  return scope?.forge !== false;
+  return (fiber && Context.getOrUndefined(fiber.context, McpInvocationContext))?.forge;
+};
+
+export const hiddenWithoutForge = (): boolean => {
+  const forge = currentForge();
+  return forge === undefined || forge === true;
+};
+
+/**
+ * Atelier fork: a host plugin's forge. It reads a change request when it `reads` or takes
+ * `actions`, opens one when it `creates`, and lists them when it `lists`.
+ */
+export interface ForgeActions {
+  readonly actions: ReadonlyArray<PullRequestAction>;
+  readonly creates?: boolean;
+  readonly reads?: boolean;
+  readonly lists?: boolean;
+  readonly authoringHint?: boolean;
+}
+
+/** `hiddenWithoutForge` for reading a change request, which a host plugin's forge serves too. */
+export const hiddenWithoutForgeRead = (): boolean => {
+  const forge = currentForge();
+  return (
+    forge !== false &&
+    (typeof forge !== "object" || forge.actions.length > 0 || forge.reads === true)
+  );
+};
+
+/** `hiddenWithoutForge` for opening a change request, which a host plugin's forge may serve. */
+export const hiddenWithoutForgeCreate = (): boolean => {
+  const forge = currentForge();
+  return forge === undefined || forge === true || (forge !== false && forge.creates === true);
+};
+
+/** `hiddenWithoutForge` for listing change requests, which a host plugin's forge may serve. */
+export const hiddenWithoutForgeList = (): boolean => {
+  const forge = currentForge();
+  return forge === undefined || forge === true || (forge !== false && forge.lists === true);
+};
+
+/** Shown only on a host plugin's forge that creates and has a hint for writing bodies. */
+export const hiddenWithoutAuthoringHint = (): boolean => {
+  const forge = currentForge();
+  return typeof forge === "object" && forge.creates === true && forge.authoringHint === true;
+};
+
+/** `hiddenWithoutForge` for a tool a host plugin's forge serves when it takes `action`. */
+export const hiddenWithoutForgeAction = (action: PullRequestAction) => (): boolean => {
+  const forge = currentForge();
+  return (
+    forge === undefined || forge === true || (forge !== false && forge.actions.includes(action))
+  );
 };
 
 export type McpCapabilityError<C extends McpCapability> = C extends "preview"

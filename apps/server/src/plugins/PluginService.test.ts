@@ -24,7 +24,7 @@ import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as VcsProjectConfig from "../vcs/VcsProjectConfig.ts";
 import * as PluginService from "./PluginService.ts";
-import { pluginCheckpointsWithPrefixes } from "./pluginCheckpoints.ts";
+import { pluginCheckpointsWithPrefixes, REVISION_FILES_MAX } from "./pluginCheckpoints.ts";
 import { ProjectStoreV2 } from "../orchestration-v2/ProjectStore.ts";
 import { fakeCalls, makeFakeRepository, writeFakeVcsPlugin } from "./testing/fakeVcsPlugin.ts";
 import type { FakeVcsPluginOptions } from "./testing/fakeVcsPlugin.ts";
@@ -32,6 +32,15 @@ import { VcsPluginDrivers } from "./VcsPluginDrivers.ts";
 
 const KITE = VcsDriverKind.make("kite");
 const ref = (name: string) => CheckpointRef.make(`refs/t3/checkpoints/test/${name}`);
+/** A rollback stops before rewinding: no restorable checkpoint, or a refusal with its reason. */
+const refuses = <E extends { readonly _tag: string }>(verify: Effect.Effect<boolean, E>) =>
+  verify.pipe(
+    Effect.map((restorable) => !restorable),
+    Effect.catchIf(
+      (error) => error._tag === "VcsUnsupportedOperationError",
+      () => Effect.succeed(true),
+    ),
+  );
 
 /** A T3 home with the Kite plugin imported, and a Kite repository to run it in. */
 const setup = Effect.fn("test.setup")(function* (options: FakeVcsPluginOptions = {}) {
@@ -71,6 +80,35 @@ const setup = Effect.fn("test.setup")(function* (options: FakeVcsPluginOptions =
 });
 
 const layer = NodeServices.layer;
+
+/**
+ * A commit or a pull in Kite: the base moves to `revision`, the old one stays readable, and the
+ * checkout gets the same files. `null` deletes a file.
+ */
+const moveKiteRevision = (
+  repository: string,
+  revision: string,
+  files: Readonly<Record<string, string | null>>,
+) => {
+  const kite = `${repository}/.kite`;
+  const current = NodeFS.existsSync(`${kite}/revision`)
+    ? NodeFS.readFileSync(`${kite}/revision`, "utf8")
+    : "base-1";
+  NodeFS.cpSync(`${kite}/base`, `${kite}/revisions/${current}`, {
+    recursive: true,
+    verbatimSymlinks: true,
+  });
+  for (const [file, contents] of Object.entries(files)) {
+    for (const root of [`${kite}/base`, repository]) {
+      if (contents === null) NodeFS.rmSync(`${root}/${file}`, { recursive: true, force: true });
+      else {
+        NodeFS.mkdirSync(NodePath.dirname(`${root}/${file}`), { recursive: true });
+        NodeFS.writeFileSync(`${root}/${file}`, contents);
+      }
+    }
+  }
+  NodeFS.writeFileSync(`${kite}/revision`, revision);
+};
 
 /** Completes once `file` exists, woken by the folder's change events rather than a timer. */
 const fileAppears = (file: string) =>
@@ -500,7 +538,7 @@ describe("ManifestVcsDriver", () => {
       assert.deepStrictEqual(yield* driver!.workflow!.recentCommitSubjects!({ cwd: repository }), [
         "Change a",
       ]);
-      assert.isTrue(driver!.capabilities?.supportsBranchCreate);
+      assert.isTrue(driver!.capabilities?.supportsCreateBranch);
       yield* driver!.workflow!.createBranch!({ cwd: repository, refName: "feature/next" });
       assert.strictEqual(
         (yield* driver!.workflow!.status!({ cwd: repository })).refName,
@@ -537,6 +575,257 @@ describe("ManifestVcsDriver", () => {
         listed.plugins[0]?.lastError?.message ?? "",
         "Kite rejected the push: sign in with kite login",
       );
+    }).pipe(Effect.provide(layer), Effect.scoped),
+  );
+
+  it.live("serves the diff panel's uncommitted, branch and commit views", () =>
+    Effect.gen(function* () {
+      const { driver, repository } = yield* setup();
+      const review = driver!.review!;
+      assert.deepStrictEqual(driver!.capabilities?.reviewSources, [
+        "working-tree",
+        "branch-range",
+        "commit",
+      ]);
+      assert.isTrue(driver!.capabilities?.supportsReviewDiff);
+      NodeFS.writeFileSync(`${repository}/a.txt`, "changed\n");
+      yield* driver!.workflow!.commit!({ cwd: repository, commitMessage: "Change a" });
+      NodeFS.writeFileSync(`${repository}/new.txt`, "new\n");
+
+      // Without a base, the default branch; file lists come with the patches deferred.
+      const preview = yield* review.getDiffPreview({ cwd: repository, metadataOnly: true });
+      assert.deepStrictEqual(
+        preview.sources.map((source) => [
+          source.kind,
+          source.baseRef,
+          source.diff,
+          source.patchesDeferred,
+          source.files?.map((file) => [file.path, file.changeType, file.additions]),
+        ]),
+        [
+          ["working-tree", null, "", true, [["new.txt", "new", 1]]],
+          [
+            "branch-range",
+            "main",
+            "",
+            true,
+            [
+              ["a.txt", "change", 1],
+              ["new.txt", "new", 1],
+            ],
+          ],
+        ],
+      );
+      // A file's patch comes from the one its view just read, not from another run.
+      const runs = fakeCalls(repository).length;
+      const file = yield* review.getDiffPreview({
+        cwd: repository,
+        baseRef: "main",
+        file: { path: "a.txt", previousPath: null, sourceKind: "branch-range" },
+      });
+      assert.include(file.sources[0]!.diff, "+changed");
+      assert.notInclude(file.sources[0]!.diff, "new.txt");
+      assert.strictEqual(fakeCalls(repository).length, runs);
+      assert.include(fakeCalls(repository), "branch-diff main false");
+
+      const commits = yield* review.getBranchCommits({ cwd: repository });
+      assert.deepStrictEqual(
+        commits.commits.map((commit) => [commit.sha, commit.subject, commit.committedAt]),
+        [["kite-1", "Change a", "2026-01-01T00:00:00.000Z"]],
+      );
+      assert.include(fakeCalls(repository), "commit-list main");
+      const commit = yield* review.getDiffPreview({ cwd: repository, commitSha: "kite-1" });
+      assert.strictEqual(commit.sources[0]?.headRef, "kite-1");
+      assert.include(commit.sources[0]!.diff, "+changed");
+      assert.notInclude(commit.sources[0]!.diff, "new.txt");
+
+      // Ignore whitespace reaches the plugin, which leaves out a file only reindented.
+      NodeFS.writeFileSync(`${repository}/sub/b.txt`, "  two\n");
+      const spaced = (ignoreWhitespace: boolean) =>
+        review
+          .getDiffPreview({ cwd: repository, sourceKind: "working-tree", ignoreWhitespace })
+          .pipe(Effect.map((result) => result.sources[0]?.files?.map((entry) => entry.path)));
+      assert.deepStrictEqual(yield* spaced(false), ["new.txt", "sub/b.txt"]);
+      assert.deepStrictEqual(yield* spaced(true), ["new.txt"]);
+
+      // The whole file around a change: from each view's own base, then the checkout or commit.
+      assert.deepStrictEqual(driver!.capabilities?.expandableReviewSources, [
+        "working-tree",
+        "branch-range",
+        "commit",
+      ]);
+      assert.strictEqual(commit.sources[0]?.baseRef, "kite-0");
+      const contents = (
+        sourceKind: "working-tree" | "branch-range" | "commit",
+        newPath: string,
+        refs: { baseRef: string | null; headRef: string | null } = {
+          baseRef: null,
+          headRef: null,
+        },
+        changeType: "change" | "new" = "change",
+      ) =>
+        review.getDiffFileContents({
+          cwd: repository,
+          sourceKind,
+          changeType,
+          ...refs,
+          oldPath: newPath,
+          newPath,
+        });
+      assert.deepStrictEqual(
+        yield* contents("commit", "a.txt", { baseRef: "kite-0", headRef: "kite-1" }),
+        { oldContents: "one\n", newContents: "changed\n" },
+      );
+      assert.deepStrictEqual(yield* contents("branch-range", "a.txt"), {
+        oldContents: "one\n",
+        newContents: "changed\n",
+      });
+      assert.deepStrictEqual(yield* contents("working-tree", "sub/b.txt"), {
+        oldContents: "two\n",
+        newContents: "  two\n",
+      });
+      assert.deepStrictEqual(yield* contents("working-tree", "new.txt", undefined, "new"), {
+        oldContents: "",
+        newContents: "new\n",
+      });
+      const escaped = yield* contents("working-tree", "../outside.txt", undefined, "new").pipe(
+        Effect.flip,
+      );
+      assert.include(escaped.message, "outside the repository");
+      // A link reads as its target's path and a byte order mark stays, as at a revision.
+      NodeFS.symlinkSync("a.txt", `${repository}/link`);
+      NodeFS.writeFileSync(`${repository}/bom.txt`, "\uFEFFfirst\n");
+      assert.strictEqual(
+        (yield* contents("working-tree", "link", undefined, "new")).newContents,
+        "a.txt",
+      );
+      assert.strictEqual(
+        (yield* contents("working-tree", "bom.txt", undefined, "new")).newContents,
+        "\uFEFFfirst\n",
+      );
+      // A path a plugin CLI could take for an option never reaches readFile.
+      const optionPath = yield* contents("commit", "-x", {
+        baseRef: "kite-0",
+        headRef: "kite-1",
+      }).pipe(Effect.flip);
+      assert.include(optionPath.message, "Cannot read '-x'");
+
+      // A plugin CLI could take a value that starts with a dash for one of its options.
+      const optionLike = yield* review
+        .getDiffPreview({ cwd: repository, baseRef: "--output=x", sourceKind: "branch-range" })
+        .pipe(Effect.flip);
+      assert.include(optionLike.message, 'cannot start with "-"');
+    }).pipe(Effect.provide(layer), Effect.scoped),
+  );
+
+  it.live("lists for search what status lists and what the branch's commits changed", () =>
+    Effect.gen(function* () {
+      const { driver, repository } = yield* setup();
+      const sorted = (changes: { readonly paths: ReadonlyArray<string> }) =>
+        [...changes.paths].toSorted();
+      NodeFS.writeFileSync(`${repository}/new.txt`, "new\n");
+      NodeFS.rmSync(`${repository}/sub/b.txt`);
+      const before = yield* driver!.listLocalChanges!(`${repository}/sub`);
+      assert.strictEqual(before.root, repository);
+      assert.deepStrictEqual(sorted(before), ["new.txt"]);
+      assert.isTrue(before.includesCommits);
+      NodeFS.writeFileSync(`${repository}/a.txt`, "changed\n");
+      NodeFS.writeFileSync(`${repository}/sub/b.txt`, "two\n");
+      yield* driver!.workflow!.commit!({ cwd: repository, commitMessage: "Add new" });
+      NodeFS.writeFileSync(`${repository}/sub/b.txt`, "edited\n");
+      // Committed on the branch, the new file is still listed, from the commits since the base.
+      assert.deepStrictEqual(sorted(yield* driver!.listLocalChanges!(repository)), [
+        "a.txt",
+        "new.txt",
+        "sub/b.txt",
+      ]);
+
+      // Without findMergeBase, only the working copy's edits.
+      const bare = yield* setup({ omitCommands: ["findMergeBase"] });
+      NodeFS.writeFileSync(`${bare.repository}/a.txt`, "changed\n");
+      yield* bare.driver!.workflow!.commit!({ cwd: bare.repository, commitMessage: "Change a" });
+      NodeFS.writeFileSync(`${bare.repository}/new.txt`, "new\n");
+      const local = yield* bare.driver!.listLocalChanges!(bare.repository);
+      assert.deepStrictEqual(sorted(local), ["new.txt"]);
+      assert.isFalse(local.includesCommits);
+      // Without listChangedFiles, what status lists, a new folder as one entry as Kite reports
+      // it, and the commits since the base from status's revision.
+      const plain = yield* setup({ omitCommands: ["listChangedFiles"] });
+      NodeFS.writeFileSync(`${plain.repository}/sub/b.txt`, "edited\n");
+      yield* plain.driver!.workflow!.commit!({ cwd: plain.repository, commitMessage: "Edit b" });
+      NodeFS.mkdirSync(`${plain.repository}/fresh`);
+      NodeFS.writeFileSync(`${plain.repository}/fresh/c.txt`, "c\n");
+      NodeFS.rmSync(`${plain.repository}/a.txt`);
+      const fromStatus = yield* plain.driver!.listLocalChanges!(plain.repository);
+      // A deleted path stays listed here; search drops it when it is not on disk.
+      assert.deepStrictEqual(sorted(fromStatus), ["a.txt", "fresh", "sub/b.txt"]);
+      assert.isTrue(fromStatus.includesCommits);
+    }).pipe(Effect.provide(layer), Effect.scoped),
+  );
+
+  it.live("offers only the diff panel views a plugin has commands for", () =>
+    Effect.gen(function* () {
+      const { driver, repository } = yield* setup({
+        extraManifest: {
+          commands: { status: ["./bin/kite.mjs", "status"], diff: ["./bin/kite.mjs", "diff"] },
+        },
+      });
+      assert.deepStrictEqual(driver!.capabilities?.reviewSources, ["working-tree"]);
+      // Older clients read this flag as every view.
+      assert.isFalse(driver!.capabilities?.supportsReviewDiff);
+      NodeFS.writeFileSync(`${repository}/a.txt`, "changed\n");
+      const preview = yield* driver!.review!.getDiffPreview({ cwd: repository });
+      assert.deepStrictEqual(
+        preview.sources.map((source) => source.kind),
+        ["working-tree"],
+      );
+      assert.include(preview.sources[0]!.diff, "+changed");
+      const branch = yield* driver!
+        .review!.getDiffPreview({ cwd: repository, sourceKind: "branch-range" })
+        .pipe(Effect.flip);
+      assert.include(branch.message, "no command for the branch view");
+      // Without readFile, the unchanged lines around a change cannot be read.
+      assert.deepStrictEqual(driver!.capabilities?.expandableReviewSources, []);
+      const expand = yield* driver!
+        .review!.getDiffFileContents({
+          cwd: repository,
+          sourceKind: "working-tree",
+          changeType: "change",
+          baseRef: null,
+          headRef: null,
+          oldPath: "a.txt",
+          newPath: "a.txt",
+        })
+        .pipe(Effect.flip);
+      assert.include(expand.message, "cannot show the unchanged lines");
+
+      const bare = yield* setup({
+        extraManifest: { commands: { status: ["./bin/kite.mjs", "status"] } },
+      });
+      assert.isUndefined(bare.driver!.review);
+      assert.isFalse(bare.driver!.capabilities?.supportsReviewDiff);
+      // A base comes from listRefs, so the branch view needs it too.
+      const unlisted = yield* setup({
+        extraManifest: {
+          commands: {
+            status: ["./bin/kite.mjs", "status"],
+            diffBranch: ["./bin/kite.mjs", "branch-diff", "{baseRef}"],
+          },
+        },
+      });
+      assert.deepStrictEqual(unlisted.driver!.capabilities?.reviewSources, []);
+      // Commits are listed from the base picked in Changes, so they need its command too.
+      const commitsOnly = yield* setup({
+        extraManifest: {
+          commands: {
+            status: ["./bin/kite.mjs", "status"],
+            listRefs: ["./bin/kite.mjs", "refs"],
+            listCommits: ["./bin/kite.mjs", "commit-list", "{baseRef}"],
+            diffCommit: ["./bin/kite.mjs", "commit-diff", "{revision}"],
+          },
+        },
+      });
+      assert.deepStrictEqual(commitsOnly.driver!.capabilities?.reviewSources, []);
     }).pipe(Effect.provide(layer), Effect.scoped),
   );
 
@@ -584,17 +873,84 @@ describe("ManifestVcsDriver", () => {
     }).pipe(Effect.provide(layer), Effect.scoped),
   );
 
-  it.live("fetches a worktree's base through the plugin, for Start from remote", () =>
-    Effect.gen(function* () {
-      const { driver, repository } = yield* setup();
-      assert.isTrue(driver!.capabilities?.supportsFetchBase);
-      const fetched = yield* driver!.workflow!.fetchWorktreeBase!({
-        cwd: repository,
-        refName: "main",
-      });
-      assert.deepStrictEqual(fetched, { baseRef: "main" });
-      assert.include(fakeCalls(repository), "fetch-base main");
-    }).pipe(Effect.provide(layer), Effect.scoped),
+  it.live(
+    "fetches a worktree's base, remote branches by prefix, and the remote through the plugin",
+    () =>
+      Effect.gen(function* () {
+        const { driver, repository } = yield* setup();
+        const workflow = driver!.workflow!;
+        assert.isTrue(driver!.capabilities?.supportsFetchBase);
+        const fetched = yield* workflow.fetchWorktreeBase!({
+          cwd: repository,
+          refName: "main",
+        });
+        assert.deepStrictEqual(fetched, { baseRef: "main" });
+        assert.include(fakeCalls(repository), "fetch-base main");
+
+        NodeFS.writeFileSync(
+          `${repository}/.kite/server.json`,
+          JSON.stringify(["users/alice/fix", "users/alice/old", "users/bob/docs", "release/1.0"]),
+        );
+        const remoteRefs = Effect.map(
+          workflow.listRefs!({ cwd: repository, refKind: "remote" }),
+          (result) => result.refs.map((ref) => ref.name),
+        );
+        assert.isTrue(driver!.capabilities?.supportsFetchRefs);
+        assert.isTrue(driver!.capabilities?.supportsForgetRefs);
+        // A fetch reports the branches it brought, so they can be forgotten again.
+        assert.deepStrictEqual(
+          yield* workflow.fetchRefs!({ cwd: `${repository}/sub`, refPrefix: "users/alice/f" }),
+          { brought: ["users/alice/fix", "users/alice/old"] },
+        );
+        yield* workflow.forgetRefs!({ cwd: repository, refNames: ["users/alice/old"] });
+        assert.deepStrictEqual(yield* remoteRefs, ["users/alice/fix"]);
+        // A list that fails around the fetch leaves the fetch alone: it brought nothing to forget.
+        NodeFS.writeFileSync(`${repository}/.kite/refs-broken`, "");
+        assert.deepStrictEqual(
+          yield* workflow.fetchRefs!({ cwd: repository, refPrefix: "users/bob/" }),
+          { brought: [] },
+        );
+        NodeFS.rmSync(`${repository}/.kite/refs-broken`);
+        yield* workflow.forgetRefs!({ cwd: repository, refNames: ["users/bob/docs"] });
+        // A fetch that fails after bringing branches still reports them.
+        NodeFS.writeFileSync(`${repository}/.kite/no-match`, "");
+        const late = yield* workflow.fetchRefs!({ cwd: repository, refPrefix: "users/bob/x" });
+        assert.deepStrictEqual(late.brought, ["users/bob/docs"]);
+        assert.strictEqual(late.failure?.detail, "No branches start with users/bob/x");
+        NodeFS.rmSync(`${repository}/.kite/no-match`);
+        yield* workflow.forgetRefs!({ cwd: repository, refNames: ["users/bob/docs"] });
+        // What the checkout already had is not the fetch's.
+        assert.deepStrictEqual(
+          yield* workflow.fetchRefs!({ cwd: repository, refPrefix: "users/alice/" }),
+          { brought: ["users/alice/old"] },
+        );
+        yield* workflow.forgetRefs!({ cwd: repository, refNames: ["users/alice/old"] });
+        yield* workflow.fetchRemote!({ cwd: repository });
+        assert.deepStrictEqual(yield* remoteRefs, ["users/alice/fix", "release/1.0"]);
+        // A CLI could take these for an option, or for no prefix at all.
+        for (const refPrefix of ["-v", ""]) {
+          const refused = yield* workflow.fetchRefs!({ cwd: repository, refPrefix }).pipe(
+            Effect.flip,
+          );
+          assert.include(refused.message, "cannot start branch names");
+        }
+        // A failure reads as the plugin's last stderr line, without its script path and folder.
+        NodeFS.writeFileSync(`${repository}/.kite/offline`, "");
+        const offline = yield* workflow.fetchRefs!({ cwd: repository, refPrefix: "users/bob/" });
+        assert.strictEqual(offline.failure?.detail, "Kite cannot reach the server");
+        NodeFS.rmSync(`${repository}/.kite/offline`);
+        assert.deepStrictEqual(
+          fakeCalls(repository).filter((call) => call.startsWith("fetch-re")),
+          [
+            "fetch-refs users/alice/f",
+            "fetch-refs users/bob/",
+            "fetch-refs users/bob/x",
+            "fetch-refs users/alice/",
+            "fetch-remote",
+            "fetch-refs users/bob/",
+          ],
+        );
+      }).pipe(Effect.provide(layer), Effect.scoped),
   );
 
   it.live("creates a worktree where T3 puts it, keeps the project subfolder, and removes it", () =>
@@ -643,10 +999,44 @@ describe("ManifestVcsDriver", () => {
       }).pipe(Effect.flip);
       assert.include(dirty.message, "uncommitted changes");
       assert.isTrue(NodeFS.existsSync(`${worktree.path}/a.txt`));
+      // Cleanup's forced removal lets only untracked files go, and holds what it found on the
+      // driver's own last look: a tracked edit, another branch or an unpushed commit keeps it.
+      NodeFS.writeFileSync(`${worktree.path}/scratch.tmp`, "scratch\n");
+      const guarded = (refName: string) =>
+        workflow.removeWorktree!({
+          cwd: `${repository}/sub`,
+          path: worktree.projectPath!,
+          force: true,
+          onlyIfUnchanged: { refName },
+        }).pipe(Effect.flip);
+      assert.include((yield* guarded("t3code/feature")).message, "uncommitted changes (1 file)");
       NodeFS.writeFileSync(`${worktree.path}/a.txt`, original);
+      // Nor does an untracked file listed since cleanup looked go, with nothing else changed:
+      // a repository moved in is one.
+      const listedSince = yield* workflow.removeWorktree!({
+        cwd: `${repository}/sub`,
+        path: worktree.projectPath!,
+        force: true,
+        onlyIfUnchanged: { refName: "t3code/feature", files: [] },
+      }).pipe(Effect.flip);
+      assert.include(listedSince.message, "files that were not there when it was checked");
+      assert.include((yield* guarded("t3code/other")).message, "is on another branch");
+      NodeFS.writeFileSync(`${worktree.path}/.kite/ahead`, "1\n");
+      assert.include((yield* guarded("t3code/feature")).message, "commits that are not pushed");
+      NodeFS.rmSync(`${worktree.path}/.kite/ahead`);
+      assert.isTrue(NodeFS.existsSync(`${worktree.path}/a.txt`));
+      NodeFS.rmSync(`${worktree.path}/scratch.tmp`);
 
       // A folder put where a listed checkout was is not removed, even forced.
       NodeFS.renameSync(worktree.path, `${worktree.path}-moved`);
+      // Nor is one that is gone removed for cleanup: there is no checkout left to look at.
+      const gone = yield* workflow.removeWorktree!({
+        cwd: `${repository}/sub`,
+        path: worktree.path,
+        force: true,
+        onlyIfUnchanged: { refName: "t3code/feature" },
+      }).pipe(Effect.flip);
+      assert.include(gone.message, "is not the Kite checkout it was");
       NodeFS.mkdirSync(worktree.path);
       NodeFS.writeFileSync(`${worktree.path}/mine.txt`, "mine\n");
       const replaced = yield* workflow.removeWorktree!({
@@ -838,12 +1228,14 @@ describe("ManifestVcsDriver", () => {
         .pipe(Effect.flip);
       assert.strictEqual(aroundNested._tag, "VcsUnsupportedOperationError");
       // A rollback learns that before it rewinds the conversation.
-      assert.isFalse(
-        yield* checkpoints.verifyRestorable!({
-          cwd: repository,
-          checkpointRef: ref("0"),
-          excludePaths: ["sub"],
-        }),
+      assert.isTrue(
+        yield* refuses(
+          checkpoints.verifyRestorable!({
+            cwd: repository,
+            checkpointRef: ref("0"),
+            excludePaths: ["sub"],
+          }),
+        ),
       );
       // Nor does it stand for a project in a subfolder: restoring it would reach the files beside.
       const fromSubfolder = yield* checkpoints
@@ -857,8 +1249,8 @@ describe("ManifestVcsDriver", () => {
       assert.isTrue(
         yield* checkpoints.hasCheckpointRef({ cwd: repository, checkpointRef: ref("1") }),
       );
-      assert.isFalse(
-        yield* checkpoints.verifyRestorable!({ cwd: repository, checkpointRef: ref("1") }),
+      assert.isTrue(
+        yield* refuses(checkpoints.verifyRestorable!({ cwd: repository, checkpointRef: ref("1") })),
       );
       const unreadable = yield* checkpoints
         .diffCheckpoints({ ...diff, ignoreWhitespace: false })
@@ -949,7 +1341,7 @@ describe("ManifestVcsDriver", () => {
       assert.strictEqual(error._tag, "VcsUnsupportedOperationError");
       const detail = error._tag === "VcsUnsupportedOperationError" ? error.detail : "";
       // The turn shows this note; paths and process details stay in the server log.
-      assert.include(detail, "`native`: `checkpointDiff` exited with code 1.");
+      assert.include(detail, "`native`: `diffCheckpoints` exited with code 1.");
       assert.notInclude(detail, repository);
       assert.isFalse(
         yield* driver!.checkpoints.hasCheckpointRef({ cwd: repository, checkpointRef: ref("0") }),
@@ -996,7 +1388,9 @@ describe("ManifestVcsDriver", () => {
       assert.include(patch, "-two");
       // Only the files the older side left unchanged came from readFile.
       assert.deepStrictEqual(
-        fakeCalls(repository).filter((call) => call.startsWith("show")),
+        fakeCalls(repository)
+          .filter((call) => call.startsWith("show"))
+          .toSorted(),
         ["show base-1 a.txt", "show base-1 sub/b.txt"],
       );
 
@@ -1007,6 +1401,465 @@ describe("ManifestVcsDriver", () => {
       assert.strictEqual(NodeFS.readFileSync(`${repository}/sub/b.txt`, "utf8"), "two\n");
       assert.isFalse(NodeFS.existsSync(`${repository}/fresh`));
     }).pipe(Effect.provide(layer), Effect.scoped),
+  );
+
+  it.live("changed-files compares snapshots taken on different revisions", () =>
+    Effect.gen(function* () {
+      const { driver, repository } = yield* setup({ checkpoints: ["changed-files"] });
+      const checkpoints = driver!.checkpoints;
+      const kite = `${repository}/.kite`;
+      // A commit or a pull: the base moves, and the old one stays readable.
+      const moveRevision = (revision: string, files: Readonly<Record<string, string>>) =>
+        moveKiteRevision(repository, revision, files);
+      const diff = (from: string, to: string, format?: "numstat") =>
+        checkpoints.diffCheckpoints({
+          cwd: repository,
+          fromCheckpointRef: ref(from),
+          toCheckpointRef: ref(to),
+          ignoreWhitespace: false,
+          ...(format ? { format } : {}),
+        });
+      const note = (from: string, to: string) =>
+        diff(from, to).pipe(
+          Effect.flip,
+          Effect.map((error) =>
+            error._tag === "VcsUnsupportedOperationError" ? error.detail : "",
+          ),
+        );
+
+      NodeFS.writeFileSync(`${repository}/a.txt`, "edited\n");
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("0") });
+      // The turn commits a.txt and a file no snapshot saw, then pulls changes from elsewhere.
+      moveRevision("base-2", {
+        "a.txt": "edited\n",
+        "own.txt": "own\n",
+        "pulled.txt": "theirs\n",
+        "sub/b.txt": "upstream\n",
+      });
+      NodeFS.writeFileSync(`${kite}/external`, "pulled.txt\nsub/b.txt\n");
+      NodeFS.writeFileSync(`${repository}/sub/b.txt`, "mine\n");
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("1") });
+
+      const patch = yield* diff("0", "1");
+      // Committed bytes are the snapshot's bytes; what came from elsewhere is not the turn's,
+      // unless the turn changed it too.
+      assert.notInclude(patch, "a.txt");
+      assert.include(patch, "+own");
+      assert.notInclude(patch, "pulled.txt");
+      assert.include(patch, "-two");
+      assert.include(patch, "+mine");
+      // The trees are reused: neither the plugin nor its files are read again.
+      NodeFS.rmSync(`${kite}/calls.log`);
+      assert.deepStrictEqual((yield* diff("0", "1", "numstat")).split("\0").filter(Boolean), [
+        "1\t0\town.txt",
+        "1\t1\tsub/b.txt",
+      ]);
+      assert.deepStrictEqual(fakeCalls(repository), []);
+
+      // A failing plugin keeps the note.
+      NodeFS.writeFileSync(`${repository}/a.txt`, "again\n");
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("2") });
+      NodeFS.writeFileSync(`${kite}/broken-revision-files`, "");
+      assert.include(yield* note("0", "2"), "revision changed between these checkpoints");
+      assert.include(yield* diff("1", "2"), "+again");
+      NodeFS.rmSync(`${kite}/broken-revision-files`);
+
+      // Files only others changed cost nothing; more of the turn's own than the limit do not
+      // compare.
+      const many = (count: number, prefix: string) =>
+        Object.fromEntries(
+          Array.from({ length: count }, (_, index) => [`${prefix}/${index}.txt`, `${index}\n`]),
+        );
+      const theirs = many(REVISION_FILES_MAX + 100, "theirs");
+      moveRevision("base-3", theirs);
+      NodeFS.writeFileSync(`${kite}/external`, Object.keys(theirs).join("\n"));
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("3") });
+      assert.strictEqual(yield* diff("2", "3"), "");
+      moveRevision("base-4", many(REVISION_FILES_MAX + 1, "ours"));
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("4") });
+      assert.include(
+        yield* note("3", "4"),
+        `in ${REVISION_FILES_MAX + 1} files, more than the ${REVISION_FILES_MAX}`,
+      );
+
+      // A committed mode change shows. A pull that puts a folder where the turn changed a file
+      // brings nothing of the turn's into it.
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("5") });
+      moveRevision("base-5", {});
+      for (const root of [`${kite}/base`, repository]) {
+        NodeFS.chmodSync(`${root}/own.txt`, 0o755);
+        NodeFS.rmSync(`${root}/sub/b.txt`);
+        NodeFS.mkdirSync(`${root}/sub/b.txt`);
+        NodeFS.writeFileSync(`${root}/sub/b.txt/upstream`, "theirs\n");
+      }
+      NodeFS.writeFileSync(`${kite}/external`, "sub/b.txt/upstream\n");
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("6") });
+      const moved = yield* diff("5", "6");
+      assert.include(moved, "old mode 100644\nnew mode 100755");
+      assert.include(moved, "deleted file mode 100644");
+      assert.notInclude(moved, "sub/b.txt/upstream");
+
+      // A file a nested scope took over since the older snapshot is never read.
+      moveRevision("base-6", { "nested/f.txt": "base\n" });
+      NodeFS.writeFileSync(`${repository}/nested/f.txt`, "changed\n");
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("7") });
+      moveRevision("base-7", { "kept.txt": "kept\n" });
+      for (const root of [`${kite}/base`, repository]) NodeFS.rmSync(`${root}/nested/f.txt`);
+      yield* checkpoints.captureCheckpoint({
+        cwd: repository,
+        checkpointRef: ref("8"),
+        excludePaths: ["nested"],
+      });
+      const nested = yield* checkpoints.diffCheckpoints({
+        cwd: repository,
+        fromCheckpointRef: ref("7"),
+        toCheckpointRef: ref("8"),
+        ignoreWhitespace: false,
+        excludePaths: ["nested"],
+      });
+      assert.include(nested, "+kept");
+      assert.notInclude(nested, "nested/");
+
+      // A file a pull puts where the turn's new folder had a folder is not the turn's.
+      NodeFS.mkdirSync(`${repository}/new/sub`, { recursive: true });
+      NodeFS.writeFileSync(`${repository}/new/sub/owned`, "owned\n");
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("9") });
+      NodeFS.rmSync(`${repository}/new/sub`, { recursive: true });
+      moveRevision("base-9", { "new/sub": "upstream\n" });
+      NodeFS.writeFileSync(`${kite}/external`, "new/sub\n");
+      yield* checkpoints.captureCheckpoint({ cwd: repository, checkpointRef: ref("10") });
+      const pulled = yield* diff("9", "10");
+      assert.notInclude(pulled, "+upstream");
+      assert.include(pulled, "-owned");
+    }).pipe(Effect.provide(layer), Effect.scoped),
+  );
+
+  it.live("changed-files restores a checkpoint taken on another revision, as Git does", () =>
+    Effect.gen(function* () {
+      const { driver, repository, sql, home } = yield* setup({ checkpoints: ["changed-files"] });
+      const checkpoints = driver!.checkpoints;
+      const kite = `${repository}/.kite`;
+      const read = (file: string) => NodeFS.readFileSync(`${repository}/${file}`, "utf8");
+      const leftovers = () =>
+        NodeFS.readdirSync(home, { recursive: true })
+          .map(String)
+          .filter((entry) => entry.includes("t3-restore-"));
+      const exists = (file: string) => NodeFS.existsSync(`${repository}/${file}`);
+      const refusal = (input: { readonly cwd: string; readonly checkpointRef: CheckpointRef }) =>
+        checkpoints.verifyRestorable!(input).pipe(
+          Effect.flip,
+          Effect.map((error) =>
+            error._tag === "VcsUnsupportedOperationError" ? error.detail : "",
+          ),
+        );
+      // Committed at the checkpoint's base: an executable, a link and a file a pull makes a folder.
+      for (const root of [`${kite}/base`, repository]) {
+        NodeFS.writeFileSync(`${root}/tool.sh`, "#!/bin/sh\n", { mode: 0o755 });
+        NodeFS.symlinkSync("a.txt", `${root}/link`);
+        NodeFS.writeFileSync(`${root}/doc`, "doc\n");
+        NodeFS.mkdirSync(`${root}/old`);
+        NodeFS.writeFileSync(`${root}/old/x.txt`, "x\n");
+      }
+
+      NodeFS.writeFileSync(`${repository}/a.txt`, "edited\n");
+      NodeFS.mkdirSync(`${repository}/fresh`);
+      NodeFS.writeFileSync(`${repository}/fresh/a.txt`, "fresh\n");
+      NodeFS.rmSync(`${repository}/old`, { recursive: true });
+      const restore = { cwd: repository, checkpointRef: ref("0"), excludePaths: ["nested"] };
+      yield* checkpoints.captureCheckpoint(restore);
+      // A plugin may list a deleted folder as one entry.
+      const [record] = yield* sql<{ readonly filesJson: string }>`
+        SELECT files_json AS "filesJson" FROM atelier_vcs_plugin_checkpoint_records
+        WHERE checkpoint_ref = ${ref("0")}
+      `;
+      const files = (JSON.parse(record!.filesJson) as Array<{ readonly path: string }>).map(
+        (file) => (file.path === "old/x.txt" ? { path: "old", status: "deleted" } : file),
+      );
+      yield* sql`
+        UPDATE atelier_vcs_plugin_checkpoint_records SET files_json = ${JSON.stringify(files)}
+        WHERE checkpoint_ref = ${ref("0")}
+      `;
+      // The turn commits its work and more, then pulls changes from elsewhere.
+      moveKiteRevision(repository, "base-2", {
+        "a.txt": "edited\n",
+        "fresh/a.txt": "fresh\n",
+        "fresh/extra.txt": "extra\n",
+        "own.txt": "own\n",
+        "pulled.txt": "theirs\n",
+        "sub/b.txt": "upstream\n",
+        "tool.sh": "changed\n",
+        link: null,
+        doc: null,
+        "doc/page.txt": "page\n",
+        "nested/f.txt": "nested\n",
+        "old/x.txt": "upstream\n",
+      });
+      for (const root of [`${kite}/base`, repository]) NodeFS.chmodSync(`${root}/tool.sh`, 0o644);
+      NodeFS.writeFileSync(`${kite}/external`, "pulled.txt\nsub/b.txt\ndoc/page.txt\n");
+      NodeFS.writeFileSync(`${repository}/sub/b.txt`, "mine\n");
+      NodeFS.writeFileSync(`${repository}/scratch.txt`, "scratch\n");
+
+      // A file the VCS ignores where the checkpoint has a file is never taken with the folder.
+      NodeFS.writeFileSync(`${repository}/doc/private.txt`, "private\n");
+      NodeFS.writeFileSync(`${kite}/ignored`, "doc/private.txt\n");
+      assert.include(
+        yield* refusal(restore),
+        "doc is now a folder holding files Kite does not report",
+      );
+      NodeFS.rmSync(`${repository}/doc/private.txt`);
+      NodeFS.rmSync(`${kite}/ignored`);
+
+      // As Git's rewind resets the index, what is staged goes for each path the rewind touched.
+      NodeFS.writeFileSync(
+        `${kite}/staged`,
+        ["a.txt", "fresh/a.txt", "pulled.txt", "scratch.txt", "nested/f.txt", "c.txt", ""].join(
+          "\n",
+        ),
+      );
+      assert.isTrue(yield* checkpoints.verifyRestorable!(restore));
+      assert.isTrue(yield* checkpoints.restoreCheckpoint(restore));
+      assert.strictEqual(NodeFS.readFileSync(`${kite}/staged`, "utf8"), "nested/f.txt\nc.txt\n");
+      assert.deepStrictEqual(leftovers(), []);
+      // The files are the checkpoint's, what the commits and the pull changed included.
+      assert.strictEqual(read("a.txt"), "edited\n");
+      assert.strictEqual(read("fresh/a.txt"), "fresh\n");
+      assert.strictEqual(read("sub/b.txt"), "two\n");
+      assert.strictEqual(read("tool.sh"), "#!/bin/sh\n");
+      assert.notStrictEqual(NodeFS.statSync(`${repository}/tool.sh`).mode & 0o111, 0);
+      assert.strictEqual(NodeFS.readlinkSync(`${repository}/link`), "a.txt");
+      assert.strictEqual(read("doc"), "doc\n");
+      for (const file of ["fresh/extra.txt", "old", "own.txt", "pulled.txt", "scratch.txt"])
+        assert.isFalse(exists(file), file);
+      // A nested scope keeps its files, and the commits stay.
+      assert.strictEqual(read("nested/f.txt"), "nested\n");
+      assert.strictEqual(NodeFS.readFileSync(`${kite}/revision`, "utf8"), "base-2");
+
+      // A failing plugin, or a move larger than the diff's bound, refuses before the rewind.
+      NodeFS.writeFileSync(`${kite}/broken-revision-files`, "");
+      assert.include(yield* refusal(restore), "revision changed since this checkpoint");
+      NodeFS.rmSync(`${kite}/broken-revision-files`);
+      moveKiteRevision(
+        repository,
+        "base-3",
+        Object.fromEntries(
+          Array.from({ length: REVISION_FILES_MAX }, (_, index) => [`bulk/${index}.txt`, "bulk\n"]),
+        ),
+      );
+      const message = `more than the ${REVISION_FILES_MAX} a rewind restores`;
+      assert.include(yield* refusal(restore), message);
+      const refused = yield* checkpoints.restoreCheckpoint(restore).pipe(Effect.flip);
+      assert.include(refused.message, message);
+      assert.isTrue(exists("bulk/0.txt"));
+      assert.deepStrictEqual(leftovers(), []);
+    }).pipe(Effect.provide(layer), Effect.scoped),
+  );
+
+  it.live(
+    "changed-files rewinds check what lies in the way before the conversation goes back",
+    () =>
+      Effect.gen(function* () {
+        const scenario = Effect.fn("test.scenario")(function* () {
+          const { driver, repository, home, sql } = yield* setup({
+            checkpoints: ["changed-files"],
+          });
+          const checkpoints = driver!.checkpoints;
+          const restore = (name: string) => ({ cwd: repository, checkpointRef: ref(name) });
+          const refusal = (name: string) =>
+            checkpoints.verifyRestorable!(restore(name)).pipe(
+              Effect.flip,
+              Effect.map((error) =>
+                error._tag === "VcsUnsupportedOperationError" ? error.detail : error._tag,
+              ),
+            );
+          return {
+            checkpoints,
+            repository,
+            home,
+            sql,
+            kite: `${repository}/.kite`,
+            restore,
+            refusal,
+          };
+        });
+        const bothRoots = (kite: string, repository: string, change: (root: string) => void) => {
+          for (const root of [`${kite}/base`, repository]) change(root);
+        };
+
+        // A file replaced by a new folder, listed deleted before added, comes back.
+        {
+          const { checkpoints, repository, kite, restore } = yield* scenario();
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          NodeFS.rmSync(`${repository}/a.txt`);
+          NodeFS.mkdirSync(`${repository}/a.txt`);
+          NodeFS.writeFileSync(`${repository}/a.txt/child`, "child\n");
+          NodeFS.writeFileSync(`${kite}/deletions-first`, "");
+          assert.isTrue(yield* checkpoints.verifyRestorable!(restore("0")));
+          assert.isTrue(yield* checkpoints.restoreCheckpoint(restore("0")));
+          assert.strictEqual(NodeFS.readFileSync(`${repository}/a.txt`, "utf8"), "one\n");
+        }
+
+        // A file the revision move put where the checkpoint deleted a folder's file goes.
+        {
+          const { checkpoints, repository, kite, restore } = yield* scenario();
+          NodeFS.rmSync(`${repository}/sub/b.txt`);
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          moveKiteRevision(repository, "base-2", { "sub/b.txt": null });
+          bothRoots(kite, repository, (root) => {
+            NodeFS.rmSync(`${root}/sub`, { recursive: true, force: true });
+            NodeFS.writeFileSync(`${root}/sub`, "file\n");
+          });
+          assert.isTrue(yield* checkpoints.verifyRestorable!(restore("0")));
+          assert.isTrue(yield* checkpoints.restoreCheckpoint(restore("0")));
+          assert.isFalse(NodeFS.existsSync(`${repository}/sub`));
+        }
+
+        // An ignored file where a restored file needs its folder is never removed for it.
+        {
+          const { checkpoints, repository, kite, restore, refusal } = yield* scenario();
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          moveKiteRevision(repository, "base-2", { "sub/b.txt": null });
+          bothRoots(kite, repository, (root) =>
+            NodeFS.rmSync(`${root}/sub`, { recursive: true, force: true }),
+          );
+          NodeFS.writeFileSync(`${repository}/sub`, "ignored\n");
+          NodeFS.writeFileSync(`${kite}/ignored`, "sub\n");
+          assert.include(
+            yield* refusal("0"),
+            "sub is now a file Kite does not report, so sub/b.txt cannot be restored",
+          );
+          assert.strictEqual(NodeFS.readFileSync(`${repository}/sub`, "utf8"), "ignored\n");
+        }
+
+        // A link a pull deleted, without its mode at the base, is not guessed into a file.
+        {
+          const { checkpoints, repository, kite, restore, refusal } = yield* scenario();
+          bothRoots(kite, repository, (root) => NodeFS.symlinkSync("a.txt", `${root}/alias`));
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          moveKiteRevision(repository, "base-2", {});
+          bothRoots(kite, repository, (root) => NodeFS.rmSync(`${root}/alias`));
+          NodeFS.writeFileSync(`${kite}/external`, "alias\n");
+          NodeFS.writeFileSync(`${kite}/no-modes`, "");
+          assert.include(yield* refusal("0"), "does not give the mode alias had");
+          assert.isFalse(NodeFS.existsSync(`${repository}/alias`));
+          // With its mode, a link comes back with its target byte for byte.
+          NodeFS.rmSync(`${kite}/no-modes`);
+          NodeFS.rmSync(`${kite}/revisions/base-1/alias`);
+          NodeFS.symlinkSync("\uFEFFtarget", `${kite}/revisions/base-1/alias`);
+          assert.isTrue(yield* checkpoints.restoreCheckpoint(restore("0")));
+          assert.strictEqual(NodeFS.readlinkSync(`${repository}/alias`), "\uFEFFtarget");
+        }
+
+        // A committed file the checkpoint deleted, where it saved a file, is the VCS's to bring back.
+        {
+          const { checkpoints, repository, restore } = yield* scenario();
+          NodeFS.rmSync(`${repository}/sub`, { recursive: true });
+          NodeFS.writeFileSync(`${repository}/sub`, "file\n");
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          NodeFS.rmSync(`${repository}/sub`);
+          NodeFS.mkdirSync(`${repository}/sub`);
+          NodeFS.writeFileSync(`${repository}/sub/b.txt`, "two\n");
+          moveKiteRevision(repository, "base-2", { "other.txt": "other\n" });
+          assert.isTrue(yield* checkpoints.verifyRestorable!(restore("0")));
+          assert.isTrue(yield* checkpoints.restoreCheckpoint(restore("0")));
+          assert.strictEqual(NodeFS.readFileSync(`${repository}/sub`, "utf8"), "file\n");
+        }
+
+        // Two spellings of one path on a case-insensitive disk are not guessed between.
+        {
+          const { checkpoints, repository, kite, restore, refusal } = yield* scenario();
+          bothRoots(kite, repository, (root) => {
+            NodeFS.mkdirSync(`${root}/App`);
+            NodeFS.writeFileSync(`${root}/App/keep`, "keep\n");
+          });
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          moveKiteRevision(repository, "base-2", {});
+          bothRoots(kite, repository, (root) => NodeFS.renameSync(`${root}/App`, `${root}/app`));
+          assert.include(yield* refusal("0"), "differ only in case");
+          // Unless the rewind restores neither, as in a nested scope.
+          assert.isTrue(
+            yield* checkpoints.verifyRestorable!({ ...restore("0"), excludePaths: ["App", "app"] }),
+          );
+        }
+
+        // A path the staging area cannot be told about, one per line, is never left staged.
+        {
+          const { checkpoints, repository, restore, refusal } = yield* scenario();
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          NodeFS.writeFileSync(`${repository}/two\nlines.txt`, "new\n");
+          assert.include(yield* refusal("0"), "whose name has a line break");
+          assert.isTrue(NodeFS.existsSync(`${repository}/two\nlines.txt`));
+        }
+
+        // A new folder the checkpoint saved comes back over a reported file in its place.
+        {
+          const { checkpoints, repository, restore } = yield* scenario();
+          NodeFS.mkdirSync(`${repository}/fresh`);
+          NodeFS.writeFileSync(`${repository}/fresh/item.txt`, "item\n");
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          NodeFS.rmSync(`${repository}/fresh`, { recursive: true });
+          NodeFS.writeFileSync(`${repository}/fresh`, "blocker\n");
+          assert.isTrue(yield* checkpoints.verifyRestorable!(restore("0")));
+          assert.isTrue(yield* checkpoints.restoreCheckpoint(restore("0")));
+          assert.strictEqual(NodeFS.readFileSync(`${repository}/fresh/item.txt`, "utf8"), "item\n");
+        }
+
+        // A path that cannot be looked at is never taken for one already gone.
+        {
+          const { checkpoints, repository, restore, refusal } = yield* scenario();
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          moveKiteRevision(repository, "base-2", { "locked/added.txt": "added\n" });
+          NodeFS.chmodSync(`${repository}/locked`, 0o400);
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => NodeFS.chmodSync(`${repository}/locked`, 0o755)),
+          );
+          assert.include(yield* refusal("0"), "locked/added.txt cannot be looked at");
+        }
+
+        // A folder the checkpoint deleted as one entry: its committed files are the VCS's.
+        {
+          const { checkpoints, repository, sql, restore } = yield* scenario();
+          NodeFS.rmSync(`${repository}/sub`, { recursive: true });
+          NodeFS.writeFileSync(`${repository}/sub`, "file\n");
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          yield* sql`
+          UPDATE atelier_vcs_plugin_checkpoint_records
+          SET files_json = ${JSON.stringify([
+            { path: "sub", status: "deleted" },
+            { path: "sub", status: "added" },
+          ])}
+          WHERE checkpoint_ref = ${ref("0")}
+        `;
+          NodeFS.rmSync(`${repository}/sub`);
+          NodeFS.mkdirSync(`${repository}/sub`);
+          NodeFS.writeFileSync(`${repository}/sub/b.txt`, "two\n");
+          moveKiteRevision(repository, "base-2", { "other.txt": "other\n" });
+          assert.isTrue(yield* checkpoints.verifyRestorable!(restore("0")));
+          assert.isTrue(yield* checkpoints.restoreCheckpoint(restore("0")));
+          assert.strictEqual(NodeFS.readFileSync(`${repository}/sub`, "utf8"), "file\n");
+        }
+
+        // A link to a name that is not UTF-8 cannot be made back from text.
+        {
+          const { checkpoints, repository, kite, restore, refusal } = yield* scenario();
+          const target = Buffer.from([0x74, 0x80, 0x78]);
+          bothRoots(kite, repository, (root) => NodeFS.symlinkSync(target, `${root}/odd`));
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          moveKiteRevision(repository, "base-2", { odd: null });
+          NodeFS.mkdirSync(`${kite}/revisions/base-1`, { recursive: true });
+          assert.include(yield* refusal("0"), "not UTF-8");
+        }
+
+        // A plugin that cannot run says why, before the conversation goes back.
+        {
+          const { checkpoints, repository, home, restore, refusal } = yield* scenario();
+          yield* checkpoints.captureCheckpoint(restore("0"));
+          moveKiteRevision(repository, "base-2", { "other.txt": "other\n" });
+          NodeFS.rmSync(`${home}/plugins/kite/bin/kite.mjs`);
+          assert.notStrictEqual(yield* refusal("0"), "");
+          const refused = yield* checkpoints.verifyRestorable!(restore("0")).pipe(Effect.flip);
+          assert.strictEqual(refused._tag, "VcsUnsupportedOperationError");
+        }
+      }).pipe(Effect.provide(layer), Effect.scoped),
   );
 
   it.live("changed-files restores without writing through links or guessing a deletion", () =>
@@ -1026,8 +1879,8 @@ describe("ManifestVcsDriver", () => {
       // A modified file existed at its base: a failed read stops the restore, nothing is deleted.
       NodeFS.writeFileSync(`${repository}/a.txt`, "edited\n");
       NodeFS.writeFileSync(`${repository}/.kite/broken-show`, "");
-      assert.isFalse(
-        yield* checkpoints.verifyRestorable!({ cwd: repository, checkpointRef: ref("0") }),
+      assert.isTrue(
+        yield* refuses(checkpoints.verifyRestorable!({ cwd: repository, checkpointRef: ref("0") })),
       );
       yield* checkpoints
         .restoreCheckpoint({ cwd: repository, checkpointRef: ref("0") })
@@ -1135,7 +1988,7 @@ describe("ManifestVcsDriver", () => {
         NodeFS.rmSync(`${repository}/generated`, { recursive: true });
         NodeFS.writeFileSync(`${repository}/sub/b.txt`, "changed\n");
         mount = `${repository}/sub`;
-        assert.isFalse(yield* checkpoints.verifyRestorable!(restore));
+        assert.isTrue(yield* refuses(checkpoints.verifyRestorable!(restore)));
         const refused = yield* checkpoints.restoreCheckpoint(restore).pipe(Effect.flip);
         assert.include(refused.message, "another file system mounted in the checkout");
         assert.strictEqual(NodeFS.readFileSync(`${repository}/sub/b.txt`, "utf8"), "changed\n");
@@ -1146,7 +1999,7 @@ describe("ManifestVcsDriver", () => {
         NodeFS.writeFileSync(`${repository}/a.txt/data`, "data\n");
         mount = `${repository}/a.txt`;
         mountReads.length = 0;
-        assert.isFalse(yield* checkpoints.verifyRestorable!(restore));
+        assert.isTrue(yield* refuses(checkpoints.verifyRestorable!(restore)));
         assert.deepStrictEqual(mountReads, []);
         assert.isTrue(NodeFS.existsSync(`${repository}/a.txt/data`));
       }).pipe(Effect.provideService(FileSystem.FileSystem, mounted));
@@ -1176,8 +2029,10 @@ describe("ManifestVcsDriver", () => {
         NodeFS.rmSync(`${repository}/sub`, { recursive: true });
         NodeFS.symlinkSync(elsewhere, `${repository}/sub`);
         reads.length = 0;
-        assert.isFalse(
-          yield* checkpoints.verifyRestorable!({ cwd: repository, checkpointRef: ref("0") }),
+        assert.isTrue(
+          yield* refuses(
+            checkpoints.verifyRestorable!({ cwd: repository, checkpointRef: ref("0") }),
+          ),
         );
         assert.deepStrictEqual(
           reads.filter((target) => target.includes("b.txt")),
@@ -1316,8 +2171,10 @@ describe("ManifestVcsDriver", () => {
           NodeFS.mkdirSync(`${repository}/sub/.other`);
           NodeFS.writeFileSync(`${repository}/sub/.other/HEAD`, "main\n");
           reads.length = 0;
-          assert.isFalse(
-            yield* checkpoints.verifyRestorable!({ cwd: repository, checkpointRef: ref("2") }),
+          assert.isTrue(
+            yield* refuses(
+              checkpoints.verifyRestorable!({ cwd: repository, checkpointRef: ref("2") }),
+            ),
           );
           assert.deepStrictEqual(
             reads.filter((target) => target.includes("sub/b.txt")),
@@ -1367,6 +2224,9 @@ describe("ManifestVcsDriver", () => {
       NodeFS.mkdirSync(`${repository}/generated/nested`, { recursive: true });
       NodeFS.writeFileSync(`${repository}/generated/own.txt`, "own\n");
       NodeFS.writeFileSync(`${repository}/generated/nested/keep.txt`, "keep\n");
+      // Its staged files go back too, the nested scope's stay staged.
+      const staged = `${repository}/.kite/staged`;
+      NodeFS.writeFileSync(staged, "generated/own.txt\ngenerated/nested/keep.txt\n");
       yield* checkpoints.restoreCheckpoint({
         cwd: repository,
         checkpointRef: ref("0"),
@@ -1374,6 +2234,35 @@ describe("ManifestVcsDriver", () => {
       });
       assert.isFalse(NodeFS.existsSync(`${repository}/generated/own.txt`));
       assert.isTrue(NodeFS.existsSync(`${repository}/generated/nested/keep.txt`));
+      assert.strictEqual(NodeFS.readFileSync(staged, "utf8"), "generated/nested/keep.txt\n");
+      // A project folder the rewind empties stays, and the staging area is still reset.
+      NodeFS.mkdirSync(`${repository}/fresh`);
+      const fresh = { cwd: `${repository}/fresh`, checkpointRef: ref("fresh") };
+      yield* checkpoints.captureCheckpoint(fresh);
+      NodeFS.writeFileSync(`${repository}/fresh/new.txt`, "new\n");
+      NodeFS.mkdirSync(`${repository}/fresh/extra/deep`, { recursive: true });
+      NodeFS.writeFileSync(`${repository}/fresh/extra/deep/new.txt`, "new\n");
+      NodeFS.writeFileSync(staged, "fresh/new.txt\n");
+      yield* checkpoints.restoreCheckpoint(fresh);
+      assert.deepStrictEqual(NodeFS.readdirSync(`${repository}/fresh`), []);
+      assert.strictEqual(NodeFS.readFileSync(staged, "utf8"), "");
+      NodeFS.rmSync(`${repository}/fresh`, { recursive: true });
+      // A folder deleted as one entry around a nested scope hides what is staged in it.
+      for (const copy of [`${repository}/.kite/base/group`, `${repository}/group`])
+        NodeFS.mkdirSync(copy, { recursive: true });
+      for (const copy of [`${repository}/.kite/base/group`, `${repository}/group`])
+        NodeFS.writeFileSync(`${copy}/gone.txt`, "gone\n");
+      NodeFS.writeFileSync(`${repository}/.kite/deleted-folders`, "group\n");
+      NodeFS.rmSync(`${repository}/group`, { recursive: true });
+      const group = { cwd: repository, checkpointRef: ref("group"), excludePaths: ["group/child"] };
+      yield* checkpoints.captureCheckpoint(group);
+      NodeFS.mkdirSync(`${repository}/group/child`, { recursive: true });
+      NodeFS.writeFileSync(`${repository}/group/child/theirs.txt`, "theirs\n");
+      NodeFS.writeFileSync(staged, "group/gone.txt\n");
+      assert.isTrue(yield* refuses(checkpoints.verifyRestorable!(group)));
+      assert.strictEqual(NodeFS.readFileSync(staged, "utf8"), "group/gone.txt\n");
+      for (const leftover of [".kite/deleted-folders", ".kite/base/group", "group"])
+        NodeFS.rmSync(`${repository}/${leftover}`, { recursive: true });
       // A repository made in an added folder keeps its files and history: Git's, a bare one, or
       // another installed plugin's.
       yield* plugins.importFolder(
@@ -1487,7 +2376,7 @@ describe("ManifestVcsDriver", () => {
         excludePaths: ["bundle/child"],
       };
       // A rollback learns that before it rewinds the conversation.
-      assert.isFalse(yield* checkpoints.verifyRestorable!(aroundChild));
+      assert.isTrue(yield* refuses(checkpoints.verifyRestorable!(aroundChild)));
       yield* checkpoints.restoreCheckpoint(aroundChild).pipe(Effect.flip);
       assert.isTrue(NodeFS.existsSync(`${repository}/bundle/child/theirs.txt`));
       NodeFS.rmSync(`${repository}/bundle`, { recursive: true });
@@ -1502,7 +2391,7 @@ describe("ManifestVcsDriver", () => {
       NodeFS.writeFileSync(`${repository}/bundle/private.txt`, "notes\n");
       NodeFS.writeFileSync(`${repository}/.kite/ignored`, "bundle/private.txt\n");
       const overIgnored = { cwd: repository, checkpointRef: ref("5a") };
-      assert.isFalse(yield* checkpoints.verifyRestorable!(overIgnored));
+      assert.isTrue(yield* refuses(checkpoints.verifyRestorable!(overIgnored)));
       yield* checkpoints.restoreCheckpoint(overIgnored).pipe(Effect.flip);
       assert.isTrue(NodeFS.existsSync(`${repository}/bundle/private.txt`));
       // Nor is a base file written back over them.
@@ -1515,7 +2404,7 @@ describe("ManifestVcsDriver", () => {
       NodeFS.writeFileSync(`${repository}/bundle/private.txt`, "notes\n");
       NodeFS.writeFileSync(`${repository}/.kite/ignored`, "bundle/private.txt\n");
       const baseOverIgnored = { cwd: repository, checkpointRef: ref("5c") };
-      assert.isFalse(yield* checkpoints.verifyRestorable!(baseOverIgnored));
+      assert.isTrue(yield* refuses(checkpoints.verifyRestorable!(baseOverIgnored)));
       yield* checkpoints.restoreCheckpoint(baseOverIgnored).pipe(Effect.flip);
       assert.isTrue(NodeFS.existsSync(`${repository}/bundle/private.txt`));
       NodeFS.rmSync(`${repository}/.kite/ignored`);
@@ -1529,7 +2418,7 @@ describe("ManifestVcsDriver", () => {
       NodeFS.mkdirSync(`${repository}/bundle/child/.git`, { recursive: true });
       NodeFS.writeFileSync(`${repository}/bundle/child/work.txt`, "work\n");
       const overRepository = { cwd: repository, checkpointRef: ref("5b") };
-      assert.isFalse(yield* checkpoints.verifyRestorable!(overRepository));
+      assert.isTrue(yield* refuses(checkpoints.verifyRestorable!(overRepository)));
       yield* checkpoints.restoreCheckpoint(overRepository).pipe(Effect.flip);
       assert.isTrue(NodeFS.existsSync(`${repository}/bundle/child/work.txt`));
       NodeFS.rmSync(`${repository}/bundle`, { recursive: true });
@@ -1554,8 +2443,8 @@ describe("ManifestVcsDriver", () => {
 
       // Files of a moved base cannot be restored, and a rollback learns that up front.
       NodeFS.writeFileSync(`${repository}/.kite/revision`, "base-2");
-      assert.isFalse(
-        yield* checkpoints.verifyRestorable!({ cwd: repository, checkpointRef: ref("0") }),
+      assert.isTrue(
+        yield* refuses(checkpoints.verifyRestorable!({ cwd: repository, checkpointRef: ref("0") })),
       );
     }).pipe(Effect.provide(layer), Effect.scoped),
   );
@@ -1589,9 +2478,11 @@ describe("ManifestVcsDriver", () => {
       });
       assert.include(patch, "b/new.txt");
       assert.notInclude(patch, ".kite/");
+      NodeFS.writeFileSync(`${repository}/.kite/staged`, "a.txt\nnew.txt\nc.txt\n");
       yield* checkpoints.restoreCheckpoint({ cwd: repository, checkpointRef: ref("0") });
       assert.strictEqual(NodeFS.readFileSync(`${repository}/a.txt`, "utf8"), "one\n");
       assert.isFalse(NodeFS.existsSync(`${repository}/new.txt`));
+      assert.strictEqual(NodeFS.readFileSync(`${repository}/.kite/staged`, "utf8"), "c.txt\n");
 
       // Excluded names are literal: "[ab]" is not a pattern that also matches "a".
       NodeFS.mkdirSync(`${repository}/[ab]`);
@@ -1724,7 +2615,7 @@ describe("ManifestVcsDriver", () => {
       NodeFS.writeFileSync(`${repository}/bundle/child/work.txt`, "work\n");
       for (const excludePaths of [[], ["bundle/child"]]) {
         const restore = { cwd: repository, checkpointRef: ref("4"), excludePaths };
-        assert.isFalse(yield* checkpoints.verifyRestorable!(restore));
+        assert.isTrue(yield* refuses(checkpoints.verifyRestorable!(restore)));
         yield* checkpoints.restoreCheckpoint(restore).pipe(Effect.flip);
         assert.isTrue(NodeFS.existsSync(`${repository}/bundle/child/work.txt`));
       }
@@ -1753,7 +2644,7 @@ describe("ManifestVcsDriver", () => {
           NodeChildProcess.execFileSync("git", args, { cwd: `${repository}/${repositoryFolder}` });
         NodeFS.writeFileSync(work, "local\n");
         const restore = { cwd: repository, checkpointRef: ref("4") };
-        assert.isFalse(yield* checkpoints.verifyRestorable!(restore), file);
+        assert.isTrue(yield* refuses(checkpoints.verifyRestorable!(restore)), file);
         yield* checkpoints.restoreCheckpoint(restore).pipe(Effect.flip);
         assert.strictEqual(NodeFS.readFileSync(work, "utf8"), "local\n");
         NodeFS.rmSync(`${repository}/${file.split("/")[0]}`, { recursive: true });

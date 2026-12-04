@@ -1,5 +1,7 @@
 import {
+  GIT_VCS_KIND,
   type PullRequestAction,
+  type PullRequestMergeMethod,
   type PullRequestReviewVerdict,
   type RepositoryIdentity,
   secretSetting,
@@ -105,6 +107,25 @@ export interface IssueBinding {
   readonly host: string;
   readonly scope: string;
 }
+
+/** Atelier fork: a file on a host, as a search of the host's index names it. */
+export interface HostFileTarget {
+  /** The remote's `repository` group, when the host's links need one. */
+  readonly repository?: string | undefined;
+  /** From the repository root. */
+  readonly path: string;
+  /** An exact revision or a named ref. */
+  readonly ref: string;
+  readonly line?: number | undefined;
+}
+
+/** Atelier fork: a repository's VCS kind, and whether a VCS plugin adds that kind. */
+export interface RepositoryVcs {
+  readonly kind: string;
+  readonly plugin: boolean;
+}
+
+const GIT_REPOSITORY: RepositoryVcs = { kind: GIT_VCS_KIND, plugin: false };
 
 /** A git remote's host, as `recognizeRemote` reads it. */
 export interface GitRemoteHost {
@@ -270,6 +291,40 @@ export interface SourceControlDefinition {
   readonly pickerLabel: string;
   /** Null for a host without a mark of its own; clients draw a generic change request glyph. */
   readonly icon: SourceControlIcon | null;
+  /** Atelier fork: a host plugin's mark as SVG markup, drawn as an image. */
+  readonly iconSvg?: string;
+  /** Atelier fork: marks a host plugin's change requests, links and rows; `iconSvg` when absent. */
+  readonly changeRequestIconSvg?: string;
+  /** Atelier fork: the VCS kinds a host plugin serves. Absent means any, as for built-in hosts. */
+  readonly vcs?: ReadonlyArray<string>;
+  /** Atelier fork: true when the host's change requests have no view in the app. */
+  readonly changeRequestsOpenInBrowser?: boolean;
+  /** Atelier fork: true when a host plugin reads a change request by number, to check it out. */
+  readonly readsChangeRequestByNumber?: boolean;
+  /** Atelier fork: what a host plugin's index searches: files by path, matching lines. */
+  readonly indexSearch?: ReadonlySet<"entries" | "contents">;
+  /**
+   * Atelier fork: a published file's page on a host plugin's site, at a revision or a ref. Null
+   * when the template cannot name it; absent when the plugin has no template.
+   */
+  readonly fileUrl?: (target: HostFileTarget) => string | null;
+  /**
+   * Atelier fork: a host plugin's merge methods, the default first, and whether the host writes
+   * the merge commit from the change request's text. Absent when it cannot merge.
+   */
+  readonly pluginMerge?: {
+    readonly methods: ReadonlyArray<PullRequestMergeMethod>;
+    readonly messageFromBody?: boolean;
+  };
+  /**
+   * Atelier fork: a host plugin whose change requests a watch can follow, and the events it
+   * reports beyond a merge or close. Absent when a watch cannot follow them.
+   */
+  readonly pluginWatch?: {
+    readonly checks: boolean;
+    readonly comments: boolean;
+    readonly conflicts: boolean;
+  };
   /** Further words settings search finds this host by, besides its label. */
   readonly searchKeywords?: ReadonlyArray<string>;
   readonly credentials?: SourceControlHostCredentials;
@@ -381,6 +436,11 @@ export interface SourceControlDefinition {
    * Null when the key is not this host's. Persisted keys are built with it: output must not change.
    */
   readonly repositoryKeyFromRemote?: (key: string) => string | null;
+  /**
+   * Atelier fork: the key of a remote this host claims by its whole URL, for a host plugin whose
+   * repositories are keyed by its web address, not by the remote's. Null when it is not its own.
+   */
+  readonly repositoryKeyFromRemoteUrl?: (remoteUrl: string) => string | null;
   /**
    * For a host with more than one spelling of a repository key: the one every spelling compares
    * equal under. Null when the key is not this host's.
@@ -701,7 +761,15 @@ export interface SourceControlDefinitionRegistry {
    * The host a remote is on, from the first definition in recognition order that claims it, or an
    * unknown host. Null when the remote names no host.
    */
-  readonly recognizeRemote: (remoteUrl: string) => SourceControlProviderInfo | null;
+  readonly recognizeRemote: (
+    remoteUrl: string,
+    /**
+     * Atelier fork: the repository's VCS. Only hosts that serve it are asked: a host plugin
+     * serves the kinds it lists, a host T3 Code ships serves every VCS that is not a plugin's.
+     * A VCS plugin's repository has no unknown host: null when none claims the remote.
+     */
+    vcs?: RepositoryVcs,
+  ) => SourceControlProviderInfo | null;
   /** `normalizeGitRemoteUrl`, in the spelling the remote's host uses on the web. */
   readonly repositoryKeyFromRemote: (remoteUrl: string) => string;
   readonly canonicalRepositoryKey: (key: string) => string;
@@ -767,6 +835,14 @@ export function makeSourceControlDefinitionRegistry(
   }
   const claimOrder = inOrder(definitions, options?.claimChangeRequestUrlsFirst);
   const recognitionOrder = inOrder(definitions, options?.recognizeRemotesIn);
+  /** The first host to recognize the remote, among those serving the repository's VCS. */
+  const remoteHost = (remote: GitRemoteHost, vcs: RepositoryVcs | undefined) =>
+    recognitionOrder.find(
+      (definition) =>
+        (vcs === undefined ||
+          (definition.vcs === undefined ? !vcs.plugin : definition.vcs.includes(vcs.kind))) &&
+        definition.recognizeRemote(remote) !== null,
+    );
   // Keys persisted before paths had one spelling still compare equal.
   const canonicalKeyPath = (key: string) => {
     const slash = key.indexOf("/");
@@ -921,16 +997,28 @@ export function makeSourceControlDefinitionRegistry(
         ? repositoryUrl
         : null;
     },
-    recognizeRemote: (remoteUrl) => {
-      const remote = parseGitRemoteHost(remoteUrl);
+    recognizeRemote: (remoteUrl, vcs) => {
+      // Atelier fork: a VCS plugin's remote is what its plugin prints, which need not name a
+      // host as a Git remote does: its host plugin matches it as written.
+      const remote =
+        parseGitRemoteHost(remoteUrl) ??
+        (vcs?.plugin === true && remoteUrl.trim() !== ""
+          ? { remoteUrl: remoteUrl.trim(), host: "", hostname: "" }
+          : null);
       if (remote === null) return null;
-      for (const definition of recognitionOrder) {
-        const provider = definition.recognizeRemote(remote);
-        if (provider !== null) return provider;
-      }
-      return unknownRemoteProvider(remote);
+      const host = remoteHost(remote, vcs);
+      if (host !== undefined) return host.recognizeRemote(remote);
+      return vcs?.plugin === true ? null : unknownRemoteProvider(remote);
     },
     repositoryKeyFromRemote: (remoteUrl) => {
+      // Atelier fork: this keys a Git remote, so a host plugin keys it only as the remote's
+      // host among those serving Git: the one provider resolution picks.
+      const remote = parseGitRemoteHost(remoteUrl);
+      const claimed =
+        remote === null
+          ? null
+          : remoteHost(remote, GIT_REPOSITORY)?.repositoryKeyFromRemoteUrl?.(remoteUrl);
+      if (claimed != null) return claimed;
       const key = normalizeGitRemoteUrl(remoteUrl);
       const written = parseGitRemoteRepository(remoteUrl, { keepGitSuffix: true });
       if (written === null) return key;

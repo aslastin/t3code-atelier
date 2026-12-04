@@ -5,6 +5,7 @@ import type {
   PullRequestFilterOptionsInput,
   PullRequestInvolvement,
   PullRequestListFilters,
+  PullRequestListRowField,
   PullRequestListState,
   SourceControlProviderKind,
 } from "@t3tools/contracts";
@@ -531,6 +532,7 @@ export function PullRequestFiltersMenu({
   projectEnvironmentId,
   unavailable,
   onProject,
+  unsaidFields,
 }: {
   onOpenChange?: (open: boolean) => void;
   state: PullRequestListState;
@@ -555,6 +557,8 @@ export function PullRequestFiltersMenu({
   projectEnvironmentId: EnvironmentId | undefined;
   unavailable: ReadonlyMap<string, string>;
   onProject: (projectId: ProjectId | undefined, environmentId: EnvironmentId | undefined) => void;
+  /** Atelier fork: what no listed host says, whose filter is left out until one is set. */
+  unsaidFields?: ReadonlySet<PullRequestListRowField>;
 }) {
   const gt = useGT();
   const resolve = useMessages();
@@ -652,18 +656,22 @@ export function PullRequestFiltersMenu({
           options={resolveFilterOptions(DRAFT_OPTIONS, resolve)}
           onChange={(draft) => updateFilter("draft", draft)}
         />
-        <PullRequestFilterRadioSubmenu
-          label={gt("Review", { $context: "pull request filter" })}
-          value={filters.review ?? UNFILTERED_VALUE}
-          options={resolveFilterOptions(REVIEW_OPTIONS, resolve)}
-          onChange={(review) => updateFilter("review", review)}
-        />
-        <PullRequestFilterRadioSubmenu
-          label={gt("Checks", { $context: "pull request filter" })}
-          value={filters.checks ?? UNFILTERED_VALUE}
-          options={resolveFilterOptions(CHECKS_OPTIONS, resolve)}
-          onChange={(checks) => updateFilter("checks", checks)}
-        />
+        {unsaidFields?.has("review") && filters.review === undefined ? null : (
+          <PullRequestFilterRadioSubmenu
+            label={gt("Review", { $context: "pull request filter" })}
+            value={filters.review ?? UNFILTERED_VALUE}
+            options={resolveFilterOptions(REVIEW_OPTIONS, resolve)}
+            onChange={(review) => updateFilter("review", review)}
+          />
+        )}
+        {unsaidFields?.has("checks") && filters.checks === undefined ? null : (
+          <PullRequestFilterRadioSubmenu
+            label={gt("Checks", { $context: "pull request filter" })}
+            value={filters.checks ?? UNFILTERED_VALUE}
+            options={resolveFilterOptions(CHECKS_OPTIONS, resolve)}
+            onChange={(checks) => updateFilter("checks", checks)}
+          />
+        )}
         {hostOptions.length > 2 ? (
           <>
             <MenuSeparator />

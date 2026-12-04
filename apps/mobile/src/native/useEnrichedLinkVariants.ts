@@ -13,6 +13,9 @@ import { FONT_FAMILIES } from "../lib/fontFamilies";
 import { contextChipIconSource } from "../lib/contextChipIconSource";
 import { markdownFileIconSource } from "../lib/markdownFileIcons";
 import { markdownLinkIcon } from "../lib/markdownLinkIcons";
+import { useAtomValue } from "@effect/atom-react";
+import { sourceControlClientsVersionAtom } from "@t3tools/client-runtime/source-control-clients";
+import { useHostPluginIconImages, type HostPluginIconImages } from "./HostPluginIconImages";
 import { useUniwindTheme } from "../lib/useUniwindTheme";
 import { resolveMarkdownFileIcon, resolveMarkdownLinkPresentation } from "../lib/markdownLinks";
 import type {
@@ -65,7 +68,13 @@ export function withChipIcon(
 
 function presentation(
   url: string,
-  props: Pick<SelectableMarkdownTextProps, "linkCustomization" | "skills" | "models" | "textStyle">,
+  props: Pick<
+    SelectableMarkdownTextProps,
+    "linkCustomization" | "skills" | "models" | "textStyle"
+  > & {
+    /** The host plugin icons drawn so far, and which host definitions they were read under. */
+    readonly hostIcons: { readonly drawn: HostPluginIconImages; readonly hosts: number };
+  },
 ): MarkdownLinkCustomization | undefined {
   const custom = props.linkCustomization?.(url);
   if (custom) return custom;
@@ -104,7 +113,10 @@ function presentation(
       icon: markdownFileIconSource(link.icon),
       chip: { accent: contextChipPresentation("mention").accent, tintsIcon: false },
     };
-  const icon = link.kind === "external" ? markdownLinkIcon(link.host) : null;
+  const icon =
+    link.kind === "external"
+      ? markdownLinkIcon(link.host, { url, drawn: props.hostIcons.drawn })
+      : null;
   return icon
     ? {
         color: props.textStyle.linkColor,
@@ -121,6 +133,10 @@ export function useEnrichedLinkVariants(
 ) {
   const { linkCustomization, skills, models, textStyle, fileEmbedLabel } = props;
   const theme = useUniwindTheme();
+  // A host plugin's icon appears once its host is known and its SVG has been drawn.
+  const hosts = useAtomValue(sourceControlClientsVersionAtom);
+  const drawn = useHostPluginIconImages();
+  const hostIcons = useMemo(() => ({ drawn, hosts }), [drawn, hosts]);
   const links = useMemo(() => {
     const byUrl = new Map<string, MarkdownLinkCustomization>();
     for (const url of urls) {
@@ -132,11 +148,11 @@ export function useEnrichedLinkVariants(
             color: textStyle.fileTextColor,
             icon: markdownFileIconSource(resolveMarkdownFileIcon(label)),
           }
-        : presentation(url, { linkCustomization, skills, models, textStyle });
+        : presentation(url, { linkCustomization, skills, models, textStyle, hostIcons });
       if (value) byUrl.set(url, value);
     }
     return byUrl;
-  }, [urls, linkCustomization, skills, models, textStyle, fileHrefs, fileEmbedLabel]);
+  }, [urls, linkCustomization, skills, models, textStyle, fileHrefs, fileEmbedLabel, hostIcons]);
   const chipForegrounds = useMemo(
     () =>
       new Map(

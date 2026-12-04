@@ -118,6 +118,8 @@ export const VcsBranchStatus = Schema.Struct({
   refName: Schema.NullOr(Schema.String),
   /** Absent from older servers, where a removed checkout looks like a detached HEAD. */
   isRepo: Schema.optional(Schema.Boolean),
+  /** Atelier fork: the driver that owns the repository. Absent outside one and from older servers. */
+  kind: Schema.optional(VcsDriverKind),
 });
 export type VcsBranchStatus = typeof VcsBranchStatus.Type;
 
@@ -132,6 +134,24 @@ export const VcsPullInput = Schema.Struct({
   cwd: TrimmedNonEmptyStringSchema,
 });
 export type VcsPullInput = typeof VcsPullInput.Type;
+
+export const VCS_FETCH_REFS_PREFIX_MAX_LENGTH = 256;
+
+/** Atelier fork: fetches a VCS plugin's remote branches whose names start with `refPrefix`. */
+export const VcsFetchRefsInput = Schema.Struct({
+  cwd: TrimmedNonEmptyStringSchema,
+  refPrefix: TrimmedNonEmptyStringSchema.check(
+    Schema.isMaxLength(VCS_FETCH_REFS_PREFIX_MAX_LENGTH),
+  ),
+});
+export type VcsFetchRefsInput = typeof VcsFetchRefsInput.Type;
+
+/** Atelier fork: the user picked remote branch `refName` in a ref picker. */
+export const VcsRefPickedInput = Schema.Struct({
+  cwd: TrimmedNonEmptyStringSchema,
+  refName: TrimmedNonEmptyStringSchema,
+});
+export type VcsRefPickedInput = typeof VcsRefPickedInput.Type;
 
 export const GitRunStackedActionInput = Schema.Struct({
   actionId: TrimmedNonEmptyStringSchema,
@@ -228,6 +248,11 @@ const VcsStatusChangeRequest = Schema.Struct({
 const VcsStatusLocalShape = {
   capabilities: Schema.optional(VcsDriverCapabilities),
   isRepo: Schema.Boolean,
+  /**
+   * Atelier fork: why a folder that is no repository must not get one: it is gone, or an
+   * installed VCS plugin owns it but cannot read it now.
+   */
+  nonRepositoryReason: Schema.optionalKey(Schema.Literals(["folderMissing", "pluginCheckout"])),
   sourceControlProvider: Schema.optional(SourceControlProviderInfo),
   hasPrimaryRemote: Schema.Boolean,
   isDefaultRef: Schema.Boolean,

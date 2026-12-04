@@ -21,6 +21,7 @@ import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ENVIRONMENT_MACHINE_SYMBOLS } from "../../components/EnvironmentMachineSymbol";
 import { GlassSurface } from "../../components/ui/GlassSurface";
+import { HostPluginChangeRequestMark } from "../../components/HostPluginChangeRequestMark";
 import { PierreEntryIcon } from "../../components/PierreEntryIcon";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import type { MessageResolver } from "../../i18n/messages";
@@ -106,6 +107,8 @@ interface ComposerCommandPopoverProps {
   readonly triggerKind: ComposerTriggerKind | null;
   readonly isLoading: boolean;
   readonly error?: string | null;
+  /** Atelier fork: a line above the list, such as what a file search covered. */
+  readonly notice?: string | null;
   /** The model whose effort levels are listed; Back returns to the matches. */
   readonly effortStep?: {
     readonly model: Extract<ComposerCommandItem, { type: "model" }>;
@@ -255,6 +258,9 @@ const CommandRow = memo(function CommandRow(props: {
           props.item.label
         )}
       </Text>
+      {props.item.type === "pull-request" ? (
+        <HostPluginChangeRequestMark url={props.item.pullRequest.url} size={12} />
+      ) : null}
       {props.item.description ? (
         <Text className="min-w-0 flex-1 text-xs text-foreground-muted" numberOfLines={1}>
           {props.item.description}
@@ -311,6 +317,12 @@ export const ComposerCommandPopover = memo(function ComposerCommandPopover(
           </Text>
         </View>
       ) : null}
+      {/* Atelier fork: an error shows above other matches too, such as threads and models. */}
+      {props.items.length > 0 && (props.error ?? props.notice) ? (
+        <View className="px-3.5 pb-1">
+          <Text className="text-xs text-foreground-tertiary">{props.error ?? props.notice}</Text>
+        </View>
+      ) : null}
       {props.items.length > 0 ? (
         <ScrollView
           className="max-h-[180px]"
@@ -330,7 +342,7 @@ export const ComposerCommandPopover = memo(function ComposerCommandPopover(
       ) : (
         <View className="px-3.5 py-2.5">
           <Text className="text-xs text-foreground-tertiary">
-            {props.error ?? emptyText(props.triggerKind, props.isLoading, m)}
+            {props.error ?? props.notice ?? emptyText(props.triggerKind, props.isLoading, m)}
           </Text>
         </View>
       )}

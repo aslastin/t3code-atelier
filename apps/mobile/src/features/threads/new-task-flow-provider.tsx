@@ -171,6 +171,8 @@ type NewTaskFlowContextValue = {
   readonly startFromOrigin: boolean;
   /** Atelier fork: false for a VCS plugin's repository, which cannot fetch a remote base. */
   readonly offersStartFromRemote: boolean;
+  /** Atelier fork: the project's VCS plugin forgets fetched branches nobody picked. */
+  readonly reportsRefPicks: boolean;
   readonly pullRequestReference: string | undefined;
   readonly draftKey: string | null;
   readonly prompt: string;
@@ -461,6 +463,9 @@ export function NewTaskFlowProvider(
     messages,
   );
   const offersStartFromRemote = vcsAllows(projectGitStatus.data, "startFromRemote");
+  // Until the status arrives a pick is reported anyway; the server ignores one it has no use for.
+  const reportsRefPicks =
+    projectGitStatus.data == null || vcsAllows(projectGitStatus.data, "forgetRefs");
   const startFromOrigin =
     isGitRepo &&
     offersStartFromRemote &&
@@ -954,6 +959,7 @@ export function NewTaskFlowProvider(
     resolveWorkspaceSelection,
     startFromOrigin,
     offersStartFromRemote,
+    reportsRefPicks,
     draftKey: selectedProjectDraftKey,
     pullRequestReference: selectedProjectDraft.workspaceSelection?.pullRequestReference,
     prompt,

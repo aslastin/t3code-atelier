@@ -1,23 +1,36 @@
 import { resolvePullRequestDetailChecks } from "@t3tools/client-runtime/pull-request-checks";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { useAtomValue } from "@effect/atom-react";
+import {
+  sourceControlClientsAtom,
+  UNKNOWN_SOURCE_CONTROL_CLIENT,
+  UNKNOWN_BASE_BRANCH,
+} from "@t3tools/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../pullRequest/changeRequestTerm";
+import { usePluginWatchTooltip } from "../pullRequest/usePluginWatchTooltip";
 import { T, useGT, useMessages, Var } from "gt-react";
+import { ChangeBreakdownGrid } from "../pullRequest/ChangeBreakdownGrid";
 import { PullRequestChangeBreakdownRows } from "../pullRequest/PullRequestChangeBreakdownStat";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
+import { CheckoutBranchIcon } from "../VcsKindIcon";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
+import { HostPluginChangeRequestMark, useChangeRequestMarkHost } from "../HostPluginIcon";
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ProjectId, PullRequestRef } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  ProjectId,
+  PullRequestRef,
+  ThreadPullRequestSnapshot,
+} from "@t3tools/contracts";
 import {
   ArrowUpRightIcon,
   EyeIcon,
   EyeOffIcon,
   FileDiffIcon,
-  GitBranchIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import { AsyncResult } from "effect/reactivity";
-import { useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useId, useState, type MouseEvent as ReactMouseEvent } from "react";
 
 import type { ComposerThreadTarget } from "~/composerDraftStore";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
@@ -38,6 +51,7 @@ import {
   classifyPullRequestChecks,
   describePullRequestChecks,
   isPullRequestConflicting,
+  resolvePluginPullRequestAction,
   resolvePullRequestMergeMethod,
   allowedPullRequestMergeMethods,
   resolveThreadPanelPullRequestAction,
@@ -89,7 +103,9 @@ export function ThreadDetailsPrRow({
   environmentId,
   pr,
   number,
+  url: linkUrl,
   reference: linkedReference,
+  snapshot = null,
   status,
   project,
   label,
@@ -101,7 +117,11 @@ export function ThreadDetailsPrRow({
   environmentId: EnvironmentId;
   pr: ThreadPr;
   number: number;
+  /** A linked pull request's address: all that names its host before the link has a snapshot. */
+  url?: string | undefined;
   reference?: Pick<PullRequestRef, "host" | "repository" | "number"> | null;
+  /** The thread link's last synced state: all a host plugin's pull request can be shown from. */
+  snapshot?: ThreadPullRequestSnapshot | null;
   status: PrStatusIndicator | null;
   project: EnvironmentProject | null;
   label: string;
@@ -115,9 +135,22 @@ export function ThreadDetailsPrRow({
   const m = useMessages();
   const serverConfigs = useServerConfigs();
   const supportsPullRequests = serverConfigs.get(environmentId) !== undefined;
-  const repository = sourceControlClients.repositorySelector(project?.repositoryIdentity);
+  const clients = useAtomValue(sourceControlClientsAtom);
+  const repository = clients.repositorySelector(project?.repositoryIdentity);
+  // Atelier fork: a host plugin's pull request cannot be read by the server, only found by its
+  // branch, so the row shows what status found and asks for no detail.
+  const url = linkUrl ?? pr?.url;
+  const urlHost = url === undefined ? undefined : clients.findByChangeRequestUrl(url);
+  const pluginHost = urlHost ?? clients.find(project?.repositoryIdentity?.provider ?? "");
+  const markHost = useChangeRequestMarkHost(url);
+  const markId = useId();
+  const opensInBrowser = pluginHost?.changeRequestsOpenInBrowser === true;
+  const pluginWatchTooltip = usePluginWatchTooltip(
+    pluginHost ?? UNKNOWN_SOURCE_CONTROL_CLIENT,
+    true,
+  );
   const reference: PullRequestRef | null =
-    supportsPullRequests && project !== null
+    supportsPullRequests && project !== null && !opensInBrowser
       ? linkedReference
         ? { ...linkedReference, projectId: project.id as ProjectId }
         : repository !== null
@@ -145,8 +178,10 @@ export function ThreadDetailsPrRow({
   const checksQuery = useEnvironmentQueryRefresh(checksAtom);
   const checksAreNewer = useEnvironmentQueryIsNewer(checksAtom, detailAtom);
   const detail = resolvePullRequestDetailChecks(detailData, checksData, checksAreNewer);
-  const terminology = sourceControlClients.get(
-    detail?.provider ?? project?.repositoryIdentity?.provider,
+  // The row's own host names its kind when the server has read nothing: the project may be on another.
+  const terminology = (
+    (detail === null ? urlHost : undefined) ??
+    clients.get(detail?.provider ?? project?.repositoryIdentity?.provider)
   ).changeRequest;
   const term = changeRequestTermKind(terminology);
   const open = reference !== null && (detail?.state ?? pr?.state) === "open";
@@ -166,9 +201,14 @@ export function ThreadDetailsPrRow({
     checks: detail?.checks ?? [],
   });
 
+  // Atelier fork: a host plugin's commands may still mark its pull request ready or merge it.
+  const pluginActionReference: PullRequestRef | null =
+    supportsPullRequests && project !== null && opensInBrowser && linkedReference
+      ? { ...linkedReference, projectId: project.id as ProjectId }
+      : null;
   const { actionPending, pendingAction, perform } = usePullRequestActionRunner({
     environmentId,
-    reference,
+    reference: reference ?? pluginActionReference,
     terminology,
     onSuccess: () => {
       checksQuery.refresh();
@@ -183,10 +223,17 @@ export function ThreadDetailsPrRow({
   );
   const [confirmingMerge, setConfirmingMerge] = useState(false);
 
+  const pluginMergeMethods = pluginHost?.pluginMerge?.methods ?? [];
   const rowAction =
     pendingAction === "ready" || pendingAction === "merge"
       ? pendingAction
-      : resolveThreadPanelPullRequestAction(detail);
+      : opensInBrowser
+        ? resolvePluginPullRequestAction(
+            pluginActionReference === null ? null : snapshot,
+            pluginHost?.changeRequestActions ?? new Set(),
+            pluginMergeMethods,
+          )
+        : resolveThreadPanelPullRequestAction(detail);
   if (confirmingMerge && rowAction !== "merge") {
     setConfirmingMerge(false);
   }
@@ -194,7 +241,7 @@ export function ThreadDetailsPrRow({
   const checksState = detail === null ? "none" : classifyPullRequestChecks(detail.checks);
   const checksRollup = detail === null ? null : pullRequestChecksState(detail.checks);
   const selectedMergeMethod = resolvePullRequestMergeMethod(
-    allowedPullRequestMergeMethods(detail),
+    opensInBrowser ? pluginMergeMethods : allowedPullRequestMergeMethods(detail),
     null,
     resolveProjectDefaultMergeMethod(),
     lastSelectedMergeMethod,
@@ -277,7 +324,22 @@ export function ThreadDetailsPrRow({
     statePresentation ??
     (pr ? resolvePullRequestState({ state: pr.state, isDraft: pr.isDraft === true }, m) : null)
   )?.label.toLowerCase();
-  const title = (detail?.title ?? pr?.title)?.trim();
+  const title = (detail?.title ?? pr?.title ?? snapshot?.title)?.trim();
+  // Atelier fork: a host plugin's pull request is shown as a read one is, from what its branch
+  // lookup found: the server can ask its host for no more.
+  const pluginState = pr ?? snapshot;
+  const pluginCard =
+    opensInBrowser && pluginState !== null && title
+      ? {
+          title,
+          state: resolvePullRequestState(
+            { state: pluginState.state, isDraft: pluginState.isDraft === true },
+            m,
+          ),
+          base: pr?.baseRef ?? snapshot?.baseBranch ?? UNKNOWN_BASE_BRANCH,
+          head: pr?.headRef ?? snapshot?.headBranch ?? "",
+        }
+      : null;
   const openAriaLabel =
     stateLabel && title
       ? gt(
@@ -300,7 +362,68 @@ export function ThreadDetailsPrRow({
             );
 
   const rowTooltip =
-    detail === null || statePresentation === null ? (
+    pluginCard !== null ? (
+      <TooltipPopup
+        side="top"
+        align="start"
+        sideOffset={4}
+        variant="glass"
+        className="max-w-80 text-left whitespace-normal"
+      >
+        <div className="flex min-w-0 max-w-80 flex-col gap-2 px-1 py-2">
+          <div className="flex min-w-0 items-baseline gap-1.5 text-xs leading-none">
+            {/* The row shows two lines of the title; here it is whole. */}
+            <span className="min-w-0 font-medium leading-4 text-foreground wrap-break-word">
+              {pluginCard.title}
+            </span>
+            <span className="shrink-0 text-muted-foreground">#{number}</span>
+          </div>
+          <div className="grid gap-1.5 pl-0.5 text-xs text-muted-foreground">
+            <div className="flex min-w-0 items-center gap-2">
+              <pluginCard.state.Icon
+                aria-hidden
+                className={cn("size-3 shrink-0", pluginCard.state.toneClassName)}
+              />
+              <div className="min-w-0 truncate text-foreground/75">{pluginCard.state.label}</div>
+            </div>
+            {pluginCard.head ? (
+              <div className="flex min-w-0 items-center gap-2">
+                <CheckoutBranchIcon
+                  environmentId={environmentId}
+                  cwd={project?.workspaceRoot}
+                  className="stroke-muted-foreground"
+                />
+                <div className="min-w-0 truncate text-foreground/75">
+                  {pluginCard.base === UNKNOWN_BASE_BRANCH
+                    ? pluginCard.head
+                    : `${pluginCard.base} ← ${pluginCard.head}`}
+                </div>
+              </div>
+            ) : null}
+            {snapshot?.changedFiles === undefined ? null : (
+              <div className="flex min-w-0 items-center gap-2">
+                <FileDiffIcon className="size-3 shrink-0 stroke-muted-foreground" />
+                <div className="min-w-0 flex items-baseline gap-1 truncate text-foreground/75">
+                  {gt("{count, plural, one {{formatted} file} other {{formatted} files}}", {
+                    count: snapshot.changedFiles,
+                    formatted: snapshot.changedFiles.toLocaleString(),
+                  })}
+                  <PullRequestDiffStat
+                    additions={snapshot.additions ?? 0}
+                    deletions={snapshot.deletions ?? 0}
+                  />
+                </div>
+              </div>
+            )}
+            {snapshot?.changeBreakdown ? (
+              <div className="pl-5 text-foreground/75">
+                <ChangeBreakdownGrid breakdown={snapshot.changeBreakdown} />
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </TooltipPopup>
+    ) : detail === null || statePresentation === null ? (
       <TooltipPopup side="top">
         {status?.tooltip ??
           gt(
@@ -333,7 +456,11 @@ export function ThreadDetailsPrRow({
               <div className="min-w-0 truncate text-foreground/75">{statePresentation.label}</div>
             </div>
             <div className="flex min-w-0 items-center gap-2">
-              <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
+              <CheckoutBranchIcon
+                environmentId={environmentId}
+                cwd={project?.workspaceRoot}
+                className="stroke-muted-foreground"
+              />
               <div className="min-w-0 truncate text-foreground/75">
                 {detail.baseBranch} ← {detail.headBranch}
               </div>
@@ -484,10 +611,12 @@ export function ThreadDetailsPrRow({
           />
         </TooltipTrigger>
         <TooltipPopup side="top">
-          <T>
-            Watching: the agent wakes when checks finish, someone comments, or the branch conflicts.
-            Click to stop.
-          </T>
+          {pluginWatchTooltip ?? (
+            <T>
+              Watching: the agent wakes when checks finish, someone comments, or the branch
+              conflicts. Click to stop.
+            </T>
+          )}
         </TooltipPopup>
       </Tooltip>
     ) : null;
@@ -503,6 +632,7 @@ export function ThreadDetailsPrRow({
             size="sm"
             part={wrap ? "title" : part}
             aria-label={openAriaLabel}
+            aria-describedby={markHost ? markId : undefined}
             onClick={onOpen}
             onAuxClick={onOpen}
           />
@@ -518,11 +648,46 @@ export function ThreadDetailsPrRow({
           )}
         >
           {text}
+          {/* A row of one line has no line below for the mark. */}
+          {markHost && !wrap ? (
+            <HostPluginChangeRequestMark
+              host={markHost}
+              id={markId}
+              className="ms-1.5 align-middle"
+            />
+          ) : null}
         </span>
       </TooltipTrigger>
       {rowTooltip}
     </Tooltip>
   );
+
+  const trailingButton = trailingAction ? (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <ThreadDetailsControl
+            type="button"
+            variant="ghost"
+            size="sm"
+            part="meta"
+            tone={trailingAction.destructive ? "destructive" : "primary"}
+            disabled={actionPending || handoff !== null}
+            onClick={trailingAction.onClick}
+          />
+        }
+      >
+        {trailingAction.pending ? trailingAction.pendingLabel : trailingAction.label}
+        {trailingAction.suffix}
+      </TooltipTrigger>
+      <TooltipPopup side="top">{trailingAction.tooltip}</TooltipPopup>
+    </Tooltip>
+  ) : null;
+  // The host's own words for why it would not merge now, in place of the button.
+  const mergeBlockedReason =
+    opensInBrowser && trailingAction === null && snapshot?.state === "open"
+      ? snapshot.mergeBlockedReason
+      : undefined;
 
   const showChecks = detail !== null && checksRollup !== null && !conflicting && !detail.isDraft;
 
@@ -545,27 +710,32 @@ export function ThreadDetailsPrRow({
             ) : null}
             {watchControl("icon")}
             <span className="flex-1" />
-            {trailingAction ? (
+            {trailingButton}
+          </div>
+        </div>
+      ) : pluginCard !== null ? (
+        <div className="pb-1.5">
+          {openRow(pluginCard.title, "row", true)}
+          <div className="flex h-5 min-w-0 items-center gap-0.5 ps-9 pe-2.5 text-xs text-muted-foreground">
+            <span aria-hidden className="me-1 shrink-0 tabular-nums">
+              #{number}
+            </span>
+            {markHost ? (
+              <HostPluginChangeRequestMark host={markHost} id={markId} className="me-1" />
+            ) : null}
+            {watchControl("icon")}
+            <span className="flex-1" />
+            {mergeBlockedReason ? (
               <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <ThreadDetailsControl
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      part="meta"
-                      tone={trailingAction.destructive ? "destructive" : "primary"}
-                      disabled={actionPending || handoff !== null}
-                      onClick={trailingAction.onClick}
-                    />
-                  }
-                >
-                  {trailingAction.pending ? trailingAction.pendingLabel : trailingAction.label}
-                  {trailingAction.suffix}
+                <TooltipTrigger render={<span className="min-w-0 truncate" />}>
+                  {mergeBlockedReason}
                 </TooltipTrigger>
-                <TooltipPopup side="top">{trailingAction.tooltip}</TooltipPopup>
+                <TooltipPopup side="top">
+                  {gt("Cannot be merged yet: {reason}", { reason: mergeBlockedReason })}
+                </TooltipPopup>
               </Tooltip>
             ) : null}
+            {trailingButton}
           </div>
         </div>
       ) : watching ? (

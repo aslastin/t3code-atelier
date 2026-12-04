@@ -39,6 +39,7 @@ import {
   SourceControlProviderKind,
   type ThreadLinkedPullRequest,
   type ThreadPullRequestLink,
+  type ThreadPullRequestSnapshot,
   type VcsRef,
 } from "@t3tools/contracts";
 import {
@@ -232,6 +233,20 @@ export function threadPullRequestPanelTarget(thread: {
   readonly linkedPullRequest?: ThreadLinkedPullRequest | null | undefined;
   readonly branchPullRequest?: ThreadLinkedPullRequest | null | undefined;
 }) {
+  const target = threadPullRequestTarget(thread);
+  // Atelier fork: a host plugin's pull request has no panel; its links open in the browser.
+  return target !== null &&
+    sourceControlClients.findByChangeRequestUrl(target.url)?.changeRequestsOpenInBrowser === true
+    ? null
+    : target;
+}
+
+function threadPullRequestTarget(thread: {
+  readonly projectId: string;
+  readonly pullRequests?: ReadonlyArray<ThreadPullRequestLink> | undefined;
+  readonly linkedPullRequest?: ThreadLinkedPullRequest | null | undefined;
+  readonly branchPullRequest?: ThreadLinkedPullRequest | null | undefined;
+}) {
   const current = resolveThreadCurrentPullRequestLink(thread.pullRequests ?? []);
   const legacy = thread.linkedPullRequest;
   if (
@@ -394,6 +409,24 @@ export function resolveThreadPanelPullRequestAction(
   if (checks === "pending") return null;
   return canPerformPullRequestAction(detail, "merge") &&
     allowedPullRequestMergeMethods(detail).length > 0
+    ? "merge"
+    : null;
+}
+
+/**
+ * Atelier fork: the row's next step for a host plugin's pull request, from its thread link. Merge
+ * waits for the host to say it would merge now; conflicts and checks are not the plugin's yet.
+ */
+export function resolvePluginPullRequestAction(
+  snapshot: Pick<ThreadPullRequestSnapshot, "state" | "isDraft" | "mergeability"> | null,
+  hostActions: ReadonlySet<PullRequestAction>,
+  mergeMethods: ReadonlyArray<PullRequestMergeMethod>,
+): ThreadPanelPullRequestAction | null {
+  if (snapshot === null || snapshot.state !== "open") return null;
+  if (snapshot.isDraft) return hostActions.has("ready") ? "ready" : null;
+  return hostActions.has("merge") &&
+    mergeMethods.length > 0 &&
+    snapshot.mergeability === "mergeable"
     ? "merge"
     : null;
 }

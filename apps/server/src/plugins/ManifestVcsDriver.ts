@@ -4,13 +4,17 @@ import * as NodeOS from "node:os";
 
 import {
   GitCommandError,
+  VcsPluginListChangedFilesOutput,
+  VcsPluginListCommitsOutput,
+  VcsPluginListRevisionFilesOutput,
   VcsPluginCommitOutput,
   VcsPluginPullOutput,
   VcsPluginPushOutput,
   VcsPluginRefsOutput,
+  VcsPluginListRemotesOutput,
   VcsPluginStatusOutput,
-  VcsPluginWorktreeCreateOutput,
-  VcsPluginWorktreeListOutput,
+  VcsPluginCreateWorktreeOutput,
+  VcsPluginListWorktreesOutput,
   VcsUnsupportedOperationError,
   type VcsError,
   type VcsPluginManifest,
@@ -20,15 +24,28 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Semaphore from "effect/Semaphore";
 
+import { makeIsServerInternalPath } from "../auth/serverInternalPaths.ts";
 import * as VcsDriver from "../vcs/VcsDriver.ts";
 import { worktreeProjectFolder } from "../workspace/worktreeProjectPath.ts";
-import { filterPatch, makePluginCheckpoints } from "./pluginCheckpoints.ts";
+import {
+  CHANGED_FILES_MAX_BYTES,
+  filterPatch,
+  makePluginCheckpoints,
+} from "./pluginCheckpoints.ts";
 import { pluginMarksBeforeGit, withoutFirmlink } from "./VcsPluginDrivers.ts";
 import { makePluginCommandRunner, type PluginCommandRunner } from "./pluginCommandRunner.ts";
+import {
+  makePluginReview,
+  pickDefaultBaseRef,
+  pluginExpandableReviewSources,
+  pluginReviewSources,
+} from "./pluginReview.ts";
 import { checkpointStrategies, supportsWorktrees, usesPlaceholder } from "./pluginManifest.ts";
 
 export interface ManifestVcsDriverInput {
@@ -43,6 +60,15 @@ export interface ManifestVcsDriverInput {
    * stay serialized. */
   readonly locks?: { readonly native: Semaphore.Semaphore; readonly creating: Semaphore.Semaphore };
 }
+
+const PATCH_TIMEOUT_MS = 120_000;
+// As Git's background fetch: a hung transport must not hold a process slot for good.
+const BACKGROUND_FETCH_TIMEOUT_MS = 5 * 60_000;
+// A rename holds its workspace's other entry actions; a working one, even of a large folder, ends
+// well before this, so it stops only a hung one.
+const RENAME_TIMEOUT_MS = 600_000;
+// As Git's: a file shown whole around a change.
+const EXPAND_FILE_MAX_BYTES = 1024 * 1024;
 
 /** Marker probes only: detection never starts a process. */
 const detectMarkerRoot = Effect.fn("ManifestVcsDriver.detectMarkerRoot")(function* (
@@ -82,7 +108,12 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
         operation: `${kind}.${operation}`,
         command: operation,
         cwd,
-        detail: error._tag === "VcsUnsupportedOperationError" ? error.detail : error.message,
+        // A failed command's reason is its last stderr line, as the plugin guide promises; the
+        // script path and exit code stay in the cause.
+        detail:
+          error._tag === "VcsUnsupportedOperationError" || error._tag === "VcsProcessExitError"
+            ? error.detail
+            : error.message,
         cause: error,
       });
 
@@ -92,21 +123,21 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     worktreePath: string,
     ref: string,
   ) {
-    if (manifest.commands.worktreeAttach === undefined)
+    if (manifest.commands.attachWorktree === undefined)
       return yield* new GitCommandError({
         vcs: kind,
-        operation: `${kind}.worktreeAttach`,
-        command: "worktreeAttach",
+        operation: `${kind}.attachWorktree`,
+        command: "attachWorktree",
         cwd,
         detail: `${manifest.label} cannot check out an existing branch into a new worktree.`,
       });
     yield* runner
-      .run("worktreeAttach", {
+      .run("attachWorktree", {
         cwd,
         values: { repositoryRoot: root, worktreePath, ref },
         timeoutMs: null,
       })
-      .pipe(Effect.mapError(toCommandError("worktreeAttach", cwd)));
+      .pipe(Effect.mapError(toCommandError("attachWorktree", cwd)));
     return ref;
   });
 
@@ -143,16 +174,16 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
   const repositoryRootForRefs = (cwd: string) =>
     repositoryRoot(cwd).pipe(Effect.mapError(toCommandError("listRefs", cwd)));
   const listedWorktrees = Effect.fnUntraced(function* (cwd: string) {
-    if (!runner.has("worktreeList")) return [];
-    const out = yield* json("worktreeList", VcsPluginWorktreeListOutput, cwd);
+    if (!runner.has("listWorktrees")) return [];
+    const out = yield* json("listWorktrees", VcsPluginListWorktreesOutput, cwd);
     const relative = out.worktrees.find((worktree) => !path.isAbsolute(worktree.path));
     if (relative !== undefined)
       return yield* new GitCommandError({
         vcs: kind,
-        operation: `${kind}.worktreeList`,
-        command: "worktreeList",
+        operation: `${kind}.listWorktrees`,
+        command: "listWorktrees",
         cwd,
-        detail: `worktreeList returned "${relative.path}", which is not an absolute path.`,
+        detail: `listWorktrees returned "${relative.path}", which is not an absolute path.`,
       });
     return out.worktrees;
   });
@@ -185,6 +216,7 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     cwd: string,
     values: Readonly<Record<string, string | undefined>> = {},
     timeoutMs?: number | null,
+    maxOutputBytes?: number,
   ) =>
     repositoryRoot(cwd).pipe(
       Effect.flatMap((root) =>
@@ -192,6 +224,7 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
           cwd,
           values: { repositoryRoot: root, ...values },
           ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+          ...(maxOutputBytes !== undefined ? { maxOutputBytes } : {}),
         }),
       ),
       Effect.map((output) => output.stdout),
@@ -257,18 +290,21 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
       hasUpstream: out.hasUpstream ?? false,
       aheadCount: out.aheadCount ?? 0,
       behindCount: out.behindCount ?? 0,
+      ...(out.aheadOfDefaultCount === undefined
+        ? {}
+        : { aheadOfDefaultCount: out.aheadOfDefaultCount }),
       pr: null,
     } satisfies VcsStatusResult;
   });
 
   const listRefNames = Effect.fn("ManifestVcsDriver.listRefNames")(function* (cwd: string) {
-    if (!runner.has("refList")) {
+    if (!runner.has("listRefs")) {
       const current = yield* status(cwd);
       return current.refName === null
         ? []
         : [{ name: current.refName, current: true, default: current.isDefaultRef }];
     }
-    return (yield* json("refList", VcsPluginRefsOutput, cwd)).refs;
+    return (yield* json("listRefs", VcsPluginRefsOutput, cwd)).refs;
   });
 
   const managedWorktreePath = Effect.fn("ManifestVcsDriver.managedWorktreePath")(function* (
@@ -280,8 +316,8 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     if (parent === null)
       return yield* new GitCommandError({
         vcs: kind,
-        operation: `${kind}.worktreeCreate`,
-        command: "worktreeCreate",
+        operation: `${kind}.createWorktree`,
+        command: "createWorktree",
         cwd,
         detail:
           "The worktree location must be an absolute folder. Change it in Settings → Worktrees.",
@@ -402,22 +438,36 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
         },
       ),
     }),
-    ...(commands.branchCreate && {
+    ...(commands.createBranch && {
       createBranch: Effect.fn("ManifestVcsDriver.createBranch")(function* (request) {
         const root = yield* repositoryRoot(request.cwd).pipe(
-          Effect.mapError(toCommandError("branchCreate", request.cwd)),
+          Effect.mapError(toCommandError("createBranch", request.cwd)),
         );
         yield* runner
-          .run("branchCreate", {
+          .run("createBranch", {
             cwd: request.cwd,
             values: { repositoryRoot: root, newRef: request.refName },
           })
-          .pipe(Effect.mapError(toCommandError("branchCreate", request.cwd)));
+          .pipe(Effect.mapError(toCommandError("createBranch", request.cwd)));
       }),
     }),
-    ...(commands.branchRename && {
+    ...(commands.checkoutBranch && {
+      checkoutBranch: Effect.fn("ManifestVcsDriver.checkoutBranch")(function* (request) {
+        const failed = toCommandError("checkoutBranch", request.cwd);
+        const root = yield* repositoryRoot(request.cwd).pipe(Effect.mapError(failed));
+        // Network work: no deadline, as `git fetch` has none.
+        yield* runner
+          .run("checkoutBranch", {
+            cwd: request.cwd,
+            values: { repositoryRoot: root, newRef: request.refName, baseRef: request.baseRef },
+            timeoutMs: null,
+          })
+          .pipe(Effect.mapError(failed));
+      }),
+    }),
+    ...(commands.renameBranch && {
       renameBranch: Effect.fn("ManifestVcsDriver.renameBranch")(function* (request) {
-        const failed = toCommandError("branchRename", request.cwd);
+        const failed = toCommandError("renameBranch", request.cwd);
         const root = yield* repositoryRoot(request.cwd).pipe(Effect.mapError(failed));
         const branch =
           request.exactName === true || request.oldBranch === request.newBranch
@@ -431,14 +481,14 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
         if (branch === null)
           return yield* new GitCommandError({
             vcs: kind,
-            operation: `${kind}.branchRename`,
-            command: "branchRename",
+            operation: `${kind}.renameBranch`,
+            command: "renameBranch",
             cwd: request.cwd,
             detail: `No free branch name like ${request.newBranch}.`,
           });
         if (branch === request.oldBranch) return { branch };
         yield* runner
-          .run("branchRename", {
+          .run("renameBranch", {
             cwd: request.cwd,
             values: { repositoryRoot: root, oldRef: request.oldBranch, newRef: branch },
           })
@@ -466,13 +516,110 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
         return { baseRef };
       }),
     }),
+    ...(commands.fetchRemote && {
+      fetchRemote: Effect.fn("ManifestVcsDriver.fetchRemote")(function* (request) {
+        yield* text("fetchRemote", request.cwd, {}, BACKGROUND_FETCH_TIMEOUT_MS);
+      }),
+    }),
+    ...(commands.fetchRefs && {
+      fetchRefs: Effect.fn("ManifestVcsDriver.fetchRefs")(function* (request) {
+        const { refPrefix } = request;
+        // A CLI could take a leading `-` for an option.
+        if (refPrefix === "" || refPrefix.startsWith("-"))
+          return yield* new GitCommandError({
+            vcs: kind,
+            operation: `${kind}.fetchRefs`,
+            command: "fetchRefs",
+            cwd: request.cwd,
+            detail: `"${refPrefix}" cannot start branch names to fetch.`,
+          });
+        // Only a plugin that can forget them needs to know which branches this fetch brought. A
+        // list that fails leaves the fetch alone and reports none, so they all stay.
+        const remoteNames = commands.forgetRefs
+          ? listRefNames(request.cwd).pipe(
+              Effect.map((refs) => new Set(refs.flatMap((ref) => (ref.remote ? [ref.name] : [])))),
+              Effect.tapError((cause) =>
+                Effect.logWarning("Could not list branches around a fetch by prefix", { cause }),
+              ),
+              Effect.option,
+            )
+          : Effect.succeedNone;
+        const before = yield* remoteNames;
+        // Network work: no deadline, as `git fetch` has none.
+        const fetched = yield* Effect.exit(text("fetchRefs", request.cwd, { refPrefix }, null));
+        // A fetch that fails late, such as one that found no match in the folder it fetched, may
+        // still have brought branches.
+        let failure: GitCommandError | undefined;
+        if (Exit.isFailure(fetched)) {
+          const error = Cause.findErrorOption(fetched.cause);
+          // An interruption or a defect is not a command failure.
+          if (Option.isNone(error)) return yield* Effect.failCause(fetched.cause);
+          failure = error.value;
+        }
+        const after = Option.isNone(before) ? before : yield* remoteNames;
+        const brought =
+          Option.isNone(before) || Option.isNone(after)
+            ? []
+            : [...after.value].filter((name) => !before.value.has(name));
+        return failure === undefined ? { brought } : { brought, failure };
+      }),
+    }),
+    ...(commands.forgetRefs && {
+      forgetRefs: Effect.fn("ManifestVcsDriver.forgetRefs")(function* (request) {
+        // One name per line, so a name with a line break cannot be listed unambiguously.
+        const names = request.refNames.filter((name) => !/[\r\n]/.test(name));
+        if (names.length === 0) return;
+        // Each name ends its line, so a reader that needs a final newline sees the last one.
+        yield* withTextFile(`${names.join("\n")}\n`, (refsFile) =>
+          text("forgetRefs", request.cwd, { refsFile }, PATCH_TIMEOUT_MS),
+        );
+      }),
+    }),
+    ...(commands.renamePath && {
+      renamePath: Effect.fn("ManifestVcsDriver.renamePath")(function* (request) {
+        const failed = toCommandError("renamePath", request.cwd);
+        const root = yield* repositoryRoot(request.cwd).pipe(Effect.mapError(failed));
+        const realRoot = yield* real(root);
+        // Only the folder resolves: the entry itself may be a symbolic link, renamed as a link.
+        const repositoryPath = Effect.fnUntraced(function* (target: string) {
+          const folder = yield* real(path.dirname(target));
+          const relative = path.relative(realRoot, path.join(folder, path.basename(target)));
+          return relative === "" ||
+            relative === ".." ||
+            relative.startsWith(`..${path.sep}`) ||
+            path.isAbsolute(relative)
+            ? null
+            : relative.split(path.sep).join("/");
+        });
+        const oldPath = yield* repositoryPath(request.oldPath);
+        const newPath = yield* repositoryPath(request.newPath);
+        if (oldPath === null || newPath === null)
+          return yield* new GitCommandError({
+            vcs: kind,
+            operation: `${kind}.renamePath`,
+            command: "renamePath",
+            cwd: request.cwd,
+            detail: `${request.oldPath} is not inside the ${manifest.label} repository at ${root}.`,
+          });
+        yield* runner
+          .run("renamePath", {
+            // The paths are relative to the root, so the command runs there.
+            cwd: root,
+            values: { repositoryRoot: root, oldPath, newPath },
+            // Stopped halfway, a rename would leave entries moved on disk but not recorded.
+            timeoutMs: RENAME_TIMEOUT_MS,
+          })
+          .pipe(Effect.mapError(failed));
+      }),
+    }),
     ...(commands.diff && {
       workingDiff: Effect.fn("ManifestVcsDriver.workingDiff")(function* (request) {
         // An empty {pathsFile} asks for every change, so an empty selection never reaches it.
         if (request.filePaths?.length === 0) return "";
         const patch = yield* withTextFile(
           (yield* pathsFileText(request.filePaths, request.cwd)) ?? "",
-          (pathsFile) => text("diff", request.cwd, { pathsFile }),
+          // A commit message is written from every change, whitespace too.
+          (pathsFile) => text("diff", request.cwd, { pathsFile, ignoreWhitespace: "false" }),
         );
         // A diff that takes no file list prints every change; only the selected ones may go on.
         return request.filePaths && !usesPlaceholder(commands.diff, "pathsFile")
@@ -503,7 +650,7 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     ...(supportsWorktrees(manifest) && {
       createWorktree: Effect.fn("ManifestVcsDriver.createWorktree")(function* (request) {
         const root = yield* repositoryRoot(request.cwd).pipe(
-          Effect.mapError(toCommandError("worktreeCreate", request.cwd)),
+          Effect.mapError(toCommandError("createWorktree", request.cwd)),
         );
         const newRef = request.newRefName ?? request.refName;
         const worktreePath = path.resolve(
@@ -520,8 +667,8 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
         if (occupied)
           return yield* new GitCommandError({
             vcs: kind,
-            operation: `${kind}.worktreeCreate`,
-            command: "worktreeCreate",
+            operation: `${kind}.createWorktree`,
+            command: "createWorktree",
             cwd: request.cwd,
             detail: `${worktreePath} already holds files, so no checkout is created there.`,
           });
@@ -533,8 +680,8 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
           request.newRefName === undefined
             ? yield* attachWorktree(request.cwd, root, worktreePath, request.refName)
             : ((yield* json(
-                "worktreeCreate",
-                VcsPluginWorktreeCreateOutput,
+                "createWorktree",
+                VcsPluginCreateWorktreeOutput,
                 request.cwd,
                 { worktreePath, newRef, baseRef: request.baseRefName ?? request.refName },
                 // Large checkouts can run for many minutes, as `git worktree add` does.
@@ -550,22 +697,22 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
       pruneWorktrees: () => Effect.void,
       removeWorktree: Effect.fn("ManifestVcsDriver.removeWorktree")(function* (request) {
         const root = yield* repositoryRoot(request.cwd).pipe(
-          Effect.mapError(toCommandError("worktreeRemove", request.cwd)),
+          Effect.mapError(toCommandError("removeWorktree", request.cwd)),
         );
         // As for Git: a path inside a checkout, such as a project subfolder, names the whole
         // checkout. A folder already gone is passed as given.
         const requested = path.resolve(request.cwd, request.path);
         const marked = yield* detect(requested);
         // Without the plugin's own list, only a folder with its marker is a worktree.
-        if (marked === null && !runner.has("worktreeList"))
+        if (marked === null && !runner.has("listWorktrees"))
           return yield* new GitCommandError({
             vcs: kind,
-            operation: `${kind}.worktreeRemove`,
-            command: "worktreeRemove",
+            operation: `${kind}.removeWorktree`,
+            command: "removeWorktree",
             cwd: request.cwd,
             detail: `${requested} is not a ${manifest.label} worktree.`,
           });
-        const listed = runner.has("worktreeList") ? yield* listWorktreePaths(request.cwd) : [];
+        const listed = runner.has("listWorktrees") ? yield* listWorktreePaths(request.cwd) : [];
         const isListed = Effect.fnUntraced(function* (candidate: string) {
           const realCandidate = yield* real(candidate);
           for (const entry of listed) {
@@ -591,8 +738,8 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
         const refuse = (detail: string) =>
           new GitCommandError({
             vcs: kind,
-            operation: `${kind}.worktreeRemove`,
-            command: "worktreeRemove",
+            operation: `${kind}.removeWorktree`,
+            command: "removeWorktree",
             cwd: request.cwd,
             detail,
           });
@@ -627,21 +774,49 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
           if (own === null || (yield* real(own.root)) !== realTarget)
             return yield* refuse(`${target} is not a ${manifest.label} checkout.`);
         }
-        if (runner.has("worktreeList") && !(yield* isListed(target)))
+        if (runner.has("listWorktrees") && !(yield* isListed(target)))
           return yield* refuse(`${manifest.label} does not list ${target} as a worktree.`);
-        // As `git worktree remove` without --force: local work keeps the checkout.
+        // As `git worktree remove` without --force: local work keeps the checkout. Cleanup asks
+        // for what it found to hold on this last look too: every command above took time.
+        const unchanged = request.onlyIfUnchanged;
+        if (unchanged !== undefined) {
+          // The listing took time too: a folder gone or put in its place since would have the
+          // status below answer for nothing, or for the checkout around it.
+          const own = yield* detect(target);
+          if (own === null || (yield* real(own.root)) !== realTarget)
+            return yield* refuse(`${target} is not the ${manifest.label} checkout it was.`);
+        }
         if (
-          request.force !== true &&
-          (yield* fs.exists(target).pipe(Effect.orElseSucceed(() => false)))
+          unchanged !== undefined ||
+          (request.force !== true &&
+            (yield* fs.exists(target).pipe(Effect.orElseSucceed(() => false))))
         ) {
-          const files = (yield* json("status", VcsPluginStatusOutput, target)).files ?? [];
+          // Asked where cleanup asked, so a plugin that lists paths from there names them alike.
+          const last = yield* json(
+            "status",
+            VcsPluginStatusOutput,
+            unchanged === undefined ? target : requested,
+          );
+          if (unchanged !== undefined && last.ref !== unchanged.refName)
+            return yield* refuse(`${target} is on another branch than it was.`);
+          if (unchanged !== undefined && (last.aheadCount ?? 0) > 0)
+            return yield* refuse(`${target} has commits that are not pushed.`);
+          // What cleanup walked for a repository of its own is what it saw listed: anything
+          // listed since was not looked into.
+          const seen = unchanged?.files === undefined ? undefined : new Set(unchanged.files);
+          if (seen !== undefined && (last.files ?? []).some((file) => !seen.has(file.path)))
+            return yield* refuse(`${target} has files that were not there when it was checked.`);
+          // Forced, only untracked files may go.
+          const files = (last.files ?? []).filter(
+            (file) => request.force !== true || file.untracked !== true,
+          );
           if (files.length > 0)
             return yield* refuse(
               `${target} has uncommitted changes (${files.length} ${files.length === 1 ? "file" : "files"}).`,
             );
         }
         yield* runner
-          .run("worktreeRemove", {
+          .run("removeWorktree", {
             cwd: request.cwd,
             // `true` only when local changes may go, as with `git worktree remove --force`.
             values: {
@@ -651,13 +826,176 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
             },
             timeoutMs: null,
           })
-          .pipe(Effect.mapError(toCommandError("worktreeRemove", request.cwd)));
+          .pipe(Effect.mapError(toCommandError("removeWorktree", request.cwd)));
       }),
     }),
     listWorktrees: Effect.fn("ManifestVcsDriver.listWorktrees")(function* (request) {
       return yield* listWorktreePaths(request.cwd);
     }),
   };
+
+  const isServerInternalPath = yield* makeIsServerInternalPath;
+  const isInside = (parent: string, child: string) => {
+    const relative = path.relative(parent, child);
+    return (
+      relative === "" ||
+      (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+    );
+  };
+  // As Git reads a checkout file for the diff panel: inside the repository, however linked.
+  const readCheckoutFile = Effect.fn("ManifestVcsDriver.readCheckoutFile")(function* (
+    cwd: string,
+    relativePath: string,
+  ) {
+    const refuse = (detail: string) =>
+      new GitCommandError({
+        vcs: kind,
+        operation: `${kind}.readCheckoutFile`,
+        command: "readCheckoutFile",
+        cwd,
+        detail,
+      });
+    const root = yield* repositoryRoot(cwd).pipe(
+      Effect.mapError(toCommandError("readCheckoutFile", cwd)),
+    );
+    const requested = path.resolve(root, relativePath);
+    const outside = refuse(`Diff file '${relativePath}' resolves outside the repository.`);
+    if (!isInside(root, requested)) return yield* outside;
+    const unresolved = () => refuse(`Could not resolve diff file '${relativePath}'.`);
+    const [realRoot, realParent] = yield* Effect.all([
+      fs.realPath(root),
+      fs.realPath(path.dirname(requested)),
+    ]).pipe(Effect.mapError(unresolved));
+    if (!isInside(realRoot, realParent)) return yield* outside;
+    // A link is shown as its target's path, as `readFile` prints it at a revision.
+    const link = yield* fs.readLink(requested).pipe(Effect.option);
+    if (link._tag === "Some") return link.value;
+    const realTarget = yield* fs.realPath(requested).pipe(Effect.mapError(unresolved));
+    if (!isInside(realRoot, realTarget)) return yield* outside;
+    if (yield* isServerInternalPath(realTarget))
+      return yield* refuse(`Diff file '${relativePath}' is not available.`);
+    const info = yield* fs
+      .stat(realTarget)
+      .pipe(Effect.mapError(() => refuse(`Could not inspect diff file '${relativePath}'.`)));
+    if (info.type !== "File") return yield* refuse(`Diff path '${relativePath}' is not a file.`);
+    if (info.size > BigInt(EXPAND_FILE_MAX_BYTES))
+      return yield* refuse(`Diff file '${relativePath}' exceeds the 1 MB expansion limit.`);
+    const bytes = yield* fs
+      .readFile(realTarget)
+      .pipe(Effect.mapError(() => refuse(`Could not read diff file '${relativePath}'.`)));
+    // A byte order mark stays, as it does in the revision's copy.
+    return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
+  });
+
+  // The diff panel's patches may be as large and slow as a checkpoint's.
+  const review = yield* makePluginReview({
+    manifest,
+    reportError: input.reportError,
+    readPatch: (cwd, target, ignoreWhitespace) => {
+      const read = (
+        command: "diff" | "diffBranch" | "diffCommit",
+        values: Record<string, string>,
+      ) =>
+        text(
+          command,
+          cwd,
+          { ...values, ignoreWhitespace: ignoreWhitespace ? "true" : "false" },
+          PATCH_TIMEOUT_MS,
+          VcsDriver.CHECKPOINT_DIFF_MAX_OUTPUT_BYTES,
+        );
+      switch (target.kind) {
+        // An empty {pathsFile} asks for every change.
+        case "working-tree":
+          return withTextFile("", (pathsFile) => read("diff", pathsFile ? { pathsFile } : {}));
+        case "branch-range":
+          return read("diffBranch", { baseRef: target.baseRef });
+        case "commit":
+          return read("diffCommit", { revision: target.revision });
+      }
+    },
+    listCommits: (cwd, baseRef) =>
+      json("listCommits", VcsPluginListCommitsOutput, cwd, { baseRef }),
+    readFileAt: (cwd, revision, filePath) =>
+      text("readFile", cwd, { revision, path: filePath }, undefined, EXPAND_FILE_MAX_BYTES),
+    readCheckoutFile,
+    // As checkpoints read it: a long list of changes may print more than most commands.
+    checkoutRevision: (cwd) =>
+      repositoryRoot(cwd).pipe(
+        Effect.flatMap((root) =>
+          runner.runJson("listChangedFiles", VcsPluginListChangedFilesOutput, {
+            cwd,
+            values: { repositoryRoot: root },
+            timeoutMs: PATCH_TIMEOUT_MS,
+            maxOutputBytes: CHANGED_FILES_MAX_BYTES,
+          }),
+        ),
+        Effect.map((out) => out.revision),
+        Effect.mapError(toCommandError("listChangedFiles", cwd)),
+      ),
+    findMergeBase: (cwd, baseRef) => text("findMergeBase", cwd, { baseRef }),
+    listRefs: listRefNames,
+  });
+
+  // Search's list in a tree that is never walked: the working copy's changes, from
+  // `listChangedFiles` when the plugin has it (it skips `status`'s branch counts, which can take
+  // seconds), or `status`; and with a revision from either and the commands for it, what the
+  // branch's commits changed since it left the default branch.
+  const listLocalChanges = Effect.fn("ManifestVcsDriver.listLocalChanges")(function* (cwd: string) {
+    const root = yield* repositoryRoot(cwd).pipe(Effect.mapError(toCommandError("status", cwd)));
+    const working = runner.has("listChangedFiles")
+      ? yield* runner
+          .runJson("listChangedFiles", VcsPluginListChangedFilesOutput, {
+            cwd,
+            values: { repositoryRoot: root },
+            timeoutMs: PATCH_TIMEOUT_MS,
+            maxOutputBytes: CHANGED_FILES_MAX_BYTES,
+          })
+          .pipe(
+            Effect.mapError(toCommandError("listChangedFiles", cwd)),
+            Effect.map((out) => ({
+              revision: out.revision,
+              paths: out.files.filter((file) => file.status !== "deleted").map((file) => file.path),
+            })),
+          )
+      : yield* json("status", VcsPluginStatusOutput, cwd).pipe(
+          Effect.map((out) => ({
+            revision: out.revision,
+            paths: (out.files ?? []).map((file) => file.path),
+          })),
+        );
+    const paths = new Set(working.paths);
+    const revision = working.revision;
+    const local = { root, paths: [...paths], includesCommits: false };
+    if (
+      revision === undefined ||
+      !runner.has("findMergeBase") ||
+      !runner.has("listRevisionFiles") ||
+      !runner.has("listRefs")
+    )
+      return local;
+    const baseRef = pickDefaultBaseRef(yield* listRefNames(cwd));
+    if (baseRef === null) return local;
+    const refuse = (command: string, detail: string) =>
+      new GitCommandError({ vcs: kind, operation: `${kind}.${command}`, command, cwd, detail });
+    // A plugin CLI could read a value that starts with a dash as one of its options.
+    if (baseRef.startsWith("-") || revision.startsWith("-"))
+      return yield* refuse("listRevisionFiles", 'A branch or revision cannot start with "-".');
+    const mergeBase = (yield* text("findMergeBase", cwd, { baseRef })).trim();
+    if (mergeBase === "" || mergeBase.startsWith("-"))
+      return yield* refuse("findMergeBase", `findMergeBase printed no revision for ${baseRef}.`);
+    const listed = yield* runner
+      .runJson("listRevisionFiles", VcsPluginListRevisionFilesOutput, {
+        cwd,
+        values: { repositoryRoot: root, fromRevision: mergeBase, toRevision: revision },
+        timeoutMs: PATCH_TIMEOUT_MS,
+        maxOutputBytes: CHANGED_FILES_MAX_BYTES,
+      })
+      .pipe(Effect.mapError(toCommandError("listRevisionFiles", cwd)));
+    // What only a pull or a rebase brought is not the branch's work.
+    for (const file of listed.files)
+      if (file.status !== "deleted" && file.external !== true) paths.add(file.path);
+    return { root, paths: [...paths], includesCommits: true };
+  });
 
   const checkpoints = yield* makePluginCheckpoints({
     runner,
@@ -689,21 +1027,31 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
 
   return VcsDriver.VcsDriver.of({
     workflow,
+    ...(review && { review }),
     capabilities: {
       kind,
       supportsWorktrees: supportsWorktrees(manifest),
       supportsCommit: commands.commit !== undefined,
       supportsPush: commands.push !== undefined,
-      supportsReviewDiff: false,
+      // Older clients read this one flag as all three views; `reviewSources` lists each.
+      supportsReviewDiff: pluginReviewSources(manifest).length === 3,
       supportsSparseCheckout: false,
       supportsBookmarks: false,
       supportsAtomicSnapshot: false,
       supportsPushDefaultRemote: false,
       ignoreClassifier: "git-compatible-fallback",
-      supportsBranchCreate: commands.branchCreate !== undefined,
+      supportsCreateBranch: commands.createBranch !== undefined,
       supportsPartialCommit: usesPlaceholder(commands.commit, "pathsFile"),
       supportsPull: commands.pull !== undefined,
       supportsFetchBase: commands.fetchBase !== undefined,
+      // What it fetches shows only through listRefs.
+      supportsFetchRefs: commands.fetchRefs !== undefined && commands.listRefs !== undefined,
+      supportsForgetRefs:
+        commands.fetchRefs !== undefined &&
+        commands.listRefs !== undefined &&
+        commands.forgetRefs !== undefined,
+      reviewSources: pluginReviewSources(manifest),
+      expandableReviewSources: pluginExpandableReviewSources(manifest),
     },
     execute: Effect.fn("ManifestVcsDriver.execute")(function* () {
       return yield* unsupported("execute", "Plugins run only their own commands.");
@@ -716,10 +1064,23 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     listWorkspaceFiles: Effect.fn("ManifestVcsDriver.listWorkspaceFiles")(function* () {
       return yield* unsupported("listWorkspaceFiles", "Plugins do not list workspace files.");
     }),
-    // Remotes only feed change-request hosts, which plugins do not have yet.
-    listRemotes: Effect.fn("ManifestVcsDriver.listRemotes")(function* () {
+    // Remotes only feed change-request hosts: a host plugin claims the repository by one.
+    // Asked afresh each time: which host serves the repository decides what cleanup may remove.
+    listRemotes: Effect.fn("ManifestVcsDriver.listRemotes")(function* (cwd) {
+      // A plugin whose remotes cannot be read has no host, as one that lists none.
+      const listed = runner.has("listRemotes")
+        ? yield* json("listRemotes", VcsPluginListRemotesOutput, cwd).pipe(
+            Effect.map((out) => out.remotes),
+            Effect.orElseSucceed(() => []),
+          )
+        : [];
       return {
-        remotes: [],
+        remotes: listed.map((remote, index) => ({
+          name: remote.name ?? (index === 0 ? "origin" : `remote-${index + 1}`),
+          url: remote.url,
+          pushUrl: Option.none(),
+          isPrimary: index === 0,
+        })),
         freshness: {
           source: "live-local" as const,
           observedAt: yield* DateTime.now,
@@ -734,6 +1095,7 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     initRepository: Effect.fn("ManifestVcsDriver.initRepository")(function* () {
       return yield* unsupported("initRepository", "Plugins cannot create repositories.");
     }),
+    listLocalChanges,
   });
 });
 
