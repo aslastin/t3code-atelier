@@ -1,6 +1,6 @@
 ---
 name: atelier
-description: Maintain the T3 Code Atelier fork. Use when the user starts or finishes a fork feature, asks to build, rebuild, install, or update the T3 Code (Atelier) app, or asks to sync the fork with upstream T3 Code.
+description: Maintain the T3 Code Atelier fork. Use when the user starts or finishes a fork feature, asks what to do after a pull request is merged, asks to build, rebuild, install, or update the T3 Code (Atelier) app, asks to publish a release, or asks to sync the fork with upstream T3 Code.
 ---
 
 # T3 Code Atelier
@@ -36,8 +36,8 @@ in `ATELIER.md` describes the path.
    `-R aslastin/t3code-atelier --base main` to `gh pr create`. Title it `feat(atelier): …`, put
    `Closes #N` in the body, and label it `atelier-feature`.
 4. If adding a label fails for lack of permission, ask the user to add it.
-5. Once a pull request that changes the app or its server is on `main`, offer to publish CLI
-   archives.
+5. Once a pull request that changes the app or its server is on `main`, offer "Update after a
+   merge".
 
 ## Finish a feature
 
@@ -56,7 +56,25 @@ Use when the user says a fork feature is done or ready, or asks to land it.
    `chore(atelier): feature <list number>: <short name>`.
 
 A feature gets one entry in the list, however many commits it took. Its follow-ups extend that
-entry instead of adding one.
+entry instead of adding one. Once this commit is on `main`, continue with "Update after a merge".
+
+## Update after a merge
+
+Use after a pull request lands on `main`, when the user asks what to do next or to update the app.
+The installed app, its release, and the server on SSH hosts must all come from one `main` commit.
+
+1. If the merged pull request finished a feature's work, do "Finish a feature" first and wait for
+   that pull request to land. It changes only `ATELIER.md`, so `N` stays, but a merge while the
+   release builds makes the workflow refuse to publish.
+2. In the checkout the user builds from: `git switch main && git pull`, with a clean tree.
+3. Run "Publish CLI archives". If the version already has a release, skip to the next step. Wait
+   for the run to finish before building; tell the user if it fails.
+4. Run "Build and install the app" from that same commit, and check that the version it prints is
+   the release's.
+5. Tell the user that SSH environments pick up the new server on their next connect.
+
+A merge that changes only docs, CI, or agent skills keeps `N`: a rebuild after it uses the existing
+release, and step 3 finds nothing to publish.
 
 ## Build and install the app
 
@@ -209,7 +227,8 @@ Use when the user asks to update the fork from upstream T3 Code.
 5. After the push, list the fork's workflows with
    `gh workflow list -R aslastin/t3code-atelier --all`. Any active one other than "Atelier release"
    came from upstream; ask the user to disable it (`gh workflow disable <id>`) before it runs.
-6. Offer to publish CLI archives, then to build and install the updated app.
+6. Offer steps 3 and 4 of "Update after a merge": publish CLI archives, then build and install the
+   app from the synced `main`.
 
 ## Publish CLI archives
 
