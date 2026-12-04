@@ -1412,7 +1412,7 @@ const make = Effect.gen(function* () {
             });
             yield* onBranch("add-repository", folder.name, branch, made).pipe(
               Effect.tapError(() =>
-                removeCheckout({ repositoryPath, worktreePath }, true, undefined, true).pipe(
+                removeCheckout({ repositoryPath, worktreePath }, true, undefined, false).pipe(
                   Effect.ignoreCause({ log: true }),
                 ),
               ),
