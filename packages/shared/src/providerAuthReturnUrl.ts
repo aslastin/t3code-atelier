@@ -17,12 +17,13 @@ export function providerAuthReturnUrl(value: string | undefined): string | undef
         !url.pathname.startsWith("/settings/"))
     )
       return undefined;
-    for (const key of Array.from(url.searchParams.keys())) {
-      if (
-        url.pathname === "/welcome" ||
-        !["machine", "project", "checkout", "environmentId", "instanceId"].includes(key)
-      ) {
-        url.searchParams.delete(key);
+    if (url.pathname === "/welcome") {
+      url.search = url.searchParams.getAll("from").includes("settings") ? "from=settings" : "";
+    } else {
+      for (const key of Array.from(url.searchParams.keys())) {
+        if (!["machine", "project", "checkout", "environmentId", "instanceId"].includes(key)) {
+          url.searchParams.delete(key);
+        }
       }
     }
     if (url.pathname !== "/welcome" || !/^#agents:[\w-]+$/u.test(url.hash)) url.hash = "";
