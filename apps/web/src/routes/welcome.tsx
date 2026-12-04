@@ -1,16 +1,23 @@
-import { createFileRoute, redirect, useLocation, useNavigate } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  redirect,
+  useLocation,
+  useNavigate,
+  useSearch,
+} from "@tanstack/react-router";
 import { useState } from "react";
 import { EnvironmentId } from "@t3tools/contracts";
-import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import { NoProjectsHero } from "../components/NoProjectsHero";
 import { WelcomePage } from "../components/onboarding/WelcomePage";
 import { useNavigateBack } from "../components/sidebar/mainAppLocation";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
+import { resolveWelcomeEnvironmentId } from "../onboarding/welcomePage.logic";
 import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
 
-const decodeEnvironmentId = Schema.decodeOption(EnvironmentId);
+const decodeEnvironmentId = Schema.decodeUnknownOption(EnvironmentId);
 
 export const Route = createFileRoute("/welcome")({
   beforeLoad: ({ context }) => {
@@ -19,40 +26,64 @@ export const Route = createFileRoute("/welcome")({
       throw redirect({ to: "/pair", replace: true });
     }
   },
-  // Settings opens the page to look around, so it can close; first run cannot.
-  validateSearch: (raw: Record<string, unknown>): { from?: "settings" } =>
-    raw.from === "settings" ? { from: "settings" } : {},
+  validateSearch: (
+    raw: Record<string, unknown>,
+  ): { environmentId?: EnvironmentId; from?: "settings" } => ({
+    ...Option.match(decodeEnvironmentId(raw.environmentId), {
+      onNone: () => ({}),
+      onSome: (environmentId) => ({ environmentId }),
+    }),
+    // Settings opens the page to look around, so it can close; first run cannot.
+    ...(raw.from === "settings" ? { from: "settings" as const } : {}),
+  }),
   component: WelcomeRouteView,
 });
 
 function WelcomeRouteView() {
   const navigate = useNavigate();
-  const hash = useLocation({ select: (location) => location.hash });
-  // A ChatGPT sign-in returns here with the computer it set up.
-  const resumeEnvironmentId = hash.startsWith("agents:")
-    ? Option.getOrUndefined(decodeEnvironmentId(hash.slice("agents:".length)))
-    : undefined;
+  // Read leniently: the root can keep this outlet mounted after leaving /welcome.
+  const search = useSearch({ from: "/welcome", shouldThrow: false });
+  const requestedEnvironmentId = search?.environmentId;
+  const openedFromSettings = search?.from === "settings";
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { environments, isReady } = useEnvironments();
-  // Trust the id only once the catalog has it; an unknown computer falls back to this one.
-  const waitingForCatalog =
-    !isReady && (resumeEnvironmentId !== undefined || primaryEnvironmentId === null);
-  const resumeKnown =
-    resumeEnvironmentId !== undefined &&
-    environments.some((environment) => environment.environmentId === resumeEnvironmentId);
-  const environmentId = (resumeKnown ? resumeEnvironmentId : undefined) ?? primaryEnvironmentId;
+  // The requested computer this visit fell back from; picking a computer clears it.
+  const [fellBackFrom, setFellBackFrom] = useState<EnvironmentId | undefined>(undefined);
+  const environmentId = resolveWelcomeEnvironmentId({
+    requested: requestedEnvironmentId,
+    primary: primaryEnvironmentId,
+    catalogReady: isReady,
+    phaseOf: (id) =>
+      environments.find((environment) => environment.environmentId === id)?.connection.phase,
+    fellBack: fellBackFrom !== undefined && fellBackFrom === requestedEnvironmentId,
+  });
+  if (
+    requestedEnvironmentId !== undefined &&
+    requestedEnvironmentId !== environmentId &&
+    environmentId &&
+    fellBackFrom !== requestedEnvironmentId
+  ) {
+    setFellBackFrom(requestedEnvironmentId);
+  }
   // The root can remount this pending outlet after navigation; do not reopen setup.
   const isWelcomeRoute = useLocation({ select: (location) => location.pathname === "/welcome" });
   const [dismissed, setDismissed] = useState(false);
   const openNewThread = useNewThreadHandler();
-  const openedFromSettings = Route.useSearch({ select: (search) => search.from === "settings" });
   const navigateBack = useNavigateBack();
-  if (waitingForCatalog) return null;
+  if (environmentId === undefined) return null;
   if (environmentId === null || !isWelcomeRoute || dismissed) return <NoProjectsHero />;
   return (
     <WelcomePage
       key={environmentId}
       environmentId={environmentId}
+      onEnvironmentChange={(next) => {
+        setFellBackFrom(undefined);
+        void navigate({
+          to: "/welcome",
+          search: (previous) => ({ ...previous, environmentId: next }),
+          replace: true,
+        });
+      }}
       onClose={openedFromSettings ? () => void navigateBack("/settings") : undefined}
       onDone={async (projectRef) => {
         setDismissed(true);

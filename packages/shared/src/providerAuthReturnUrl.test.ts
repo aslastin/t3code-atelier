@@ -5,12 +5,16 @@ describe("provider auth return destinations", () => {
   it.each(["t3code", "t3code-dev"])(
     "returns to %s Welcome and the selected settings instance",
     (scheme) => {
-      expect(providerAuthReturnUrl(`${scheme}://app/welcome?code=secret#agents:machine-id`)).toBe(
-        `${scheme}://app/welcome#agents:machine-id`,
-      );
       expect(
-        providerAuthReturnUrl(`${scheme}://app/welcome?from=settings&code=secret#agents:id`),
-      ).toBe(`${scheme}://app/welcome?from=settings#agents:id`);
+        providerAuthReturnUrl(
+          `${scheme}://app/welcome?environmentId=machine-id&code=secret#agents:machine-id`,
+        ),
+      ).toBe(`${scheme}://app/welcome?environmentId=machine-id`);
+      expect(
+        providerAuthReturnUrl(
+          `${scheme}://app/welcome?from=settings&code=secret&environmentId=machine-id`,
+        ),
+      ).toBe(`${scheme}://app/welcome?environmentId=machine-id&from=settings`);
       expect(providerAuthReturnUrl(`${scheme}://app/welcome?from=elsewhere`)).toBe(
         `${scheme}://app/welcome`,
       );
