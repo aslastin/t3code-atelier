@@ -15518,6 +15518,26 @@
   "536afa69113b3cdc": "PR que solicitan mi revisión",
   "3c0e3770fb13d6a9": "Puede que los datos de la pila estén desactualizados. No pudimos actualizarlos.",
   "3b020e1cfbe7b7de": "Actualizando la pila… Se muestran los datos guardados.",
+  "f60c8bbdb3385200": "terminan las comprobaciones",
+  "faa9acdba1dc85bb": "alguien comenta",
+  "81c2adb6e7fb1520": "la rama tiene conflictos",
+  "ce82374503ae15c8": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "la solicitud de cambios se fusiona o se cierra",
+        "mr": "la merge request se fusiona o se cierra",
+        "other": "la pull request se fusiona o se cierra"
+      }
+    ]
+  ],
+  "a2f55fd6e5261285": [
+    "Siguiendo: el agente se activa cuando ",
+    ["events"],
+    ". Haz clic para dejar de seguir."
+  ],
+  "fd880ff4f0edc102": ["Siguiendo: el agente se activa cuando ", ["events"]],
   "708c65c108a697e9": "Fusión solicitada",
   "f41625bd9dbab266": "Marcada como lista para revisión",
   "86f4e5be2bc437db": "Convertida en borrador",

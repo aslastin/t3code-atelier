@@ -619,8 +619,8 @@ const dir = process.env.T3_PLUGIN_DIR ?? "";
 const store = path.join(dir, "changes.json");
 const read = () => (fs.existsSync(store) ? JSON.parse(fs.readFileSync(store, "utf8")) : {});
 const out = (value) => process.stdout.write(JSON.stringify(value));
-const printed = ({ number, url, state, title, base, files, updatedAt, mergedAt, closedAt, draft, mergeable, mergeBlockedReason, headSha }) =>
-  ({ number, url, state, title, base, files, updatedAt, mergedAt, closedAt, draft, mergeable, mergeBlockedReason, headSha });
+const printed = ({ number, url, state, title, base, files, updatedAt, mergedAt, closedAt, draft, mergeable, mergeBlockedReason, headSha, conflicting }) =>
+  ({ number, url, state, title, base, files, updatedAt, mergedAt, closedAt, draft, mergeable, mergeBlockedReason, headSha, conflicting });
 const byNumber = (changes, number) =>
   Object.values(changes).find((change) => change.number === Number(number));
 fs.appendFileSync(path.join(dir, "calls.log"), JSON.stringify([command, ...args]) + "\n");
@@ -692,6 +692,20 @@ switch (command) {
     if (fs.existsSync(next)) fs.renameSync(next, path.join(process.cwd(), ".kite", "remote"));
     const found = Object.values(read()).find((change) => change.number === Number(args[0]));
     out(found ? printed(found) : null);
+    break;
+  }
+  case "list-checks": {
+    // A test lists a change request's checks in its record's checks field.
+    const found = byNumber(read(), args[0]);
+    if (!found) process.exit(1);
+    out(found.checks ?? []);
+    break;
+  }
+  case "list-comments": {
+    // A test lists a change request's comments in its record's comments field.
+    const found = byNumber(read(), args[0]);
+    if (!found) process.exit(1);
+    out(found.comments ?? []);
     break;
   }
   case "ready": {
@@ -867,6 +881,10 @@ export interface FakeHostPluginOptions {
    * `linksOnly`: an index over the repository's committed files.
    */
   readonly search?: { readonly linksOnly?: boolean; readonly requestsPerSecond?: number };
+  /** Adds `listChecks`, which prints the `checks` a test set on the change request. */
+  readonly checks?: boolean;
+  /** Adds `listComments`, which prints the `comments` a test set on the change request. */
+  readonly comments?: boolean;
   readonly extraManifest?: Record<string, unknown>;
 }
 
@@ -917,6 +935,8 @@ export function writeFakeHostPlugin(directory: string, options: FakeHostPluginOp
           ],
           ...(options.createOnly ? {} : { findByBranch: [perch, "find", "{remoteBranch}"] }),
           ...(options.findByNumber ? { findByNumber: [perch, "find-number", "{number}"] } : {}),
+          ...(options.checks ? { listChecks: [perch, "list-checks", "{number}"] } : {}),
+          ...(options.comments ? { listComments: [perch, "list-comments", "{number}"] } : {}),
           ...(options.actions
             ? {
                 markReady: [perch, "ready", "{number}"],

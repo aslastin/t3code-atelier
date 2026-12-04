@@ -15323,6 +15323,22 @@
   "536afa69113b3cdc": "PRs Requesting My Review",
   "3c0e3770fb13d6a9": "Stack data may be stale. We couldn’t refresh it.",
   "3b020e1cfbe7b7de": "Refreshing stack… Showing saved data.",
+  "f60c8bbdb3385200": "checks finish",
+  "faa9acdba1dc85bb": "someone comments",
+  "81c2adb6e7fb1520": "the branch conflicts",
+  "ce82374503ae15c8": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "the change request is merged or closed",
+        "mr": "the merge request is merged or closed",
+        "other": "the pull request is merged or closed"
+      }
+    ]
+  ],
+  "a2f55fd6e5261285": ["Watching: the agent wakes when ", ["events"], ". Click to stop."],
+  "fd880ff4f0edc102": ["Watching: the agent wakes when ", ["events"]],
   "708c65c108a697e9": "Merge requested",
   "f41625bd9dbab266": "Marked ready for review",
   "86f4e5be2bc437db": "Converted to draft",

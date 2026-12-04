@@ -14,6 +14,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import { pluginWatchHost } from "../orchestration-v2/pullRequestWatch.ts";
 import * as PullRequestService from "./PullRequestService.ts";
 import {
   resolveTarget,
@@ -45,6 +46,26 @@ export class PullRequestWatchFromSubagentError extends Schema.TaggedError<PullRe
   }
 }
 
+/** Atelier fork: a host that reports no checks, so a watch until they finish would never end. */
+export class PullRequestWatchChecksUnreportedError extends Schema.TaggedError<PullRequestWatchChecksUnreportedError>()(
+  "PullRequestWatchChecksUnreportedError",
+  { host: Schema.String },
+) {
+  override get message(): string {
+    return `${this.host} does not report how a PR's checks went, so a watch until checks finish would never end. Watch it without until to be woken for what it reports, or with until "merged" to keep this thread working until it merges or closes.`;
+  }
+}
+
+/** Atelier fork: a host plugin that cannot keep a change request's state current by number. */
+export class PullRequestWatchHostUnfollowableError extends Schema.TaggedError<PullRequestWatchHostUnfollowableError>()(
+  "PullRequestWatchHostUnfollowableError",
+  { host: Schema.String },
+) {
+  override get message(): string {
+    return `${this.host}'s plugin cannot look a PR up by number, so T3 Code can lose track of one once its branch is gone and would never tell you it merged. Check on the PR yourself instead of watching it.`;
+  }
+}
+
 export class PullRequestWatchThreadNotFoundError extends Schema.TaggedError<PullRequestWatchThreadNotFoundError>()(
   "PullRequestWatchThreadNotFoundError",
   { threadId: ThreadId },
@@ -70,9 +91,18 @@ export class PullRequestWatchService extends Context.Service<
         readonly state?: "merged" | "closed";
         /** CI as the start read saw it. Checks that already passed never wake the watch. */
         readonly checksState?: PullRequestChecksState;
+        /** Atelier fork: the host plugin the watch reads, and the events it reports. */
+        readonly pluginHost?: {
+          readonly label: string;
+          readonly checks: boolean;
+          readonly comments: boolean;
+          readonly conflicts: boolean;
+        };
       },
       | PullRequestWatchFailedError
       | PullRequestWatchFromSubagentError
+      | PullRequestWatchChecksUnreportedError
+      | PullRequestWatchHostUnfollowableError
       | PullRequestWatchThreadNotFoundError
       | PullRequestTargetError
       | PullRequestUnavailableError
@@ -152,10 +182,21 @@ const make = Effect.gen(function* () {
     });
     // A closed snapshot still gets a read below, since the PR may have reopened.
     if (watching && before?.snapshot?.state === "merged") return alreadyEnded("merged");
+    // Atelier fork: the sync keeps the snapshot current, so it is read in place of the host.
+    const plugin = watching ? pluginWatchHost(target) : undefined;
+    if (plugin !== undefined) {
+      if (before?.snapshot?.state === "closed") return alreadyEnded("closed");
+      if (plugin.pluginWatch === undefined) {
+        return yield* new PullRequestWatchHostUnfollowableError({ host: plugin.label });
+      }
+      if (input.until === "checks" && !plugin.pluginWatch.checks) {
+        return yield* new PullRequestWatchChecksUnreportedError({ host: plugin.label });
+      }
+    }
     // A pending rollup has no failure yet, so any failure the first read finds is news.
     let checksPendingAtStart: boolean | undefined;
     let checksStateAtStart: PullRequestChecksState | undefined;
-    if (watching && !wasWatching) {
+    if (watching && !wasWatching && plugin === undefined) {
       const read = yield* pullRequests
         .summary(
           {
@@ -226,6 +267,9 @@ const make = Effect.gen(function* () {
       watching: watchedLink(after)?.watch !== undefined,
       wasWatching,
       ...(checksStateAtStart !== undefined && { checksState: checksStateAtStart }),
+      ...(plugin?.pluginWatch !== undefined && {
+        pluginHost: { label: plugin.label, ...plugin.pluginWatch },
+      }),
     };
   }, Effect.scoped);
 

@@ -16847,6 +16847,26 @@
   "536afa69113b3cdc": "Pull requesty oczekujące na mój przegląd",
   "3c0e3770fb13d6a9": "Dane stacku mogą być nieaktualne. Nie udało się ich odświeżyć.",
   "3b020e1cfbe7b7de": "Odświeżanie stacku… Wyświetlam zapisane dane.",
+  "f60c8bbdb3385200": "zakończą się sprawdzenia",
+  "faa9acdba1dc85bb": "ktoś doda komentarz",
+  "81c2adb6e7fb1520": "gałąź wejdzie w konflikt",
+  "ce82374503ae15c8": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "zgłoszenie zmian zostanie scalone lub zamknięte",
+        "mr": "merge request zostanie scalony lub zamknięty",
+        "other": "pull request zostanie scalony lub zamknięty"
+      }
+    ]
+  ],
+  "a2f55fd6e5261285": [
+    "Obserwacja: agent budzi się, gdy ",
+    ["events"],
+    ". Kliknij, aby zatrzymać."
+  ],
+  "fd880ff4f0edc102": ["Obserwowanie: agent budzi się, gdy ", ["events"]],
   "708c65c108a697e9": "Zażądano scalenia",
   "f41625bd9dbab266": "Oznaczono jako gotowy do przeglądu",
   "86f4e5be2bc437db": "Przekształcono w wersję roboczą",

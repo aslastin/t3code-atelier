@@ -2,9 +2,11 @@ import { resolvePullRequestDetailChecks } from "@t3tools/client-runtime/pull-req
 import { useAtomValue } from "@effect/atom-react";
 import {
   sourceControlClientsAtom,
+  UNKNOWN_SOURCE_CONTROL_CLIENT,
   UNKNOWN_BASE_BRANCH,
 } from "@t3tools/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../pullRequest/changeRequestTerm";
+import { usePluginWatchTooltip } from "../pullRequest/usePluginWatchTooltip";
 import { T, useGT, useMessages, Var, select, plural, part as gtPart } from "gt-react";
 import { ChangeBreakdownGrid } from "../pullRequest/ChangeBreakdownGrid";
 import { PullRequestChangeBreakdownRows } from "../pullRequest/PullRequestChangeBreakdownStat";
@@ -143,6 +145,10 @@ export function ThreadDetailsPrRow({
   const markHost = useChangeRequestMarkHost(url);
   const markId = useId();
   const opensInBrowser = pluginHost?.changeRequestsOpenInBrowser === true;
+  const pluginWatchTooltip = usePluginWatchTooltip(
+    pluginHost ?? UNKNOWN_SOURCE_CONTROL_CLIENT,
+    true,
+  );
   const reference: PullRequestRef | null =
     supportsPullRequests && project !== null && !opensInBrowser
       ? linkedReference
@@ -647,12 +653,14 @@ export function ThreadDetailsPrRow({
           />
         }
         label={
-          <>
-            <T>
-              Watching: the agent wakes when checks finish, someone comments, or the branch
-              conflicts. Click to stop.
-            </T>
-          </>
+          pluginWatchTooltip ?? (
+            <>
+              <T>
+                Watching: the agent wakes when checks finish, someone comments, or the branch
+                conflicts. Click to stop.
+              </T>
+            </>
+          )
         }
       >
         <EyeIcon

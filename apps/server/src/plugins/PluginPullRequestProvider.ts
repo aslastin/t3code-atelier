@@ -1,7 +1,9 @@
 import {
   resolvePullRequestAuthorFilter,
   type ChangeRequest,
+  type HostPluginListChecksOutput,
   type PullRequestCapabilities,
+  type PullRequestComment,
   type PullRequestListRowField,
   type PullRequestMergeCapabilities,
   type PullRequestViewerPermissions,
@@ -87,7 +89,7 @@ export function makePluginPullRequestProvider(input: {
     /** Reads the remotes again; a list, read again and again, takes the last answer. */
     options?: { readonly refresh: boolean },
   ) => Effect.Effect<SourceControlProvider.SourceControlProviderContext | null>;
-  /** The account the plugin's `check` last reported. */
+  /** The account the plugin's `check` last reported, whose own comments are no news. */
   readonly account: () => string | null;
 }): PullRequestProviderApi {
   const { kind, label, instance } = input;
@@ -145,7 +147,7 @@ export function makePluginPullRequestProvider(input: {
         "not-found",
       );
     // The checkout that routed the request may be another repository on the host, where the
-    // same number is another change request.
+    // same number is another change request. Reading again cannot help, so it counts as missing.
     const asked = ref.repository.trim().toLowerCase();
     const answered = sourceControlDefinitions
       .parseChangeRequestUrl(found.url)
@@ -154,6 +156,7 @@ export function makePluginPullRequestProvider(input: {
       return yield* failure(
         operation,
         `#${ref.number} in this checkout is ${answered ?? "another repository"}'s, not ${ref.repository}'s. Open the project of ${ref.repository}.`,
+        "not-found",
       );
     return { found, context };
   });
@@ -172,7 +175,12 @@ export function makePluginPullRequestProvider(input: {
       onNone: () => nowIso,
       onSome: DateTime.formatIso,
     }),
-    mergeability: found.mergeable === true ? "mergeable" : "unknown",
+    mergeability:
+      found.conflicting === true
+        ? "conflicting"
+        : found.mergeable === true
+          ? "mergeable"
+          : "unknown",
     ...(found.changes === undefined
       ? {}
       : {
@@ -183,7 +191,11 @@ export function makePluginPullRequestProvider(input: {
     ...(found.headSha === undefined ? {} : { headSha: found.headSha }),
   });
 
-  const detailOf = (found: ChangeRequest, nowIso: string): ProviderChangeRequestDetail => {
+  const detailOf = (
+    found: ChangeRequest,
+    nowIso: string,
+    checks: HostPluginListChecksOutput | string | null,
+  ): ProviderChangeRequestDetail => {
     const summary = summaryOf(found, nowIso);
     const mergeable = found.state === "open" && found.isDraft !== true && found.mergeable === true;
     const mergeCapabilities: PullRequestMergeCapabilities = {
@@ -214,18 +226,30 @@ export function makePluginPullRequestProvider(input: {
       mergedAt: found.mergedAt ?? null,
       closedAt: found.closedAt ?? null,
       reviewers: [],
-      // Not read through the plugin: a placeholder keeps an agent from taking none for passing.
-      checks: [
-        {
-          name: `${label} checks`,
-          status: "neutral",
-          description:
-            found.mergeBlockedReason ?? `${label} does not list its checks through the plugin.`,
-          url: null,
-          placeholder: true,
-          neverListed: true,
-        },
-      ],
+      checks:
+        checks === null || typeof checks === "string"
+          ? // Not read through the plugin: a placeholder keeps an agent from taking none for passing.
+            [
+              {
+                name: `${label} checks`,
+                status: "neutral",
+                description:
+                  typeof checks === "string"
+                    ? checks
+                    : (found.mergeBlockedReason ??
+                      `${label} does not list its checks through the plugin.`),
+                url: null,
+                placeholder: true,
+                neverListed: true,
+              },
+            ]
+          : checks.map((check) => ({
+              name: check.name,
+              status: check.status,
+              description: check.description ?? null,
+              url: check.url ?? null,
+              ...(check.required === undefined ? {} : { required: check.required }),
+            })),
       mergeCapabilities,
       viewerPermissions,
     };
@@ -321,8 +345,20 @@ export function makePluginPullRequestProvider(input: {
             };
           }),
     getChangeRequest: Effect.fn("PluginPullRequestProvider.getChangeRequest")(function* (ref) {
-      const { found } = yield* read("getChangeRequest", ref);
-      return detailOf(found, yield* nowIso);
+      const { found, context } = yield* read("getChangeRequest", ref);
+      // An ended one's checks matter to no one, so they cost the host nothing. A failed list
+      // reads as none listed, so a watch neither fails nor waits on them.
+      const checks =
+        instance.listChecks === null || found.state !== "open"
+          ? null
+          : yield* instance
+              .listChecks({ cwd: ref.cwd, context, number: ref.number })
+              .pipe(
+                Effect.catch((error) =>
+                  Effect.succeed(`${label} could not list its checks: ${error.detail}`),
+                ),
+              );
+      return detailOf(found, yield* nowIso, checks);
     }),
     getChangeRequestSummary: Effect.fn("PluginPullRequestProvider.getChangeRequestSummary")(
       function* (ref) {
@@ -330,16 +366,50 @@ export function makePluginPullRequestProvider(input: {
         return summaryOf(found, yield* nowIso);
       },
     ),
-    // Comments are not read through the plugin: none, marked as possibly more.
-    getChangeRequestActivity: () =>
-      Effect.succeed({
-        comments: [],
-        commentCount: 0,
-        commentsTruncated: true,
-        reviewThreads: [],
-        reviewThreadsTruncated: true,
-        commits: [],
-      }),
+    // Without `listComments`, none, marked as possibly more. Line comments come as comments on
+    // their file: a plugin lists no review threads.
+    getChangeRequestActivity: Effect.fn("PluginPullRequestProvider.getChangeRequestActivity")(
+      function* (ref) {
+        if (instance.listComments === null)
+          return {
+            comments: [],
+            commentCount: 0,
+            commentsTruncated: true,
+            reviewThreads: [],
+            reviewThreadsTruncated: true,
+            commits: [],
+          };
+        // The detail read beside this one checks the repository; the host needs no second lookup.
+        const context = yield* input.resolveContext(ref.cwd);
+        if (context === null)
+          return yield* failure(
+            "getChangeRequestActivity",
+            `This folder's repository is not on ${label}.`,
+          );
+        const listed = yield* instance
+          .listComments({ cwd: ref.cwd, context, number: ref.number })
+          .pipe(Effect.mapError(fromPlugin("getChangeRequestActivity")));
+        const comments = listed.map((comment): PullRequestComment => ({
+          id: comment.id,
+          kind: comment.path === undefined ? "issue-comment" : "review-comment",
+          author: { login: comment.author, name: null, avatarUrl: null },
+          body: comment.body,
+          createdAt: comment.createdAt,
+          ...(comment.editedAt == null ? {} : { editedAt: comment.editedAt }),
+          url: comment.url ?? null,
+          path: comment.path ?? null,
+          reviewState: null,
+        }));
+        return {
+          comments,
+          commentCount: comments.length,
+          commentsTruncated: false,
+          reviewThreads: [],
+          reviewThreadsTruncated: true,
+          commits: [],
+        };
+      },
+    ),
     getViewerPermissions: () => Effect.succeed(viewerPermissions),
     ...(listLabels === null
       ? {}

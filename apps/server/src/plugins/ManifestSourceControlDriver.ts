@@ -10,6 +10,8 @@ import {
   HostPluginListFiltersFile,
   HostPluginSearchContentsOutput,
   HostPluginSearchEntriesOutput,
+  HostPluginListChecksOutput,
+  HostPluginListCommentsOutput,
   SourceControlProviderError,
   SourceControlProviderKind,
   type ChangeRequest,
@@ -152,6 +154,22 @@ export interface HostPluginDriverInstance extends SourceControlDriverInstance {
         SourceControlProviderError
       >)
     | null;
+  /** Null without `listChecks`. */
+  readonly listChecks:
+    | ((input: {
+        readonly cwd: string;
+        readonly context: SourceControlProvider.SourceControlProviderContext;
+        readonly number: number;
+      }) => Effect.Effect<HostPluginListChecksOutput, SourceControlProviderError>)
+    | null;
+  /** Null without `listComments`. */
+  readonly listComments:
+    | ((input: {
+        readonly cwd: string;
+        readonly context: SourceControlProvider.SourceControlProviderContext;
+        readonly number: number;
+      }) => Effect.Effect<HostPluginListCommentsOutput, SourceControlProviderError>)
+    | null;
   /** The actions its commands turn on, which `runAction` takes. */
   readonly actions: ReadonlyArray<HostPluginAction>;
   readonly mergeMethods: ReadonlyArray<PullRequestMergeMethod>;
@@ -287,6 +305,9 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
         ? { mergeBlockedReason: found.mergeBlockedReason.trim() }
         : {}),
       ...(found.headSha === undefined ? {} : { headSha: found.headSha }),
+      ...(found.state === "open" && found.conflicting !== undefined
+        ? { conflicting: found.conflicting }
+        : {}),
     });
 
     const failed =
@@ -518,6 +539,28 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
         })
       : null;
 
+    const listChecks: HostPluginDriverInstance["listChecks"] = runner.has("listChecks")
+      ? Effect.fn("ManifestSourceControlDriver.listChecks")((request) =>
+          runner
+            .runJson("listChecks", HostPluginListChecksOutput, {
+              cwd: request.cwd,
+              values: { ...groupsOf(request.context), number: String(request.number) },
+            })
+            .pipe(Effect.mapError(failed("listChecks", request.cwd))),
+        )
+      : null;
+
+    const listComments: HostPluginDriverInstance["listComments"] = runner.has("listComments")
+      ? Effect.fn("ManifestSourceControlDriver.listComments")((request) =>
+          runner
+            .runJson("listComments", HostPluginListCommentsOutput, {
+              cwd: request.cwd,
+              values: { ...groupsOf(request.context), number: String(request.number) },
+            })
+            .pipe(Effect.mapError(failed("listComments", request.cwd))),
+        )
+      : null;
+
     const actions: ReadonlyArray<HostPluginAction> = [
       ...(runner.has("markReady") ? (["ready"] as const) : []),
       ...(runner.has("mergeChangeRequest") && manifest.merge !== undefined
@@ -722,6 +765,8 @@ export const makeManifestSourceControlDriver = Effect.fn("ManifestSourceControlD
     return {
       sourceControl,
       findByNumber,
+      listChecks,
+      listComments,
       actions,
       mergeMethods,
       runAction,

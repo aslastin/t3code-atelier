@@ -52,6 +52,8 @@ import {
   PULL_REQUEST_WATCH_NO_CHECKS_MS,
   pullRequestWatchEndMessage,
   pullRequestWatchMessage,
+  followsSnapshot,
+  pluginWatchHost,
 } from "./pullRequestWatch.ts";
 
 /** Checks take minutes; faster sweeps waste the account's shared host quota. */
@@ -615,6 +617,47 @@ export const make = Effect.gen(function* () {
     );
   };
 
+  // No check can run on such a host, so the watch never holds its thread for one, even for a
+  // link the sync never reads. As on a built-in host, a conflict there at the first snapshot is
+  // recorded, not reported, and only a clean one clears it.
+  const followSnapshot = (group: WatchGroup) =>
+    eachTarget(group, (target) => {
+      const { snapshot, watch } = target.link;
+      if (snapshot?.state === "merged" || snapshot?.state === "closed") {
+        return finished(group.key, target, snapshot);
+      }
+      const mergeability = snapshot?.mergeability;
+      const conflicting =
+        mergeability === "conflicting" ||
+        (watch?.conflicting === true && mergeability !== "mergeable");
+      const { awaitingBaseline: _baseline, ...rest } = target.watch;
+      const next: ThreadPullRequestWatch = {
+        ...(snapshot === null ? target.watch : rest),
+        checksPending: false,
+        conflicting,
+      };
+      if (
+        snapshot !== null &&
+        target.watch.awaitingBaseline !== "all" &&
+        conflicting &&
+        !target.watch.conflicting
+      ) {
+        return hold({
+          groupKey: group.key,
+          target,
+          next,
+          wake: pullRequestWatchMessage({
+            number: target.link.number,
+            url: target.link.url,
+            baseBranch: snapshot.baseBranch,
+            headSha: null,
+            report: { changes: [{ kind: "conflicting" }], next, exhausted: false },
+          }),
+        });
+      }
+      return watchesEqual(next, target.watch) ? Effect.void : record(target, next);
+    });
+
   const referenceOf = (group: WatchGroup) => {
     const first = group.targets[0]!;
     return { projectId: first.thread.projectId, ...identityOf(first.link) };
@@ -641,7 +684,13 @@ export const make = Effect.gen(function* () {
   ) {
     const now = yield* Clock.currentTimeMillis;
     const last = lastReads.get(group.key);
-    const plan = planRead(group, last, fingerprint, now);
+    // Atelier fork: a host plugin's comments are read only with `listComments`, and only its
+    // checks are in flight.
+    const pluginWatch = pluginWatchHost(group.targets[0]!.link)?.pluginWatch;
+    const plugin = pluginWatch !== undefined;
+    const noComments = plugin && !pluginWatch.comments;
+    const planned = planRead(group, last, fingerprint, now);
+    const plan = noComments ? { ...planned, activity: false } : planned;
     if (!plan.detail) return;
     if (
       last === undefined ||
@@ -736,15 +785,17 @@ export const make = Effect.gen(function* () {
         )
       : null;
     lastReads.set(group.key, {
+      // A host plugin's quiet reread is of the detail alone, so each read restarts its clock.
       at:
-        plan.activity || last === undefined
+        noComments || plan.activity || last === undefined
           ? (threadTails.get(group.key)?.fetchedAt ?? now)
           : last.at,
       fingerprint: group.fingerprint,
       inFlight:
-        detail.mergeability === "unknown" ||
+        (!plugin && detail.mergeability === "unknown") ||
         detail.checks.some((check) => check.status === "pending"),
-      remarksComplete: plan.activity ? remarks !== null : (last?.remarksComplete ?? false),
+      remarksComplete:
+        noComments || (plan.activity ? remarks !== null : (last?.remarksComplete ?? false)),
       watches: new Set(group.targets.map(watchKey)),
       status: fingerprint?.status ?? null,
       remarks: fingerprint?.remarks ?? null,
@@ -816,13 +867,30 @@ export const make = Effect.gen(function* () {
       const key = `${target.thread.projectId} ${threadPullRequestKeyOf(target.link)}`;
       byPullRequest.set(key, [...(byPullRequest.get(key) ?? []), target]);
     }
-    const groups = [...byPullRequest].map(([key, members]): WatchGroup => ({
+    const allGroups = [...byPullRequest].map(([key, members]): WatchGroup => ({
       key,
       targets: members,
-      fingerprint: [...new Set(members.map(snapshotFingerprint))].toSorted().join("\n"),
+      // Atelier fork: a host plugin's snapshot moves with comments too, so unless it lists them,
+      // only its state and conflicts prompt a read.
+      fingerprint: [
+        ...new Set(
+          members.map((target) =>
+            pluginWatchHost(target.link)?.pluginWatch?.comments === false
+              ? `${target.link.snapshot?.state ?? ""} ${target.link.snapshot?.mergeability ?? ""}`
+              : snapshotFingerprint(target),
+          ),
+        ),
+      ]
+        .toSorted()
+        .join("\n"),
     }));
+    const followed = allGroups.filter((group) => followsSnapshot(group.targets[0]!.link));
+    const groups = allGroups.filter((group) => !followed.includes(group));
     if (changed === undefined) {
-      currentGroups = groups;
+      // A host plugin sends no change feed.
+      currentGroups = groups.filter(
+        (group) => pluginWatchHost(group.targets[0]!.link) === undefined,
+      );
       for (const cache of [readFailures, lastReads, threadTails]) {
         for (const key of cache.keys()) if (!byPullRequest.has(key)) cache.delete(key);
       }
@@ -841,6 +909,7 @@ export const make = Effect.gen(function* () {
         ),
       { discard: true },
     );
+    yield* Effect.forEach(followed, followSnapshot, { discard: true });
     // Every fingerprint is asked for at once so the host can batch them, and each group reads
     // as soon as its own answer lands rather than waiting on the slowest host.
     const reads = yield* Semaphore.make(GROUP_READS);
@@ -886,6 +955,17 @@ export const make = Effect.gen(function* () {
     Effect.catchCause(logFailure("pull request watch sweep failed", {})),
     Effect.withSpan("PullRequestWatchReactor.sweep"),
   );
+
+  const followsNow = (link: ThreadPullRequestLink) => {
+    const { snapshot, watch } = link;
+    if (watch === undefined || pluginWatchHost(link) === undefined) return false;
+    if (snapshot !== null && snapshot.state !== "open") return true;
+    return (
+      followsSnapshot(link) &&
+      (watch.checksPending !== false ||
+        (snapshot?.mergeability === "conflicting" && !watch.conflicting))
+    );
+  };
 
   const pullRequestOf = (group: WatchGroup) => threadPullRequestKeyOf(group.targets[0]!.link);
 
@@ -989,9 +1069,17 @@ export const make = Effect.gen(function* () {
     // sweep would otherwise be taken as old news and never wake the thread.
     yield* forkParked(
       Stream.runForEach(engine.streamDomainEvents, (event) => {
+        // Atelier fork: a state-only host's watch moves only with its snapshot or a push that
+        // asks again whether checks run, so either is read at once.
+        if (event.type === "thread.pull-request-link-updated") {
+          return followsNow(event.payload)
+            ? readOnChange(threadPullRequestKeyOf(event.payload))
+            : Effect.void;
+        }
         if (event.type !== "thread.pull-request-synced") return Effect.void;
         const unread = visibleThreadPullRequests(event.payload.pullRequests ?? []).flatMap((link) =>
-          link.watch === undefined || lives.has(lifeKeyOf(event.threadId, link, link.watch))
+          link.watch === undefined ||
+          (lives.has(lifeKeyOf(event.threadId, link, link.watch)) && !followsNow(link))
             ? []
             : [threadPullRequestKeyOf(link)],
         );

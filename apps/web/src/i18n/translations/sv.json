@@ -15446,6 +15446,22 @@
   "536afa69113b3cdc": "PR:er som väntar på min granskning",
   "3c0e3770fb13d6a9": "Stackdata kan vara inaktuella. Vi kunde inte uppdatera dem.",
   "3b020e1cfbe7b7de": "Uppdaterar stacken… Visar sparade data.",
+  "f60c8bbdb3385200": "kontrollerna är klara",
+  "faa9acdba1dc85bb": "någon kommenterar",
+  "81c2adb6e7fb1520": "grenen får konflikter",
+  "ce82374503ae15c8": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "ändringsbegäran mergas eller stängs",
+        "mr": "merge requesten mergas eller stängs",
+        "other": "pull requesten mergas eller stängs"
+      }
+    ]
+  ],
+  "a2f55fd6e5261285": ["Bevakar: agenten vaknar när ", ["events"], ". Klicka för att sluta."],
+  "fd880ff4f0edc102": ["Bevakar: agenten vaknar när ", ["events"]],
   "708c65c108a697e9": "Merge begärd",
   "f41625bd9dbab266": "Markerad som redo för granskning",
   "86f4e5be2bc437db": "Konverterad till utkast",

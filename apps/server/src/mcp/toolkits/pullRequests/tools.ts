@@ -211,6 +211,8 @@ export const PullRequestToolError = Schema.Union([
   PullRequestWatchService.PullRequestWatchFailedError,
   PullRequestUnavailableError,
   PullRequestWatchService.PullRequestWatchFromSubagentError,
+  PullRequestWatchService.PullRequestWatchChecksUnreportedError,
+  PullRequestWatchService.PullRequestWatchHostUnfollowableError,
   PullRequestProjectNotFoundError,
   PullRequestGuideFailedError,
   PullRequestForgeError,
@@ -296,6 +298,34 @@ export const alreadyEndedWatchNext = (state: "merged" | "closed") =>
 
 export const CHECKS_ALREADY_PASSED_WATCH_NEXT =
   "Checks already pass on this head, so no wake will come for them. Act on that now; the watch still wakes you on later changes.";
+
+const WATCH_EVENTS = [
+  ["checks", "check results"],
+  ["comments", "new comments"],
+  ["conflicts", "conflicts"],
+] as const;
+
+const listed = (items: ReadonlyArray<string>, last: string) =>
+  items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} ${last} ${items.at(-1)}`;
+
+/** Atelier fork: a host plugin's watch, which wakes only for what the plugin reports. */
+export const pluginWatchNext = (host: {
+  readonly label: string;
+  readonly checks: boolean;
+  readonly comments: boolean;
+  readonly conflicts: boolean;
+}) => {
+  const reported = WATCH_EVENTS.filter(([event]) => host[event]).map(([, words]) => words);
+  const unreported = WATCH_EVENTS.filter(([event]) => !host[event]).map(([event]) => event);
+  return [
+    `${host.label} reports ${listed([...reported, "a PR's merge or close"], "and")} to T3 Code, so this watch wakes you for ${reported.length === 0 ? "that only" : "those"}.`,
+    ...(unreported.length === 0
+      ? []
+      : [
+          `It does not wake you for ${listed(unreported, "or")}: check those yourself if your task needs them.`,
+        ]),
+  ].join(" ");
+};
 
 export const ThreadPullRequestEntry = Schema.Struct({
   ...PullRequestIdentity,
