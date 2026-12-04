@@ -566,6 +566,7 @@ merged one's branch is usually gone. On Git, T3 Code fetches `head` from the pro
 For a pull request from another repository, such as a fork, print `null` in `head`: T3 Code would
 check out this repository's branch of that name. A VCS plugin needs `fetchBase`
 to fetch it, then `createWorktree` for a worktree, or `checkoutBranch` for the project folder.
+A branch kept from an earlier checkout goes into a new worktree with `attachWorktree`.
 A worktree already on the branch is used again and updated with `pull`. It holds the pull
 request's code once `status` reports no `aheadCount` or `behindCount`, and a `pull` that prints
 `upstreamRef` must name the ref `fetchBase` printed. Checking out in the

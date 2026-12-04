@@ -93,7 +93,8 @@ export class PluginChangeRequests extends Context.Service<
     /**
      * Change request `number` of the repository at `cwd` in any state, as `found`: null when the
      * host has none by that number. Null itself when the folder's host is not the plugin of
-     * `kind`, or that plugin has no `findByNumber`. The host prints no branch, so `found` has none.
+     * `kind`, or that plugin has no `findByNumber`. `found.headRef` is absent when the host printed
+     * no `head`.
      */
     readonly findByNumber: (input: {
       readonly cwd: string;

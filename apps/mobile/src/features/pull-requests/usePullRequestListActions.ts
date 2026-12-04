@@ -205,6 +205,14 @@ export function usePullRequestListActions(
   // Atelier fork: a host plugin's pull request has no screen here, so its row starts the thread
   // on it, which checks it out in its own worktree when the first message is sent.
   const checkout = async (entry: EnvironmentPullRequestListEntry) => {
+    // A second tap while the status refreshes would open a second draft.
+    if (pending.current) return;
+    pending.current = true;
+    await openCheckoutDraft(entry).finally(() => {
+      pending.current = false;
+    });
+  };
+  const openCheckoutDraft = async (entry: EnvironmentPullRequestListEntry) => {
     if (!readEnvironmentScope(entry.environmentId, AuthSourceControlWriteScope)) {
       Dialog.alert(
         gt("Couldn't open a thread"),
