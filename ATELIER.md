@@ -68,6 +68,10 @@ Each finished fork feature is numbered here, in the order it was finished.
     downloaded from this repository's releases, so fork features work on the remote host. It keeps
     its data in `~/.t3-atelier` and listens from port 4773, next to an official T3 Code server on
     the same host, and the app pairs only with a fork server.
+14. **[Welcome page for any computer](./docs/user/welcome-page.md).** The computer name in
+    "Setting up …" on the Welcome page picks which connected environment to set up, so the agents,
+    projects, and agent history of another computer, such as an SSH environment, can be set up and
+    imported from there.
 
 ### Plan mode
 
