@@ -39,23 +39,13 @@ function WelcomeRouteView() {
   const requestedEnvironmentId = useSearch({ from: "/welcome", shouldThrow: false })?.environmentId;
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { environments, isReady } = useEnvironments();
-  const resolvedEnvironmentId = resolveWelcomeEnvironmentId({
+  const environmentId = resolveWelcomeEnvironmentId({
     requested: requestedEnvironmentId,
     primary: primaryEnvironmentId,
     catalogReady: isReady,
     phaseOf: (id) =>
       environments.find((environment) => environment.environmentId === id)?.connection.phase,
   });
-  // Kept until another computer is picked, so a dropped connection cannot remount setup mid-import.
-  const [settled, setSettled] = useState<{
-    readonly requested: EnvironmentId | undefined;
-    readonly environmentId: EnvironmentId;
-  } | null>(null);
-  const settledHere = settled !== null && settled.requested === requestedEnvironmentId;
-  if (!settledHere && resolvedEnvironmentId) {
-    setSettled({ requested: requestedEnvironmentId, environmentId: resolvedEnvironmentId });
-  }
-  const environmentId = settledHere ? settled.environmentId : resolvedEnvironmentId;
   // The root can remount this pending outlet after navigation; do not reopen setup.
   const isWelcomeRoute = useLocation({ select: (location) => location.pathname === "/welcome" });
   const [dismissed, setDismissed] = useState(false);

@@ -23,7 +23,7 @@ const authorizationUrl = () => {
 };
 const input = {
   authorizationUrl: authorizationUrl(),
-  returnUrl: "https://app.t3.codes/welcome#agents:remote-environment",
+  returnUrl: "https://app.t3.codes/welcome?environmentId=remote-environment",
   environmentId: EnvironmentId.make("remote-environment"),
   instanceId: ProviderInstanceId.make("work-codex"),
   flowId: "flow-one",
@@ -34,13 +34,12 @@ describe("Codex desktop handoff", () => {
   it("keeps the hosted return route, account, and environment with the code in a fragment", () => {
     expect(readCodexAuthHandoff(codexAuthHandoffUrl(input), false)).toEqual(input);
     const delivery = codexAuthDeliveryUrl(input, callbackUrl);
-    expect(new URL(delivery).search).toBe("");
+    expect(new URL(delivery).search).toBe("?environmentId=remote-environment");
     expect(readCodexAuthDelivery(delivery)).toEqual({
       callbackUrl,
       environmentId: input.environmentId,
       instanceId: input.instanceId,
       flowId: input.flowId,
-      returnHash: "#agents:remote-environment",
       returnUrl: input.returnUrl,
     });
   });
