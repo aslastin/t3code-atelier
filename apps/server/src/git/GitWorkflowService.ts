@@ -1459,7 +1459,7 @@ export const make = Effect.gen(function* () {
                 ) {
                   const now = yield* unchanged;
                   if (now.workingTree.files.length > 0) return yield* changed;
-                  yield* remove({ cwd: input.cwd, path: root, force: true });
+                  yield* remove({ cwd: input.cwd, path: root, force: true, keepRef: false });
                   // A plugin cannot delete a branch; one it keeps would be created again.
                   const names = yield* driverRefNames(ops, input.cwd, true) ?? Effect.succeed([]);
                   if (names.includes(ownedBranch))

@@ -1092,6 +1092,10 @@ describe("ManifestVcsDriver", () => {
       yield* workflow.removeWorktree!({ cwd: `${repository}/sub`, path: worktree.projectPath! });
       assert.isFalse(NodeFS.existsSync(worktree.path));
       assert.include(fakeCalls(repository), `worktree-remove ${worktree.path} false true`);
+      assert.include(
+        (yield* workflow.listRefs!({ cwd: repository })).refs.map((ref) => ref.name),
+        "t3code/feature",
+      );
       assert.deepStrictEqual(yield* workflow.listWorktrees!({ cwd: repository }), []);
 
       // Never into a folder that holds files: the plugin's command could write over them.

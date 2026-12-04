@@ -2308,6 +2308,13 @@ describe("VCS plugin worktrees", () => {
   const untracked = [{ path: "new.txt", untracked: true }];
   it.effect.each([
     { name: "a deleted thread's clean worktree", deleted: true, removed: true },
+    {
+      // Another live thread on the branch, in a worktree of its own, may check it out again.
+      name: "a deleted thread's worktree whose branch a live thread elsewhere is on",
+      deleted: true,
+      branchElsewhere: true,
+      removed: true,
+    },
     { name: "an old thread's clean worktree", recreates: true, removed: true },
     {
       // The plugin may keep them inside the checkout; recreating it would not bring them back.
@@ -2465,7 +2472,15 @@ describe("VCS plugin worktrees", () => {
         fixture.setNativeCheckpointRoots([yield* fixture.fs.realPath(fixture.pluginWorktree)]);
       if (row.gitFile)
         yield* fixture.fs.writeFileString(`${fixture.pluginWorktree}/.git`, "gitdir: elsewhere\n");
-      fixture.setThreads(row.deleted ? [] : [thread]);
+      const elsewhere = shell({
+        id: ThreadId.make("thread-elsewhere"),
+        branch: "feature",
+        worktreePath: `${fixture.repo}/gone-elsewhere`,
+      });
+      fixture.setThreads([
+        ...(row.deleted ? [] : [thread]),
+        ...(row.branchElsewhere ? [elsewhere] : []),
+      ]);
       fixture.setDeletedThreads(row.deleted ? [thread] : []);
       fixture.setPluginStatus({
         refName: "feature",
@@ -2533,7 +2548,7 @@ describe("VCS plugin worktrees", () => {
           {
             path: fixture.pluginWorktree,
             onlyIfUnchanged: { refName: "feature" },
-            keepRef: row.deleted !== true,
+            keepRef: row.deleted !== true || row.branchElsewhere === true,
           },
         ]);
     }).pipe(Effect.provide(cleanupTestLayer)),
