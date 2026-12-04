@@ -132,10 +132,11 @@ export type GitBranchPullRequest = NonNullable<VcsStatusResult["pr"]> & {
 };
 
 /**
- * Atelier fork: a host plugin's change request read by its number. The host names no branch;
- * `titled` is false when it printed no title, and `title` is a placeholder then.
+ * Atelier fork: a host plugin's change request read by its number, with `headRef` when the host
+ * printed its branch. `titled` is false when it printed no title, and `title` is a placeholder then.
  */
 export type PluginPullRequestRead = Omit<GitBranchPullRequest, "headRef"> & {
+  readonly headRef?: string;
   readonly titled: boolean;
 };
 
@@ -837,7 +838,7 @@ function normalizePullRequestReference(reference: string): string {
   return hashNumber?.[1] ?? trimmed;
 }
 
-function toResolvedPullRequest(pr: {
+export function toResolvedPullRequest(pr: {
   number: number;
   title: string;
   url: string;
@@ -3777,6 +3778,33 @@ export const make = Effect.gen(function* () {
           Effect.orElseSucceed(() => false),
         );
 
+  /**
+   * Atelier fork: checks a host plugin's change request branch out in the folder, as `gh pr
+   * checkout` does a GitHub one: from the primary remote, on a local branch of the same name.
+   * Returns the commit the remote branch is at, the head to move the checkout to.
+   */
+  // A host plugin may print no head commit: its branch, fetched just now, is the head.
+  const fetchHostPluginHead = Effect.fn("GitManager.fetchHostPluginHead")(function* (
+    cwd: string,
+    headBranch: string,
+  ) {
+    const remoteName = yield* gitCore.resolvePrimaryRemoteName(cwd);
+    yield* gitCore.fetchRemoteTrackingBranch({ cwd, remoteName, remoteBranch: headBranch });
+    const remoteRef = `${remoteName}/${headBranch}`;
+    return { remoteRef, ...(yield* gitCore.resolveCommit({ cwd, revision: remoteRef })) };
+  });
+
+  const checkoutHostPluginHead = Effect.fn("GitManager.checkoutHostPluginHead")(function* (
+    cwd: string,
+    headBranch: string,
+  ) {
+    const { remoteRef, commitSha } = yield* fetchHostPluginHead(cwd, headBranch);
+    if (!(yield* gitCore.listLocalBranchNames(cwd)).includes(headBranch))
+      yield* gitCore.createBranch({ cwd, branch: headBranch, startPoint: remoteRef });
+    yield* gitCore.switchRef({ cwd, refName: headBranch });
+    return commitSha;
+  });
+
   const preparePullRequestThread: GitManager["Service"]["preparePullRequestThread"] = Effect.fn(
     "preparePullRequestThread",
   )(function* (input) {
@@ -3808,13 +3836,36 @@ export const make = Effect.gen(function* () {
         reference: normalizedReference,
       });
       const pullRequest = toResolvedPullRequest(pullRequestSummary);
+      // Atelier fork: a host plugin publishes no ref for a change request's head, so its branch
+      // is checked out, which holds the code only while the change request is open.
+      const fromHostPlugin =
+        sourceControlDefinitions.get(pullRequestSummary.provider).changeRequestsOpenInBrowser ===
+        true;
+      // A host plugin's branch, fetched now or kept from before, may not be at the head it reported.
+      const atHostPluginHead = (cwd: string) =>
+        !fromHostPlugin || pullRequestSummary.headSha === undefined
+          ? Effect.succeed(true)
+          : gitCore.resolveCommit({ cwd, revision: "HEAD" }).pipe(
+              Effect.map(({ commitSha }) => commitSha === pullRequestSummary.headSha),
+              Effect.orElseSucceed(() => false),
+            );
+      if (fromHostPlugin && pullRequest.state !== "open")
+        return yield* new GitManagerError({
+          operation: "preparePullRequestThread",
+          cwd: input.cwd,
+          detail: `Pull request #${pullRequest.number} is ${pullRequest.state}: its branch may be gone or moved on, so only an open one is checked out.`,
+        });
 
       if (input.mode === "local") {
         yield* ensureNoTrackedChanges(input.cwd, pullRequest.number);
-        yield* (yield* sourceControlProvider(input.cwd)).checkoutChangeRequest({
-          cwd: input.cwd,
-          reference: normalizedReference,
-        });
+        const pluginHead = fromHostPlugin
+          ? yield* checkoutHostPluginHead(input.cwd, pullRequest.headBranch)
+          : null;
+        if (pluginHead === null)
+          yield* (yield* sourceControlProvider(input.cwd)).checkoutChangeRequest({
+            cwd: input.cwd,
+            reference: normalizedReference,
+          });
         const details = yield* gitCore.statusDetails(input.cwd);
         const branch = details.branch ?? pullRequest.headBranch;
         yield* configurePullRequestHeadUpstream(
@@ -3829,7 +3880,10 @@ export const make = Effect.gen(function* () {
           pullRequest,
           branch,
           worktreePath: null,
-          isOnPullRequestHead: yield* moveToPullRequestHead(input.cwd, pullRequestSummary.headSha),
+          isOnPullRequestHead: yield* moveToPullRequestHead(
+            input.cwd,
+            pullRequestSummary.headSha ?? pluginHead ?? undefined,
+          ),
         };
       }
 
@@ -3925,6 +3979,9 @@ export const make = Effect.gen(function* () {
           // happened to be cut from.
           Effect.catch(() =>
             Effect.gen(function* () {
+              // A host plugin's branch is fetched now: a cached one may be behind its head.
+              if (fromHostPlugin && pullRequestSummary.headSha === undefined)
+                return yield* fetchHostPluginHead(worktreePath, pullRequest.headBranch);
               const details = yield* gitCore.statusDetails(worktreePath);
               if (
                 details.upstreamRef === null ||
@@ -3971,7 +4028,7 @@ export const make = Effect.gen(function* () {
           pullRequest,
           branch: localPullRequestBranch,
           ...binding,
-          isOnPullRequestHead: refreshed.onTarget,
+          isOnPullRequestHead: refreshed.onTarget && (yield* atHostPluginHead(worktreePath)),
         };
       });
 
@@ -4036,9 +4093,14 @@ export const make = Effect.gen(function* () {
               }),
           ),
           Effect.catch(() =>
-            gitCore.resolveCommit({ cwd, revision: "@{upstream}" }).pipe(
+            (fromHostPlugin && pullRequestSummary.headSha === undefined
+              ? fetchHostPluginHead(cwd, pullRequest.headBranch)
+              : gitCore.resolveCommit({ cwd, revision: "@{upstream}" })
+            ).pipe(
               Effect.filterOrFail(
-                (resolved) => resolved.commitSha === pullRequestSummary.headSha,
+                (resolved) =>
+                  resolved.commitSha === pullRequestSummary.headSha ||
+                  (fromHostPlugin && pullRequestSummary.headSha === undefined),
                 () =>
                   new GitManagerError({
                     operation: "preparePullRequestThread",
@@ -4186,12 +4248,13 @@ export const make = Effect.gen(function* () {
       yield* ensureExistingWorktreeUpstream(worktree.worktree.path);
       const binding = worktreeBinding(worktree.worktree.path, worktree.worktree.projectPath);
       yield* maybeRunSetupScript(binding.worktreePath);
+      const isOnPullRequestHead = yield* atHostPluginHead(worktree.worktree.path);
 
       return {
         pullRequest,
         branch: worktree.worktree.refName,
         ...binding,
-        isOnPullRequestHead: true,
+        isOnPullRequestHead,
       };
     }).pipe(
       Effect.tap((result) =>

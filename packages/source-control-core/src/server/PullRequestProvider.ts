@@ -394,6 +394,8 @@ export interface PullRequestProviderApi {
    * `unreported` fields unsaid.
    */
   readonly hostPlugin?: {
+    /** Whether it reads one by number, which agents' `pull_request_read` needs. */
+    readonly reads: boolean;
     readonly lists: boolean;
     readonly appliesFilters: ReadonlyArray<PullRequestListFilterName>;
     readonly listsByPath: boolean;

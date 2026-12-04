@@ -1787,6 +1787,7 @@ it.effect(
           ["noForgeToken", scopeFor("noForgeToken", false)],
           ["readyOnlyToken", scopeFor("readyOnlyToken", false)],
           ["createOnlyToken", scopeFor("createOnlyToken", false)],
+          ["readOnlyToken", scopeFor("readOnlyToken", false)],
         ]);
         const serverLayer = McpHttpServer.layerMcpTransport(
           McpHttpServer.layerPullRequestsToolkit,
@@ -1806,10 +1807,30 @@ it.effect(
                 servesProject: (projectId) =>
                   Effect.succeed(
                     projectId === "project-readyOnlyToken"
-                      ? { actions: ["ready"], creates: false, lists: false, authoringHint: false }
+                      ? {
+                          actions: ["ready"],
+                          creates: false,
+                          reads: true,
+                          lists: false,
+                          authoringHint: false,
+                        }
                       : projectId === "project-createOnlyToken"
-                        ? { actions: [], creates: true, lists: false, authoringHint: true }
-                        : projectId !== "project-noForgeToken",
+                        ? {
+                            actions: [],
+                            creates: true,
+                            reads: false,
+                            lists: false,
+                            authoringHint: true,
+                          }
+                        : projectId === "project-readOnlyToken"
+                          ? {
+                              actions: [],
+                              creates: false,
+                              reads: true,
+                              lists: false,
+                              authoringHint: false,
+                            }
+                          : projectId !== "project-noForgeToken",
                   ),
               }),
               Layer.mock(GitManager.GitManager)({}),
@@ -1904,6 +1925,13 @@ it.effect(
             .filter((name) => name.startsWith("pull_request_") || name.startsWith("ci_"))
             .sort(),
         ).toEqual(["pull_request_authoring_hint", "pull_request_create"]);
+        // One that reads by number and takes no action still reads one.
+        const readOnlyTools = yield* listedTools("readOnlyToken");
+        expect(
+          readOnlyTools.filter(
+            (name) => name.startsWith("pull_request_") || name.startsWith("ci_"),
+          ),
+        ).toEqual(["pull_request_read"]);
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

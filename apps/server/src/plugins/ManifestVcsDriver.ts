@@ -451,6 +451,20 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
           .pipe(Effect.mapError(toCommandError("createBranch", request.cwd)));
       }),
     }),
+    ...(commands.checkoutBranch && {
+      checkoutBranch: Effect.fn("ManifestVcsDriver.checkoutBranch")(function* (request) {
+        const failed = toCommandError("checkoutBranch", request.cwd);
+        const root = yield* repositoryRoot(request.cwd).pipe(Effect.mapError(failed));
+        // Network work: no deadline, as `git fetch` has none.
+        yield* runner
+          .run("checkoutBranch", {
+            cwd: request.cwd,
+            values: { repositoryRoot: root, newRef: request.refName, baseRef: request.baseRef },
+            timeoutMs: null,
+          })
+          .pipe(Effect.mapError(failed));
+      }),
+    }),
     ...(commands.renameBranch && {
       renameBranch: Effect.fn("ManifestVcsDriver.renameBranch")(function* (request) {
         const failed = toCommandError("renameBranch", request.cwd);

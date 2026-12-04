@@ -35,6 +35,7 @@ export const COMMAND_PLACEHOLDERS: Readonly<Record<ManifestCommandName, Readonly
   diff: ["repositoryRoot", "pathsFile", "ignoreWhitespace"],
   log: ["repositoryRoot"],
   createBranch: ["repositoryRoot", "newRef"],
+  checkoutBranch: ["repositoryRoot", "newRef", "baseRef"],
   renameBranch: ["repositoryRoot", "oldRef", "newRef"],
   fetchBase: ["repositoryRoot", "ref"],
   fetchRemote: ["repositoryRoot"],
@@ -195,6 +196,12 @@ export function validateManifest(manifest: PluginManifest): ReadonlyArray<string
       );
   }
   errors.push(...iconErrors);
+  const { checkoutBranch } = manifest.commands;
+  if (
+    checkoutBranch !== undefined &&
+    !(usesPlaceholder(checkoutBranch, "newRef") && usesPlaceholder(checkoutBranch, "baseRef"))
+  )
+    errors.push("commands.checkoutBranch: must take {newRef} and {baseRef}.");
   const strategies = checkpointStrategies(manifest);
   if (new Set(strategies).size !== strategies.length)
     errors.push("checkpoints: each strategy can be listed once.");

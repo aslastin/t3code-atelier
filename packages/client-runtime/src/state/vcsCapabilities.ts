@@ -51,9 +51,10 @@ export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): 
       return capabilities.kind === GIT_VCS_KIND
         ? capabilities.supportsPush && capabilities.supportsChangeRequests !== false
         : capabilities.supportsChangeRequests === true;
-    // Checking a change request out reads it from the host, which only Git's hosts can.
+    // Checking a change request out reads it from the host: Git's own, or a host plugin that
+    // reads one by number, in a VCS that can fetch its branch.
     case "pullRequestCheckout":
-      return capabilities.kind === GIT_VCS_KIND && capabilities.supportsPush;
+      return vcsChangeRequestCheckoutModes(status).length > 0;
     case "worktree":
       return capabilities.supportsWorktrees;
     // Any of the diff panel's uncommitted, branch and commit views.
@@ -86,6 +87,18 @@ export function vcsAllows(status: CapabilityStatus, capability: VcsCapability): 
     case "partialCommit":
       return capabilities.supportsPartialCommit !== false;
   }
+}
+
+/** Where the repository's change requests can be checked out for a thread. */
+export function vcsChangeRequestCheckoutModes(
+  status: CapabilityStatus,
+): ReadonlyArray<"local" | "worktree"> {
+  const capabilities = status?.capabilities;
+  if (capabilities === undefined) return ["local", "worktree"];
+  return (
+    capabilities.changeRequestCheckout ??
+    (capabilities.kind === GIT_VCS_KIND && capabilities.supportsPush ? ["local", "worktree"] : [])
+  );
 }
 
 /**

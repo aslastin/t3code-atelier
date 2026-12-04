@@ -60,6 +60,7 @@ export const make = Effect.gen(function* () {
       instance == null ||
       (instance.actions.length === 0 &&
         instance.listChangeRequests === null &&
+        instance.findByNumber === null &&
         instance.listChecks === null &&
         instance.listComments === null)
     )

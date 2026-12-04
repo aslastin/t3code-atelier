@@ -123,8 +123,8 @@ though not expanding every folder at once, and a Git repository inside keeps its
   `T3_PLUGIN_PROTOCOL`.
 - Most commands time out after 30 seconds. Checkpoint commands, and the patches the diff panel
   reads, get two minutes, as does `forgetRefs`, and `renamePath` ten. `fetchRemote` is stopped after five minutes.
-  `commit`, `push`, `pull`, `fetchBase`, `fetchRefs`, `createWorktree`, `attachWorktree` and
-  `removeWorktree` run as long as they need.
+  `commit`, `push`, `pull`, `fetchBase`, `fetchRefs`, `checkoutBranch`, `createWorktree`,
+  `attachWorktree` and `removeWorktree` run as long as they need.
 - A command succeeds when it exits with 0; its stderr is then ignored, so warnings there are
   harmless. When it fails, T3 Code shows the last line it wrote to stderr, up to 200 characters,
   as the reason. Make that line say what went wrong, and keep secrets out of it.
@@ -150,6 +150,7 @@ Commands print JSON only where the result is structured. Optional fields are mar
 | `diff`              | `{pathsFile}`, `{ignoreWhitespace}`       | The uncommitted changes as a Git-format patch, only of the files `{pathsFile}` lists; an empty one means every change.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `log`               |                                           | Recent commit subjects, one per line, newest first.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `createBranch`      | `{newRef}`                                | Anything. Start `{newRef}` from the checkout and switch to it, keeping uncommitted changes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `checkoutBranch`    | `{newRef}`, `{baseRef}`                   | Anything. Switch the checkout to branch `{newRef}`, starting it from `{baseRef}`, a branch `fetchBase` printed, when there is none, as `git switch -c` does: the new branch tracks `{baseRef}`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `renameBranch`      | `{oldRef}`, `{newRef}`                    | Anything. Rename branch `{oldRef}` to `{newRef}`. T3 Code picks a `{newRef}` that `listRefs` does not list.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `fetchBase`         | `{ref}`                                   | The ref or revision a worktree should start from, such as a remote-tracking ref. Bring `{ref}` up to date from the remote without changing the checkout or its files.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `fetchRemote`       |                                           | Anything. Bring the remote branches you choose up to date, such as the user's own, without changing the checkout or its files. Run in the background, on the automatic fetch interval.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -343,9 +344,9 @@ Make scripts executable (`chmod +x bin/*.mjs`) before you import the folder.
 
 A host plugin adds a pull request host T3 Code does not ship. T3 Code creates a pull request on
 it, finds the pull request of a thread's branch and knows when it merged, marks it ready for
-review and merges it, lists its pull requests on the **Pull requests** page, and shows links to
-it with the host's icons. Its pull requests open in the browser on every client: there is no view
-of them inside T3 Code yet.
+review and merges it, lists its pull requests on the **Pull requests** page, starts a thread on
+one with its code, and shows links to it with the host's icons. Its pull requests open in the
+browser on every client: there is no view of them inside T3 Code yet.
 
 ```jsonc
 {
@@ -551,12 +552,32 @@ subjects, and the changes the same action commits.
 Report `aheadOfDefaultCount` in `status` to offer **Create PR** only when the branch has commits
 of its own; without it, the action is offered on every branch but the default one.
 
+### Check out a pull request
+
+When `findByNumber` prints `head`, the branch the pull request is from, the pull request starts a
+thread with its code, in the project folder or in a worktree of its own, as on a built-in host:
+type its link or `#number` in a new thread's branch picker, or use a row's context menu on the
+**Pull requests** page; the mobile app's row offers the worktree. The thread links the pull
+request. Agents read `head` with
+`pull_request_read`, and can start a thread on a worktree of it.
+
+The repository's VCS checks the branch out, so only an open pull request is checked out: a
+merged one's branch is usually gone. On Git, T3 Code fetches `head` from the project's remote.
+For a pull request from another repository, such as a fork, print `null` in `head`: T3 Code would
+check out this repository's branch of that name. A VCS plugin needs `fetchBase`
+to fetch it, then `createWorktree` for a worktree, or `checkoutBranch` for the project folder.
+A branch kept from an earlier checkout goes into a new worktree with `attachWorktree`.
+A worktree already on the branch is used again and updated with `pull`. It holds the pull
+request's code once `status` reports no `aheadCount` or `behindCount`, and a `pull` that prints
+`upstreamRef` must name the ref `fetchBase` printed. Checking out in the
+project folder refuses while tracked files have uncommitted changes.
+
 ### List pull requests
 
 With `listChangeRequests`, the **Pull requests** page, the mobile app's list and agents'
 `pull_request_list` show the host's pull requests, and its **Host** filter offers the host. A
-row opens in the browser. The command runs in the project folder and lists that repository's
-pull requests:
+row opens in the browser, and its context menu [checks it out](#check-out-a-pull-request). The
+command runs in the project folder and lists that repository's pull requests:
 
 - `{state}` is `open`, `closed`, `merged` or `all`.
 - `{involvement}` is `reviewing`, `authored` or `all`, as on GitHub: a review is requested
@@ -576,7 +597,9 @@ pull requests:
 
 Each row is `{ "number", "url", "title", "state", "author": { "login", "name"?, "avatarUrl"? },
 "head", "base", "updatedAt", "createdAt"?, "draft"?, "reviewRequested"?, "review"?, "checks"?,
-"labels"? }`. `review` is `approved`, `changes-requested`, `review-required` or `none`;
+"labels"? }`. `head` and `base` are branches as the remote names them: what `git fetch` takes
+for Git, and `fetchBase` for a VCS plugin. `review` is `approved`, `changes-requested`,
+`review-required` or `none`;
 `checks` is `passing`, `failing` or `pending`; `labels` are `{ "name", "color"? }` with a hex
 color; `reviewRequested` says a review is requested from the account. A field left out leaves
 its column empty. Name the ones the rows print in `list.reports` (`review`, `checks`): T3 Code

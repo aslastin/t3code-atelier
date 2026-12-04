@@ -10,6 +10,7 @@ import {
   type ChangeRequest,
   type SourceControlProviderInfo,
 } from "@t3tools/contracts";
+import { UNKNOWN_BASE_BRANCH } from "@t3tools/source-control-core/shared/hostPlugin";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -79,12 +80,21 @@ export class PluginChangeRequests extends Context.Service<
       /** As `host` gave it: the answer is refused when another repository gave it. */
       readonly repository?: string | undefined;
     }) => Effect.Effect<GitBranchPullRequest | null, SourceControlProviderError>;
+    /**
+     * The change request a number, `#number` or link names, read from the repository's host
+     * plugin with the branch it is from, for checking it out.
+     */
+    readonly read: (input: {
+      readonly cwd: string;
+      readonly reference: string;
+    }) => Effect.Effect<ChangeRequest, SourceControlProviderError>;
     /** Whether the host plugin of that kind reads a change request by its number. */
     readonly readsByNumber: (kind: string) => boolean;
     /**
      * Change request `number` of the repository at `cwd` in any state, as `found`: null when the
      * host has none by that number. Null itself when the folder's host is not the plugin of
-     * `kind`, or that plugin has no `findByNumber`. The host prints no branch, so `found` has none.
+     * `kind`, or that plugin has no `findByNumber`. `found.headRef` is absent when the host printed
+     * no `head`.
      */
     readonly findByNumber: (input: {
       readonly cwd: string;
@@ -280,9 +290,26 @@ const make = Effect.gen(function* () {
     // The link names the repository asked; a remote changed meanwhile may have answered.
     if (!(yield* stillServes(handle, input.cwd))) return null;
     if (found === null) return { found: null };
-    const { headRef: _unknown, ...rest } = branchPullRequestOf(found);
-    return { found: { ...rest, titled: found.titled } };
+    const { headRef, ...rest } = branchPullRequestOf(found);
+    return {
+      found: {
+        ...rest,
+        ...(headRef === UNKNOWN_BASE_BRANCH ? {} : { headRef }),
+        titled: found.titled,
+      },
+    };
   });
+
+  const read: PluginChangeRequests["Service"]["read"] = Effect.fn("PluginChangeRequests.read")(
+    function* (input) {
+      const handle = yield* providers.resolveHandle({ cwd: input.cwd, refresh: true });
+      const found = yield* handle.provider.getChangeRequest(input);
+      // The link names the repository asked; a remote changed meanwhile may have answered.
+      if (!(yield* stillServes(handle, input.cwd)))
+        return yield* remoteChanged(input.cwd, handle.provider.kind);
+      return found;
+    },
+  );
 
   const defaultBranch: PluginChangeRequests["Service"]["defaultBranch"] = Effect.fn(
     "PluginChangeRequests.defaultBranch",
@@ -404,6 +431,7 @@ const make = Effect.gen(function* () {
     hostCreates,
     defaultBranch,
     find,
+    read,
     readsByNumber,
     findByNumber,
     create,

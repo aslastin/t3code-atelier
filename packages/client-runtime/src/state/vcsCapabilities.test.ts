@@ -5,6 +5,7 @@ import {
   limitGitMenuItems,
   limitGitQuickAction,
   vcsAllows,
+  vcsChangeRequestCheckoutModes,
   vcsExpandsDiffContext,
   vcsFetchRefsPrefix,
 } from "./vcsCapabilities.ts";
@@ -57,7 +58,7 @@ describe("vcsCapabilities", () => {
     expect(vcsAllows(plugin({ kind: VcsDriverKind.make("git") }), "featureBranch")).toBe(true);
   });
 
-  it("offers a change request where a host can create one, and a checkout only on Git", () => {
+  it("offers a change request where a host can create one, and a checkout where it reads one", () => {
     const items = [{ id: "commit" as const }, { id: "push" as const }, { id: "pr" as const }];
     // A host plugin serving the plugin's repository adds change requests, with or without push.
     const served = plugin({ supportsChangeRequests: true });
@@ -66,6 +67,17 @@ describe("vcsCapabilities", () => {
     const view = { id: "pr" as const, kind: "open_pr" };
     expect(limitGitMenuItems([view], plugin({ supportsChangeRequests: false }))).toEqual([view]);
     expect(vcsAllows(served, "pullRequestCheckout")).toBe(false);
+    // A host plugin's change request is checked out where the server says it can be.
+    const checkout = plugin({ supportsChangeRequests: true, changeRequestCheckout: ["worktree"] });
+    expect(vcsAllows(checkout, "pullRequestCheckout")).toBe(true);
+    expect(vcsChangeRequestCheckoutModes(checkout)).toEqual(["worktree"]);
+    const unread = plugin({ kind: VcsDriverKind.make("git"), supportsPush: true });
+    expect(
+      vcsAllows(
+        { capabilities: { ...unread.capabilities, changeRequestCheckout: [] } },
+        "pullRequestCheckout",
+      ),
+    ).toBe(false);
     // Committing and opening one in a single action still needs the push in between.
     expect(limitGitQuickAction(run("commit_push_pr"), served, copy).action).toBe("commit");
     expect(

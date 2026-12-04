@@ -6542,6 +6542,161 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       }),
   );
 
+  it.effect("checks a host plugin's pull request out from its branch, here and in a worktree", () =>
+    Effect.gen(function* () {
+      yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          sourceControlDefinitions.setHostPlugins("git-manager-checkout-test", [
+            {
+              id: SourceControlProviderKind.make("perch"),
+              label: "Perch",
+              vcs: ["git"],
+              remoteMatch: "^https://host\\.example/scm/(?<repository>.+?)(?:\\.git)?$",
+              webUrl: "https://host.example",
+              changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+              iconSvg: null,
+              changeRequestIconSvg: null,
+            },
+          ]),
+        ),
+        () =>
+          Effect.sync(() =>
+            sourceControlDefinitions.setHostPlugins("git-manager-checkout-test", []),
+          ),
+      );
+      const repoDir = yield* makeTempDir("t3code-git-manager-");
+      yield* initRepo(repoDir);
+      const remoteDir = yield* createBareRemote();
+      yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
+      yield* runGit(repoDir, ["push", "-u", "origin", "main"]);
+      const heads: Record<string, string> = {};
+      for (const branch of ["feature/in-worktree", "feature/here"]) {
+        yield* runGit(repoDir, ["checkout", "-b", branch, "main"]);
+        NodeFS.writeFileSync(NodePath.join(repoDir, "head.txt"), `${branch}\n`);
+        yield* runGit(repoDir, ["add", "head.txt"]);
+        yield* runGit(repoDir, ["commit", "-m", `Work on ${branch}`]);
+        yield* runGit(repoDir, ["push", "origin", branch]);
+        heads[branch] = (yield* runGit(repoDir, ["rev-parse", "HEAD"])).stdout.trim();
+        yield* runGit(repoDir, ["checkout", "main"]);
+        yield* runGit(repoDir, ["branch", "-D", branch]);
+      }
+      yield* configureVisibleRemoteUrlWithLocalRewrite(
+        repoDir,
+        "origin",
+        "https://host.example/scm/team/app.git",
+        remoteDir,
+      );
+      // The plugin prints the branch and no repository, and publishes no ref for the head.
+      const pluginManager = (
+        headRefName: string,
+        state: "open" | "merged" = "open",
+        headSha?: string,
+      ) =>
+        makeManager({
+          providerScenario: {
+            kind: "perch",
+            pullRequest: {
+              number: 7,
+              title: "Plugin PR",
+              url: "https://host.example/team/app/review/7",
+              baseRefName: "main",
+              headRefName,
+              state,
+              isCrossRepository: false,
+              ...(headSha === undefined ? {} : { headSha }),
+            },
+          },
+        });
+
+      const inWorktree = yield* pluginManager("feature/in-worktree");
+      const created = yield* preparePullRequestThread(inWorktree.manager, {
+        cwd: repoDir,
+        reference: "7",
+        mode: "worktree",
+      });
+      expect(created).toMatchObject({ branch: "feature/in-worktree", isOnPullRequestHead: true });
+      const worktreeDir = created.worktreePath as string;
+      expect((yield* runGit(worktreeDir, ["rev-parse", "HEAD"])).stdout.trim()).toBe(
+        heads["feature/in-worktree"],
+      );
+      expect(
+        (yield* runGit(worktreeDir, ["rev-parse", "--abbrev-ref", "@{upstream}"])).stdout.trim(),
+      ).toBe("origin/feature/in-worktree");
+      // Again, the branch is fetched: a remote-tracking branch kept from before is not its head.
+      yield* runGit(repoDir, ["push", "origin", "--delete", "feature/in-worktree"]);
+      yield* runGit(repoDir, [
+        "update-ref",
+        "refs/remotes/origin/feature/in-worktree",
+        heads["feature/in-worktree"] as string,
+      ]);
+      const reused = yield* preparePullRequestThread(inWorktree.manager, {
+        cwd: repoDir,
+        reference: "7",
+        mode: "worktree",
+      });
+      expect(reused).toMatchObject({ worktreePath: worktreeDir, isOnPullRequestHead: false });
+      // Nor is it when the host reports another head commit and the branch cannot be fetched.
+      const movedOn = yield* pluginManager("feature/in-worktree", "open", heads["feature/here"]);
+      const behind = yield* preparePullRequestThread(movedOn.manager, {
+        cwd: repoDir,
+        reference: "7",
+        mode: "worktree",
+      });
+      expect(behind).toMatchObject({ worktreePath: worktreeDir, isOnPullRequestHead: false });
+
+      // Here, as `gh pr checkout` does for GitHub: tracked changes refuse it.
+      const here = yield* pluginManager("feature/here");
+      NodeFS.writeFileSync(NodePath.join(repoDir, "README.md"), "edited\n");
+      const refused = yield* preparePullRequestThread(here.manager, {
+        cwd: repoDir,
+        reference: "7",
+        mode: "local",
+      }).pipe(Effect.flip);
+      expect(refused.message).toContain("uncommitted changes");
+      yield* runGit(repoDir, ["checkout", "--", "README.md"]);
+      const local = yield* preparePullRequestThread(here.manager, {
+        cwd: repoDir,
+        reference: "7",
+        mode: "local",
+      });
+      expect(local).toMatchObject({
+        branch: "feature/here",
+        worktreePath: null,
+        isOnPullRequestHead: true,
+      });
+      expect((yield* runGit(repoDir, ["rev-parse", "HEAD"])).stdout.trim()).toBe(
+        heads["feature/here"],
+      );
+      expect(
+        (yield* runGit(repoDir, ["rev-parse", "--abbrev-ref", "@{upstream}"])).stdout.trim(),
+      ).toBe("origin/feature/here");
+      // A host plugin has no checkout of its own: the branch is checked out instead.
+      expect(
+        [...inWorktree.providerCalls, ...here.providerCalls].some(
+          (call) => call.operation === "checkoutChangeRequest",
+        ),
+      ).toBe(false);
+
+      // A kept branch tracking another one is not taken for the head when its own is not fetched.
+      yield* runGit(repoDir, ["branch", "--track", "feature/gone", "origin/main"]);
+      const gone = yield* preparePullRequestThread((yield* pluginManager("feature/gone")).manager, {
+        cwd: repoDir,
+        reference: "7",
+        mode: "worktree",
+      });
+      expect(gone).toMatchObject({ branch: "feature/gone", isOnPullRequestHead: false });
+
+      // A merged one's branch may be gone or moved on.
+      const merged = yield* pluginManager("feature/here", "merged");
+      const closed = yield* preparePullRequestThread(merged.manager, {
+        cwd: repoDir,
+        reference: "7",
+        mode: "worktree",
+      }).pipe(Effect.flip);
+      expect(closed.message).toContain("only an open one");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("prepares a worktree from the head branch when the host has no pull ref", () =>
     Effect.gen(function* () {
       const repoDir = yield* makeTempDir("t3code-git-manager-");

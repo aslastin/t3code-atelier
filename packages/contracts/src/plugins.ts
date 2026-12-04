@@ -45,6 +45,11 @@ export const VcsPluginCommands = Schema.Struct({
   log: Schema.optionalKey(PluginArgv),
   /** Starts a branch from the checkout and switches to it, keeping uncommitted changes. */
   createBranch: Schema.optionalKey(PluginArgv),
+  /**
+   * Switches the checkout to branch `{newRef}`, starting it from `{baseRef}` first when there is
+   * none, for checking a change request out in the project folder.
+   */
+  checkoutBranch: Schema.optionalKey(PluginArgv),
   /** Renames a branch, such as a new worktree's temporary one once its thread has a name. */
   renameBranch: Schema.optionalKey(PluginArgv),
   /** Fetches a branch from the remote without touching the checkout, for "Start from remote". */
@@ -245,6 +250,8 @@ export const HostPluginDefinitionData = Schema.Struct({
   search: Schema.optionalKey(Schema.Array(HostPluginSearchTarget)),
   /** What its commands let a client offer on a change request. */
   actions: Schema.optionalKey(Schema.Array(HostPluginAction)),
+  /** Whether it reads a change request by number, which checking one out needs. */
+  readsByNumber: Schema.optionalKey(Schema.Boolean),
   merge: Schema.optionalKey(
     Schema.Struct({
       methods: Schema.Array(PullRequestMergeMethod),
@@ -443,6 +450,11 @@ export const HostPluginFindByBranchOutput = Schema.NullOr(
     mergeBlockedReason: NullAsAbsent(PluginReason),
     /** The commit at the head of the change request, which an agent's merge is checked against. */
     headSha: NullAsAbsent(TrimmedNonEmptyString),
+    /**
+     * The branch it is from, as `listChangeRequests` rows name it: checking it out fetches it.
+     * Absent for one from another repository, whose branch this repository does not hold.
+     */
+    head: NullAsAbsent(TrimmedNonEmptyString),
     /** Open and conflicting with its base. Declare `lookup.conflicting` when printed. */
     conflicting: Schema.optionalKey(Schema.Boolean),
   }),

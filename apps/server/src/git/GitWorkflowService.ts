@@ -54,11 +54,13 @@ import {
 import type { RemoveWorktreeRequest, VcsWorkflowOps } from "../vcs/VcsDriver.ts";
 import { VcsAutomaticFetchInterval } from "../vcs/VcsAutomaticFetchInterval.ts";
 import * as GitManager from "./GitManager.ts";
+import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import { PluginChangeRequests } from "../plugins/PluginChangeRequests.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import { withWorkspaceLease } from "../workspace/workspaceLease.ts";
+import { relativeProjectFolder, worktreeProjectFolder } from "../workspace/worktreeProjectPath.ts";
 
 export class GitWorkflowService extends Context.Service<
   GitWorkflowService,
@@ -256,6 +258,9 @@ function nonRepositoryListRefs(): VcsListRefsResult {
 }
 
 type DriverHandle = VcsDriverRegistry.VcsDriverHandle;
+type VcsCheckoutMode = NonNullable<
+  NonNullable<VcsStatusLocalResult["capabilities"]>["changeRequestCheckout"]
+>[number];
 
 function unsupported(handle: DriverHandle, operation: string) {
   return new VcsUnsupportedOperationError({
@@ -689,15 +694,33 @@ export const make = Effect.gen(function* () {
     cwd: string,
     status: A,
   ) {
-    const local = withCapabilities(handle, status);
-    if (changeRequests === undefined) return local;
+    const withoutHost = withCapabilities(handle, status);
+    if (changeRequests === undefined) return withoutHost;
+    // A host plugin's change request is checked out from its branch: read by number, then
+    // fetched and checked out by the repository's VCS.
+    const checkoutModes = (kind: string): VcsCheckoutMode[] => {
+      if (!changeRequests.readsByNumber(kind)) return [];
+      if (handle.kind === GIT_VCS_KIND) return ["local", "worktree"];
+      const ops = handle.driver.workflow;
+      if (ops?.fetchWorktreeBase === undefined) return [];
+      return [
+        ...(ops.checkoutBranch === undefined ? [] : (["local"] as const)),
+        ...(ops.createWorktree === undefined ? [] : (["worktree"] as const)),
+      ];
+    };
+    const withCheckout = <S extends VcsStatusLocalResult>(result: S, kind: string): S =>
+      result.capabilities === undefined || changeRequests.hostCreates(kind) === undefined
+        ? result
+        : {
+            ...result,
+            capabilities: { ...result.capabilities, changeRequestCheckout: checkoutModes(kind) },
+          };
     if (handle.kind === GIT_VCS_KIND) {
+      const kind = withoutHost.sourceControlProvider?.kind;
+      const local = kind === undefined ? withoutHost : withCheckout(withoutHost, kind);
       // Git's own status names its host; a host plugin without `createChangeRequest` cannot
       // open a change request, which the client learns here.
-      const creates =
-        local.sourceControlProvider === undefined
-          ? undefined
-          : changeRequests.hostCreates(local.sourceControlProvider.kind);
+      const creates = kind === undefined ? undefined : changeRequests.hostCreates(kind);
       if (creates !== false || local.capabilities === undefined) return local;
       // Status names the host of the branch's remote; a create goes to the one `origin` names,
       // which may be a host that can open one.
@@ -706,18 +729,23 @@ export const make = Effect.gen(function* () {
         ? local
         : { ...local, capabilities: { ...local.capabilities, supportsChangeRequests: false } };
     }
-    if (!(yield* changeRequests.handles(cwd))) return local;
+    if (!(yield* changeRequests.handles(cwd))) return withoutHost;
     const host = yield* changeRequests.host(cwd);
-    if (host === null) return local;
-    return {
-      ...local,
-      // A host was found through one of the repository's remotes, whatever its status left out.
-      hasPrimaryRemote: true,
-      sourceControlProvider: host.provider,
-      ...(local.capabilities === undefined
-        ? {}
-        : { capabilities: { ...local.capabilities, supportsChangeRequests: host.creates } }),
-    };
+    if (host === null) return withoutHost;
+    return withCheckout(
+      {
+        ...withoutHost,
+        // A host was found through one of the repository's remotes, whatever its status left out.
+        hasPrimaryRemote: true,
+        sourceControlProvider: host.provider,
+        ...(withoutHost.capabilities === undefined
+          ? {}
+          : {
+              capabilities: { ...withoutHost.capabilities, supportsChangeRequests: host.creates },
+            }),
+      },
+      host.provider.kind,
+    );
   });
 
   /** The remote part of a plugin's status, with the branch's change request from its host. */
@@ -997,6 +1025,146 @@ export const make = Effect.gen(function* () {
 
   const listWorktrees = makeListWorktrees(registry, git);
 
+  const setupScripts = Option.getOrUndefined(
+    yield* Effect.serviceOption(ProjectSetupScriptRunner.ProjectSetupScriptRunner),
+  );
+  /**
+   * Atelier fork: a host plugin's change request in a VCS plugin's repository, checked out from
+   * its branch: fetched with `fetchBase`, then a worktree on it or `checkoutBranch` in the folder.
+   */
+  const preparePluginPullRequestThread = Effect.fn(
+    "GitWorkflowService.preparePluginPullRequestThread",
+  )(function* (handle: DriverHandle, input: GitPreparePullRequestThreadInput) {
+    const operation = "GitWorkflowService.preparePullRequestThread";
+    const ops = handle.driver.workflow ?? {};
+    const label = plugins?.describe(handle.kind)?.label ?? handle.kind;
+    const refuse = (detail: string) => new GitManagerError({ operation, cwd: input.cwd, detail });
+    if (changeRequests === undefined) return yield* unsupported(handle, operation);
+    const found = yield* changeRequests.read(input);
+    const pullRequest = GitManager.toResolvedPullRequest(found);
+    const head = pullRequest.headBranch;
+    if (pullRequest.state !== "open")
+      return yield* refuse(
+        `Pull request #${pullRequest.number} is ${pullRequest.state}: its branch may be gone or moved on, so only an open one is checked out.`,
+      );
+    const { fetchWorktreeBase, status, listRefs } = ops;
+    if (fetchWorktreeBase === undefined || status === undefined)
+      return yield* refuse(`The ${label} plugin has no fetchBase command to fetch ${head} with.`);
+    // A branch fetched just now is the pull request's head. One the checkout already had is
+    // brought up to it with `pull`, and is on it once it is level with its server branch: local
+    // commits, or a pull from another branch, keep it off. Without `pull`, or when it fails, the
+    // head is not confirmed.
+    const catchUp = (cwd: string, baseRef: string) =>
+      ops.pull === undefined
+        ? Effect.succeed(false)
+        : ops.pull({ cwd }).pipe(
+            Effect.filterOrFail(
+              (pulled) => pulled.upstreamRef === null || pulled.upstreamRef === baseRef,
+              (pulled) => `pulled ${pulled.upstreamRef}, not ${baseRef}`,
+            ),
+            Effect.andThen(() => status({ cwd })),
+            Effect.map((after) => after.aheadCount === 0 && after.behindCount === 0),
+            Effect.catch((cause) =>
+              Effect.logWarning("GitWorkflowService.preparePullRequestThread pull failed", {
+                cwd,
+                cause,
+              }).pipe(Effect.as(false)),
+            ),
+          );
+    const localBranch = (yield* (
+      listRefs?.({ cwd: input.cwd, refKind: "local" }) ?? Effect.succeed({ refs: [] })
+    )).refs.find((ref) => ref.name === head);
+
+    if (input.mode === "local") {
+      const checkoutBranch = ops.checkoutBranch;
+      if (checkoutBranch === undefined)
+        return yield* refuse(
+          `The ${label} plugin has no checkoutBranch command, so pull request #${pullRequest.number} can only be checked out in its own worktree.`,
+        );
+      return yield* withCheckoutLease(
+        handle.repository.rootPath,
+        Effect.gen(function* () {
+          const before = yield* status({ cwd: input.cwd });
+          if (before.workingTree.files.some((file) => file.untracked !== true))
+            return yield* refuse(
+              `This repository has uncommitted changes. Commit or stash them before checking out pull request #${pullRequest.number} here, or check it out in its own folder.`,
+            );
+          const { baseRef } = yield* fetchWorktreeBase({ cwd: input.cwd, refName: head });
+          yield* notePickInBackground(handle, baseRef);
+          yield* checkoutBranch({ cwd: input.cwd, refName: head, baseRef });
+          return {
+            pullRequest,
+            branch: head,
+            worktreePath: null,
+            isOnPullRequestHead: localBranch === undefined || (yield* catchUp(input.cwd, baseRef)),
+          };
+        }),
+      );
+    }
+
+    const createWorktree = ops.createWorktree;
+    if (createWorktree === undefined) return yield* unsupported(handle, operation);
+    const root = yield* fileSystem
+      .realPath(handle.repository.rootPath)
+      .pipe(Effect.orElseSucceed(() => handle.repository.rootPath));
+    const checkedOutAt =
+      localBranch?.worktreePath == null
+        ? null
+        : yield* fileSystem
+            .realPath(localBranch.worktreePath)
+            .pipe(Effect.orElseSucceed(() => localBranch.worktreePath ?? ""));
+    // A plugin may mark the folder's branch `current` and leave the folder out of its worktrees.
+    if (localBranch?.current === true || checkedOutAt === root)
+      return yield* refuse(
+        "This PR branch is already checked out in the main repo. Use Local, or switch the main repo off that branch before creating a worktree thread.",
+      );
+    const { baseRef } = yield* fetchWorktreeBase({ cwd: input.cwd, refName: head });
+    yield* notePickInBackground(handle, baseRef);
+    const relative = yield* relativeProjectFolder(fileSystem, path, root, input.cwd).pipe(
+      Effect.orElseSucceed(() => ""),
+    );
+    if (checkedOutAt !== null) {
+      // As for Git: the branch's worktree is the pull request's, brought up to its head.
+      const isOnPullRequestHead = yield* catchUp(checkedOutAt, baseRef);
+      const projectFolder = yield* worktreeProjectFolder(fileSystem, path, relative, checkedOutAt);
+      return {
+        pullRequest,
+        branch: head,
+        worktreePath: projectFolder ?? checkedOutAt,
+        ...(projectFolder === null ? { projectFolderMissing: true } : {}),
+        isOnPullRequestHead,
+      };
+    }
+    // A branch kept from an earlier checkout comes back as it is, then catches up.
+    const created = yield* createWorktree(
+      localBranch === undefined
+        ? { cwd: input.cwd, refName: baseRef, newRefName: head, baseRefName: baseRef, path: null }
+        : { cwd: input.cwd, refName: head, path: null },
+    );
+    const isOnPullRequestHead =
+      localBranch === undefined || (yield* catchUp(created.worktree.path, baseRef));
+    const worktreePath = created.worktree.projectPath ?? created.worktree.path;
+    if (input.threadId !== undefined && setupScripts !== undefined)
+      yield* setupScripts
+        .runForThread({ threadId: input.threadId, projectCwd: input.cwd, worktreePath })
+        .pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("GitWorkflowService.preparePullRequestThread setup script failed", {
+              threadId: input.threadId,
+              worktreePath,
+              cause,
+            }),
+          ),
+        );
+    return {
+      pullRequest,
+      branch: created.worktree.refName,
+      worktreePath,
+      ...(created.worktree.projectPath === null ? { projectFolderMissing: true } : {}),
+      isOnPullRequestHead,
+    };
+  });
+
   const isGitCheckout = (cwd: string) =>
     registry.detect({ cwd }).pipe(
       Effect.map((handle) => handle?.kind === GIT_VCS_KIND),
@@ -1204,15 +1372,19 @@ export const make = Effect.gen(function* () {
     }),
     resolvePullRequest: Effect.fn("GitWorkflowService.resolvePullRequest")(function* (input) {
       const operation = "GitWorkflowService.resolvePullRequest";
-      return yield* route(yield* resolveWorkflow(operation, input.cwd), operation, () =>
-        gitManager.resolvePullRequest(input),
-      );
+      const handle = yield* resolveWorkflow(operation, input.cwd);
+      if (handle.kind === GIT_VCS_KIND) return yield* gitManager.resolvePullRequest(input);
+      // Atelier fork: a VCS plugin's repository reads it from its host plugin.
+      if (changeRequests === undefined) return yield* unsupported(handle, operation);
+      const found = yield* changeRequests.read(input);
+      return { pullRequest: GitManager.toResolvedPullRequest(found) };
     }),
     preparePullRequestThread: Effect.fn("GitWorkflowService.preparePullRequestThread")(
       function* (input) {
         const operation = "GitWorkflowService.preparePullRequestThread";
         const handle = yield* resolveWorkflow(operation, input.cwd);
-        if (handle.kind !== GIT_VCS_KIND) return yield* unsupported(handle, operation);
+        if (handle.kind !== GIT_VCS_KIND)
+          return yield* preparePluginPullRequestThread(handle, input);
         const prepare = gitManager.preparePullRequestThread(input);
         return yield* input.mode === "local"
           ? withCheckoutLease(handle.repository.rootPath, prepare)

@@ -10,12 +10,18 @@ import {
 } from "./PullRequestSpeedActions";
 import { memo, type RefCallback } from "react";
 
+import { AuthSourceControlWriteScope } from "@t3tools/contracts";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { listedChangeRequestChecksOut } from "@t3tools/client-runtime/change-request-links";
 import { cn } from "~/lib/utils";
+import { useProject } from "~/state/entities";
+import { useEnvironmentScope } from "~/state/session";
 import { getSourceControlPresentationForKind } from "~/sourceControlPresentation";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { PullRequestChecksPopover } from "./PullRequestChecksPopover";
 import { pullRequestPanelReference } from "./usePullRequestDetail";
+import { usePullRequestHandoffs } from "./usePullRequestActions";
 import type { EnvironmentPullRequestEntry } from "./pullRequestList.logic";
 import { openOnHostLabel, showPullRequestLinkContextMenu } from "./pullRequestLinkContextMenu";
 import {
@@ -87,6 +93,7 @@ function PullRequestRowImpl({
   closing = false,
   sweeping = false,
   onCloseSweepStart,
+  onCheckout,
 }: {
   entry: EnvironmentPullRequestEntry;
   selected: boolean;
@@ -105,10 +112,25 @@ function PullRequestRowImpl({
   closing?: boolean;
   sweeping?: boolean;
   onCloseSweepStart?: (entry: EnvironmentPullRequestEntry, event: PointerEvent) => void;
+  /** Atelier fork: a host plugin's row, which has no panel, starts a thread on it instead. */
+  onCheckout?: ((mode: "worktree" | "local") => void) | undefined;
 }) {
   const { Icon, providerName, terminology } = getSourceControlPresentationForKind(entry.provider);
   return (
     <div
+      onContextMenu={
+        onCheckout === undefined
+          ? undefined
+          : (event) => {
+              event.preventDefault();
+              void showPullRequestLinkContextMenu({
+                url: entry.url,
+                openLabel: openOnHostLabel(sourceControlClients.get(entry.provider)),
+                position: { x: event.clientX, y: event.clientY },
+                onCheckout,
+              });
+            }
+      }
       ref={statsRef}
       data-pull-request-stats-key={statsKey}
       data-pull-request-key={statsKey}
@@ -153,6 +175,7 @@ function PullRequestRowImpl({
                   url: entry.url,
                   openLabel: openOnHostLabel(sourceControlClients.get(entry.provider)),
                   position: { x: event.clientX, y: event.clientY },
+                  onCheckout,
                 });
               }}
             >
@@ -270,3 +293,30 @@ function PullRequestRowImpl({
 }
 
 export const PullRequestRow = memo(PullRequestRowImpl);
+
+/**
+ * Atelier fork: a host plugin's row opens in the browser, so its context menu checks the pull
+ * request out into a thread, as a built-in host's panel does.
+ */
+function PluginPullRequestRowImpl(props: Parameters<typeof PullRequestRowImpl>[0]) {
+  const { entry } = props;
+  const project = useProject(scopeProjectRef(entry.environmentId, entry.projectId));
+  const canCheckout = useEnvironmentScope(entry.environmentId, AuthSourceControlWriteScope);
+  const { startHandoff } = usePullRequestHandoffs({
+    environmentId: entry.environmentId,
+    detail:
+      project === null
+        ? null
+        : { projectId: entry.projectId, workspaceRoot: project.workspaceRoot, url: entry.url },
+  });
+  return (
+    <PullRequestRowImpl
+      {...props}
+      {...(canCheckout && project !== null && listedChangeRequestChecksOut(entry)
+        ? { onCheckout: (mode) => void startHandoff(`checkout:${mode}`, null, mode) }
+        : {})}
+    />
+  );
+}
+
+export const PluginPullRequestRow = memo(PluginPullRequestRowImpl);
