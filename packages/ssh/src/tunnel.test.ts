@@ -99,6 +99,7 @@ function commandArgs(command: ChildProcess.Command): ReadonlyArray<string> {
 }
 
 const ARCHIVE = { archiveVersion: "1.2.3-preview.20260911.4" } as const;
+const ATELIER_ARCHIVE = { archiveVersion: "0.1.11+atelier.9" } as const;
 
 // Emulates `t3 serve`: it takes the home owner lock at startup, then binds
 // once a second server has tried the same home (or after 2s), so a concurrent
@@ -228,7 +229,12 @@ describe("ssh tunnel scripts", () => {
       const fs = yield* FileSystem.FileSystem;
       const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-ssh-launch-log-" });
       const target = { alias: "devbox", hostname: "devbox", username: null, port: null };
-      const stateDir = NodePath.join(home, ".t3", "ssh-launch", yield* remoteStateKey(target));
+      const stateDir = NodePath.join(
+        home,
+        ".t3-atelier",
+        "ssh-launch",
+        yield* remoteStateKey(target),
+      );
       const bin = NodePath.join(home, "bin");
       yield* fs.makeDirectory(stateDir, { recursive: true });
       yield* fs.makeDirectory(bin);
@@ -285,6 +291,8 @@ describe("ssh tunnel scripts", () => {
       "1.2.3-preview.1 x",
       "1.2.3-preview.1\nrm -rf /",
       "v1.2.3",
+      "1.2.3+build.1",
+      "1.2.3+atelier.7/evil",
     ]) {
       assert.throws(
         () => SshTunnel.buildRemoteT3RunnerScript({ archiveVersion }),
@@ -296,6 +304,10 @@ describe("ssh tunnel scripts", () => {
     assert.include(
       SshTunnel.buildRemoteT3RunnerScript(ARCHIVE),
       "T3_ARCHIVE_VERSION='1.2.3-preview.20260911.4'",
+    );
+    assert.include(
+      SshTunnel.buildRemoteT3RunnerScript({ archiveVersion: "0.1.11+atelier.7" }),
+      "T3_ARCHIVE_VERSION='0.1.11+atelier.7'",
     );
   });
 
@@ -331,7 +343,10 @@ describe("ssh tunnel scripts", () => {
           assert.include(result.stderr, "download attempt");
           // A bare curl error does not tell the user that t3 itself could not be downloaded.
           assert.include(result.stderr, ARCHIVE.archiveVersion);
-          assert.include(result.stderr, "https://github.com/pingdotgg/t3code/releases/download");
+          assert.include(
+            result.stderr,
+            "https://github.com/aslastin/t3code-atelier/releases/download",
+          );
         } else {
           assert.notInclude(result.stderr, "download attempt");
           assert.include(result.stderr, "has no t3 release archive.");
@@ -343,12 +358,24 @@ describe("ssh tunnel scripts", () => {
   );
 
   it.each([
-    { installed: ARCHIVE.archiveVersion, status: 0, reuses: true },
-    { installed: ARCHIVE.archiveVersion, status: 1, reuses: false },
-    { installed: "9.9.9", status: 0, reuses: false },
+    {
+      requested: ARCHIVE.archiveVersion,
+      installed: ARCHIVE.archiveVersion,
+      status: 0,
+      reuses: true,
+    },
+    {
+      requested: ARCHIVE.archiveVersion,
+      installed: ARCHIVE.archiveVersion,
+      status: 1,
+      reuses: false,
+    },
+    { requested: ARCHIVE.archiveVersion, installed: "9.9.9", status: 0, reuses: false },
+    // A host's t3 is the official one, so an Atelier version never runs or probes it.
+    { requested: "0.1.11+atelier.7", installed: "0.1.11+atelier.7", status: 0, reuses: false },
   ])(
-    "reuses a host t3 only at exactly the requested version: installed $installed, status $status",
-    ({ installed, status, reuses }) => {
+    "reuses a host t3 only at exactly the requested version: requested $requested, installed $installed, status $status",
+    ({ requested, installed, status, reuses }) => {
       const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
       try {
         const bin = NodePath.join(root, "bin");
@@ -362,15 +389,22 @@ describe("ssh tunnel scripts", () => {
         );
         NodeFS.writeFileSync(
           NodePath.join(bin, "t3"),
-          `#!/bin/sh\ncase "$1" in --version) echo "t3 v${installed}"; exit ${status} ;; *) echo "host t3 $*" ;; esac\n`,
+          `#!/bin/sh\ncase "$1" in --version) : >"$HOME/probed"; echo "t3 v${installed}"; exit ${status} ;; *) echo "host t3 $*" ;; esac\n`,
           { mode: 0o755 },
         );
         const runner = NodePath.join(root, "run-t3.sh");
-        NodeFS.writeFileSync(runner, SshTunnel.buildRemoteT3RunnerScript(ARCHIVE));
+        NodeFS.writeFileSync(
+          runner,
+          SshTunnel.buildRemoteT3RunnerScript({ archiveVersion: requested }),
+        );
         const result = NodeChildProcess.spawnSync("sh", [runner, "serve"], {
           encoding: "utf8",
           env: { HOME: NodePath.join(root, "home"), PATH: `${bin}:${process.env.PATH ?? ""}` },
         });
+        assert.equal(
+          NodeFS.existsSync(NodePath.join(root, "home", "probed")),
+          !requested.includes("+atelier."),
+        );
         if (reuses) {
           assert.equal(result.status, 0);
           assert.equal(result.stdout, "host t3 serve\n");
@@ -840,7 +874,10 @@ describe("ssh tunnel scripts", () => {
     { condition: "server stalls for 20 seconds", reconnectResponseMs: 20_000 },
     // ssh closes the forwarded connection when nothing listens on the remote port.
     { condition: "server is gone", reconnectResponseMs: 0, serverGone: true },
-  ])("connects and reuses a tunnel whose $condition", ({ reconnectResponseMs, serverGone }) =>
+    // Atelier: the fork's server exited and the official one took its remote port.
+    { condition: "port now serves the official server", reconnectResponseMs: 0, official: true },
+    { condition: "port now serves another web app", reconnectResponseMs: 0, html: true },
+  ])("connects and reuses a tunnel whose $condition", ({ reconnectResponseMs, ...row }) =>
     Effect.gen(function* () {
       const RESPONSE_MS = 2_500;
       const tunnelSpawned = yield* Deferred.make<void>();
@@ -862,7 +899,7 @@ describe("ssh tunnel scripts", () => {
         Effect.gen(function* () {
           if (connected) yield* Deferred.succeed(reconnectProbed, undefined);
           yield* Effect.sleep(Duration.millis(connected ? reconnectResponseMs : RESPONSE_MS));
-          if (connected && serverGone) {
+          if (connected && row.serverGone) {
             return yield* new HttpClientError.HttpClientError({
               reason: new HttpClientError.TransportError({
                 request,
@@ -870,7 +907,11 @@ describe("ssh tunnel scripts", () => {
               }),
             });
           }
-          return HttpClientResponse.fromWeb(request, new Response("", { status: 200 }));
+          const serverVersion =
+            connected && row.official ? "0.1.11" : ATELIER_ARCHIVE.archiveVersion;
+          const body =
+            connected && row.html ? "<!doctype html>" : JSON.stringify({ serverVersion });
+          return HttpClientResponse.fromWeb(request, new Response(body, { status: 200 }));
         }),
       );
       const layer = Layer.mergeAll(
@@ -880,7 +921,9 @@ describe("ssh tunnel scripts", () => {
         Layer.succeed(HttpClient.HttpClient, httpClient),
         Layer.succeed(NetService.NetService, testNetService),
         SshAuth.SshPasswordPrompt.disabledLayer,
-        SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE) }),
+        SshTunnel.SshEnvironmentManager.layer({
+          resolveCliRunner: Effect.succeed(ATELIER_ARCHIVE),
+        }),
       );
       yield* Effect.gen(function* () {
         const manager = yield* SshTunnel.SshEnvironmentManager;
@@ -911,7 +954,8 @@ describe("ssh tunnel scripts", () => {
           Fiber.join(reconnect).pipe(Effect.map((environment) => environment.httpBaseUrl)),
           Deferred.await(forwardReplaced).pipe(Effect.as("replaced the forward")),
         );
-        assert.equal(outcome, serverGone ? "replaced the forward" : result.success.httpBaseUrl);
+        const replaced = row.serverGone || row.official || row.html;
+        assert.equal(outcome, replaced ? "replaced the forward" : result.success.httpBaseUrl);
       }).pipe(Effect.provide(layer), Effect.scoped);
     }),
   );
@@ -1309,7 +1353,7 @@ describe("ssh tunnel scripts", () => {
 child.on("exit", (code) => process.exit(code ?? 1));`,
         );
         // A launch that died holding the lock must not block or double-admit later ones.
-        const launchLock = path.join(home, ".t3", "ssh-launch", ".launch.lock");
+        const launchLock = path.join(home, ".t3-atelier", "ssh-launch", ".launch.lock");
         yield* fs.makeDirectory(path.dirname(launchLock), { recursive: true });
         yield* fs.writeFileString(launchLock, "999999999\n");
         const targets = [
@@ -1327,7 +1371,7 @@ child.on("exit", (code) => process.exit(code ?? 1));`,
         ).pipe(Effect.provide(localRemoteShellLayer(home)));
 
         const ownerPid = Number(
-          yield* fs.readFileString(path.join(home, ".t3", "userdata", "server.lock")),
+          yield* fs.readFileString(path.join(home, ".t3-atelier", "userdata", "server.lock")),
         );
         assert.sameMembers(
           launches.map((launch) => launch.remoteServerKind),
@@ -1341,7 +1385,7 @@ child.on("exit", (code) => process.exit(code ?? 1));`,
           if (launch.remoteServerKind !== "managed") continue;
           const stateKey = yield* remoteStateKey(targets[index]!);
           const recordedPid = yield* fs.readFileString(
-            path.join(home, ".t3", "ssh-launch", stateKey, "pid"),
+            path.join(home, ".t3-atelier", "ssh-launch", stateKey, "pid"),
           );
           assert.equal(
             Number(recordedPid.trim()),
@@ -1444,7 +1488,7 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
         holderPort,
         sshAsLocalShell,
         staleId: staleId === "an unrelated process" ? holder.pid : tid,
-        stateDir: `${home}/.t3/ssh-launch/${yield* remoteStateKey(target)}`,
+        stateDir: `${home}/.t3-atelier/ssh-launch/${yield* remoteStateKey(target)}`,
       };
     });
 
@@ -1478,7 +1522,7 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
       // Reboot: our server is gone and its recorded PID now names something that
       // answers on the recorded port.
       process.kill(firstPid, "SIGKILL");
-      yield* fs.remove(`${home}/.t3/userdata/server-runtime.json`);
+      yield* fs.remove(`${home}/.t3-atelier/userdata/server-runtime.json`);
       yield* fs.writeFileString(`${stateDir}/pid`, `${staleId}\n`);
       yield* fs.writeFileString(`${stateDir}/port`, `${holderPort}\n`);
 
@@ -1543,7 +1587,7 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
           launcherId,
         ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, sshAsLocalShell));
       const runtimePid = fs
-        .readFileString(`${home}/.t3/userdata/server-runtime.json`)
+        .readFileString(`${home}/.t3-atelier/userdata/server-runtime.json`)
         .pipe(Effect.map((runtime) => Number(JSON.parse(runtime).pid)));
       const launchedPids: Array<number> = [];
       yield* Effect.addFinalizer(() =>
@@ -1751,13 +1795,13 @@ const canBind = (port) =>
       const fs = yield* FileSystem.FileSystem;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-archive-launch-" });
       const home = `${root}/home`;
-      const stateDir = `${home}/.t3/ssh-launch/test-state`;
+      const stateDir = `${home}/.t3-atelier/ssh-launch/test-state`;
       const fakeT3 = `${root}/fake-t3.cjs`;
       yield* fs.makeDirectory(stateDir, { recursive: true });
       yield* fs.writeFileString(`${stateDir}/port`, `${yield* freeLoopbackPort}\n`);
       yield* fs.writeFileString(fakeT3, FAKE_T3);
       for (const version of versions) {
-        const runtimeDir = `${home}/.t3/runtime/versions/${version}`;
+        const runtimeDir = `${home}/.t3-atelier/runtime/versions/${version}`;
         yield* fs.makeDirectory(runtimeDir, { recursive: true });
         yield* fs.writeFileString(
           `${runtimeDir}/t3`,
@@ -1770,7 +1814,7 @@ const canBind = (port) =>
         .readFileString(`${stateDir}/pid`)
         .pipe(Effect.map((pid) => Number(pid.trim())));
       const readServerVersion = fs
-        .readFileString(`${home}/.t3/userdata/server-runtime.json`)
+        .readFileString(`${home}/.t3-atelier/userdata/server-runtime.json`)
         .pipe(Effect.map((raw) => (JSON.parse(raw) as { serverVersion: string }).serverVersion));
       // Launched servers outlive the script, so stop each PID it recorded.
       const launchedPids = new Set<number>();
@@ -1816,15 +1860,15 @@ const canBind = (port) =>
       }).pipe(Effect.provide(NodeServices.layer)),
   );
 
-  // An NFS home can carry a ~/.t3 symlink whose target exists only on another host.
-  it.live.skipIf(windowsHost)("launches through a ~/.t3 symlink whose target is missing", () =>
+  // An NFS home can carry a ~/.t3-atelier symlink whose target exists only on another host.
+  it.live.skipIf(windowsHost)("launches through a dangling ~/.t3-atelier symlink", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-dangling-home-" });
       const home = `${root}/home`;
       const target = `${root}/shared/t3`;
       yield* fs.makeDirectory(home, { recursive: true });
-      yield* fs.symlink(target, `${home}/.t3`);
+      yield* fs.symlink(target, `${home}/.t3-atelier`);
       const launch = `${root}/launch.sh`;
       yield* fs.writeFileString(
         launch,
@@ -1880,6 +1924,17 @@ describe("SSH launch during desktop update", () => {
         assert.isFalse(result.events.some((event) => event.startsWith("kill ")));
         assert.isFalse(result.events.some((event) => event.startsWith("start ")));
       }),
+  );
+
+  it.effect("does not stop or reuse a recorded PID that now serves the official home", () =>
+    Effect.gen(function* () {
+      const result = runLauncher(yield* captureLauncher, {
+        recordedKind: "managed",
+        recordedHome: ".t3",
+      });
+      assert.isFalse(result.events.some((event) => event.startsWith("kill ")));
+      assert.isTrue(result.events.some((event) => event.startsWith("start ")));
+    }),
   );
 
   it.effect.each([

@@ -5,7 +5,8 @@
 </p>
 
 > **T3 Code Atelier** is an unofficial personal fork of [T3 Code](https://github.com/pingdotgg/t3code),
-> not affiliated with or endorsed by T3 Tools Inc. No prebuilt binaries are provided.
+> not affiliated with or endorsed by T3 Tools Inc. No prebuilt app builds are provided: releases
+> carry only the `t3` CLI archives that SSH environments download.
 > See [ATELIER.md](./ATELIER.md) for what differs and how to build it.
 
 <h1 align="center">T3 Code</h1>

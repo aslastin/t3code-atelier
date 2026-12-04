@@ -1,0 +1,317 @@
+# Publishes the fork's `t3` CLI archives as a GitHub release, which SSH environments of an
+# installed Atelier app download. See "Publish CLI archives" in ATELIER.md.
+# Run it from main to publish. Runs on other branches, and on pull requests that change this
+# file, only build and smoke-test the archives.
+name: Atelier release
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit the installed app was built from. Publishing requires it to be the tip of main."
+        required: false
+        type: string
+  pull_request:
+    paths:
+      - .github/workflows/atelier-release.yml
+      - scripts/atelier-build-number.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atelier-release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    name: Resolve version
+    if: github.repository == 'aslastin/t3code-atelier'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          # The build number counts commits, so it needs the whole history, though no old files.
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            apps/desktop/package.json
+            scripts/atelier-build-number.sh
+          sparse-checkout-cone-mode: false
+
+      - id: version
+        name: Resolve version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          # The script scripts/atelier-dmg.ts runs, so both name the same version for a commit.
+          build_number="$(sh scripts/atelier-build-number.sh)"
+          if [[ ! "$build_number" =~ ^[1-9][0-9]*$ ]]; then
+            echo "scripts/atelier-build-number.sh printed '$build_number', not a build number." >&2
+            exit 1
+          fi
+          upstream="$(jq -r .version apps/desktop/package.json)"
+          version="$upstream+atelier.$build_number"
+          publish=false
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$GITHUB_REF" == "refs/heads/main" ]]; then
+            publish=true
+            if [[ "$EXPECTED_SHA" != "$GITHUB_SHA" ]]; then
+              echo "main is at $GITHUB_SHA, not the app's commit '${EXPECTED_SHA}'. Pass -f sha=<the commit you built the app from>, and rebuild the app if main moved." >&2
+              exit 1
+            fi
+            if gh release view "v$version" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "Release v$version already exists: nothing the app or its server ships changed since, so builds of this commit already use it." >&2
+              exit 1
+            fi
+            # A sync rebases main, so in theory it can drop more fork commits than it brings.
+            latest="$(gh release list -R "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq '.[].tagName' \
+              | sed -n "s/^v${upstream//./\\.}+atelier\.\([0-9]*\)$/\1/p" | sort -n | tail -n 1)"
+            if [[ -n "$latest" && "$build_number" -le "$latest" ]]; then
+              echo "Build number $build_number is not above v$upstream+atelier.$latest's, so hosts would keep that server. Land another change to the app or its server first." >&2
+              exit 1
+            fi
+          fi
+          echo "Building t3 $version (publish: $publish)."
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
+  bundle:
+    name: Build JS bundle
+    needs: [version]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=t3... --filter=@t3tools/web... --filter=@t3tools/scripts...
+
+      - name: Align package versions to release version
+        run: node scripts/update-release-package-versions.ts "${{ needs.version.outputs.version }}"
+
+      # t3#build builds the web client first, so apps/server/dist holds both.
+      - name: Build server bundle
+        run: vp run --filter t3 build
+
+      # Same branding as the Atelier DMG (resolveDesktopWebAssetBrand).
+      - name: Apply web client branding
+        run: node scripts/apply-web-brand-assets.ts production apps/server/dist/client
+
+      - name: Upload JS bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-dist
+          path: apps/server/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  cli:
+    name: CLI archive ${{ matrix.key }}
+    needs: [version, bundle]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - key: linux-x64
+            runner: ubuntu-24.04
+            platform: linux
+            arch: x64
+            rust_target: x86_64-unknown-linux-gnu
+          # node-pty compiles from source on Linux, so arm64 builds on arm64.
+          - key: linux-arm64
+            runner: ubuntu-24.04-arm
+            platform: linux
+            arch: arm64
+            rust_target: aarch64-unknown-linux-gnu
+          - key: darwin-arm64
+            runner: macos-15
+            platform: mac
+            arch: arm64
+            rust_target: aarch64-apple-darwin
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=t3... --filter=@t3tools/scripts...
+
+      - name: Align package versions to release version
+        run: node scripts/update-release-package-versions.ts "${{ needs.version.outputs.version }}"
+
+      - name: Download JS bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: server-dist
+          path: apps/server/dist
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: ${{ matrix.rust_target }}
+
+      - name: Build resource monitor
+        run: cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target "${{ matrix.rust_target }}"
+
+      - name: Stage resource monitor
+        shell: bash
+        run: |
+          set -euo pipefail
+          target_dir="$RUNNER_TEMP/cli-resource-monitor/${{ matrix.key }}"
+          mkdir -p "$target_dir"
+          cp "native/resource-monitor/target/${{ matrix.rust_target }}/release/t3-resource-monitor" "$target_dir/"
+
+      - name: Build CLI single-executable
+        run: node apps/server/scripts/cli.ts build-exe --verbose
+
+      # The Linux archive ships libatomic.so.1 and points t3's RUNPATH at it.
+      - name: Install patchelf
+        if: matrix.platform == 'linux'
+        run: command -v patchelf || { sudo apt-get update && sudo apt-get install -y patchelf; }
+
+      # Without signing secrets the macOS executable is signed ad hoc, which runs when
+      # downloaded by curl, as SSH environments do.
+      - name: Build CLI archive
+        run: >-
+          node scripts/build-cli-archive.ts
+          --platform "${{ matrix.platform }}"
+          --arch "${{ matrix.arch }}"
+          --version "${{ needs.version.outputs.version }}"
+          --resource-monitor-dir "$RUNNER_TEMP/cli-resource-monitor"
+          --output-dir release-cli
+
+      - name: Smoke-test CLI archive
+        shell: bash
+        run: node scripts/smoke-cli-archive.ts --archive release-cli/* --expect-version "${{ needs.version.outputs.version }}"
+
+      - name: Upload CLI archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-${{ matrix.key }}
+          path: release-cli/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish release
+    needs: [version, cli]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      # Run again right before publishing: main and the tag can move during the build.
+      - name: Write source check
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/check-source.sh" <<'SH'
+          set -euo pipefail
+          url="https://github.com/$GITHUB_REPOSITORY.git"
+          main_sha="$(git ls-remote "$url" refs/heads/main | cut -f1)"
+          if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
+            echo "main moved to $main_sha after this run started at $GITHUB_SHA. Rebuild the app from the new tip and dispatch again." >&2
+            exit 1
+          fi
+          # An annotated tag lists its commit on the peeled ^{} line.
+          tags="$(git ls-remote --tags "$url")"
+          tag_sha="$(awk -v ref="refs/tags/v$VERSION^{}" '$2 == ref { print $1 }' <<<"$tags")"
+          if [[ -z "$tag_sha" ]]; then
+            tag_sha="$(awk -v ref="refs/tags/v$VERSION" '$2 == ref { print $1 }' <<<"$tags")"
+          fi
+          if [[ -n "$tag_sha" && "$tag_sha" != "$GITHUB_SHA" ]]; then
+            echo "Tag v$VERSION points at $tag_sha, not $GITHUB_SHA." >&2
+            exit 1
+          fi
+          SH
+
+      - name: Check source
+        run: bash "$RUNNER_TEMP/check-source.sh"
+
+      - name: Download CLI archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cli-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Write checksums
+        shell: bash
+        working-directory: release-assets
+        run: |
+          set -euo pipefail
+          archives=()
+          for key in linux-x64 linux-arm64 darwin-arm64; do
+            archives+=("t3-$VERSION-$key.tar.gz")
+          done
+          if [[ "$(ls | sort)" != "$(printf '%s\n' "${archives[@]}" | sort)" ]]; then
+            printf 'Expected exactly %s, found:\n%s\n' "${archives[*]}" "$(ls)" >&2
+            exit 1
+          fi
+          sha256sum "${archives[@]}" > SHA256SUMS
+          cat SHA256SUMS
+
+      # A draft first, so a release never appears with missing or renamed assets.
+      - name: Create draft release
+        shell: bash
+        working-directory: release-assets
+        run: |
+          set -euo pipefail
+          # A failed run leaves its draft, and the version job's read-only token cannot see drafts.
+          while [[ "$(gh release view "v$VERSION" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" == "true" ]]; do
+            gh release delete "v$VERSION" -R "$GITHUB_REPOSITORY" --yes
+          done
+          gh release create "v$VERSION" -R "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "T3 Code (Atelier) $VERSION" \
+            --notes "CLI archives of T3 Code (Atelier) $VERSION, built from $GITHUB_SHA. SSH environments of the installed app with the same version download them." \
+            ./*
+          expected="$(ls | sort)"
+          uploaded="$(gh release view "v$VERSION" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort)"
+          if [[ "$expected" != "$uploaded" ]]; then
+            printf 'Uploaded assets differ from the built files.\nBuilt:\n%s\nUploaded:\n%s\n' "$expected" "$uploaded" >&2
+            exit 1
+          fi
+
+      - name: Publish release
+        run: bash "$RUNNER_TEMP/check-source.sh" && gh release edit "v$VERSION" -R "$GITHUB_REPOSITORY" --draft=false
+
+      # The URLs the SSH runner builds (packages/ssh/src/tunnel.ts).
+      - name: Verify downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION"
+          mkdir verify && cd verify
+          curl -fsSL --retry 3 -o SHA256SUMS "$base/SHA256SUMS"
+          while read -r _ name; do
+            curl -fsSL --retry 3 -o "$name" "$base/$name"
+          done < SHA256SUMS
+          sha256sum -c SHA256SUMS

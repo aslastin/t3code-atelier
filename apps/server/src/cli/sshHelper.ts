@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Argument, Command } from "effect/cli";
+import { describesAtelierServer, isAtelierVersion } from "@t3tools/shared/atelierVersion";
 
 import packageJson from "../../package.json" with { type: "json" };
 import { compareExactServiceVersions, isExactServiceVersion } from "../cloud/serviceProtocol.ts";
@@ -50,7 +51,9 @@ const pickPort = Command.make("pick-port", {
     Effect.promise(async () => {
       const raw = NodeFS.existsSync(portFile) ? NodeFS.readFileSync(portFile, "utf8").trim() : "";
       const preferred = Number.parseInt(raw, 10);
-      const start = Number.isInteger(preferred) ? preferred : defaultPort;
+      // Atelier: a remembered port outside this build's range never moves the scan there.
+      const start =
+        Number.isInteger(preferred) && preferred >= defaultPort ? preferred : defaultPort;
       for (let port = start; port < start + scanWindow; port += 1) {
         if ((await canBind(port)) && !(await answersOnLoopback(port))) {
           process.stdout.write(String(port));
@@ -62,15 +65,55 @@ const pickPort = Command.make("pick-port", {
   ),
 );
 
-const probe = (port: number, probeTimeoutMs: number) =>
-  new Promise<"ready" | "refused" | "not-ready">((resolve) => {
+/** Atelier: a fork build answers only for a fork server, never the official one beside it. */
+export const servesOwnBuild = (descriptorJson: string, ownVersion: string) =>
+  !isAtelierVersion(ownVersion) || describesAtelierServer(descriptorJson);
+
+const probe = (port: number, probeTimeoutMs: number, remainingMs: number) =>
+  new Promise<"ready" | "refused" | "not-ready" | "foreign">((settle) => {
+    // The socket timeout only measures idle time; a slow body or an upgrade must not outlast
+    // the readiness deadline.
+    const timer = setTimeout(
+      () => {
+        request.destroy();
+        settle("not-ready");
+      },
+      Math.max(probeTimeoutMs, remainingMs),
+    );
+    const resolve = (result: "ready" | "refused" | "not-ready" | "foreign") => {
+      clearTimeout(timer);
+      settle(result);
+    };
     const request = NodeHttp.get(
-      { hostname: "127.0.0.1", port, path: "/", timeout: probeTimeoutMs },
+      {
+        hostname: "127.0.0.1",
+        port,
+        path: "/.well-known/t3/environment",
+        timeout: probeTimeoutMs,
+      },
       (response) => {
-        response.resume();
+        // A response cut off mid-body closes without "end"; the first outcome wins.
+        response.once("close", () => resolve("not-ready"));
+        const status = response.statusCode ?? 0;
+        if (status < 200 || status >= 300) {
+          response.resume();
+          response.once("end", () => resolve("not-ready"));
+          return;
+        }
+        const chunks: Array<Buffer> = [];
+        let size = 0;
+        response.on("data", (chunk: Buffer) => {
+          chunks.push(chunk);
+          size += chunk.length;
+          // A descriptor is a few hundred bytes; an endless stream is not a T3 server.
+          if (size > 64 * 1024) {
+            request.destroy();
+            resolve("foreign");
+          }
+        });
         response.once("end", () => {
-          const status = response.statusCode ?? 0;
-          resolve(status >= 200 && status < 300 ? "ready" : "not-ready");
+          const body = Buffer.concat(chunks).toString("utf8");
+          resolve(servesOwnBuild(body, packageJson.version) ? "ready" : "foreign");
         });
       },
     );
@@ -93,8 +136,13 @@ const waitReady = Command.make("wait-ready", {
       const deadline = Date.now() + timeoutMs;
       let refusedOnly = true;
       while (Date.now() < deadline) {
-        const result = await probe(port, probeTimeoutMs);
+        const result = await probe(port, probeTimeoutMs, deadline - Date.now());
         if (result === "ready") return;
+        // Another build's server: the launcher treats 3 like 1, but needs no more probes to know.
+        if (result === "foreign") {
+          process.exitCode = 3;
+          return;
+        }
         refusedOnly &&= result === "refused";
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
