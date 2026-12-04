@@ -10,9 +10,9 @@ describes it. Installed builds are named `T3 Code (Atelier)` and are versioned
 `<upstream version>+atelier.<N>`:
 
 - The upstream version comes from `apps/desktop/package.json`. Never edit it.
-- `N` is the number of finished fork features, stored in `atelier-build-number` at the repository
-  root. It only grows. It changes only when the user says a feature is finished, never at build
-  time and never when upstream changes.
+- `N` is the build number that `scripts/atelier-build-number.sh` computes from the git history of
+  the built commit. Nobody sets it: every merge that changes the app or its server raises it.
+  Print it with `sh scripts/atelier-build-number.sh` from the repository root.
 
 Pick the workflow that matches the request. Ask the user when the request is ambiguous rather than
 guessing.
@@ -36,6 +36,8 @@ in `ATELIER.md` describes the path.
    `-R aslastin/t3code-atelier --base main` to `gh pr create`. Title it `feat(atelier): …`, put
    `Closes #N` in the body, and label it `atelier-feature`.
 4. If adding a label fails for lack of permission, ask the user to add it.
+5. Once a pull request that changes the app or its server is on `main`, offer to publish CLI
+   archives.
 
 ## Finish a feature
 
@@ -44,28 +46,30 @@ Use when the user says a fork feature is done or ready, or asks to land it.
 1. Confirm which branch holds the feature and which branch the fork builds from (normally `main`).
    If either is unclear, or it is unclear whether the work is a finished feature, ask.
 2. Merge the feature branch into the build branch. Stop and show the user any conflicts.
-3. Increase the number in `atelier-build-number` by exactly 1.
-4. Add the feature to the numbered list in "Differences from upstream" in `ATELIER.md`, using the
-   new number and one line describing what it does for the user. A sync preview checks features
+3. Add the feature to the numbered list in "Differences from upstream" in `ATELIER.md`, using the
+   list's next number and one line describing what it does for the user. A sync preview checks features
    by running the test files the fork changed, so if the feature has no tests, say so and offer to
    add them.
-5. Run `vp run check:changed`, then commit steps 3 and 4 together as
-   `chore(atelier): feature <N>: <short name>`.
+4. Run `vp run check:changed`, then commit it as
+   `chore(atelier): feature <list number>: <short name>`.
 
-6. Once that commit is on `main`, offer to publish CLI archives for the new version.
-
-Tests, fixes, refactors, and follow-up commits to a feature that already has a number do not
-raise `N`. A finished feature raises it once, however many commits it took.
+A feature gets one entry in the list, however many commits it took. Its follow-ups extend that
+entry instead of adding one.
 
 ## Build and install the app
 
-Use when the user asks to build, rebuild, install, or update the installed app. Do not change
-`atelier-build-number` here.
+Use when the user asks to build, rebuild, install, or update the installed app.
 
 1. Prerequisites: `vp` (Vite+, in `~/.local/share/vite-plus/bin` if not on `PATH`), Xcode Command
    Line Tools (`xcode-select -p`), and Rust (`rustc --version`). If one is missing, tell the user
    how to install it and stop.
-2. Build from the branch the user wants (default: the build branch):
+2. Check that the version you will build has a release:
+   `gh release view "v<version>" -R aslastin/t3code-atelier`. If it has none, say that SSH
+   environments of this build work once it is published, and offer to publish when the build
+   commit is the tip of `origin/main`.
+3. Build from `main`. The build refuses any commit that is not on `origin/main`'s first-parent
+   line, and a dirty tree, because such a build could share its version with a later `main` build.
+   To try a branch, point the user to "Development mode" in `ATELIER.md` instead. On `main`:
 
    ```sh
    vp i
@@ -77,11 +81,11 @@ Use when the user asks to build, rebuild, install, or update the installed app. 
    `release/T3-Code-<upstream version>-<arch>.dmg` and each build overwrites the previous one.
    Pass extra flags such as `--arch x64` after the command.
 
-3. Before replacing the installed app, check whether it is running with
+4. Before replacing the installed app, check whether it is running with
    `lsappinfo info -only pid io.github.aslastin.t3code-atelier`: it prints `"pid"=<n>` only while
    the app runs. If it is running, ask the user to quit it with Cmd+Q and wait for their
    confirmation. Never quit or kill it yourself.
-4. Install the DMG you just built:
+5. Install the DMG you just built:
 
    ```sh
    dmg="release/T3-Code-<upstream version>-<arch>.dmg"
@@ -95,7 +99,7 @@ Use when the user asks to build, rebuild, install, or update the installed app. 
    Only ever replace `T3 Code (Atelier).app`. The official `T3 Code (Beta).app` must stay
    untouched.
 
-5. Verify the installed version and report it to the user. `Info.plist` and Finder show only the
+6. Verify the installed version and report it to the user. `Info.plist` and Finder show only the
    upstream version; the app itself, its About panel, and version checks use the full one. Read it
    from the app bundle, running from `scripts/`, which has `@electron/asar`:
 
@@ -198,13 +202,12 @@ Use when the user asks to update the fork from upstream T3 Code.
 
    To undo the sync, `git reset --hard atelier/pre-sync-<date>` on the build branch.
 
-4. Leave `atelier-build-number` unchanged. Pushing a rebased branch needs a force push; ask the
-   user before pushing anything, including the tag.
+4. Pushing a rebased branch needs a force push; ask the user before pushing anything, including
+   the tag.
 5. After the push, list the fork's workflows with
    `gh workflow list -R aslastin/t3code-atelier --all`. Any active one other than "Atelier release"
    came from upstream; ask the user to disable it (`gh workflow disable <id>`) before it runs.
-6. Offer to build and install the updated app afterwards. If the sync changed the version in
-   `apps/desktop/package.json`, also offer to publish CLI archives.
+6. Offer to publish CLI archives, then to build and install the updated app.
 
 ## Publish CLI archives
 
@@ -215,7 +218,8 @@ match what the user builds. "SSH environments" in `ATELIER.md` describes it.
 1. The workflow builds the tip of `origin/main`. `git fetch origin` and make sure the commit the
    user builds or built the app from is exactly that tip; if `main` moved, say so and offer to build
    the app from the new tip. Print the version it yields:
-   `<apps/desktop/package.json version>+atelier.<atelier-build-number>`.
+   `<apps/desktop/package.json version>+atelier.<output of sh scripts/atelier-build-number.sh>`.
+   If that version already has a release, nothing the app ships changed since it; say so and stop.
 2. Ask before running it, since it publishes, and pass that commit's full SHA:
    `gh workflow run atelier-release.yml -R aslastin/t3code-atelier --ref main -f sha=<sha>`.
    The workflow refuses to publish when `main` is no longer at it.

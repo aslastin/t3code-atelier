@@ -6,10 +6,9 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { ChildProcess } from "effect/process";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import desktopPackageJson from "../apps/desktop/package.json" with { type: "json" };
 
@@ -22,18 +21,30 @@ class AtelierDmgError extends Schema.TaggedError<AtelierDmgError>()("AtelierDmgE
 }
 
 const buildAtelierDmg = Effect.fn("atelier-dmg.build")(function* () {
-  const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const repoRoot = path.dirname(import.meta.dirname);
-  const buildNumberPath = path.join(repoRoot, "atelier-build-number");
 
-  const raw = (yield* fs.readFileString(buildNumberPath)).trim();
-  if (!/^[1-9]\d*$/.test(raw)) {
+  // The release workflow runs the same script, so both name the same version for a commit.
+  const buildNumber = (yield* spawner.string(
+    ChildProcess.make(
+      "sh",
+      [path.join(repoRoot, "scripts/atelier-build-number.sh"), "--from-main"],
+      {
+        cwd: repoRoot,
+        stderr: "inherit",
+      },
+    ),
+  )).trim();
+  if (!/^[1-9]\d*$/.test(buildNumber)) {
     return yield* new AtelierDmgError({
-      reason: `${buildNumberPath} must hold a positive integer, found "${raw}".`,
+      reason:
+        buildNumber === ""
+          ? "No build number, see the reason above."
+          : `scripts/atelier-build-number.sh printed "${buildNumber}", not a build number.`,
     });
   }
-  const version = `${desktopPackageJson.version}+atelier.${raw}`;
+  const version = `${desktopPackageJson.version}+atelier.${buildNumber}`;
   yield* Console.log(`[atelier-dmg] building T3 Code (Atelier) ${version}`);
 
   const extraArgs = (yield* HostProcess.Arguments).slice(2);
