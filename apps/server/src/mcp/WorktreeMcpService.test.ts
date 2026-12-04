@@ -569,6 +569,7 @@ describe("t3_worktree_handoff", () => {
         cwd: workspaceRoot,
         path: "/worktrees/project/feature/dispatch-defect",
         force: true,
+        keepRef: false,
       });
     });
   });
@@ -583,6 +584,7 @@ describe("t3_worktree_handoff", () => {
         cwd: workspaceRoot,
         path: "/worktrees/project/feature/raced",
         force: true,
+        keepRef: false,
       });
       expect(harness.deleteLocalBranch).toHaveBeenCalledWith({
         cwd: workspaceRoot,
@@ -602,6 +604,7 @@ describe("t3_worktree_handoff", () => {
         cwd: workspaceRoot,
         path: "/worktrees/project/feature/recheck-fails",
         force: true,
+        keepRef: false,
       });
       expect(harness.dispatch).not.toHaveBeenCalled();
     });
@@ -617,6 +620,7 @@ describe("t3_worktree_handoff", () => {
         cwd: workspaceRoot,
         path: "/worktrees/project/feature/archived-race",
         force: true,
+        keepRef: false,
       });
     });
   });

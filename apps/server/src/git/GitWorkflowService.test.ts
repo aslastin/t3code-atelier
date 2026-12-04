@@ -385,7 +385,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       assert.isFalse(yield* workflow.hasCommit({ cwd, refName: "refs/remotes/origin/gone" }));
 
       // A driver that commits every change refuses selected files before starting a branch.
-      const removed: string[] = [];
+      const removed: Array<{ path: string; keepRef: boolean | undefined }> = [];
       let pendingFiles: VcsStatusResult["workingTree"]["files"] = [];
       const wholeOnly = {
         ...handle,
@@ -405,7 +405,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
               }),
             removeWorktree: (input) =>
               Effect.sync(() => {
-                removed.push(input.path);
+                removed.push({ path: input.path, keepRef: input.keepRef });
               }),
           },
         }),
@@ -457,7 +457,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       assert.deepEqual(removed, []);
       pendingFiles = [];
       yield* missingFolder!.discard("topic");
-      assert.deepEqual(removed, ["/worktrees/topic"]);
+      // The branch was made for this checkout: the plugin need not keep it.
+      assert.deepEqual(removed, [{ path: "/worktrees/topic", keepRef: false }]);
       // A branch the plugin keeps would be created again on the retry.
       const kept = yield* missingFolder!.discard("trunk").pipe(Effect.flip);
       assert.include(kept.message, "keeps the branch trunk");
