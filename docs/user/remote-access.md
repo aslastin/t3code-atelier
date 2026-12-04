@@ -42,11 +42,11 @@ On web and desktop with 2+ connected machines, enable **Settings → Environment
 
 ## Desktop-managed SSH
 
-In the desktop app, open **Settings → Environments → Add environment → SSH** and enter a host or SSH alias (e.g. `user@example.com`). T3 Code downloads its runtime to `~/.t3/runtime` on the Linux or Apple Silicon macOS host, starts or reuses a server, and manages port forwarding automatically.
+In the desktop app, open **Settings → Environments → Add environment → SSH** and enter a host or SSH alias (e.g. `user@example.com`). T3 Code downloads its runtime to `~/.t3-atelier/runtime` on the host (Linux on x64 or arm64 with glibc, or Apple Silicon macOS), starts or reuses a server, and manages port forwarding automatically.
 
 - Provider CLIs must be on a non-interactive login shell's `PATH` (check with `ssh user@example.com 'sh -lc "command -v claude codex"'`).
 - For 2FA/Duo hosts on macOS/Linux, enable SSH `ControlMaster` in `~/.ssh/config` and open a terminal SSH session first.
-- Revoke unused SSH sessions in **Settings → Sharing & access** or `t3 auth session revoke <id>`.
+- Revoke unused SSH sessions in **Settings → Sharing & access**, or on a headless host with the server's own executable and home, since a bare `t3` there may be the official one: `~/.t3-atelier/runtime/versions/<version>/t3 auth session revoke <id> --base-dir ~/.t3-atelier`.
 
 ## Browser on a remote environment
 

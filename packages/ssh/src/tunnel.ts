@@ -8,6 +8,7 @@ import type {
   DesktopSshEnvironmentTarget,
 } from "@t3tools/contracts";
 import { waitForHttpReady as waitForHttpReadyShared } from "@t3tools/shared/httpReadiness";
+import { describesAtelierServer, isAtelierVersion } from "@t3tools/shared/atelierVersion";
 import { cliReleaseDownloadBaseUrl } from "@t3tools/shared/cliRelease";
 import { redactConfiguredUrl } from "@t3tools/shared/httpObservability";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
@@ -23,6 +24,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
@@ -56,7 +58,8 @@ import {
   SshReadinessError,
 } from "./errors.ts";
 
-const DEFAULT_REMOTE_PORT = 3773;
+// Atelier: away from the official launcher's 3773 range, so neither picks the port the other just took.
+const DEFAULT_REMOTE_PORT = 4773;
 const REMOTE_PORT_SCAN_WINDOW = 200;
 const SSH_READY_TIMEOUT_MS = 20_000;
 const SSH_READY_PROBE_TIMEOUT_MS = 1_000;
@@ -77,6 +80,8 @@ const REMOTE_ARCHIVE_DOWNLOAD_SECONDS = 240;
 const REMOTE_ARCHIVE_LOCK_WAIT_SECONDS = 360;
 const REMOTE_ARCHIVE_LAUNCH_TIMEOUT_MS = 900_000;
 const REMOTE_REUSE_READY_TIMEOUT_MS = 2_000;
+// Atelier: its own home under $HOME, so the fork's server runs beside the official one on a host.
+const REMOTE_T3_HOME = ".t3-atelier";
 const REMOTE_PID_EXIT_WAIT_MS = 2_000;
 // The server answers HTTP before it writes server-runtime.json, which is how
 // a launch for another alias finds it.
@@ -490,7 +495,12 @@ if [ -z "$T3_ARCHIVE_VERSION" ]; then
   printf 'No t3 release version was provided for the remote runtime.\\n' >&2
   exit 1
 fi
-T3_SYSTEM_EXECUTABLE="$(command -v t3 2>/dev/null || true)"
+# Atelier: a host's t3 is the official one, and probing its npm launcher can download
+# an official runtime into ~/.t3. An Atelier version only ever runs the fork's archive.
+case "$T3_ARCHIVE_VERSION" in
+  *+atelier.*) T3_SYSTEM_EXECUTABLE="" ;;
+  *) T3_SYSTEM_EXECUTABLE="$(command -v t3 2>/dev/null || true)" ;;
+esac
 if [ -n "$T3_SYSTEM_EXECUTABLE" ] && T3_SYSTEM_VERSION="$("$T3_SYSTEM_EXECUTABLE" --version 2>/dev/null)" && [ "$T3_SYSTEM_VERSION" = "t3 v$T3_ARCHIVE_VERSION" ]; then
   # A matching host-provided runtime supports platforms such as musl Linux,
   # where the portable release archive cannot run.
@@ -500,13 +510,13 @@ fi
 # Unpacked into the pinned-runtime layout so \`t3 service install\` reuses it.
 T3_RELEASE_BASE_URL=@@T3_RELEASE_BASE_URL@@
 T3_RELEASE_BASE_URL_SHOWN=@@T3_RELEASE_BASE_URL_SHOWN@@
-T3_RUNTIME_DIR="$HOME/.t3/runtime/versions/$T3_ARCHIVE_VERSION"
+T3_RUNTIME_DIR="$HOME/${REMOTE_T3_HOME}/runtime/versions/$T3_ARCHIVE_VERSION"
 t3_runtime_ready() {
   [ -x "$T3_RUNTIME_DIR/t3" ] && [ "$(cat "$T3_RUNTIME_DIR/.install-complete" 2>/dev/null)" = "$T3_ARCHIVE_VERSION" ]
 }
 if ! t3_runtime_ready; then
-  mkdir -p "$HOME/.t3/runtime/versions"
-  T3_LOCK="$HOME/.t3/runtime/versions/.$T3_ARCHIVE_VERSION.install.lock"
+  mkdir -p "$HOME/${REMOTE_T3_HOME}/runtime/versions"
+  T3_LOCK="$HOME/${REMOTE_T3_HOME}/runtime/versions/.$T3_ARCHIVE_VERSION.install.lock"
   # uutils mkdir can report success on EEXIST, so use shell noclobber.
   # An empty lock gets a short grace period for its owner to publish a PID.
   T3_LOCK_WAITED=0
@@ -548,14 +558,15 @@ if ! t3_runtime_ready; then
     printf 'Remote host needs tar to unpack %s. Install tar on it and try again.\\n' "$T3_ARCHIVE" >&2
     exit 1
   fi
-  T3_STAGING="$(mktemp -d "$HOME/.t3/runtime/versions/.staging-XXXXXX")"
+  T3_STAGING="$(mktemp -d "$HOME/${REMOTE_T3_HOME}/runtime/versions/.staging-XXXXXX")"
   trap 'rm -rf "$T3_STAGING" "$T3_LOCK"' EXIT
   t3_fetch() {
     if command -v curl >/dev/null 2>&1; then curl -fsSL --connect-timeout 30 --max-time "$3" "$1" -o "$2"
     elif command -v wget >/dev/null 2>&1; then wget -q --timeout=30 --tries=1 "$1" -O "$2"
     else printf 'Remote host needs curl or wget to download %s.\\n' "$T3_ARCHIVE" >&2; exit 1
     fi || {
-      printf 'Could not download t3 %s from %s. If this host cannot reach it, install t3 %s on it with https://t3.codes/install.sh (T3CODE_VERSION=%s; T3CODE_RELEASE_BASE_URL selects a mirror).\\n' "$T3_ARCHIVE_VERSION" "$T3_RELEASE_BASE_URL_SHOWN" "$T3_ARCHIVE_VERSION" "$T3_ARCHIVE_VERSION" >&2
+      # Atelier: upstream's install.sh would install the official t3 into ~/.t3 instead.
+      printf 'Could not download t3 %s from %s. Check that release v%s is published (see "Publish CLI archives" in ATELIER.md) and that this host can reach it.\\n' "$T3_ARCHIVE_VERSION" "$T3_RELEASE_BASE_URL_SHOWN" "$T3_ARCHIVE_VERSION" >&2
       exit 1
     }
   }
@@ -597,6 +608,7 @@ exec "$T3_RUNTIME_DIR/t3" "$@"
 // kill -0 also passes for a zombie, a thread ID, and for root any account's process, so a PID
 // counts only while both its real and effective uid are this account's: ps, else /proc
 // (BusyBox ps has no -p), else not at all. A managed server must also run the serve command.
+// Atelier names its home first, so neither this check nor the official one accepts the other's server.
 const REMOTE_MANAGED_SERVER_RUNNING_SCRIPT = `pid_ours() {
   [ -n "$1" ] && kill -0 "$1" 2>/dev/null || return 1
   OWN_UID="$(id -u 2>/dev/null || true)"
@@ -623,25 +635,25 @@ managed_server_running() {
   pid_ours "$1" || return 1
   if MANAGED_ARGS="$(ps -ww -o args= -p "$1" 2>/dev/null)"; then
     case "$MANAGED_ARGS" in
-      *" serve --host 127.0.0.1 --port "[0-9]*) return 0 ;;
+      *" serve --base-dir $HOME/${REMOTE_T3_HOME} --host 127.0.0.1 --port "[0-9]*) return 0 ;;
     esac
     return 1
   fi
   ! ps -ww -o args= -p "$$" >/dev/null 2>&1
 }`;
 
-// NFS-shared homes can link ~/.t3 to a directory that does not exist yet, and
+// NFS-shared homes can link the remote T3 home to a directory that does not exist yet, and
 // mkdir -p fails with EEXIST on a dangling symlink, so create its target first.
-const REMOTE_ENSURE_T3_HOME_SCRIPT = `if [ -L "$HOME/.t3" ] && [ ! -e "$HOME/.t3" ]; then
-  (cd "$HOME" && mkdir -p "$(readlink .t3)")
+const REMOTE_ENSURE_T3_HOME_SCRIPT = `if [ -L "$HOME/${REMOTE_T3_HOME}" ] && [ ! -e "$HOME/${REMOTE_T3_HOME}" ]; then
+  (cd "$HOME" && mkdir -p "$(readlink ${REMOTE_T3_HOME})")
 fi`;
 
 const REMOTE_LAUNCH_SCRIPT = `set -eu
 @@T3_NODE_ENV_SCRIPT@@
 STATE_KEY="$1"
 LAUNCHER_ID="\${2:-}"
-STATE_DIR="$HOME/.t3/ssh-launch/$STATE_KEY"
-DEFAULT_SERVER_HOME="$HOME/.t3"
+STATE_DIR="$HOME/${REMOTE_T3_HOME}/ssh-launch/$STATE_KEY"
+DEFAULT_SERVER_HOME="$HOME/${REMOTE_T3_HOME}"
 DEFAULT_RUNTIME_FILE="$DEFAULT_SERVER_HOME/userdata/server-runtime.json"
 PORT_FILE="$STATE_DIR/port"
 PID_FILE="$STATE_DIR/pid"
@@ -1061,7 +1073,7 @@ if [ -z "$REMOTE_PORT" ]; then
   # earlier launch can still hold the old log open and keep writing to it.
   rm -f "$LOG_FILE"
   (umask 077 && : >"$LOG_FILE")
-  nohup env T3CODE_NO_BROWSER=1 "$RUNNER_FILE" serve --host 127.0.0.1 --port "$REMOTE_PORT" --base-dir "$DEFAULT_SERVER_HOME" >>"$LOG_FILE" 2>&1 < /dev/null &
+  nohup env T3CODE_NO_BROWSER=1 "$RUNNER_FILE" serve --base-dir "$DEFAULT_SERVER_HOME" --host 127.0.0.1 --port "$REMOTE_PORT" >>"$LOG_FILE" 2>&1 < /dev/null &
   REMOTE_PID="$!"
   printf '%s\\n' "$REMOTE_PID" >"$PID_FILE"
   printf '%s\\n' "$REMOTE_PORT" >"$PORT_FILE"
@@ -1110,8 +1122,8 @@ printf '{"remotePort":%s,"serverKind":"%s"}\\n' "$REMOTE_PORT" "\${REMOTE_MANAGE
 `;
 
 const REMOTE_PAIRING_SCRIPT = `set -eu
-STATE_DIR="$HOME/.t3/ssh-launch/@@T3_STATE_KEY@@"
-DEFAULT_SERVER_HOME="$HOME/.t3"
+STATE_DIR="$HOME/${REMOTE_T3_HOME}/ssh-launch/@@T3_STATE_KEY@@"
+DEFAULT_SERVER_HOME="$HOME/${REMOTE_T3_HOME}"
 RUNNER_FILE="$STATE_DIR/run-t3.sh"
 @@T3_ENSURE_T3_HOME_SCRIPT@@
 mkdir -p "$STATE_DIR"
@@ -1124,7 +1136,7 @@ PAIRING_BASE_DIR="$DEFAULT_SERVER_HOME"
 `;
 
 const REMOTE_STOP_SCRIPT = `set -eu
-STATE_DIR="$HOME/.t3/ssh-launch/@@T3_STATE_KEY@@"
+STATE_DIR="$HOME/${REMOTE_T3_HOME}/ssh-launch/@@T3_STATE_KEY@@"
 PID_FILE="$STATE_DIR/pid"
 PORT_FILE="$STATE_DIR/port"
 MANAGED_FILE="$STATE_DIR/managed"
@@ -1156,7 +1168,7 @@ printf '{"stopped":true}\\n'
 `;
 
 const REMOTE_LOG_TAIL_SCRIPT = `set -eu
-STATE_DIR="$HOME/.t3/ssh-launch/@@T3_STATE_KEY@@"
+STATE_DIR="$HOME/${REMOTE_T3_HOME}/ssh-launch/@@T3_STATE_KEY@@"
 LOG_FILE="$STATE_DIR/server.log"
 if [ -f "$LOG_FILE" ]; then
   tail -n 80 "$LOG_FILE" 2>/dev/null || true
@@ -1174,9 +1186,9 @@ export class SshInvalidArchiveVersionError extends Schema.TaggedError<SshInvalid
 
 // The version becomes a directory name the runner removes and recreates, so
 // it must be one exact SemVer segment: no separators, no `..`, no shell
-// metacharacters beyond what SemVer allows.
+// metacharacters beyond what SemVer allows. Atelier builds add `+atelier.<N>`.
 const EXACT_ARCHIVE_VERSION =
-  /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
+  /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+atelier\.[1-9]\d*)?$/u;
 
 export class SshMissingRunnerError extends Schema.TaggedError<SshMissingRunnerError>()(
   "SshMissingRunnerError",
@@ -1448,6 +1460,40 @@ const readRemoteServerLogTail = Effect.fn("ssh/tunnel.readRemoteServerLogTail")(
     ...(input?.interactiveAuth === undefined ? {} : { interactiveAuth: input.interactiveAuth }),
   });
   return result.stdout.trim();
+});
+
+// The renderer's descriptor budget (client-runtime environment/descriptor.ts), so both see one answer.
+const SSH_DESCRIPTOR_TIMEOUT_MS = 10_000;
+const SSH_DESCRIPTOR_MAX_BYTES = 64 * 1024;
+
+// Atelier: a cached forward can outlive the fork's server, and another server can take its
+// port. A 2xx that is not an Atelier descriptor replaces the forward; a slow or failed one keeps it.
+const forwardServesOtherBuild = Effect.fn("ssh/tunnel.forwardServesOtherBuild")(function* (
+  httpBaseUrl: string,
+  runner: RemoteT3RunnerOptions | undefined,
+) {
+  if (!isAtelierVersion(runner?.archiveVersion?.trim() ?? "")) return false;
+  const client = yield* HttpClient.HttpClient;
+  const answer = yield* client
+    .get(new URL("/.well-known/t3/environment", httpBaseUrl).toString())
+    .pipe(
+      // Read a bounded body to its end, so neither memory nor the SSH channel is held.
+      Effect.flatMap((response) => {
+        let size = 0;
+        return response.stream.pipe(
+          Stream.takeUntil((chunk) => (size += chunk.length) > SSH_DESCRIPTOR_MAX_BYTES),
+          Stream.decodeText(),
+          Stream.mkString,
+          Effect.map((body) => ({
+            ok: response.status >= 200 && response.status < 300,
+            body: size > SSH_DESCRIPTOR_MAX_BYTES ? "" : body,
+          })),
+        );
+      }),
+      Effect.timeoutOption(Duration.millis(SSH_DESCRIPTOR_TIMEOUT_MS)),
+      Effect.orElseSucceed(() => Option.none()),
+    );
+  return Option.exists(answer, ({ ok, body }) => ok && !describesAtelierServer(body));
 });
 
 const waitForHttpReady = (input: {
@@ -2230,7 +2276,10 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
         });
         return entry;
       }
-      if (Exit.isSuccess(readinessExit)) {
+      const otherBuild =
+        Exit.isSuccess(readinessExit) &&
+        (yield* forwardServesOtherBuild(entry.httpBaseUrl, runner));
+      if (Exit.isSuccess(readinessExit) && !otherBuild) {
         yield* Effect.logDebug("ssh.environment.tunnel.reused", {
           ...sshTargetLogFields(resolvedTarget),
           key,
@@ -2244,7 +2293,9 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
         key,
         localPort: entry.localPort,
         remotePort: entry.remotePort,
-        cause: readinessExit.cause,
+        cause: Exit.isFailure(readinessExit)
+          ? readinessExit.cause
+          : "another build's server answers",
       });
       // Closing a stale forward must not run the manager-owned remote stop.
       tunnels.delete(key);

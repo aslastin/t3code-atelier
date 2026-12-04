@@ -25,6 +25,7 @@ import { fetchRemoteEnvironmentDescriptor } from "@t3tools/client-runtime/enviro
 import { managedRelayAccountChanges, managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
 import { EnvironmentRpcRequestObserver } from "@t3tools/client-runtime/rpc";
 import { clearIssueCommentDraftsEnvironment } from "@t3tools/client-runtime/state/issues";
+import { isAtelierVersion } from "@t3tools/shared/atelierVersion";
 import {
   AuthStandardClientScopes,
   type DesktopBridge,
@@ -32,6 +33,7 @@ import {
   type DesktopSshEnvironmentBootstrap,
   type DesktopSshEnvironmentTarget,
   type EnvironmentId,
+  type ExecutionEnvironmentDescriptor,
   PRIMARY_LOCAL_ENVIRONMENT_ID,
 } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
@@ -252,6 +254,27 @@ const ensureDesktopSshEnvironment = (
     catch: sshPreparationError,
   });
 
+const otherBuildError = (descriptor: ExecutionEnvironmentDescriptor) =>
+  new ConnectionBlockedError({
+    reason: "configuration",
+    detail: m(
+      msg`${{ label: descriptor.label }} runs T3 Code ${{ serverVersion: descriptor.serverVersion }}, but this desktop is ${{ appVersion: APP_VERSION }}, and that server could not accept its pairing. Restart the T3 server on ${{ label: descriptor.label }} so it runs ${{ appVersion: APP_VERSION }}, then retry.`,
+    ),
+  });
+
+// Atelier: the official server can answer on the same host, behind a stale or another
+// host's forward. An Atelier desktop never pairs with it or sends it a saved token.
+const fetchSshDescriptor = (bridge: DesktopBridge, httpBaseUrl: string) =>
+  Effect.tryPromise({
+    try: () => bridge.fetchSshEnvironmentDescriptor(httpBaseUrl),
+    catch: sshPreparationError,
+  }).pipe(
+    Effect.filterOrFail(
+      (descriptor) => !isAtelierVersion(APP_VERSION) || isAtelierVersion(descriptor.serverVersion),
+      otherBuildError,
+    ),
+  );
+
 export const provisionDesktopSshEnvironment = Effect.fn(
   "web.connectionPlatform.ssh.provisionDesktop",
 )(function* (
@@ -297,10 +320,7 @@ const authenticateDesktopSshEnvironment = Effect.fn(
       detail: m(msg("The SSH environment did not issue a pairing credential.")),
     });
   }
-  const descriptor = yield* Effect.tryPromise({
-    try: () => bridge.fetchSshEnvironmentDescriptor(bootstrap.httpBaseUrl),
-    catch: sshPreparationError,
-  });
+  const descriptor = yield* fetchSshDescriptor(bridge, bootstrap.httpBaseUrl);
   if (expectedEnvironmentId !== undefined && descriptor.environmentId !== expectedEnvironmentId) {
     return yield* new ConnectionBlockedError({
       reason: "configuration",
@@ -322,12 +342,7 @@ const authenticateDesktopSshEnvironment = Effect.fn(
       ) {
         return error;
       }
-      return new ConnectionBlockedError({
-        reason: "configuration",
-        detail: m(
-          msg`${{ label: descriptor.label }} runs T3 Code ${{ serverVersion: descriptor.serverVersion }}, but this desktop is ${{ appVersion: APP_VERSION }}, and that server could not accept its pairing. Restart the T3 server on ${{ label: descriptor.label }} so it runs ${{ appVersion: APP_VERSION }}, then retry.`,
-        ),
-      });
+      return otherBuildError(descriptor);
     },
   });
   return {
@@ -355,10 +370,7 @@ export const prepareDesktopSshEnvironment = Effect.fn("web.connectionPlatform.ss
         catch: sshPreparationError,
       });
       // Check identity before sending saved credentials or pairing.
-      const descriptor = yield* Effect.tryPromise({
-        try: () => bridge.fetchSshEnvironmentDescriptor(bootstrap.httpBaseUrl),
-        catch: sshPreparationError,
-      });
+      const descriptor = yield* fetchSshDescriptor(bridge, bootstrap.httpBaseUrl);
       if (descriptor.environmentId !== input.expectedEnvironmentId) {
         return yield* new ConnectionBlockedError({
           reason: "configuration",

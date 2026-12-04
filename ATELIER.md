@@ -5,12 +5,12 @@
 T3 Code Atelier is an unofficial personal fork of [T3 Code](https://github.com/pingdotgg/t3code).
 It is not affiliated with or endorsed by T3 Tools Inc.
 
-There are no prebuilt binaries. Build it from source.
+There are no prebuilt app binaries. Build the app from source. The fork's releases carry only the
+`t3` CLI archives that [SSH environments](#ssh-environments) download.
 
 ## Differences from upstream
 
-Each finished fork feature is numbered here. The latest number is in `atelier-build-number` and
-appears in the app version as `+atelier.<N>`.
+Each finished fork feature is numbered here, in the order it was finished.
 
 1. **Atelier identity.** The app is named **T3 Code (Atelier)**, uses the Atelier icon from
    `assets/atelier/`, and has its own bundle id (`io.github.aslastin.t3code-atelier`), data
@@ -103,7 +103,9 @@ vp i
 vp run dist:atelier:dmg
 ```
 
-The DMG is written to `release/`. The build is unsigned and targets the host architecture by
+It builds only a commit of `origin/main`, with no local changes, and fetches `main` to check.
+Try a branch in development mode instead (see [Development mode](#development-mode)). The DMG is
+written to `release/`. The build is unsigned and targets the host architecture by
 default. Pass `--arch` for another target, for example `vp run dist:atelier:dmg --arch x64`.
 Cross-architecture builds need the matching Rust target
 (`rustup target add aarch64-apple-darwin x86_64-apple-darwin`).
@@ -136,19 +138,24 @@ auto-update. To update, rebuild and replace the app. Your data lives outside the
 threads, projects, and settings.
 
 `vp run dist:atelier:dmg` versions the build as `<upstream version>+atelier.<N>`, for example
-`0.1.11+atelier.2`. The upstream version comes from `apps/desktop/package.json`, and `N` from
-`atelier-build-number`: the number of finished fork features. `N` goes up by one when a feature is
-finished, together with its entry in "Differences from upstream", and never resets, not even when
-the upstream version changes. Builds never change it. Keeping the upstream version in front keeps
-client and server version checks working as for upstream, and Atelier never edits the
-`package.json` versions, which upstream releases change.
+`0.1.11+atelier.12500`. The upstream version comes from `apps/desktop/package.json`. `N` is the
+build number that `scripts/atelier-build-number.sh` computes from the history: the commits on the
+first-parent line of the built commit that change anything but docs, CI, agent skills, and
+top-level Markdown. Nobody sets it. Every change to the app or its server, a feature, a fix, or a
+sync with upstream, gives the next merge a higher `N`, and one version always names one build,
+which [SSH environments](#ssh-environments) rely on: a host keeps the server of a version once it
+has downloaded it. A build from another branch could share its `N` with a later `main` build of
+other code, so `dist:atelier:dmg` refuses one. Keeping the upstream version in front keeps client and server version checks
+working as for upstream, and Atelier never edits the `package.json` versions, which upstream
+releases change.
 
 Agents follow these steps through the `atelier` skill in `.agents/skills/atelier/`: finishing a
-feature, building and installing the app, and syncing with upstream.
+feature, updating the app after a merge, building and installing it, publishing CLI archives, and
+syncing with upstream.
 
 ```sh
-git switch <branch you build from>
-git merge <feature branch>        # or git pull
+git switch main
+git pull
 vp i                              # dependencies may have changed
 vp run dist:atelier:dmg
 ```
@@ -163,6 +170,74 @@ the full version.
 A build can migrate the database forward, so an older build may not open the newer data. Before a
 big update, quit the app and back up the data with `cp -R ~/.t3-atelier ~/.t3-atelier.bak`. Old
 DMGs pile up in `release/`; delete the ones you no longer need.
+
+## SSH environments
+
+An SSH environment added in T3 Code (Atelier) runs the fork's server on the remote host, so fork
+features work there too. The host needs the same tools as for upstream (see
+[Desktop-managed SSH](./docs/user/remote-access.md#desktop-managed-ssh)): Linux on x64 or arm64
+with glibc, or an Apple Silicon Mac.
+
+On the first connect after an update the app downloads the `t3` CLI archive of its exact version
+from this repository's [releases](https://github.com/aslastin/t3code-atelier/releases). The
+server's data and its downloaded runtimes live in `~/.t3-atelier` on the host, so an official
+T3 Code server can run on the same host with its own `~/.t3`. The fork's server listens from port
+4773 up, away from the official launcher's 3773. The app reuses, pairs with, and sends saved
+credentials only to a server that reports a `+atelier.N` version.
+
+A bare `t3` on the host is the official one and works on `~/.t3`. To manage the fork's server there,
+for example to list or revoke sessions, run the downloaded executable with its home:
+
+```sh
+~/.t3-atelier/runtime/versions/<version>/t3 auth session list --base-dir ~/.t3-atelier
+```
+
+### Rolling back
+
+A reconnect replaces the host's server only with a newer version, because a newer server may
+already have migrated the database. Installing an older app therefore leaves the newer server
+running. To get rid of a bad version:
+
+- **Roll forward (preferred).** Revert the bad commit on `main` in a pull request, publish the
+  release, and install the app built from that commit. The next connect replaces the
+  bad server the app started. A server that a boot service runs on the host keeps
+  running until you update it there.
+- **Quick rollback.** Install the older app, switch the environment off in
+  **Settings → Environments**, which stops the server the app started on the host, and switch it
+  back on to start the older one. The older server may fail to read data the newer one wrote, so
+  prefer rolling forward when you can.
+
+A bad upstream version (after a sync) can only be rolled back the quick way: a build with a lower
+upstream version never counts as newer, whatever its `N`.
+
+### Publish CLI archives
+
+An installed build finds its archive only after a release of the same version exists. Publish one
+after every merge that changes the app or its server. The workflow builds the tip of `main` and publishes only when
+it is the commit you built the app from. These releases also feed every other update of the fork's
+`t3`: `t3 update` on a host and a server updating its own runtime look only at this repository's
+releases, never upstream's. From the checkout you built:
+
+```sh
+gh workflow run atelier-release.yml -R aslastin/t3code-atelier --ref main -f sha="$(git rev-parse HEAD)"
+```
+
+The **Atelier release** workflow builds the archives for linux-x64, linux-arm64 and darwin-arm64 on
+GitHub's runners, smoke-tests them, and publishes `v<upstream version>+atelier.<N>` with
+`SHA256SUMS`. It refuses a `sha` that `main` has moved past; then rebuild the app from the new
+tip. It also refuses a version that already has a release, since nothing the app ships changed
+since then, and an `N` that is not above the last release of the same upstream version, which a
+sync that drops fork commits could cause. Run from another branch, it only builds and tests,
+without publishing. Archives are unsigned; the macOS one is signed ad hoc.
+
+The fork runs no other workflows. Upstream's need runners and secrets the fork does not have, and
+its bots would label and close the fork's issues, so they are disabled in **Actions**. A sync can
+bring new upstream workflows; disable them too:
+
+```sh
+gh workflow list -R aslastin/t3code-atelier --all   # anything active except "Atelier release"
+gh workflow disable <name or id> -R aslastin/t3code-atelier
+```
 
 ## Development mode
 
@@ -234,8 +309,8 @@ New fork features follow the same path, so Issues and pull requests keep their h
 3. **Pull request.** Branch `atelier/<short-name>` from `main`, title it `feat(atelier): …`, put
    `Closes #N` in the description, and label it `atelier-feature`. `main` accepts changes only
    through pull requests.
-4. **Finish.** A finished feature gets the next number in `atelier-build-number` and an entry in
-   "Differences from upstream". Follow-ups extend the existing entry and keep the number.
+4. **Finish.** A finished feature gets the next number and an entry in "Differences from
+   upstream". Follow-ups extend the existing entry.
 
 Fork-only fixes, docs, and upstream syncs need no issue and no label.
 
@@ -266,6 +341,9 @@ the plans.
   neither to work in an unsigned Atelier build. For remote access, use your local network or
   Tailscale.
 - The mobile app is not supported.
+- Run by hand on a host, the fork's `t3` uses `~/.t3` like the official one unless you pass
+  `--base-dir ~/.t3-atelier`, and `t3 service install` replaces the official boot service. SSH
+  environments are not affected.
 - Thread topics don't merge across environments. When one repository is open on several
   machines, same-named topics show twice in its folder, and a thread can't join another
   machine's topic. Setting the project's grouping to **Keep separate** gives each machine its own

@@ -87,7 +87,7 @@ const writeSparseFile = (filePath: string, size: number) =>
     yield* fileSystem.truncate(filePath, size);
   });
 
-it("orders exact semantic versions without treating build metadata as precedence", () => {
+it("orders exact semantic versions, counting only Atelier build numbers from build metadata", () => {
   assert.equal(compareExactServiceVersions("1.2.3", "1.2.3"), 0);
   assert.equal(compareExactServiceVersions("1.2.4", "1.2.3"), 1);
   assert.equal(compareExactServiceVersions("2.0.0-alpha.1", "2.0.0-alpha.2"), -1);
@@ -95,6 +95,10 @@ it("orders exact semantic versions without treating build metadata as precedence
   assert.equal(compareExactServiceVersions("2.0.0-alpha-beta", "2.0.0-alpha-alpha"), 1);
   assert.equal(compareExactServiceVersions("2.0.0", "2.0.0-rc.1"), 1);
   assert.equal(compareExactServiceVersions("2.0.0+one", "2.0.0+two"), 0);
+  assert.equal(compareExactServiceVersions("0.1.11+atelier.7", "0.1.11+atelier.6"), 1);
+  assert.equal(compareExactServiceVersions("0.1.11+atelier.6", "0.1.11+atelier.10"), -1);
+  assert.equal(compareExactServiceVersions("0.1.11+atelier.7", "0.1.11"), 1);
+  assert.equal(compareExactServiceVersions("0.1.12+atelier.1", "0.1.11+atelier.9"), 1);
 });
 
 const unitPlan = (root: string, version: string) => ({

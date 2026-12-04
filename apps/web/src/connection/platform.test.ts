@@ -25,6 +25,13 @@ import {
 } from "./platform.ts";
 import { APP_VERSION } from "../branding.ts";
 
+// Atelier: an installed fork build, which pairs only with a fork server.
+vi.mock("../branding.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../branding.ts")>()),
+  APP_VERSION: "0.1.11+atelier.9",
+}));
+const OTHER_ATELIER_BUILD = "0.1.11+atelier.8";
+
 const TARGET: DesktopSshEnvironmentTarget = {
   alias: "devbox",
   hostname: "devbox.example.test",
@@ -103,7 +110,7 @@ function makeBridge(
           os: "linux",
           arch: "x64",
         },
-        serverVersion: "0.0.0-test",
+        serverVersion: APP_VERSION,
         capabilities: {
           repositoryIdentity: true,
         },
@@ -238,11 +245,34 @@ describe("desktop SSH pairing", () => {
 
   it.effect("blocks with both versions when a server on another build rejects pairing", () =>
     Effect.gen(function* () {
-      const error = yield* failPairing("0.0.46-nightly.20261004.2652", PAIRING_500);
+      const error = yield* failPairing(OTHER_ATELIER_BUILD, PAIRING_500);
 
       expect(error).toBeInstanceOf(ConnectionBlockedError);
-      expect(error.detail).toContain("0.0.46-nightly.20261004.2652");
+      expect(error.detail).toContain(OTHER_ATELIER_BUILD);
       expect(error.detail).toContain(APP_VERSION);
+    }),
+  );
+
+  it.effect("never pairs with or sends the saved token to the official server", () =>
+    Effect.gen(function* () {
+      const calls: string[] = [];
+      const bridge = makeBridge(calls);
+      const fetchDescriptor = bridge.fetchSshEnvironmentDescriptor;
+      vi.spyOn(bridge, "fetchSshEnvironmentDescriptor").mockImplementation(async (url) => ({
+        ...(await fetchDescriptor(url)),
+        serverVersion: "0.1.11",
+      }));
+
+      const pairing = yield* provisionDesktopSshEnvironment(bridge, TARGET).pipe(Effect.flip);
+      const saved = yield* prepareDesktopSshEnvironment(bridge, {
+        target: TARGET,
+        expectedEnvironmentId: EnvironmentId.make("environment-ssh"),
+        bearerToken: "saved-token",
+      }).pipe(Effect.flip);
+
+      expect(pairing).toBeInstanceOf(ConnectionBlockedError);
+      expect(saved).toBeInstanceOf(ConnectionBlockedError);
+      expect(calls).toEqual(["ensure", "descriptor", "ensure", "descriptor"]);
     }),
   );
 
@@ -251,7 +281,7 @@ describe("desktop SSH pairing", () => {
       expect(yield* failPairing(APP_VERSION, PAIRING_500)).toBeInstanceOf(ConnectionTransientError);
       expect(
         yield* failPairing(
-          "0.0.46-nightly.20261004.2652",
+          OTHER_ATELIER_BUILD,
           "SSH remote API request failed during bootstrap-bearer-session.",
         ),
       ).toBeInstanceOf(ConnectionTransientError);
