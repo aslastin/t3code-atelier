@@ -18,7 +18,11 @@ export function providerAuthReturnUrl(value: string | undefined): string | undef
     )
       return undefined;
     if (url.pathname === "/welcome") {
-      url.search = url.searchParams.getAll("from").includes("settings") ? "from=settings" : "";
+      const environmentId = url.searchParams.get("environmentId");
+      const fromSettings = url.searchParams.getAll("from").includes("settings");
+      url.search = "";
+      if (environmentId) url.searchParams.set("environmentId", environmentId);
+      if (fromSettings) url.searchParams.set("from", "settings");
     } else {
       for (const key of Array.from(url.searchParams.keys())) {
         if (!["machine", "project", "checkout", "environmentId", "instanceId"].includes(key)) {
@@ -26,7 +30,7 @@ export function providerAuthReturnUrl(value: string | undefined): string | undef
         }
       }
     }
-    if (url.pathname !== "/welcome" || !/^#agents:[\w-]+$/u.test(url.hash)) url.hash = "";
+    url.hash = "";
     return url.toString();
   } catch {
     return undefined;

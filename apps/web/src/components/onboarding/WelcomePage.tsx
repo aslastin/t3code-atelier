@@ -92,6 +92,7 @@ import { readProjects, useProjects, waitForProject } from "../../state/entities"
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import { managedTelemetryOffMessage, useManagedPolicy } from "../../state/managedPolicy";
 import { useProjectScans } from "../../onboarding/useProjectScans";
+import { WelcomeEnvironmentPicker } from "./WelcomeEnvironmentPicker";
 import { projectEnvironment } from "../../state/projects";
 import { serverEnvironment } from "../../state/server";
 import {
@@ -134,11 +135,13 @@ const SCAN_LIMIT_MESSAGE = msg(
  */
 export function WelcomePage({
   environmentId,
+  onEnvironmentChange,
   onClose,
   onDone,
   reviewProjects = false,
 }: {
   readonly environmentId: EnvironmentId;
+  readonly onEnvironmentChange?: (environmentId: EnvironmentId) => void;
   /** Present when the page may be left without finishing setup. */
   readonly onClose?: (() => void) | undefined;
   readonly onDone: (projectRef?: ScopedProjectRef) => void | Promise<void>;
@@ -340,7 +343,14 @@ export function WelcomePage({
               <T>
                 Setting up{" "}
                 <span className="text-foreground">
-                  <Var>{label}</Var>
+                  <Var>
+                    <WelcomeEnvironmentPicker
+                      environmentId={environmentId}
+                      label={label}
+                      disabled={isImporting}
+                      onChange={onEnvironmentChange}
+                    />
+                  </Var>
                 </span>
                 .
               </T>

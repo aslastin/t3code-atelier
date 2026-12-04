@@ -1,4 +1,10 @@
-import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
+import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
+import {
+  EnvironmentId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerProvider,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -6,6 +12,7 @@ import {
   codexCardProvider,
   codexNeedsSetup,
   groupWelcomeAgents,
+  resolveWelcomeEnvironmentId,
 } from "./welcomePage.logic";
 
 function provider(name: string, overrides: Partial<ServerProvider> = {}): ServerProvider {
@@ -142,5 +149,61 @@ describe("codexCardProvider", () => {
         settings: undefined,
       }),
     ).toBeNull();
+  });
+});
+
+describe("resolveWelcomeEnvironmentId", () => {
+  const primary = EnvironmentId.make("primary");
+  const remote = EnvironmentId.make("remote");
+  const resolve = (
+    requested: EnvironmentId | undefined,
+    phase: EnvironmentConnectionPhase | undefined,
+    overrides: {
+      primary?: EnvironmentId | null;
+      catalogReady?: boolean;
+      fellBack?: boolean;
+      importShortcut?: boolean;
+    } = {},
+  ) =>
+    resolveWelcomeEnvironmentId({
+      requested,
+      primary: overrides.primary === undefined ? primary : overrides.primary,
+      catalogReady: overrides.catalogReady ?? true,
+      fellBack: overrides.fellBack ?? false,
+      importShortcut: overrides.importShortcut ?? false,
+      phaseOf: (environmentId) => (environmentId === remote ? phase : "connected"),
+    });
+
+  it("sets up the requested computer once it is connected and waits for its first connection", () => {
+    expect(resolve(remote, "connected")).toBe(remote);
+    expect(resolve(remote, "connecting")).toBeUndefined();
+    expect(resolve(remote, "connected", { catalogReady: false })).toBeUndefined();
+  });
+
+  it("falls back to the primary computer for an unknown, turned off, or failing one", () => {
+    for (const phase of [undefined, "available", "offline", "reconnecting", "error"] as const) {
+      expect(resolve(remote, phase)).toBe(primary);
+    }
+    expect(resolve(undefined, undefined)).toBe(primary);
+    expect(resolve(primary, undefined)).toBe(primary);
+  });
+
+  it("stays on the primary computer after falling back, even once the requested one connects", () => {
+    expect(resolve(remote, "connected", { fellBack: true })).toBe(primary);
+  });
+
+  it("keeps a project import shortcut on the computer it names, or shows none", () => {
+    const importShortcut = true;
+    // Known to the catalog is enough; the primary computer never stands in.
+    expect(resolve(remote, "offline", { importShortcut })).toBe(remote);
+    expect(resolve(remote, undefined, { importShortcut })).toBeNull();
+    expect(resolve(undefined, undefined, { importShortcut })).toBeNull();
+    expect(resolve(remote, "connected", { importShortcut, catalogReady: false })).toBeUndefined();
+  });
+
+  it("waits for the primary computer only until the catalog loads", () => {
+    expect(resolve(undefined, undefined, { primary: null, catalogReady: false })).toBeUndefined();
+    expect(resolve(undefined, undefined, { primary: null })).toBeNull();
+    expect(resolve(remote, "error", { primary: null })).toBeNull();
   });
 });
