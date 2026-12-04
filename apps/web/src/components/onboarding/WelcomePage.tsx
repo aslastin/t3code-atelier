@@ -201,13 +201,15 @@ export function WelcomePage({
       {
         observe: (event, consumed) => {
           if (consumed || event.repeat || event.isComposing || event.key !== "Escape") return;
-          // Layers outside the page (Clerk, toasts) and fields, including the setup
-          // terminal's textarea, keep Esc for themselves.
+          // Layers outside the page (Clerk, toasts), fields and the setup terminal
+          // (its scrollback control is not a field) keep Esc for themselves.
           const target = event.target;
           const onPage =
             target === document.body ||
             (target instanceof Node && pageRef.current?.contains(target) === true);
-          if (!onPage || isEditableFocused(target)) return;
+          const inTerminal =
+            target instanceof Element && target.closest("[data-welcome-terminal]") !== null;
+          if (!onPage || inTerminal || isEditableFocused(target)) return;
           event.preventDefault();
           closeOnEscape();
         },
@@ -386,7 +388,12 @@ export function WelcomePage({
 function WelcomeCloseButton({ onClose }: { readonly onClose: () => void }) {
   const gt = useGT();
   return (
-    <Tooltip>
+    <Tooltip
+      // The tooltip takes Esc first; its own hint says Esc closes the page.
+      onOpenChange={(open, { reason }) => {
+        if (!open && reason === "escape-key") onClose();
+      }}
+    >
       <TooltipTrigger
         render={
           <Button size="icon-sm" variant="ghost" aria-label={gt("Close")} onClick={onClose} />
@@ -1506,7 +1513,7 @@ function AgentInstallTerminal({
           </Button>
         </div>
       </div>
-      <div className="h-64">
+      <div className="h-64" data-welcome-terminal="">
         {terminalReady ? (
           <TerminalViewport
             threadRef={threadRef}

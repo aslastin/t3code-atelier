@@ -29,7 +29,9 @@ interface ReturnLocation {
 
 let mainAppHref: string | null = null;
 // Keyed by history index, so after stepping back into Settings (as Welcome's close does)
-// the modal still returns to the page before it, not to the page it came back from.
+// the modal still returns to the page before it, not to the page it came back from. A
+// forward step drops the records at and after its entry, since a push discards them,
+// even before it resolves.
 const returnLocations = new Map<number, ReturnLocation>();
 let trackedRouter: AnyRouter | null = null;
 let initialHistoryIndex = 0;
@@ -41,11 +43,8 @@ export function startMainAppLocationTracking(router: AnyRouter): () => void {
   initialHistoryIndex = router.state.location.state.__TSR_index;
   const record = () => {
     const { pathname, state } = router.state.location;
+    if (isAppModalPage(pathname) || SHELL_LESS_PATHS.has(pathname)) return;
     const index = state.__TSR_index;
-    if (isAppModalPage(pathname) || SHELL_LESS_PATHS.has(pathname)) {
-      returnLocations.delete(index);
-      return;
-    }
     const href = withoutAssistantCitationHash(router.state.location.href);
     returnLocations.set(index, {
       href,
@@ -55,15 +54,30 @@ export function startMainAppLocationTracking(router: AnyRouter): () => void {
     if (!isSidebarUtilityPage(pathname)) mainAppHref = href;
   };
   record();
-  return router.subscribe("onResolved", record);
+  const unsubscribeResolved = router.subscribe("onResolved", record);
+  // Not a history subscriber: the router loads by itself only while history has none.
+  const unsubscribeNavigate = router.subscribe("onBeforeNavigate", (event) => {
+    const to = event.toLocation.state.__TSR_index;
+    if (event.fromLocation === undefined || !(to > event.fromLocation.state.__TSR_index)) return;
+    for (const index of returnLocations.keys()) {
+      if (index >= to) returnLocations.delete(index);
+    }
+  });
+  return () => {
+    unsubscribeResolved();
+    unsubscribeNavigate();
+  };
 }
 
-/** The latest recorded entry before the current one: the page Settings or Usage opened over. */
+/**
+ * The latest record at or before the current entry: the page Settings or Usage opened over,
+ * or replaced (a redirect into Settings).
+ */
 function appModalReturnLocation(currentIndex: number): ReturnLocation | null {
   let found: ReturnLocation | null = null;
   let foundIndex = -Infinity;
   for (const [index, location] of returnLocations) {
-    if (index < currentIndex && index > foundIndex) {
+    if (index <= currentIndex && index > foundIndex) {
       found = location;
       foundIndex = index;
     }
