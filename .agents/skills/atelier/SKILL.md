@@ -12,7 +12,7 @@ describes it. Installed builds are named `T3 Code (Atelier)` and are versioned
 - The upstream version comes from `apps/desktop/package.json`. Never edit it.
 - `N` is the build number that `scripts/atelier-build-number.sh` computes from the git history of
   the built commit. Nobody sets it: every merge that changes the app or its server raises it.
-  Print it with `sh scripts/atelier-build-number.sh` from the repository root.
+  Print it with `sh scripts/atelier-build-number.sh`.
 
 Pick the workflow that matches the request. Ask the user when the request is ambiguous rather than
 guessing.
@@ -45,7 +45,9 @@ Use when the user says a fork feature is done or ready, or asks to land it.
 
 1. Confirm which branch holds the feature and which branch the fork builds from (normally `main`).
    If either is unclear, or it is unclear whether the work is a finished feature, ask.
-2. Merge the feature branch into the build branch. Stop and show the user any conflicts.
+2. Land the feature's pull request on GitHub with a merge commit or a squash, never by
+   fast-forwarding `main` to the branch: a branch that merged `main` would become `main`'s
+   first-parent line and lower `N`. Stop and show the user any conflicts.
 3. Add the feature to the numbered list in "Differences from upstream" in `ATELIER.md`, using the
    list's next number and one line describing what it does for the user. A sync preview checks features
    by running the test files the fork changed, so if the feature has no tests, say so and offer to

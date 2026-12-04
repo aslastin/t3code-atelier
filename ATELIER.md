@@ -150,7 +150,7 @@ working as for upstream, and Atelier never edits the `package.json` versions, wh
 releases change.
 
 Agents follow these steps through the `atelier` skill in `.agents/skills/atelier/`: finishing a
-feature, building and installing the app, and syncing with upstream.
+feature, building and installing the app, publishing CLI archives, and syncing with upstream.
 
 ```sh
 git switch main
