@@ -114,10 +114,12 @@ Use when the user asks to build, rebuild, install, or update the installed app.
    rm -rf "/Applications/T3 Code (Atelier).app"
    ditto "$mnt/T3 Code (Atelier).app" "/Applications/T3 Code (Atelier).app"
    hdiutil detach "$mnt"
+   killall Dock
    ```
 
    Only ever replace `T3 Code (Atelier).app`. The official `T3 Code (Beta).app` must stay
-   untouched.
+   untouched. The Dock restart is needed because a pinned icon still points at the deleted bundle,
+   so it would never show the new app as running.
 
 6. Verify the installed version and report it to the user. `Info.plist` and Finder show only the
    upstream version; the app itself, its About panel, and version checks use the full one. Read it
