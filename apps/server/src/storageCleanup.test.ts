@@ -387,6 +387,8 @@ const cleanupFixture = (
     let pluginPullRequestLater: PluginPullRequestState | undefined;
     // Runs while the host is asked the second time, as an edit saved meanwhile would.
     let duringSecondPluginLookup: Effect.Effect<void> = Effect.void;
+    let duringFirstPluginLookup: Effect.Effect<void> = Effect.void;
+    const pluginLookupBranches: string[] = [];
     let pluginStatusReads = 0;
     let duringLastPluginStatus: Effect.Effect<void> = Effect.void;
     const pluginRemovals: Array<{ readonly path: string }> = [];
@@ -688,6 +690,8 @@ const cleanupFixture = (
             const state = pluginPullRequest;
             if (pluginPullRequestLater !== undefined) pluginPullRequest = pluginPullRequestLater;
             pluginLookups += 1;
+            pluginLookupBranches.push(input.branch);
+            if (pluginLookups === 1) yield* duringFirstPluginLookup;
             if (pluginLookups === 2) yield* duringSecondPluginLookup;
             return state !== null && (input.cwd === pluginWorktree || input.cwd === repo)
               ? {
@@ -745,6 +749,10 @@ const cleanupFixture = (
       failPluginAttach: (detail: string) => {
         pluginAttachFailure = detail;
       },
+      duringFirstPluginLookup: (run: Effect.Effect<void>) => {
+        duringFirstPluginLookup = run;
+      },
+      pluginLookupBranches: () => pluginLookupBranches,
       duringSecondPluginLookup: (run: Effect.Effect<void>) => {
         duringSecondPluginLookup = run;
       },
@@ -2636,6 +2644,28 @@ describe("VCS plugin worktrees", () => {
       mounted: true,
       kept: "Repository or branch changed",
     },
+    // The host is asked of the branch the checkout holds, not of one the thread left.
+    {
+      name: "a merged pull request's moved",
+      pullRequest: "merged" as const,
+      listedRef: "other",
+      mounted: true,
+      kept: "Repository or branch changed",
+    },
+    {
+      name: "a merged pull request's resumed",
+      pullRequest: "merged" as const,
+      resumedMeanwhile: true,
+      kept: "Thread activity or shared worktree changed since check",
+    },
+    {
+      name: "a merged pull request's relinked",
+      pullRequest: "merged" as const,
+      relinkedMeanwhile: true,
+      kept: "Worktree is a symbolic link",
+    },
+    // A project in a subfolder: the thread records that folder inside the checkout.
+    { name: "a subfolder project's", subfolder: true, removed: "Settled for 20 days" },
   ])("mounts $name unmounted VCS plugin worktree only when it is due", (row) =>
     Effect.gen(function* () {
       yield* TestClock.setTime(NOW_MS);
@@ -2656,12 +2686,32 @@ describe("VCS plugin worktrees", () => {
         aheadCount: 0,
         repositoryBranches: ["feature"],
       });
+      if (row.subfolder) {
+        yield* fixture.fs.makeDirectory(`${fixture.repo}/sub`);
+        fixture.setProjectRoots([`${fixture.repo}/sub`]);
+      }
       const thread = shell({
         branch: "feature",
-        worktreePath: fixture.pluginWorktree,
+        worktreePath: row.subfolder ? `${fixture.pluginWorktree}/sub` : fixture.pluginWorktree,
         settledAt: row.pullRequest ? null : at(-20 * DAY_MS),
       });
       fixture.setThreads([thread]);
+      if (row.resumedMeanwhile)
+        fixture.duringFirstPluginLookup(
+          Effect.sync(() => fixture.setThreads([{ ...thread, status: "running" }])),
+        );
+      // The folder now leads elsewhere, where a mount must not land.
+      if (row.relinkedMeanwhile) {
+        const elsewhere = yield* fixture.fs.makeTempDirectoryScoped({ prefix: "t3-elsewhere-" });
+        fixture.duringFirstPluginLookup(
+          fixture.fs
+            .remove(fixture.pluginWorktree, { recursive: true })
+            .pipe(
+              Effect.andThen(fixture.fs.symlink(elsewhere, fixture.pluginWorktree)),
+              Effect.orDie,
+            ),
+        );
+      }
       const entry = (yield* fixture.service.runNow).entries.find(
         (candidate) => candidate.threadId === thread.id,
       );
@@ -2670,6 +2720,8 @@ describe("VCS plugin worktrees", () => {
         outcome: row.removed ? "removed" : "kept",
         reason: row.removed ?? row.kept,
       });
+      if (row.pullRequest)
+        expect(fixture.pluginLookupBranches()[0]).toBe(row.listedRef ?? "feature");
       // At the branch the plugin lists for it, and only once it is due.
       expect(fixture.pluginAttaches()).toEqual(
         row.removed || row.mounted

@@ -476,18 +476,13 @@ const make = Effect.gen(function* () {
     if (project === "unanswered" || project === null) return false;
     return yield* pluginLists(projectRoot, worktreePath).pipe(Effect.orElseSucceed(() => false));
   });
-  // Mounted at the branch the plugin lists for it, as the thread's next turn would mount it.
-  const mountPluginWorktree = Effect.fnUntraced(function* (
-    worktreePath: string,
-    projectRoot: string,
-    branch: string,
-  ) {
+  // The branch an unmounted checkout holds, as its plugin lists it.
+  const listedBranch = Effect.fnUntraced(function* (worktreePath: string, projectRoot: string) {
     const { refs } = yield* gitWorkflow.listRefs({ cwd: projectRoot, refKind: "local" });
-    let refName = branch;
     for (const ref of refs)
       if (ref.worktreePath !== null && (yield* samePath(ref.worktreePath, worktreePath)))
-        refName = ref.name;
-    yield* gitWorkflow.createWorktree({ cwd: projectRoot, refName, path: worktreePath });
+        return ref.name;
+    return null;
   });
   // The checkout around `target` for a plugin's worktree, found by the project plugin's marker as
   // that plugin's removal resolves it; null inside the project's repository itself.
@@ -1474,7 +1469,15 @@ const make = Effect.gen(function* () {
         "workspaceRoot" in thread ? thread.workspaceRoot : projectRoots.get(thread.projectId);
       const root =
         projectRoot && thread.branch !== null
-          ? yield* worktreeRootForProject(fs, path, folder, projectRoot, undefined, guardMarkers())
+          ? yield* worktreeRootForProject(
+              fs,
+              path,
+              folder,
+              projectRoot,
+              // An unmounted plugin checkout has no marker to find its root by.
+              (candidate) => unmountedPluginWorktree(candidate, projectRoot),
+              guardMarkers(),
+            )
           : folder;
       rootsByThread.set(thread.id, root);
     }
@@ -1855,22 +1858,31 @@ const make = Effect.gen(function* () {
           });
           const mergedBranch = eligible ? null : thread.branch;
           if (unmounted) {
-            const branch = thread.branch;
-            if (branch === null) return keep("thread has no branch");
+            if (thread.branch === null) return keep("thread has no branch");
+            const branch =
+              (yield* listedBranch(worktreePath, project.workspaceRoot)) ?? thread.branch;
             // The checkout's repository is the project's, which can be asked before mounting.
-            if (
-              mergedBranch !== null &&
-              !(yield* hostSaysMerged(mergedBranch, project.workspaceRoot))
-            )
+            if (mergedBranch !== null && !(yield* hostSaysMerged(branch, project.workspaceRoot)))
               return keep(notDueReason);
-            yield* withCleanupLease(
+            const blockedBeforeMount = yield* withCleanupLease(
               worktreePath,
               Effect.gen(function* () {
+                const blocked = yield* blockedSinceCheck();
+                if (blocked !== null) return blocked;
+                if (yield* settingsChangedSinceCheck) return "settings changed since check";
+                const pathReasonBeforeMount = yield* worktreePathReason(worktreePath, false);
+                if (pathReasonBeforeMount !== null) return pathReasonBeforeMount;
                 // The thread's next turn may have mounted it meanwhile.
                 if (yield* isEmptyFolder(worktreePath))
-                  yield* mountPluginWorktree(worktreePath, project.workspaceRoot, branch);
+                  yield* gitWorkflow.createWorktree({
+                    cwd: project.workspaceRoot,
+                    refName: branch,
+                    path: worktreePath,
+                  });
+                return null;
               }),
             );
+            if (blockedBeforeMount !== null) return keep(blockedBeforeMount);
             pluginKind = yield* pluginWorktreeKind(worktreePath, project.workspaceRoot);
             if (pluginKind === null || pluginKind === UNVERIFIED_PLUGIN)
               return keep("its VCS plugin did not mount it");
