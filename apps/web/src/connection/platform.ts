@@ -25,6 +25,7 @@ import { fetchRemoteEnvironmentDescriptor } from "@t3tools/client-runtime/enviro
 import { managedRelayAccountChanges, managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
 import { EnvironmentRpcRequestObserver } from "@t3tools/client-runtime/rpc";
 import { clearIssueCommentDraftsEnvironment } from "@t3tools/client-runtime/state/issues";
+import { ThreadTopicsCacheStore } from "@t3tools/client-runtime/state/thread-topics";
 import { isAtelierVersion } from "@t3tools/shared/atelierVersion";
 import {
   AuthStandardClientScopes,
@@ -55,6 +56,7 @@ import {
   type PrimaryEnvironmentTarget,
 } from "../environments/primary/target";
 import { clearComposerDraftsEnvironment } from "../composerDraftStore";
+import { clearThreadTopicsCache, threadTopicsCacheStore } from "./threadTopicsCache";
 import { isHostedStaticApp } from "../hostedPairing";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { randomUUID } from "../lib/utils";
@@ -898,10 +900,13 @@ const layerEnvironmentOwnedDataCleanup = Layer.succeed(
         Effect.andThen(
           Effect.ignore(browserThreadTriageOutboxStore.clearEnvironment(environmentId)),
         ),
+        Effect.andThen(clearThreadTopicsCache(environmentId)),
       );
     }),
   }),
 );
+
+const layerThreadTopicsCache = Layer.succeed(ThreadTopicsCacheStore, threadTopicsCacheStore);
 
 const layerRpcRequestObserver = Layer.succeed(
   EnvironmentRpcRequestObserver,
@@ -927,6 +932,7 @@ type ConnectionPlatformLayerSource =
   | typeof layerCapabilities
   | typeof layerPlatformConnectionSource
   | typeof layerEnvironmentOwnedDataCleanup
+  | typeof layerThreadTopicsCache
   | typeof layerRpcRequestObserver;
 
 export const layer: Layer.Layer<
@@ -940,5 +946,6 @@ export const layer: Layer.Layer<
   layerCapabilities,
   layerPlatformConnectionSource,
   layerEnvironmentOwnedDataCleanup,
+  layerThreadTopicsCache,
   layerRpcRequestObserver,
 );

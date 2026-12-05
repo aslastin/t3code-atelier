@@ -4,6 +4,7 @@ import {
   EMPTY_THREAD_TOPIC_INDEX,
   indexThreadTopics,
   type ThreadTopicIndex,
+  threadTopicsProgress,
 } from "@t3tools/client-runtime/state/thread-topics";
 import type { EnvironmentId, ThreadId, ThreadTopicId } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -23,8 +24,8 @@ const environmentThreadTopicsAtom = Atom.family((environmentId: EnvironmentId) =
     const config = get(environmentServerConfigsAtom).get(environmentId);
     if (config?.environment.capabilities.threadTopics !== true) return EMPTY_THREAD_TOPIC_INDEX;
     const result = get(threadTopicEnvironment.snapshot({ environmentId, input: {} }));
-    const snapshot = AsyncResult.getOrElse(result, () => null);
-    return snapshot === null ? EMPTY_THREAD_TOPIC_INDEX : indexThreadTopics(snapshot);
+    const state = AsyncResult.getOrElse(result, () => null);
+    return state === null ? EMPTY_THREAD_TOPIC_INDEX : indexThreadTopics(state.snapshot);
   }).pipe(Atom.withLabel(`web-thread-topics:${environmentId}`)),
 );
 
@@ -41,9 +42,9 @@ const threadTopicIndexesAtom = Atom.make((get): ReadonlyMap<EnvironmentId, Threa
 export interface ThreadTopicReadiness {
   /** Environments whose server config has arrived. */
   readonly configured: ReadonlySet<EnvironmentId>;
-  /** Environments that serve topics and have sent their first snapshot. */
+  /** Environments that serve topics and have a snapshot to show, cached or sent. */
   readonly loaded: ReadonlySet<EnvironmentId>;
-  /** Environments that serve topics and have answered, with a snapshot or an error. */
+  /** Environments that serve topics and whose server has answered, with a snapshot or an error. */
   readonly answered: ReadonlySet<EnvironmentId>;
 }
 
@@ -55,8 +56,9 @@ const threadTopicReadinessAtom = Atom.make((get): ThreadTopicReadiness => {
     configured.add(environmentId);
     if (config.environment.capabilities.threadTopics !== true) continue;
     const result = get(threadTopicEnvironment.snapshot({ environmentId, input: {} }));
-    if (AsyncResult.isSuccess(result)) loaded.add(environmentId);
-    if (!AsyncResult.isInitial(result)) answered.add(environmentId);
+    const progress = threadTopicsProgress(result);
+    if (progress.loaded) loaded.add(environmentId);
+    if (progress.answered) answered.add(environmentId);
   }
   return { configured, loaded, answered };
 }).pipe(Atom.withLabel("web-thread-topics:readiness"));
@@ -109,8 +111,9 @@ export async function trackDraftTopicAssignment(
     setDraftTopicAssignment(threadKey, null);
     return;
   }
-  // The snapshot can trail the reply; the next one carries the membership.
-  const release = appAtomRegistry.subscribe(snapshotAtom, () => {
+  // The snapshot can trail the reply; the next server answer carries the membership.
+  const release = appAtomRegistry.subscribe(snapshotAtom, (next) => {
+    if (!threadTopicsProgress(next).answered) return;
     release();
     setDraftTopicAssignment(threadKey, null);
   });
