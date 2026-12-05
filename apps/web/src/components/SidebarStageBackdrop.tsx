@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentIdentificationMode } from "@t3tools/contracts";
 import { useId } from "react";
 
-import { AtelierStageArt } from "./AtelierStageArt";
+import { AtelierButtonArt, AtelierStageArt } from "./AtelierStageArt";
 import { APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppStageLabel } from "../branding.logic";
 import { primaryServerConfigAtom } from "../state/server";
@@ -72,7 +72,7 @@ function StageBackdropArt({ variant }: { variant: SidebarStageBackdropVariant })
 }
 
 export function StageBackdropButtonArt({ variant }: { variant: SidebarStageBackdropVariant }) {
-  if (variant === "atelier") return <AtelierStageArt compact />;
+  if (variant === "atelier") return <AtelierButtonArt />;
   return variant === "nightly" ? <NightlySkyArt compact /> : <DevBlueprintArt compact />;
 }
 
