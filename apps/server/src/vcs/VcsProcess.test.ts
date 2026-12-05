@@ -14,6 +14,7 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
+import * as Tracer from "effect/Tracer";
 import { ChildProcessSpawner } from "effect/process";
 
 import { VcsProcessExitError, VcsProcessSpawnError } from "@t3tools/contracts";
@@ -51,6 +52,18 @@ const captureProcessResult = (
     Effect.flatMap((service) => service.run(baseInput)),
     Effect.flip,
   );
+
+const recordSpans = () => {
+  const spans: Array<Tracer.NativeSpan> = [];
+  const tracer = Tracer.make({
+    span: (options) => {
+      const span = new Tracer.NativeSpan(options);
+      spans.push(span);
+      return span;
+    },
+  });
+  return { spans, tracer };
+};
 
 describe("VcsProcess.run", () => {
   it.effect("explains a locked Git index and allows restore after the lock is released", () =>
@@ -418,6 +431,131 @@ describe("VcsProcess.run", () => {
         Option.isSome(gitResult),
         "git waited behind forge CLI runs that held every VCS process slot",
       ).toBe(true);
+    }),
+  );
+
+  it.effect("records each pool's slot wait and how a run ended on its span", () =>
+    Effect.gen(function* () {
+      const { spans, tracer } = recordSpans();
+      const gate = yield* Deferred.make<void>();
+      const service = yield* VcsProcess.make.pipe(
+        Effect.provideService(
+          ProcessRunner.ProcessRunner,
+          ProcessRunner.ProcessRunner.of({
+            run: (input) =>
+              Effect.gen(function* () {
+                if (input.args[0] === "hold") yield* Deferred.await(gate);
+                return {
+                  stdout: "",
+                  stderr: "",
+                  code: ChildProcessSpawner.ExitCode(input.args[0] === "hold" ? 0 : 3),
+                  timedOut: false,
+                  stdoutTruncated: false,
+                  stderrTruncated: false,
+                  stdoutInvalidUtf8: false,
+                  stderrInvalidUtf8: false,
+                };
+              }),
+          }),
+        ),
+      );
+      const cli = (arg: string) =>
+        service
+          .run({
+            operation: "synthetic.cli",
+            command: "host-cli",
+            args: [arg, "/private/repo"],
+            cwd: "/private/repo",
+            allowNonZeroExit: true,
+          })
+          .pipe(Effect.withTracer(tracer), Effect.forkChild({ startImmediately: true }));
+
+      const holders = yield* Effect.forEach(Array.from({ length: 4 }), () => cli("hold"));
+      const waiter = yield* cli("wait");
+      const cancelled = yield* cli("cancel");
+      yield* TestClock.adjust("250 millis");
+      yield* Fiber.interrupt(cancelled);
+      yield* Deferred.succeed(gate, undefined);
+      yield* Fiber.join(waiter);
+      yield* Fiber.joinAll(holders);
+
+      const runs = spans.filter((span) => span.name === "VcsProcess.run");
+      expect(runs.map((span) => Object.fromEntries(span.attributes))).toEqual([
+        ...Array.from({ length: 4 }, () => ({
+          "vcs.slot.wait_ms": 0,
+          "vcs.slot.wait_ms.non_git": 0,
+          "vcs.slot.wait_ms.vcs": 0,
+          "process.outcome": "exited",
+          "process.exit_code": 0,
+        })),
+        {
+          "vcs.slot.wait_ms": 250,
+          "vcs.slot.wait_ms.non_git": 250,
+          "vcs.slot.wait_ms.vcs": 0,
+          "process.outcome": "exited",
+          "process.exit_code": 3,
+        },
+        {
+          "vcs.slot.wait_ms": 250,
+          "vcs.slot.wait_ms.non_git": 250,
+          "process.outcome": "interrupted",
+        },
+      ]);
+    }),
+  );
+
+  it.effect.each([
+    {
+      name: "a non-zero exit",
+      result: Effect.succeed({
+        stdout: "",
+        stderr: "fatal: bad revision",
+        code: ChildProcessSpawner.ExitCode(128),
+        timedOut: false,
+        stdoutTruncated: false,
+        stderrTruncated: false,
+        stdoutInvalidUtf8: false,
+        stderrInvalidUtf8: false,
+      }),
+      outcome: { "process.outcome": "exited", "process.exit_code": 128 },
+    },
+    {
+      name: "a timeout",
+      result: Effect.fail(
+        new ProcessRunner.ProcessTimeoutError({
+          command: "git",
+          argumentCount: 2,
+          cwd: "/workspace",
+          timeoutMs: 30_000,
+        }),
+      ),
+      outcome: { "process.outcome": "timeout" },
+    },
+    {
+      name: "a spawn failure",
+      result: Effect.fail(
+        new ProcessRunner.ProcessSpawnError({
+          command: "git",
+          argumentCount: 2,
+          cwd: "/workspace",
+          resolvedCommand: "git",
+          resolvedArgumentCount: 2,
+          shell: false,
+          cause: new Error("spawn git ENOENT"),
+        }),
+      ),
+      outcome: { "process.outcome": "error" },
+    },
+  ])("records $name as how a git run ended", ({ result, outcome }) =>
+    Effect.gen(function* () {
+      const { spans, tracer } = recordSpans();
+      yield* captureProcessResult(result).pipe(Effect.withTracer(tracer));
+      const span = spans.find((candidate) => candidate.name === "VcsProcess.run");
+      expect(Object.fromEntries(span?.attributes ?? [])).toEqual({
+        "vcs.slot.wait_ms": 0,
+        "vcs.slot.wait_ms.vcs": 0,
+        ...outcome,
+      });
     }),
   );
 

@@ -124,6 +124,7 @@ export const makePluginCommandRunner = Effect.fn("pluginCommandRunner.make")(fun
 
   const run: PluginCommandRunner["run"] = Effect.fn("pluginCommandRunner.run")(
     function* (command, options) {
+      yield* Effect.annotateCurrentSpan({ "plugin.id": manifest.id, "plugin.command": command });
       const argv = argvFor(command);
       if (argv === undefined)
         return yield* unsupported(command, `${manifest.label} has no ${command} command.`);
