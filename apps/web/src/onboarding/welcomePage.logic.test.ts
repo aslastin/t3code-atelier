@@ -1,4 +1,6 @@
+import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import {
+  EnvironmentId,
   type ManagedPolicySummary,
   ProjectId,
   resolveProviderInstanceEnabled,
@@ -14,6 +16,7 @@ import {
   codexCardProvider,
   codexNeedsSetup,
   groupWelcomeAgents,
+  resolveWelcomeEnvironmentId,
   turnedOnInstance,
   welcomeOffersPhone,
 } from "./welcomePage.logic";
@@ -261,5 +264,46 @@ describe("welcomeOffersPhone", () => {
     expect(offers({ policy: policy({ connect: false }) })).toBe(false);
     expect(offers({ policy: policy({ clients: ["desktop"] }) })).toBe(false);
     expect(offers({ isPrimary: false })).toBe(false);
+  });
+});
+
+describe("resolveWelcomeEnvironmentId", () => {
+  const primary = EnvironmentId.make("primary");
+  const remote = EnvironmentId.make("remote");
+  const resolve = (
+    requested: EnvironmentId | undefined,
+    phase: EnvironmentConnectionPhase | undefined,
+    overrides: { primary?: EnvironmentId | null; catalogReady?: boolean; fellBack?: boolean } = {},
+  ) =>
+    resolveWelcomeEnvironmentId({
+      requested,
+      primary: overrides.primary === undefined ? primary : overrides.primary,
+      catalogReady: overrides.catalogReady ?? true,
+      fellBack: overrides.fellBack ?? false,
+      phaseOf: (environmentId) => (environmentId === remote ? phase : "connected"),
+    });
+
+  it("sets up the requested computer once it is connected and waits for its first connection", () => {
+    expect(resolve(remote, "connected")).toBe(remote);
+    expect(resolve(remote, "connecting")).toBeUndefined();
+    expect(resolve(remote, "connected", { catalogReady: false })).toBeUndefined();
+  });
+
+  it("falls back to the primary computer for an unknown, turned off, or failing one", () => {
+    for (const phase of [undefined, "available", "offline", "reconnecting", "error"] as const) {
+      expect(resolve(remote, phase)).toBe(primary);
+    }
+    expect(resolve(undefined, undefined)).toBe(primary);
+    expect(resolve(primary, undefined)).toBe(primary);
+  });
+
+  it("stays on the primary computer after falling back, even once the requested one connects", () => {
+    expect(resolve(remote, "connected", { fellBack: true })).toBe(primary);
+  });
+
+  it("waits for the primary computer only until the catalog loads", () => {
+    expect(resolve(undefined, undefined, { primary: null, catalogReady: false })).toBeUndefined();
+    expect(resolve(undefined, undefined, { primary: null })).toBeNull();
+    expect(resolve(remote, "error", { primary: null })).toBeNull();
   });
 });
