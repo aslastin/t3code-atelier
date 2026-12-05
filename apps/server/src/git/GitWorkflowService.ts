@@ -21,7 +21,6 @@ import {
   type VcsCreateWorktreeResult,
   type VcsFetchRefsInput,
   type VcsRefPickedInput,
-  type VcsListRefsInput,
   type VcsListRefsResult,
   type GitManagerServiceError,
   type VcsError,
@@ -53,7 +52,7 @@ import {
   VcsPluginDrivers,
   withoutFirmlink,
 } from "../plugins/VcsPluginDrivers.ts";
-import type { RemoveWorktreeRequest, VcsWorkflowOps } from "../vcs/VcsDriver.ts";
+import type { ListRefsRequest, RemoveWorktreeRequest, VcsWorkflowOps } from "../vcs/VcsDriver.ts";
 import { VcsAutomaticFetchInterval } from "../vcs/VcsAutomaticFetchInterval.ts";
 import * as GitManager from "./GitManager.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
@@ -133,7 +132,7 @@ export class GitWorkflowService extends Context.Service<
       input: GitPreparePullRequestThreadInput,
     ) => Effect.Effect<GitPreparePullRequestThreadResult, GitManagerServiceError>;
     readonly listRefs: (
-      input: VcsListRefsInput,
+      input: ListRefsRequest,
     ) => Effect.Effect<VcsListRefsResult, VcsWorkflowCommandError>;
     readonly createWorktree: (
       input: VcsCreateWorktreeInput,
@@ -301,7 +300,7 @@ function route<A, E>(
 /** Ref names a driver lists, for the checks a worktree launch runs before it creates one. */
 function driverRefNames(ops: VcsWorkflowOps, cwd: string, local: boolean) {
   return ops
-    .listRefs?.({ cwd, ...(local ? { refKind: "local" as const } : {}) })
+    .listRefs?.({ cwd, live: true, ...(local ? { refKind: "local" as const } : {}) })
     .pipe(Effect.map((result) => result.refs.map((ref) => ref.name)));
 }
 
@@ -1082,7 +1081,7 @@ export const make = Effect.gen(function* () {
             ),
           );
     const localBranch = (yield* (
-      listRefs?.({ cwd: input.cwd, refKind: "local" }) ?? Effect.succeed({ refs: [] })
+      listRefs?.({ cwd: input.cwd, refKind: "local", live: true }) ?? Effect.succeed({ refs: [] })
     )).refs.find((ref) => ref.name === head);
 
     if (input.mode === "local") {
@@ -1247,7 +1246,7 @@ export const make = Effect.gen(function* () {
           const remoteBranch = /^refs\/remotes\/(.+)$/.exec(input.refName)?.[1];
           if (remoteBranch !== undefined)
             return ops
-              .listRefs?.({ cwd: input.cwd, refKind: "remote" })
+              .listRefs?.({ cwd: input.cwd, refKind: "remote", live: true })
               .pipe(Effect.map((result) => result.refs.some((ref) => ref.name === remoteBranch)));
           if (branch === undefined) return Effect.succeed(true);
           return driverRefNames(ops, input.cwd, true)?.pipe(

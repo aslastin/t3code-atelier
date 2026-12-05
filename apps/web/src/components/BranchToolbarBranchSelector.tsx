@@ -538,6 +538,7 @@ export function BranchToolbarBranchSelector({
   // The picker's list, and the server's coalesced ref listing, can predate a checkout an agent
   // ran itself. Only the claimed worktree's live HEAD confirms the claim; an unconfirmed one
   // falls back to a real checkout, which Git refuses if the branch is checked out elsewhere.
+  // A refresh, since a VCS plugin's listing is otherwise one it shares for a while.
   const readSelectedRef = async (worktreePath: string, listedRef: VcsRef): Promise<VcsRef> => {
     const result = await readRefs({
       environmentId,
@@ -547,6 +548,7 @@ export function BranchToolbarBranchSelector({
         query: listedRef.name,
         refKind: "local",
         limit: 1,
+        refresh: true,
       },
     });
     return resolveConfirmedSelectedRef(listedRef, result._tag === "Success" ? result.value : null);

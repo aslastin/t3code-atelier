@@ -857,6 +857,57 @@ describe("ManifestVcsDriver", () => {
       }).pipe(Effect.provide(layer), Effect.scoped),
   );
 
+  it.live("shares one ref list between the picker's searches and pages and the diff panel", () =>
+    Effect.gen(function* () {
+      const { driver, repository } = yield* setup();
+      const workflow = driver!.workflow!;
+      const listReads = () =>
+        fakeCalls(repository).filter((call) => call === "refs" || call === "worktree-list");
+      const names = (input: Omit<Parameters<NonNullable<typeof workflow.listRefs>>[0], "cwd">) =>
+        Effect.map(workflow.listRefs!({ cwd: repository, ...input }), (listed) =>
+          listed.refs.map((ref) => ref.name),
+        );
+      NodeFS.writeFileSync(
+        `${repository}/.kite/refs.json`,
+        JSON.stringify(["feature/a", "feature/b", "fix/c"]),
+      );
+      assert.deepStrictEqual(yield* names({ limit: 2 }), ["main", "feature/a"]);
+      assert.sameMembers(listReads(), ["refs", "worktree-list"]);
+
+      // A search, the next page and the diff panel's default base run no command of their own.
+      assert.deepStrictEqual(yield* names({ query: "feature" }), ["feature/a", "feature/b"]);
+      assert.deepStrictEqual(yield* names({ limit: 2, cursor: 2 }), ["feature/b", "fix/c"]);
+      const preview = yield* driver!.review!.getDiffPreview({
+        cwd: repository,
+        sourceKind: "branch-range",
+        metadataOnly: true,
+      });
+      assert.strictEqual(preview.sources[0]?.baseRef, "main");
+      assert.lengthOf(listReads(), 2);
+
+      // A branch made outside T3 Code is not in the shared list, but checks that decide what to
+      // change read afresh.
+      NodeFS.writeFileSync(
+        `${repository}/.kite/refs.json`,
+        JSON.stringify(["feature/a", "feature/b", "fix/c", "outside"]),
+      );
+      assert.notInclude(yield* names({}), "outside");
+      assert.include(yield* names({ live: true }), "outside");
+      assert.lengthOf(listReads(), 4);
+      // Another spelling of the folder shares its list.
+      assert.notInclude(
+        yield* Effect.map(workflow.listRefs!({ cwd: `${repository}/.` }), (listed) =>
+          listed.refs.map((ref) => ref.name),
+        ),
+        "outside",
+      );
+      assert.lengthOf(listReads(), 4);
+      // One made in T3 Code shows at once.
+      yield* workflow.createBranch!({ cwd: repository, refName: "made-here" });
+      assert.include(yield* names({ query: "made" }), "made-here");
+    }).pipe(Effect.provide(layer), Effect.scoped),
+  );
+
   it.live("renames a branch, picking a free name as Git does", () =>
     Effect.gen(function* () {
       const { driver, repository } = yield* setup();
