@@ -33,6 +33,8 @@ const PluginArgv = Schema.Array(Schema.String.check(Schema.isMaxLength(4_096))).
 
 export const VcsPluginCommands = Schema.Struct({
   status: PluginArgv,
+  /** Only the checked-out branch, read far more often than `status` and without its work. */
+  readHead: Schema.optionalKey(PluginArgv),
   listRefs: Schema.optionalKey(PluginArgv),
   commit: Schema.optionalKey(PluginArgv),
   push: Schema.optionalKey(PluginArgv),
@@ -312,6 +314,11 @@ export const VcsPluginStatusOutput = Schema.Struct({
   aheadOfDefaultCount: Schema.optionalKey(NonNegativeInt),
 });
 export type VcsPluginStatusOutput = typeof VcsPluginStatusOutput.Type;
+
+/** Null when HEAD is detached. */
+export const VcsPluginHeadOutput = Schema.Struct({
+  ref: Schema.NullOr(TrimmedNonEmptyString),
+});
 
 export const VcsPluginRefsOutput = Schema.Struct({
   refs: Schema.Array(

@@ -8,6 +8,7 @@ import {
   VcsPluginListCommitsOutput,
   VcsPluginListRevisionFilesOutput,
   VcsPluginCommitOutput,
+  VcsPluginHeadOutput,
   VcsPluginPullOutput,
   VcsPluginPushOutput,
   VcsPluginRefsOutput,
@@ -345,6 +346,11 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
   const creating = input.locks?.creating ?? (yield* Semaphore.make(1));
   const workflow: VcsDriver.VcsWorkflowOps = {
     status: (request) => status(request.cwd),
+    ...(commands.readHead && {
+      readHead: Effect.fn("ManifestVcsDriver.readHead")(function* (request) {
+        return (yield* json("readHead", VcsPluginHeadOutput, request.cwd)).ref;
+      }),
+    }),
     listRefs: Effect.fn("ManifestVcsDriver.listRefs")(function* (request) {
       const query = request.query?.toLowerCase();
       // Where each branch is checked out, when the plugin's worktree list says.

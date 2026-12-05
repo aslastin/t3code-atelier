@@ -193,6 +193,8 @@ export type RemoveWorktreeRequest = VcsRemoveWorktreeInput & {
 
 export interface VcsWorkflowOps {
   readonly status?: WorkflowOperation<VcsStatusInput, VcsStatusResult>;
+  /** Atelier fork: the checked-out branch alone, null when detached; `status` when absent. */
+  readonly readHead?: WorkflowOperation<VcsStatusInput, string | null>;
   readonly listRefs?: WorkflowOperation<VcsListRefsInput, VcsListRefsResult>;
   readonly createWorktree?: WorkflowOperation<VcsCreateWorktreeInput, VcsCreateWorktreeResult>;
   readonly removeWorktree?: WorkflowOperation<RemoveWorktreeRequest, void>;
