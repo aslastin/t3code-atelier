@@ -1,8 +1,12 @@
+import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
+import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
 import { ChildProcessSpawner } from "effect/process";
@@ -241,6 +245,19 @@ const canRetryFullFsync = (stderr: string) =>
   /fsync error on [^\r\n]+: operation not supported\r?$/im.test(stderr) ||
   /cannot update ref [^\r\n]+: couldn't write '[^\r\n]+\.lock'\r?$/im.test(stderr);
 
+type SlotPool = "background" | "keyed" | "non_git" | "vcs";
+
+const outcomeAttributes = (exit: Exit.Exit<VcsProcessOutput, VcsError>) => {
+  if (Exit.isSuccess(exit))
+    return { "process.outcome": "exited", "process.exit_code": Number(exit.value.exitCode) };
+  if (Cause.hasInterruptsOnly(exit.cause)) return { "process.outcome": "interrupted" };
+  const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
+  if (error?._tag === "VcsProcessTimeoutError") return { "process.outcome": "timeout" };
+  if (error?._tag === "VcsProcessExitError")
+    return { "process.outcome": "exited", "process.exit_code": error.exitCode };
+  return { "process.outcome": "error" };
+};
+
 export const make = Effect.gen(function* () {
   const processRunner = yield* ProcessRunner.ProcessRunner;
   const hostPlatform = yield* HostProcess.Platform;
@@ -248,13 +265,13 @@ export const make = Effect.gen(function* () {
   const nonGitProcesses = yield* Semaphore.make(NON_GIT_PROCESS_CONCURRENCY);
   const backgroundProcesses = yield* Semaphore.make(NON_GIT_PROCESS_CONCURRENCY - 1);
   const keyedProcesses = new Map<string, Semaphore.Semaphore>();
-  const keyedPermit = (concurrency: NonNullable<VcsProcessInput["concurrency"]>) => {
+  const keyedSemaphore = (concurrency: NonNullable<VcsProcessInput["concurrency"]>) => {
     let semaphore = keyedProcesses.get(concurrency.key);
     if (semaphore === undefined) {
       semaphore = Semaphore.makeUnsafe(concurrency.limit);
       keyedProcesses.set(concurrency.key, semaphore);
     }
-    return semaphore.withPermits(1);
+    return semaphore;
   };
 
   const spawn = Effect.fn("VcsProcess.spawn")(function* (
@@ -420,7 +437,36 @@ export const make = Effect.gen(function* () {
   });
 
   const run = Effect.fn("VcsProcess.run")(function* (input: VcsProcessInput) {
-    const bounded = vcsProcesses.withPermits(1)(runUnbounded(input));
+    // Slot waits per pool, summed over retries; a run interrupted while waiting counts until then.
+    const waits: Partial<Record<SlotPool, number>> = {};
+    let waiting: { readonly pool: SlotPool; readonly since: bigint } | undefined;
+    const elapsedMs = (since: bigint, now: bigint) => Number(now - since) / 1_000_000;
+    const slot =
+      (pool: SlotPool, semaphore: Semaphore.Semaphore) =>
+      <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        Effect.flatMap(Clock.monotonicTimeNanos, (since) => {
+          waiting = { pool, since };
+          return semaphore.withPermits(1)(
+            Effect.flatMap(Clock.monotonicTimeNanos, (now) => {
+              waits[pool] = (waits[pool] ?? 0) + elapsedMs(since, now);
+              waiting = undefined;
+              return effect;
+            }),
+          );
+        });
+    const annotate = (exit: Exit.Exit<VcsProcessOutput, VcsError>) =>
+      Effect.flatMap(Clock.monotonicTimeNanos, (now) => {
+        if (waiting !== undefined)
+          waits[waiting.pool] = (waits[waiting.pool] ?? 0) + elapsedMs(waiting.since, now);
+        const entries = Object.entries(waits);
+        return Effect.annotateCurrentSpan({
+          "vcs.slot.wait_ms": entries.reduce((total, [, wait]) => total + wait, 0),
+          ...Object.fromEntries(entries.map(([pool, wait]) => [`vcs.slot.wait_ms.${pool}`, wait])),
+          ...outcomeAttributes(exit),
+        });
+      });
+
+    const bounded = slot("vcs", vcsProcesses)(runUnbounded(input));
     if (
       input.command === "git" &&
       input.operation === CHECKPOINT_CAPTURE_OPERATION &&
@@ -438,6 +484,7 @@ export const make = Effect.gen(function* () {
           while: (error) => error._tag === "VcsProcessExitError" && error.retryable === true,
           schedule: Schedule.spaced(Duration.millis(75)),
         }),
+        Effect.onExit(annotate),
       );
     }
     const background = input.command !== "git" && (yield* Background);
@@ -446,10 +493,14 @@ export const make = Effect.gen(function* () {
         ? bounded
         : background
           ? runUnbounded(input)
-          : nonGitProcesses.withPermits(1)(bounded);
-    const keyed = input.concurrency === undefined ? shared : keyedPermit(input.concurrency)(shared);
+          : slot("non_git", nonGitProcesses)(bounded);
+    const keyed =
+      input.concurrency === undefined
+        ? shared
+        : slot("keyed", keyedSemaphore(input.concurrency))(shared);
     // Taken first, so a background call still waiting holds no keyed permit another call needs.
-    return yield* background ? backgroundProcesses.withPermits(1)(keyed) : keyed;
+    const gated = background ? slot("background", backgroundProcesses)(keyed) : keyed;
+    return yield* gated.pipe(Effect.onExit(annotate));
   });
 
   return VcsProcess.of({ run });
