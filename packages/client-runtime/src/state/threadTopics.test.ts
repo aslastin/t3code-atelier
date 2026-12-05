@@ -9,8 +9,13 @@ import {
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
+import { AsyncResult } from "effect/reactivity";
 
-import { ThreadTopicsCacheStore, withCachedThreadTopics } from "./threadTopics.ts";
+import {
+  ThreadTopicsCacheStore,
+  threadTopicsProgress,
+  withCachedThreadTopics,
+} from "./threadTopics.ts";
 
 const environmentId = EnvironmentId.make("ssh-host");
 
@@ -79,4 +84,31 @@ describe("withCachedThreadTopics", () => {
       expect(values).toEqual([{ snapshot: snapshot("Live"), cached: false }]);
     }).pipe(Effect.provideService(ThreadTopicsCacheStore, store(records))),
   );
+});
+
+describe("threadTopicsProgress", () => {
+  const cached = AsyncResult.success(
+    { snapshot: snapshot("Cached"), cached: true },
+    { timestamp: 0 },
+  );
+  const live = AsyncResult.success({ snapshot: snapshot("Live"), cached: false }, { timestamp: 0 });
+  it.each([
+    { state: "nothing yet", result: AsyncResult.initial(), loaded: false, answered: false },
+    { state: "a cached snapshot", result: cached, loaded: true, answered: false },
+    { state: "a server snapshot", result: live, loaded: true, answered: true },
+    {
+      state: "a server error after a cached snapshot",
+      result: AsyncResult.fail("unavailable", { previousSuccess: Option.some(cached) }),
+      loaded: true,
+      answered: true,
+    },
+    {
+      state: "a server error with nothing to show",
+      result: AsyncResult.fail("unavailable"),
+      loaded: false,
+      answered: true,
+    },
+  ])("with $state", ({ result, loaded, answered }) => {
+    expect(threadTopicsProgress(result)).toEqual({ loaded, answered });
+  });
 });

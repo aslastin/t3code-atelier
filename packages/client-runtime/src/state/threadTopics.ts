@@ -12,7 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import type { Atom } from "effect/reactivity";
+import { AsyncResult, type Atom } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
@@ -38,6 +38,18 @@ export class ThreadTopicsCacheStore extends Context.Reference<{
 } | null>("@t3tools/client-runtime/ThreadTopicsCacheStore", {
   defaultValue: () => null,
 }) {}
+
+/**
+ * `loaded`: there is a snapshot to show, cached or kept from before a failure. `answered`: the
+ * server has replied since the subscription started, with a snapshot or an error.
+ */
+export function threadTopicsProgress(result: AsyncResult.AsyncResult<ThreadTopicsState, unknown>) {
+  return {
+    loaded: Option.isSome(AsyncResult.value(result)),
+    answered:
+      !AsyncResult.isInitial(result) && !(AsyncResult.isSuccess(result) && result.value.cached),
+  };
+}
 
 const ThreadTopicsSnapshotJson = Schema.fromJsonString(Schema.toCodecJson(ThreadTopicsSnapshot));
 const decodeThreadTopicsSnapshot = Schema.decodeEffect(ThreadTopicsSnapshotJson);

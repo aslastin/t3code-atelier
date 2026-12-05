@@ -12,21 +12,35 @@ const THREAD_TOPICS_STORE_NAME = "thread-topics";
 let database: Promise<IDBDatabase> | undefined;
 
 function openDatabase() {
-  database ??= new Promise<IDBDatabase>((resolve, reject) => {
+  if (database) return database;
+  const opening = new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
     request.addEventListener("upgradeneeded", () => {
       if (!request.result.objectStoreNames.contains(THREAD_TOPICS_STORE_NAME)) {
         request.result.createObjectStore(THREAD_TOPICS_STORE_NAME);
       }
     });
-    request.addEventListener("success", () => resolve(request.result));
+    request.addEventListener("success", () => {
+      const opened = request.result;
+      const forget = () => {
+        if (database === opening) database = undefined;
+      };
+      // Another tab's upgrade waits for this connection to close; a browser-closed one reopens.
+      opened.addEventListener("versionchange", () => {
+        opened.close();
+        forget();
+      });
+      opened.addEventListener("close", forget);
+      resolve(opened);
+    });
     request.addEventListener("error", () => reject(request.error));
     request.addEventListener("blocked", () => reject(new Error("The Atelier cache is blocked.")));
   }).catch((cause: unknown) => {
-    database = undefined;
+    if (database === opening) database = undefined;
     throw cause;
   });
-  return database;
+  database = opening;
+  return opening;
 }
 
 class ThreadTopicsCacheError extends Schema.TaggedError<ThreadTopicsCacheError>()(
