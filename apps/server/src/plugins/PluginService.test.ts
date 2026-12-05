@@ -494,6 +494,9 @@ describe("ManifestVcsDriver", () => {
         ],
       );
       assert.isTrue(status.hasWorkingTreeChanges);
+      const calls = fakeCalls(repository).length;
+      assert.strictEqual(yield* driver!.workflow!.readHead!({ cwd: `${repository}/sub` }), "main");
+      assert.deepStrictEqual(fakeCalls(repository).slice(calls), ["head"]);
       assert.include(
         yield* driver!.workflow!.workingDiff!({ cwd: repository }),
         "diff --git a/a.txt b/a.txt",
@@ -544,6 +547,9 @@ describe("ManifestVcsDriver", () => {
         (yield* driver!.workflow!.status!({ cwd: repository })).refName,
         "feature/next",
       );
+      assert.strictEqual(yield* driver!.workflow!.readHead!({ cwd: repository }), "feature/next");
+      NodeFS.writeFileSync(`${repository}/.kite/HEAD`, "");
+      assert.isNull(yield* driver!.workflow!.readHead!({ cwd: repository }));
     }).pipe(Effect.provide(layer), Effect.scoped),
   );
 

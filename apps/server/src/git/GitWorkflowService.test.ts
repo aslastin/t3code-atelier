@@ -465,6 +465,69 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
     }),
   );
 
+  it.effect("reads a plugin's branch with readHead, and from its status without one", () =>
+    Effect.gen(function* () {
+      const cwd = "/test-repo";
+      const kind = VcsDriverKind.make("test-vcs");
+      const observedAt = yield* DateTime.now;
+      const branchesOf = Effect.fn("test.branchesOf")(function* (
+        readHead: ((input: { readonly cwd: string }) => Effect.Effect<string | null>) | undefined,
+      ) {
+        let statusReads = 0;
+        const driver = testVcsDriver({
+          workflow: {
+            status: () =>
+              Effect.sync(() => {
+                statusReads++;
+                return { isRepo: true, refName: "from-status" } as VcsStatusResult;
+              }),
+            ...(readHead ? { readHead } : {}),
+          },
+        });
+        const handle = {
+          kind,
+          driver,
+          repository: {
+            rootPath: cwd,
+            metadataPath: null,
+            kind,
+            freshness: { source: "live-local" as const, observedAt, expiresAt: Option.none() },
+          },
+        };
+        const workflow = yield* GitWorkflowService.make.pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({
+                hasAdditionalDrivers: true,
+                detect: () => Effect.succeed(handle),
+              }),
+              Layer.mock(GitVcsDriver.GitVcsDriver)({}),
+              Layer.mock(GitManager.GitManager)({}),
+            ),
+          ),
+        );
+        const branch = yield* workflow.currentBranch(cwd);
+        const head = yield* workflow.headRef(cwd);
+        return { branch, head: head?.refName, statusReads };
+      });
+      assert.deepEqual(yield* branchesOf(() => Effect.succeed("topic")), {
+        branch: "topic",
+        head: "topic",
+        statusReads: 0,
+      });
+      assert.deepEqual(yield* branchesOf(() => Effect.succeed(null)), {
+        branch: null,
+        head: null,
+        statusReads: 0,
+      });
+      assert.deepEqual(yield* branchesOf(undefined), {
+        branch: "from-status",
+        head: "from-status",
+        statusReads: 2,
+      });
+    }),
+  );
+
   it.effect("forgets what a prefix fetch brought once one of its branches is used", () =>
     Effect.gen(function* () {
       const cwd = "/test-repo";

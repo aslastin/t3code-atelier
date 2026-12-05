@@ -30,6 +30,7 @@ export type ManifestCommandName = VcsPluginCommandName | HostPluginCommandName |
 export const COMMAND_PLACEHOLDERS: Readonly<Record<ManifestCommandName, ReadonlyArray<string>>> = {
   check: [],
   status: ["repositoryRoot"],
+  readHead: ["repositoryRoot"],
   listRefs: ["repositoryRoot"],
   commit: ["repositoryRoot", "messageFile", "pathsFile"],
   diff: ["repositoryRoot", "pathsFile", "ignoreWhitespace"],

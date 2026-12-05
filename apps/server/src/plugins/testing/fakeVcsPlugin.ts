@@ -161,6 +161,9 @@ const readList = () => {
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
 };
 
+// An empty HEAD is a detached checkout.
+const head = () => fs.readFileSync(path.join(kite, "HEAD"), "utf8").trim() || null;
+
 switch (command) {
   case "check": {
     // A test can hold the check until it writes "release-check" next to "hold-check"; it
@@ -205,7 +208,7 @@ switch (command) {
     // A test gives the checkout commits that are not pushed by writing their count to a file named ahead.
     const ahead = path.join(kite, "ahead");
     out({
-      ref: fs.readFileSync(path.join(kite, "HEAD"), "utf8").trim(),
+      ref: head(),
       revision: baseRevision(),
       default: true,
       files,
@@ -213,6 +216,9 @@ switch (command) {
     });
     break;
   }
+  case "head":
+    out({ ref: head() });
+    break;
   case "bad-status":
     process.stdout.write("not json");
     break;
@@ -599,6 +605,7 @@ export function writeFakeVcsPlugin(directory: string, options: FakeVcsPluginOpti
         commands: Object.fromEntries(
           Object.entries({
             status: [kite, options.statusCommand ?? "status"],
+            readHead: [kite, "head"],
             listRefs: [kite, "refs"],
             push: [kite, "push"],
             pull: [kite, "pull"],
