@@ -402,6 +402,16 @@ const make = Effect.gen(function* () {
       !path.isAbsolute(relative)
     );
   };
+  const samePath = Effect.fnUntraced(function* (left: string, right: string) {
+    const real = (folder: string) =>
+      fs.realPath(folder).pipe(Effect.orElseSucceed(() => path.resolve(folder)));
+    return pathKey(yield* real(left)) === pathKey(yield* real(right));
+  });
+  const pluginLists = Effect.fnUntraced(function* (projectRoot: string, worktreePath: string) {
+    for (const entry of yield* gitWorkflow.listWorktrees(projectRoot))
+      if (yield* samePath(entry, worktreePath)) return true;
+    return false;
+  });
   // A VCS plugin's worktree: the plugin that owns the project lists it, and the folder carries
   // that plugin's marker. Its kind, or null for anything else.
   // By markers alone: a sweep asks once per thread worktree, and a plugin's status spawns.
@@ -449,16 +459,35 @@ const make = Effect.gen(function* () {
       return null;
     }
     // A listing that fails cannot hand the folder to Git: the plugin's own removal checks again.
-    const listed = yield* gitWorkflow
-      .listWorktrees(projectRoot)
-      .pipe(Effect.orElseSucceed((): ReadonlyArray<string> | null => null));
-    if (listed === null) return kind;
-    const real = (folder: string) =>
-      fs.realPath(folder).pipe(Effect.orElseSucceed(() => path.resolve(folder)));
-    const target = pathKey(yield* real(worktreePath));
-    for (const entry of listed) if (pathKey(yield* real(entry)) === target) return kind;
+    const listed = yield* pluginLists(projectRoot, worktreePath).pipe(
+      Effect.orElseSucceed(() => null),
+    );
+    if (listed === null || listed) return kind;
     // Marked, yet not the plugin's: Git cannot see the plugin's commits or snapshots there.
     return UNVERIFIED_PLUGIN;
+  });
+  const isEmptyFolder = (folder: string) =>
+    fs.readDirectory(folder).pipe(
+      Effect.map((names) => names.length === 0),
+      Effect.orElseSucceed(() => false),
+    );
+  // A virtual checkout a restart left unmounted: an empty folder the project's plugin lists.
+  const unmountedPluginWorktree = Effect.fnUntraced(function* (
+    worktreePath: string,
+    projectRoot: string,
+  ) {
+    if (!gitWorkflowHasPlugins() || !(yield* isEmptyFolder(worktreePath))) return false;
+    const project = yield* projectPlugin(projectRoot);
+    if (project === "unanswered" || project === null) return false;
+    return yield* pluginLists(projectRoot, worktreePath).pipe(Effect.orElseSucceed(() => false));
+  });
+  // The branch an unmounted checkout holds, as its plugin lists it.
+  const listedBranch = Effect.fnUntraced(function* (worktreePath: string, projectRoot: string) {
+    const { refs } = yield* gitWorkflow.listRefs({ cwd: projectRoot, refKind: "local" });
+    for (const ref of refs)
+      if (ref.worktreePath !== null && (yield* samePath(ref.worktreePath, worktreePath)))
+        return ref.name;
+    return null;
   });
   // The checkout around `target` for a plugin's worktree, found by the project plugin's marker as
   // that plugin's removal resolves it; null inside the project's repository itself.
@@ -1647,7 +1676,15 @@ const make = Effect.gen(function* () {
         "workspaceRoot" in thread ? thread.workspaceRoot : projectRoots.get(thread.projectId);
       const root =
         projectRoot && thread.branch !== null
-          ? yield* worktreeRootForProject(fs, path, folder, projectRoot, undefined, guardMarkers())
+          ? yield* worktreeRootForProject(
+              fs,
+              path,
+              folder,
+              projectRoot,
+              // An unmounted plugin checkout has no marker to find its root by.
+              (candidate) => unmountedPluginWorktree(candidate, projectRoot),
+              guardMarkers(),
+            )
           : folder;
       rootsByThread.set(thread.id, root);
     }
@@ -2027,10 +2064,15 @@ const make = Effect.gen(function* () {
         // Atelier fork: a VCS plugin's worktree goes through the plugin. Age, settling and
         // deletion apply, and the merge rule when a host plugin says the branch's pull request
         // merged; the unchanged rule reads Git history a plugin does not expose.
-        const pluginKind = yield* pluginWorktreeKind(worktreePath, project.workspaceRoot);
+        let pluginKind = yield* pluginWorktreeKind(worktreePath, project.workspaceRoot);
         if (pluginKind === UNVERIFIED_PLUGIN)
           return keep("its VCS plugin is off, did not answer, or does not list it");
-        if (pluginKind !== null) {
+        // Mounted again only once due, which the thread and the host tell without the folder:
+        // each mounted worktree keeps a process running.
+        const unmounted =
+          pluginKind === null &&
+          (yield* unmountedPluginWorktree(worktreePath, project.workspaceRoot));
+        if (pluginKind !== null || unmounted) {
           // In a task folder only age, settling and deletion remove a plugin's checkout: the
           // merge rule there removes the whole folder, by Git history each checkout would need.
           const mergeApplies =
@@ -2038,16 +2080,9 @@ const make = Effect.gen(function* () {
           if (!eligible && !mergeApplies) return keep(notDueReason);
           const pluginPathReason = yield* worktreePathReason(worktreePath, false);
           if (pluginPathReason !== null) return keep(pluginPathReason);
-          const first = yield* pluginWorktreeState(worktreePath, thread.branch, settings);
-          // The folder answers for another VCS than the project's plugin.
-          if (first.kind !== pluginKind) return keep("repository or branch changed");
-          if (first.branchChanged) {
-            if (!deleted) yield* followBranch(thread.worktreePath!);
-            return keep("repository or branch changed");
-          }
-          const hostSaysMerged = Effect.fnUntraced(function* (branch: string) {
+          const hostSaysMerged = Effect.fnUntraced(function* (branch: string, cwd: string) {
             const pullRequest = yield* gitManager.branchPullRequest(
-              { cwd: worktreePath, branch },
+              { cwd, branch },
               { refresh: true },
             );
             return storageCleanupPullRequestMerged(pullRequest, {
@@ -2058,9 +2093,46 @@ const make = Effect.gen(function* () {
             });
           });
           const mergedBranch = eligible ? null : thread.branch;
+          if (unmounted) {
+            if (thread.branch === null) return keep("thread has no branch");
+            const branch =
+              (yield* listedBranch(worktreePath, project.workspaceRoot)) ?? thread.branch;
+            // The checkout's repository is the project's, which can be asked before mounting.
+            if (mergedBranch !== null && !(yield* hostSaysMerged(branch, project.workspaceRoot)))
+              return keep(notDueReason);
+            const blockedBeforeMount = yield* withCleanupLease(
+              worktreePath,
+              Effect.gen(function* () {
+                const blocked = yield* blockedSinceCheck();
+                if (blocked !== null) return blocked;
+                if (yield* settingsChangedSinceCheck) return "settings changed since check";
+                const pathReasonBeforeMount = yield* worktreePathReason(worktreePath, false);
+                if (pathReasonBeforeMount !== null) return pathReasonBeforeMount;
+                // The thread's next turn may have mounted it meanwhile.
+                if (yield* isEmptyFolder(worktreePath))
+                  yield* gitWorkflow.createWorktree({
+                    cwd: project.workspaceRoot,
+                    refName: branch,
+                    path: worktreePath,
+                  });
+                return null;
+              }),
+            );
+            if (blockedBeforeMount !== null) return keep(blockedBeforeMount);
+            pluginKind = yield* pluginWorktreeKind(worktreePath, project.workspaceRoot);
+            if (pluginKind === null || pluginKind === UNVERIFIED_PLUGIN)
+              return keep("its VCS plugin did not mount it");
+          }
+          const first = yield* pluginWorktreeState(worktreePath, thread.branch, settings);
+          // The folder answers for another VCS than the project's plugin.
+          if (first.kind !== pluginKind) return keep("repository or branch changed");
+          if (first.branchChanged) {
+            if (!deleted) yield* followBranch(thread.worktreePath!);
+            return keep("repository or branch changed");
+          }
           if (mergedBranch !== null) {
-            eligible = yield* hostSaysMerged(mergedBranch);
-            if (!eligible) return keep(notDueReason);
+            if (!unmounted && !(yield* hostSaysMerged(mergedBranch, worktreePath)))
+              return keep(notDueReason);
             removalReason = "pull request was merged";
           }
           // A live thread's next turn brings its checkout back: the plugin checks the branch out
@@ -2089,7 +2161,7 @@ const make = Effect.gen(function* () {
             Effect.gen(function* () {
               // No commit pins a plugin's merged pull request, so the host is asked again. It is
               // asked first: it is the slowest, and all it could miss is looked at after it.
-              if (mergedBranch !== null && !(yield* hostSaysMerged(mergedBranch)))
+              if (mergedBranch !== null && !(yield* hostSaysMerged(mergedBranch, worktreePath)))
                 return keep("pull request changed since check");
               if ((yield* pluginWorktreeKind(worktreePath, project.workspaceRoot)) !== pluginKind)
                 return keep("repository or branch changed since check");

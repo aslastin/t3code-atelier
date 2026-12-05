@@ -277,6 +277,13 @@ apply. A worktree stays when:
   `false`, the worktree goes with its last deleted thread: skip that copy, or it stays behind in
   the repository's branches.
 
+An empty folder that `listWorktrees` lists counts as the plugin's worktree, such as a virtual
+checkout that nothing mounted again after a restart. Cleanup mounts it only once it is due, which
+the thread and the host plugin tell without the folder, so a worktree that is not due stays
+unmounted. It runs `attachWorktree` at the branch `listWorktrees` reports there, or else at the
+thread's branch, then the checks above. A worktree they keep stays mounted. If `attachWorktree`
+fails, the worktree stays and **Last run** shows the command's error.
+
 ### Checkpoints
 
 T3 Code snapshots each turn so you can see its diff and roll it back. `checkpoints` lists the
