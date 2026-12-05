@@ -10,6 +10,7 @@ import {
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { AsyncResult, type Atom } from "effect/reactivity";
@@ -79,28 +80,54 @@ const saveCachedThreadTopics = Effect.fn("ThreadTopicsCache.save")(
 
 /**
  * Leads with the last cached snapshot, so a sidebar drawn from the cached shell keeps its topics
- * while the environment connects, and caches every server snapshot.
+ * while the environment connects, and caches every server snapshot. Storage stays off the server
+ * path: the subscription starts without waiting for the read, and saves run behind it.
  */
 export function withCachedThreadTopics<E, R>(
   environmentId: EnvironmentId,
   live: Stream.Stream<ThreadTopicsSnapshot, E, R>,
 ): Stream.Stream<ThreadTopicsState, E, R> {
-  const cached = Stream.unwrap(
-    loadCachedThreadTopics(environmentId).pipe(
-      Effect.map(
-        Option.match({
-          onNone: () => Stream.empty,
-          onSome: (snapshot) => Stream.make({ snapshot, cached: true }),
+  return Stream.unwrap(
+    Effect.gen(function* () {
+      const saves = yield* Queue.sliding<ThreadTopicsSnapshot>(1);
+      let unsaved: ThreadTopicsSnapshot | undefined;
+      const save = (snapshot: ThreadTopicsSnapshot) =>
+        saveCachedThreadTopics(environmentId, snapshot).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              if (unsaved === snapshot) unsaved = undefined;
+            }),
+          ),
+        );
+      yield* Effect.addFinalizer(() => (unsaved === undefined ? Effect.void : save(unsaved)));
+      yield* Effect.forever(Queue.take(saves).pipe(Effect.flatMap(save))).pipe(Effect.forkScoped);
+
+      const cached = Stream.fromEffect(loadCachedThreadTopics(environmentId)).pipe(
+        Stream.flatMap(
+          Option.match({
+            onNone: () => Stream.empty,
+            onSome: (snapshot): Stream.Stream<ThreadTopicsState> =>
+              Stream.make({ snapshot, cached: true }),
+          }),
+        ),
+      );
+      const server = live.pipe(
+        Stream.tap((snapshot) =>
+          Effect.sync(() => {
+            unsaved = snapshot;
+          }).pipe(Effect.andThen(Queue.offer(saves, snapshot))),
+        ),
+        Stream.map((snapshot): ThreadTopicsState => ({ snapshot, cached: false })),
+      );
+      let answered = false;
+      // A cache read that finishes after the server's first snapshot is older than it.
+      return Stream.merge(cached, server).pipe(
+        Stream.filter((state) => {
+          if (!state.cached) answered = true;
+          return !state.cached || !answered;
         }),
-      ),
-    ),
-  );
-  return Stream.concat(
-    cached,
-    live.pipe(
-      Stream.tap((snapshot) => saveCachedThreadTopics(environmentId, snapshot)),
-      Stream.map((snapshot) => ({ snapshot, cached: false })),
-    ),
+      );
+    }),
   );
 }
 

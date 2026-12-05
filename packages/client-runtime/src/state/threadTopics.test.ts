@@ -6,6 +6,7 @@ import {
   ThreadTopicId,
   type ThreadTopicsSnapshot,
 } from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
@@ -36,10 +37,19 @@ function snapshot(title: string): ThreadTopicsSnapshot {
   };
 }
 
-function store(records = new Map<string, string>()) {
+function store(
+  records = new Map<string, string>(),
+  options: {
+    readonly beforeLoad?: Effect.Effect<void>;
+    readonly afterLoad?: Effect.Effect<void>;
+  } = {},
+) {
   return {
     load: (environmentId: EnvironmentId) =>
-      Effect.sync(() => Option.fromUndefinedOr(records.get(environmentId))),
+      (options.beforeLoad ?? Effect.void).pipe(
+        Effect.andThen(Effect.sync(() => Option.fromUndefinedOr(records.get(environmentId)))),
+        Effect.tap(() => options.afterLoad ?? Effect.void),
+      ),
     save: (environmentId: EnvironmentId, payload: string) =>
       Effect.sync(() => {
         records.set(environmentId, payload);
@@ -47,42 +57,71 @@ function store(records = new Map<string, string>()) {
   };
 }
 
+const offline = withCachedThreadTopics(environmentId, Stream.never).pipe(Stream.take(1));
+
 describe("withCachedThreadTopics", () => {
   it.effect("shows the last server snapshot before the environment connects", () =>
     Effect.gen(function* () {
       yield* Stream.runDrain(withCachedThreadTopics(environmentId, Stream.make(snapshot("Old"))));
-      const offline = yield* Stream.runCollect(
-        withCachedThreadTopics(environmentId, Stream.never).pipe(Stream.take(1)),
-      );
-      expect(offline).toEqual([{ snapshot: snapshot("Old"), cached: true }]);
-
-      const online = yield* Stream.runCollect(
-        withCachedThreadTopics(environmentId, Stream.make(snapshot("New"))),
-      );
-      expect(online).toEqual([
+      expect(yield* Stream.runCollect(offline)).toEqual([
         { snapshot: snapshot("Old"), cached: true },
-        { snapshot: snapshot("New"), cached: false },
       ]);
-      const next = yield* Stream.runCollect(
-        withCachedThreadTopics(environmentId, Stream.never).pipe(Stream.take(1)),
+
+      yield* Stream.runDrain(
+        withCachedThreadTopics(environmentId, Stream.make(snapshot("New"), snapshot("Newer"))),
       );
-      expect(next).toEqual([{ snapshot: snapshot("New"), cached: true }]);
+      expect(yield* Stream.runCollect(offline)).toEqual([
+        { snapshot: snapshot("Newer"), cached: true },
+      ]);
     }).pipe(Effect.provideService(ThreadTopicsCacheStore, store())),
   );
 
+  it.effect("drops a cached snapshot read after the server's first one", () =>
+    Effect.gen(function* () {
+      const serverAnswered = yield* Deferred.make<void>();
+      const cacheRead = yield* Deferred.make<void>();
+      const live = Stream.make(snapshot("New")).pipe(
+        Stream.concat(
+          Stream.fromEffect(
+            Deferred.succeed(serverAnswered, undefined).pipe(
+              Effect.andThen(Deferred.await(cacheRead)),
+              Effect.as(snapshot("Newer")),
+            ),
+          ),
+        ),
+      );
+      const values = yield* Stream.runCollect(
+        withCachedThreadTopics(environmentId, live).pipe(Stream.take(2)),
+      ).pipe(
+        Effect.provideService(
+          ThreadTopicsCacheStore,
+          store(new Map([[environmentId, JSON.stringify(snapshot("Old"))]]), {
+            beforeLoad: Deferred.await(serverAnswered),
+            afterLoad: Deferred.succeed(cacheRead, undefined).pipe(Effect.asVoid),
+          }),
+        ),
+      );
+      expect(values).toEqual([
+        { snapshot: snapshot("New"), cached: false },
+        { snapshot: snapshot("Newer"), cached: false },
+      ]);
+    }),
+  );
+
   it.effect.each([
-    { when: "nothing is cached", records: new Map<string, string>() },
+    { when: "nothing is cached", cache: store() },
     {
       when: "the cached snapshot is unreadable",
-      records: new Map<string, string>([[environmentId, '{"topics":42}']]),
+      cache: store(new Map([[environmentId, '{"topics":42}']])),
     },
-  ])("passes server snapshots through when $when", ({ records }) =>
+    { when: "the cache read hangs", cache: store(new Map(), { beforeLoad: Effect.never }) },
+  ])("passes server snapshots through when $when", ({ cache }) =>
     Effect.gen(function* () {
       const values = yield* Stream.runCollect(
-        withCachedThreadTopics(environmentId, Stream.make(snapshot("Live"))),
+        withCachedThreadTopics(environmentId, Stream.make(snapshot("Live"))).pipe(Stream.take(1)),
       );
       expect(values).toEqual([{ snapshot: snapshot("Live"), cached: false }]);
-    }).pipe(Effect.provideService(ThreadTopicsCacheStore, store(records))),
+    }).pipe(Effect.provideService(ThreadTopicsCacheStore, cache)),
   );
 });
 
