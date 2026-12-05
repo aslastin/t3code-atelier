@@ -1185,7 +1185,10 @@ export const make = Effect.gen(function* () {
     handle: DriverHandle,
     cwd: string,
   ) {
-    if (handle.kind !== GIT_VCS_KIND) return (yield* driverStatus(handle, { cwd })).refName;
+    if (handle.kind !== GIT_VCS_KIND) {
+      const readHead = handle.driver.workflow?.readHead;
+      return readHead ? yield* readHead({ cwd }) : (yield* driverStatus(handle, { cwd })).refName;
+    }
     const result = yield* git.execute({
       operation: "GitWorkflowService.currentBranch",
       cwd,
