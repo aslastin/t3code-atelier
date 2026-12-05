@@ -442,11 +442,74 @@ describe("host plugins", () => {
     ),
   );
 
+  it.effect(
+    "lists a VCS plugin's remotes once per checkout until they expire or it is rechecked",
+    () =>
+      run(
+        Effect.gen(function* () {
+          const { context, plugins, repository, temp } = yield* setup();
+          const registry = Context.get(context, VcsDriverRegistry.VcsDriverRegistry);
+          const remotes = (cwd: string) =>
+            registry.resolve({ cwd }).pipe(
+              Effect.flatMap((handle) => handle.driver.listRemotes(cwd)),
+              Effect.map((listed) => listed.remotes.map((remote) => remote.url)),
+            );
+          const runs = () => fakeCalls(repository).filter((call) => call === "remotes").length;
+          const remoteFile = `${repository}/.kite/remote`;
+
+          // Calls at once, from a folder inside the checkout and through a link share one run.
+          NodeFS.mkdirSync(`${repository}/src`);
+          const alias = `${yield* temp("t3-kite-alias-")}/repo`;
+          NodeFS.symlinkSync(repository, alias);
+          assert.deepStrictEqual(
+            yield* Effect.all([remotes(repository), remotes(`${repository}/src`), remotes(alias)], {
+              concurrency: "unbounded",
+            }),
+            [["kite://nest"], ["kite://nest"], ["kite://nest"]],
+          );
+          assert.strictEqual(runs(), 1);
+          NodeFS.writeFileSync(remoteFile, "kite://moved\n");
+          assert.deepStrictEqual(yield* remotes(repository), ["kite://nest"]);
+          yield* TestClock.adjust("15 minutes");
+          assert.deepStrictEqual(yield* remotes(repository), ["kite://moved"]);
+          assert.strictEqual(runs(), 2);
+
+          // A failed run lists none and is not kept.
+          NodeFS.rmSync(remoteFile);
+          NodeFS.mkdirSync(remoteFile);
+          yield* plugins.recheck("kite");
+          assert.deepStrictEqual(yield* remotes(repository), []);
+          NodeFS.rmdirSync(remoteFile);
+          NodeFS.writeFileSync(remoteFile, "kite://nest\n");
+          assert.deepStrictEqual(yield* remotes(repository), ["kite://nest"]);
+          assert.strictEqual(runs(), 4);
+
+          // Another checkout put at the same path has its own.
+          const aside = `${yield* temp("t3-kite-aside-")}/repo`;
+          NodeFS.renameSync(repository, aside);
+          makeFakeRepository(repository, { "a.txt": "one\n" });
+          NodeFS.writeFileSync(remoteFile, "kite://other\n");
+          assert.deepStrictEqual(yield* remotes(repository), ["kite://other"]);
+          assert.strictEqual(runs(), 1);
+          NodeFS.rmSync(repository, { recursive: true });
+          NodeFS.renameSync(aside, repository);
+
+          // Turning the plugin off and on reads them again.
+          NodeFS.writeFileSync(remoteFile, "kite://moved\n");
+          yield* plugins.setEnabled("kite", false);
+          yield* plugins.setEnabled("kite", true);
+          assert.deepStrictEqual(yield* remotes(repository), ["kite://moved"]);
+          assert.strictEqual(runs(), 5);
+        }),
+      ),
+  );
+
   it.live("serves a Git repository whose remote a host plugin listing git matches", () =>
     run(
       Effect.gen(function* () {
-        const { providers, temp } = yield* setup({
+        const { changeRequests, installed, providers, temp } = yield* setup({
           vcs: ["git"],
+          findByNumber: true,
           remoteMatch:
             "^(?:https://git\\.perch\\.example/(?:scm/)?|git@git\\.perch\\.example:)(?<repository>.+?)(?:\\.git)?$",
         });
@@ -457,6 +520,16 @@ describe("host plugins", () => {
         git(claimed, "remote", "add", "origin", "https://git.perch.example/team/app.git");
         const handle = yield* providers.resolveHandle({ cwd: claimed });
         assert.strictEqual(handle.provider.kind, PERCH);
+        const byNumber = () =>
+          changeRequests.findByNumber({ cwd: claimed, kind: PERCH, number: 41 });
+        assert.deepStrictEqual(yield* byNumber(), { found: null });
+        // A remote changed while the host answered may have named another repository's.
+        NodeFS.writeFileSync(
+          `${installed}/remote-on-find`,
+          "https://git.perch.example/team/other.git\n",
+        );
+        assert.isNull(yield* byNumber());
+        git(claimed, "remote", "set-url", "origin", "https://git.perch.example/team/app.git");
         assert.strictEqual(
           sourceControlDefinitions.repositoryKeyFromRemote(
             "https://git.perch.example/team/app.git",
@@ -676,12 +749,6 @@ describe("host plugins", () => {
           (yield* changeRequests.findByNumber({ cwd: repository, kind: PERCH, number: 41 }))?.found,
           { title: "RV #41", baseRef: "?", titled: false },
         );
-        // A remote changed while the host answered may have named another repository's.
-        NodeFS.writeFileSync(`${installed}/remote-on-find`, "kite://other\n");
-        assert.isNull(
-          yield* changeRequests.findByNumber({ cwd: repository, kind: PERCH, number: 41 }),
-        );
-        NodeFS.writeFileSync(`${repository}/.kite/remote`, "kite://nest\n");
         // Another host's folder is not read by this one.
         assert.isNull(
           yield* changeRequests.findByNumber({
@@ -1234,7 +1301,7 @@ describe("host plugins", () => {
   it.live("reads a branch as it is named, and claims no fork's branch", () =>
     run(
       Effect.gen(function* () {
-        const { changeRequests, installed, providers, repository } = yield* setup();
+        const { changeRequests, installed, plugins, providers, repository } = yield* setup();
         NodeFS.writeFileSync(`${repository}/.kite/HEAD`, "feature\n");
         yield* changeRequests.pushAndCreate({ cwd: repository, title: "T", body: "B" });
         const store = `${installed}/changes.json`;
@@ -1280,8 +1347,10 @@ describe("host plugins", () => {
         assert.include(fromFork.detail, "from a fork's branch");
         assert.isUndefined(fakeChangeRequest(installed, "other"));
 
-        // A refreshed lookup asks the remote the folder has now, not the one of a moment ago.
+        // A refreshed lookup asks the remote the plugin lists now, here after a recheck, not the
+        // one of a moment ago.
         NodeFS.writeFileSync(`${repository}/.kite/remote`, "kite://other\n");
+        yield* plugins.recheck("kite");
         assert.strictEqual(
           (yield* changeRequests.find({ cwd: repository, branch: "feature", refresh: true }))
             ?.repositoryKey,
@@ -1439,42 +1508,27 @@ describe("host plugins", () => {
           number: opened.number,
         });
 
-        // The host is asked again before the push: a remote changed a moment ago to one no host
-        // serves is not answered from the host of a moment ago.
+        // The host is asked again before the push: a remote the plugin lists anew, here after a
+        // recheck, to one no host serves is not answered from the host of a moment ago.
         const moved = yield* setup();
         NodeFS.writeFileSync(`${moved.repository}/.kite/HEAD`, "feature\n");
         assert.isNotNull(yield* moved.changeRequests.host(moved.repository));
         NodeFS.writeFileSync(`${moved.repository}/.kite/remote`, "other://nest\n");
+        yield* moved.plugins.recheck("kite");
         const noHost = yield* moved.changeRequests
           .pushAndCreate({ cwd: moved.repository, title: "T", body: "B" })
           .pipe(Effect.flip);
         assert.include(noHost.message, "No host plugin serves this repository");
         assert.isFalse(fakeCalls(moved.repository).some((call) => call.startsWith("push")));
 
-        // The push went to the remote as it was: one changed meanwhile gets no change request.
-        const swapped = yield* setup();
-        NodeFS.writeFileSync(`${swapped.repository}/.kite/HEAD`, "feature\n");
-        NodeFS.writeFileSync(`${swapped.repository}/.kite/remote-after-push`, "kite://other\n");
-        const changed = yield* swapped.changeRequests
-          .pushAndCreate({ cwd: swapped.repository, title: "T", body: "B" })
-          .pipe(Effect.flip);
-        assert.include(changed.message, "remote changed while feature was pushed");
-        assert.isUndefined(fakeChangeRequest(swapped.installed, "feature"));
         // A lookup held to a repository refuses the answer of another one.
+        const swapped = yield* setup();
+        NodeFS.writeFileSync(`${swapped.repository}/.kite/remote`, "kite://other\n");
+        yield* swapped.plugins.recheck("kite");
         const elsewhere = yield* swapped.changeRequests
           .find({ cwd: swapped.repository, branch: "feature", repository: "perch\0nest" })
           .pipe(Effect.flip);
         assert.include(elsewhere.message, "remote changed during this action");
-
-        // The create's own lookup takes time too: a remote changed while it ran opens nothing.
-        const late = yield* setup();
-        NodeFS.writeFileSync(`${late.repository}/.kite/HEAD`, "feature\n");
-        NodeFS.writeFileSync(`${late.installed}/remote-on-find`, "kite://other\n");
-        const duringLookup = yield* late.changeRequests
-          .pushAndCreate({ cwd: late.repository, title: "T", body: "B" })
-          .pipe(Effect.flip);
-        assert.include(duringLookup.message, "remote changed during this action");
-        assert.isUndefined(fakeChangeRequest(late.installed, "feature"));
 
         // Nor does another branch checked out while it ran: a command that reads the
         // checkout's branch would open the change request for that one.

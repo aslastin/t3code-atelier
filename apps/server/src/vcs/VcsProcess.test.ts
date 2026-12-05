@@ -53,6 +53,31 @@ const captureProcessResult = (
     Effect.flip,
   );
 
+/** Records each started run by its second argument; one whose first is `hold` waits for `gate`. */
+const gatedService = (gate: Deferred.Deferred<void>, starts: Queue.Queue<string>) =>
+  VcsProcess.make.pipe(
+    Effect.provideService(
+      ProcessRunner.ProcessRunner,
+      ProcessRunner.ProcessRunner.of({
+        run: (input) =>
+          Effect.gen(function* () {
+            yield* Queue.offer(starts, input.args[1] ?? "");
+            if (input.args[0] === "hold") yield* Deferred.await(gate);
+            return {
+              stdout: "",
+              stderr: "",
+              code: ChildProcessSpawner.ExitCode(0),
+              timedOut: false,
+              stdoutTruncated: false,
+              stderrTruncated: false,
+              stdoutInvalidUtf8: false,
+              stderrInvalidUtf8: false,
+            };
+          }),
+      }),
+    ),
+  );
+
 const recordSpans = () => {
   const spans: Array<Tracer.NativeSpan> = [];
   const tracer = Tracer.make({
@@ -434,6 +459,81 @@ describe("VcsProcess.run", () => {
     }),
   );
 
+  it.effect(
+    "runs a plugin's commands in its own pool, apart from Git, other CLIs and plugins",
+    () =>
+      Effect.gen(function* () {
+        const gate = yield* Deferred.make<void>();
+        const starts = yield* Queue.unbounded<string>();
+        const service = yield* gatedService(gate, starts);
+        const start = (label: string, input: Partial<VcsProcess.VcsProcessInput>) =>
+          service
+            .run({
+              operation: "synthetic.run",
+              command: "plugin-cli",
+              args: ["hold", label],
+              cwd: "/workspace",
+              ...input,
+            })
+            .pipe(Effect.forkChild({ startImmediately: true }));
+        const kite = { pluginPool: { id: "kite", limit: 2 } };
+
+        const runs = yield* Effect.all([
+          start("kite.1", kite),
+          start("kite.2", kite),
+          start("kite.3", kite),
+          start("perch", { pluginPool: { id: "perch", limit: 2 } }),
+          ...Array.from({ length: 4 }, (_, index) => start(`tea.${index}`, { command: "tea" })),
+          start("git", { command: "git" }),
+        ]);
+        const started = yield* Effect.all(Array.from({ length: 8 }, () => Queue.take(starts)));
+        yield* Effect.yieldNow;
+        expect(yield* Queue.size(starts)).toBe(0);
+        expect(started.toSorted()).toEqual(
+          ["git", "kite.1", "kite.2", "perch", "tea.0", "tea.1", "tea.2", "tea.3"].toSorted(),
+        );
+
+        yield* Deferred.succeed(gate, undefined);
+        yield* Fiber.joinAll(runs);
+        expect(yield* Queue.take(starts)).toBe("kite.3");
+      }),
+  );
+
+  it.effect("leaves one of a plugin's slots to its calls that are not in the background", () =>
+    Effect.gen(function* () {
+      const gate = yield* Deferred.make<void>();
+      const starts = yield* Queue.unbounded<string>();
+      const service = yield* gatedService(gate, starts);
+      const start = (label: string, background: boolean) =>
+        service
+          .run({
+            operation: "synthetic.run",
+            command: "plugin-cli",
+            args: ["hold", label],
+            cwd: "/workspace",
+            pluginPool: { id: "kite", limit: 2 },
+          })
+          .pipe(
+            Effect.provideService(VcsProcess.Background, background),
+            Effect.forkChild({ startImmediately: true }),
+          );
+
+      const runs = yield* Effect.all([
+        start("fetch.1", true),
+        start("fetch.2", true),
+        start("status", false),
+      ]);
+      const started = yield* Effect.all([Queue.take(starts), Queue.take(starts)]);
+      yield* Effect.yieldNow;
+      expect(yield* Queue.size(starts)).toBe(0);
+      expect(started).toEqual(["fetch.1", "status"]);
+
+      yield* Deferred.succeed(gate, undefined);
+      yield* Fiber.joinAll(runs);
+      expect(yield* Queue.take(starts)).toBe("fetch.2");
+    }),
+  );
+
   it.effect("records each pool's slot wait and how a run ended on its span", () =>
     Effect.gen(function* () {
       const { spans, tracer } = recordSpans();
@@ -459,7 +559,7 @@ describe("VcsProcess.run", () => {
           }),
         ),
       );
-      const cli = (arg: string) =>
+      const cli = (arg: string, pluginPool?: VcsProcess.VcsProcessInput["pluginPool"]) =>
         service
           .run({
             operation: "synthetic.cli",
@@ -467,16 +567,19 @@ describe("VcsProcess.run", () => {
             args: [arg, "/private/repo"],
             cwd: "/private/repo",
             allowNonZeroExit: true,
+            ...(pluginPool ? { pluginPool } : {}),
           })
           .pipe(Effect.withTracer(tracer), Effect.forkChild({ startImmediately: true }));
 
       const holders = yield* Effect.forEach(Array.from({ length: 4 }), () => cli("hold"));
       const waiter = yield* cli("wait");
       const cancelled = yield* cli("cancel");
+      const pluginHolder = yield* cli("hold", { id: "kite", limit: 1 });
+      const pluginWaiter = yield* cli("wait", { id: "kite", limit: 1 });
       yield* TestClock.adjust("250 millis");
       yield* Fiber.interrupt(cancelled);
       yield* Deferred.succeed(gate, undefined);
-      yield* Fiber.join(waiter);
+      yield* Fiber.joinAll([waiter, pluginHolder, pluginWaiter]);
       yield* Fiber.joinAll(holders);
 
       const runs = spans.filter((span) => span.name === "VcsProcess.run");
@@ -499,6 +602,18 @@ describe("VcsProcess.run", () => {
           "vcs.slot.wait_ms": 250,
           "vcs.slot.wait_ms.non_git": 250,
           "process.outcome": "interrupted",
+        },
+        {
+          "vcs.slot.wait_ms": 0,
+          "vcs.slot.wait_ms.plugin": 0,
+          "process.outcome": "exited",
+          "process.exit_code": 0,
+        },
+        {
+          "vcs.slot.wait_ms": 250,
+          "vcs.slot.wait_ms.plugin": 250,
+          "process.outcome": "exited",
+          "process.exit_code": 3,
         },
       ]);
     }),
