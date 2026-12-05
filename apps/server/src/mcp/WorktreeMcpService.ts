@@ -203,7 +203,7 @@ const make = Effect.gen(function* () {
       : [];
     if (localBranchNames.includes(input.branch)) {
       const existingRef = yield* gitWorkflow
-        .listRefs({ cwd: projectCwd, query: input.branch, refKind: "local" })
+        .listRefs({ cwd: projectCwd, query: input.branch, refKind: "local", live: true })
         .pipe(
           Effect.map((result) =>
             result.refs.find((ref) => ref.name === input.branch && ref.isRemote !== true),

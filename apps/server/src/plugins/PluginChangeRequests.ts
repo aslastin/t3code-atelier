@@ -316,7 +316,7 @@ const make = Effect.gen(function* () {
   )(function* (cwd) {
     const listRefs = (yield* pluginHandle(cwd))?.driver.workflow?.listRefs;
     if (listRefs === undefined) return null;
-    const refs = yield* listRefs({ cwd, refKind: "local" }).pipe(
+    const refs = yield* listRefs({ cwd, refKind: "local", live: true }).pipe(
       Effect.map((listed) => listed.refs),
       Effect.orElseSucceed(() => []),
     );

@@ -643,7 +643,7 @@ const make = Effect.gen(function* () {
         : undefined;
     if (kind === undefined || kind === GIT_VCS_KIND)
       return yield* gitDriver.resolveDefaultBranchName(cwd, "origin");
-    return yield* git.listRefs({ cwd, refKind: "local" }).pipe(
+    return yield* git.listRefs({ cwd, refKind: "local", live: true }).pipe(
       Effect.map((result) => result.refs.find((ref) => ref.isDefault)?.name ?? null),
       Effect.orElseSucceed(() => null),
     );
