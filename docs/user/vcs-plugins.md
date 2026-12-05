@@ -195,6 +195,12 @@ branch** needs `createBranch`; T3 Code names the branch as it does for Git. Pull
 from a host: with `listRemotes`, a [host plugin](#host-plugins) that lists your VCS can serve the
 repository. Sparse checkouts stay Git-only.
 
+The branch picker runs `listRefs` and `listWorktrees` once when it opens. Its search, its next
+pages and the diff panel's default base reuse that list for up to two minutes. Commands that change
+branches or worktrees, `push`, `pull`, `fetchBase`, `fetchRefs` and `forgetRefs` drop it, so a
+branch made in T3 Code shows at once; one made outside T3 Code shows when the thread's branch
+picker opens again, and everywhere within two minutes.
+
 T3 Code runs `fetchRemote` as it fetches a Git remote: while a client shows the repository, at
 most once per **Settings → Maintenance → Background activity** Git fetch interval, which turns it off at 0.
 A failure is logged and shown on the plugin's row, and the next try waits longer, up to 15

@@ -143,11 +143,17 @@ export type RemoveWorktreeRequest = VcsRemoveWorktreeInput & {
   readonly onlyIfUnchanged?: UnchangedCheckout;
 };
 
+/**
+ * Atelier fork: a VCS plugin's driver serves the branch picker and the diff panel from a list it
+ * shares for a while; `live` reads afresh, for checks that decide what to change or remove.
+ */
+export type ListRefsRequest = VcsListRefsInput & { readonly live?: boolean };
+
 export interface VcsWorkflowOps {
   readonly status?: WorkflowOperation<VcsStatusInput, VcsStatusResult>;
   /** Atelier fork: the checked-out branch alone, null when detached; `status` when absent. */
   readonly readHead?: WorkflowOperation<VcsStatusInput, string | null>;
-  readonly listRefs?: WorkflowOperation<VcsListRefsInput, VcsListRefsResult>;
+  readonly listRefs?: WorkflowOperation<ListRefsRequest, VcsListRefsResult>;
   readonly createWorktree?: WorkflowOperation<VcsCreateWorktreeInput, VcsCreateWorktreeResult>;
   readonly removeWorktree?: WorkflowOperation<RemoveWorktreeRequest, void>;
   readonly listWorktrees?: WorkflowOperation<VcsStatusInput, ReadonlyArray<string>>;

@@ -41,13 +41,19 @@ import {
 } from "./pluginCheckpoints.ts";
 import { pluginMarksBeforeGit, withoutFirmlink } from "./VcsPluginDrivers.ts";
 import { makePluginCommandRunner, type PluginCommandRunner } from "./pluginCommandRunner.ts";
+import { makePluginRefList } from "./pluginRefLists.ts";
 import {
   makePluginReview,
   pickDefaultBaseRef,
   pluginExpandableReviewSources,
   pluginReviewSources,
 } from "./pluginReview.ts";
-import { checkpointStrategies, supportsWorktrees, usesPlaceholder } from "./pluginManifest.ts";
+import {
+  checkpointStrategies,
+  supportsWorktrees,
+  usesPlaceholder,
+  type ManifestCommandName,
+} from "./pluginManifest.ts";
 
 export interface ManifestVcsDriverInput {
   readonly directory: string;
@@ -70,6 +76,22 @@ const BACKGROUND_FETCH_TIMEOUT_MS = 5 * 60_000;
 const RENAME_TIMEOUT_MS = 600_000;
 // As Git's: a file shown whole around a change.
 const EXPAND_FILE_MAX_BYTES = 1024 * 1024;
+// Commands after which the shared ref and worktree lists are read again. `fetchRemote` runs in the
+// background on an interval and `commit` changes no name, so neither drops them; opening the branch
+// picker reads afresh anyway.
+const CHANGES_REFS: ReadonlySet<ManifestCommandName> = new Set([
+  "createBranch",
+  "checkoutBranch",
+  "renameBranch",
+  "createWorktree",
+  "removeWorktree",
+  "attachWorktree",
+  "fetchBase",
+  "fetchRefs",
+  "forgetRefs",
+  "pull",
+  "push",
+]);
 
 /** Marker probes only: detection never starts a process. */
 const detectMarkerRoot = Effect.fn("ManifestVcsDriver.detectMarkerRoot")(function* (
@@ -97,7 +119,24 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
   const path = yield* Path.Path;
   const { manifest } = input;
   const kind = manifest.id;
-  const runner = yield* makePluginCommandRunner(input);
+  const commandRunner = yield* makePluginCommandRunner(input);
+  // Filled in below, once the lists exist; a command that changes refs drops them however it ends.
+  let dropRefLists: Effect.Effect<void> = Effect.void;
+  const afterRefChange =
+    (command: ManifestCommandName) =>
+    <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      CHANGES_REFS.has(command)
+        ? Effect.ensuring(
+            effect,
+            Effect.suspend(() => dropRefLists),
+          )
+        : effect;
+  const runner: PluginCommandRunner = {
+    ...commandRunner,
+    run: (command, options) => commandRunner.run(command, options).pipe(afterRefChange(command)),
+    runJson: (command, schema, options) =>
+      commandRunner.runJson(command, schema, options).pipe(afterRefChange(command)),
+  };
 
   const unsupported = (operation: string, detail: string) =>
     new VcsUnsupportedOperationError({ operation, kind, detail });
@@ -307,6 +346,11 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     }
     return (yield* json("listRefs", VcsPluginRefsOutput, cwd)).refs;
   });
+  const refLists = yield* makePluginRefList(listRefNames);
+  const pickerWorktrees = yield* makePluginRefList(listedWorktrees);
+  dropRefLists = Effect.andThen(refLists.drop, pickerWorktrees.drop);
+  // One entry per folder however it is spelled, so a refresh replaces what later reads get.
+  const sharedRefNames = (cwd: string, refresh = false) => refLists.get(path.resolve(cwd), refresh);
 
   const managedWorktreePath = Effect.fn("ManifestVcsDriver.managedWorktreePath")(function* (
     root: string,
@@ -353,14 +397,24 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     }),
     listRefs: Effect.fn("ManifestVcsDriver.listRefs")(function* (request) {
       const query = request.query?.toLowerCase();
+      const refresh = request.refresh === true;
+      const [worktrees, listed] = yield* Effect.all(
+        [
+          (request.live === true
+            ? listedWorktrees(request.cwd)
+            : pickerWorktrees.get(path.resolve(request.cwd), refresh)
+          ).pipe(Effect.orElseSucceed(() => [])),
+          request.live === true ? listRefNames(request.cwd) : sharedRefNames(request.cwd, refresh),
+        ],
+        { concurrency: 2 },
+      );
       // Where each branch is checked out, when the plugin's worktree list says.
       const checkedOut = new Map(
-        (yield* listedWorktrees(request.cwd).pipe(Effect.orElseSucceed(() => []))).flatMap(
-          (worktree) =>
-            worktree.ref === undefined ? [] : [[worktree.ref, worktree.path] as const],
+        worktrees.flatMap((worktree) =>
+          worktree.ref === undefined ? [] : [[worktree.ref, worktree.path] as const],
         ),
       );
-      const refs: VcsRef[] = (yield* listRefNames(request.cwd))
+      const refs: VcsRef[] = listed
         .filter((ref) => {
           if (request.refKind === "local" && ref.remote) return false;
           if (request.refKind === "remote" && !ref.remote) return false;
@@ -940,7 +994,7 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
         Effect.mapError(toCommandError("listChangedFiles", cwd)),
       ),
     findMergeBase: (cwd, baseRef) => text("findMergeBase", cwd, { baseRef }),
-    listRefs: listRefNames,
+    listRefs: sharedRefNames,
   });
 
   // Search's list in a tree that is never walked: the working copy's changes, from
@@ -980,7 +1034,7 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
       !runner.has("listRefs")
     )
       return local;
-    const baseRef = pickDefaultBaseRef(yield* listRefNames(cwd));
+    const baseRef = pickDefaultBaseRef(yield* sharedRefNames(cwd));
     if (baseRef === null) return local;
     const refuse = (command: string, detail: string) =>
       new GitCommandError({ vcs: kind, operation: `${kind}.${command}`, command, cwd, detail });

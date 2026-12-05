@@ -478,7 +478,11 @@ const make = Effect.gen(function* () {
   });
   // The branch an unmounted checkout holds, as its plugin lists it.
   const listedBranch = Effect.fnUntraced(function* (worktreePath: string, projectRoot: string) {
-    const { refs } = yield* gitWorkflow.listRefs({ cwd: projectRoot, refKind: "local" });
+    const { refs } = yield* gitWorkflow.listRefs({
+      cwd: projectRoot,
+      refKind: "local",
+      live: true,
+    });
     for (const ref of refs)
       if (ref.worktreePath !== null && (yield* samePath(ref.worktreePath, worktreePath)))
         return ref.name;
