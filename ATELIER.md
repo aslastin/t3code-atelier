@@ -16,9 +16,9 @@ Each finished fork feature is numbered here, in the order it was finished.
    `assets/atelier/`, and has its own bundle id (`io.github.aslastin.t3code-atelier`), data
    directory (`~/.t3-atelier`), and Electron profile
    (`~/Library/Application Support/t3code-atelier`), so it runs next to the official app. Inside
-   the app, a bordeaux leather strip with a brass stitch tops the sidebar and fills the send
-   button. **Settings → Appearance → Environment identification** switches it to a version pill
-   or turns it off.
+   the app, a bordeaux leather strip with a brass stitch tops the sidebar, and the send button is
+   a leather disc with a stitched ring and a brass arrow. **Settings → Appearance → Environment
+   identification** switches them to a version pill or turns them off.
 2. **Thread topics.** In the boring sidebar, a project's threads can be filed under named topics:
    create, rename, reorder, and collapse them, drag threads in and out, and start a new thread in
    a topic. A collapsed topic shows a dot with its most urgent thread status. Agents can file
