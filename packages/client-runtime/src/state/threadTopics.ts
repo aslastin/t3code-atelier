@@ -1,14 +1,21 @@
 import {
+  type EnvironmentId,
   type ProjectId,
   type ThreadId,
   type ThreadTopic,
   type ThreadTopicId,
-  type ThreadTopicsSnapshot,
+  ThreadTopicsSnapshot,
   WS_METHODS,
 } from "@t3tools/contracts";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import type { Atom } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
+import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import {
   createAtomCommandScheduler,
   createEnvironmentRpcCommand,
@@ -18,6 +25,73 @@ import {
 // Atelier fork: topics group a project's threads. They are kept beside the thread shells,
 // and clients join the two by thread id.
 
+export interface ThreadTopicsState {
+  readonly snapshot: ThreadTopicsSnapshot;
+  /** From the offline cache: the server has not answered since the environment connected. */
+  readonly cached: boolean;
+}
+
+/** The last topics snapshot per environment, as JSON; null where the client keeps none. */
+export class ThreadTopicsCacheStore extends Context.Reference<{
+  readonly load: (environmentId: EnvironmentId) => Effect.Effect<Option.Option<string>>;
+  readonly save: (environmentId: EnvironmentId, payload: string) => Effect.Effect<void>;
+} | null>("@t3tools/client-runtime/ThreadTopicsCacheStore", {
+  defaultValue: () => null,
+}) {}
+
+const ThreadTopicsSnapshotJson = Schema.fromJsonString(Schema.toCodecJson(ThreadTopicsSnapshot));
+const decodeThreadTopicsSnapshot = Schema.decodeEffect(ThreadTopicsSnapshotJson);
+const encodeThreadTopicsSnapshot = Schema.encodeEffect(ThreadTopicsSnapshotJson);
+
+const loadCachedThreadTopics = Effect.fn("ThreadTopicsCache.load")(function* (
+  environmentId: EnvironmentId,
+) {
+  const store = yield* ThreadTopicsCacheStore;
+  if (store === null) return Option.none<ThreadTopicsSnapshot>();
+  const stored = yield* store.load(environmentId);
+  if (Option.isNone(stored)) return Option.none<ThreadTopicsSnapshot>();
+  return yield* decodeThreadTopicsSnapshot(stored.value).pipe(
+    Effect.asSome,
+    Effect.catch(() => Effect.succeedNone),
+  );
+});
+
+const saveCachedThreadTopics = Effect.fn("ThreadTopicsCache.save")(
+  function* (environmentId: EnvironmentId, snapshot: ThreadTopicsSnapshot) {
+    const store = yield* ThreadTopicsCacheStore;
+    if (store === null) return;
+    yield* store.save(environmentId, yield* encodeThreadTopicsSnapshot(snapshot));
+  },
+  Effect.catch(() => Effect.logWarning("Could not cache thread topics.")),
+);
+
+/**
+ * Leads with the last cached snapshot, so a sidebar drawn from the cached shell keeps its topics
+ * while the environment connects, and caches every server snapshot.
+ */
+export function withCachedThreadTopics<E, R>(
+  environmentId: EnvironmentId,
+  live: Stream.Stream<ThreadTopicsSnapshot, E, R>,
+): Stream.Stream<ThreadTopicsState, E, R> {
+  const cached = Stream.unwrap(
+    loadCachedThreadTopics(environmentId).pipe(
+      Effect.map(
+        Option.match({
+          onNone: () => Stream.empty,
+          onSome: (snapshot) => Stream.make({ snapshot, cached: true }),
+        }),
+      ),
+    ),
+  );
+  return Stream.concat(
+    cached,
+    live.pipe(
+      Stream.tap((snapshot) => saveCachedThreadTopics(environmentId, snapshot)),
+      Stream.map((snapshot) => ({ snapshot, cached: false })),
+    ),
+  );
+}
+
 export function createThreadTopicEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
 ) {
@@ -26,6 +100,14 @@ export function createThreadTopicEnvironmentAtoms<R, E>(
     snapshot: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:thread-topics",
       tag: WS_METHODS.subscribeThreadTopics,
+      transform: (stream) =>
+        Stream.unwrap(
+          EnvironmentSupervisor.EnvironmentSupervisor.pipe(
+            Effect.map((supervisor) =>
+              withCachedThreadTopics(supervisor.target.environmentId, stream),
+            ),
+          ),
+        ),
     }),
     // Serial per environment, so a create and the moves after it land in order.
     mutate: createEnvironmentRpcCommand(runtime, {

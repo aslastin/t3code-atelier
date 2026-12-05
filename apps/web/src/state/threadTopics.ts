@@ -23,8 +23,8 @@ const environmentThreadTopicsAtom = Atom.family((environmentId: EnvironmentId) =
     const config = get(environmentServerConfigsAtom).get(environmentId);
     if (config?.environment.capabilities.threadTopics !== true) return EMPTY_THREAD_TOPIC_INDEX;
     const result = get(threadTopicEnvironment.snapshot({ environmentId, input: {} }));
-    const snapshot = AsyncResult.getOrElse(result, () => null);
-    return snapshot === null ? EMPTY_THREAD_TOPIC_INDEX : indexThreadTopics(snapshot);
+    const state = AsyncResult.getOrElse(result, () => null);
+    return state === null ? EMPTY_THREAD_TOPIC_INDEX : indexThreadTopics(state.snapshot);
   }).pipe(Atom.withLabel(`web-thread-topics:${environmentId}`)),
 );
 
@@ -41,9 +41,9 @@ const threadTopicIndexesAtom = Atom.make((get): ReadonlyMap<EnvironmentId, Threa
 export interface ThreadTopicReadiness {
   /** Environments whose server config has arrived. */
   readonly configured: ReadonlySet<EnvironmentId>;
-  /** Environments that serve topics and have sent their first snapshot. */
+  /** Environments that serve topics and have a snapshot, cached or sent. */
   readonly loaded: ReadonlySet<EnvironmentId>;
-  /** Environments that serve topics and have answered, with a snapshot or an error. */
+  /** Environments that serve topics and whose server has answered, with a snapshot or an error. */
   readonly answered: ReadonlySet<EnvironmentId>;
 }
 
@@ -56,7 +56,8 @@ const threadTopicReadinessAtom = Atom.make((get): ThreadTopicReadiness => {
     if (config.environment.capabilities.threadTopics !== true) continue;
     const result = get(threadTopicEnvironment.snapshot({ environmentId, input: {} }));
     if (AsyncResult.isSuccess(result)) loaded.add(environmentId);
-    if (!AsyncResult.isInitial(result)) answered.add(environmentId);
+    const cachedOnly = AsyncResult.isSuccess(result) && result.value.cached;
+    if (!AsyncResult.isInitial(result) && !cachedOnly) answered.add(environmentId);
   }
   return { configured, loaded, answered };
 }).pipe(Atom.withLabel("web-thread-topics:readiness"));
