@@ -39,16 +39,17 @@ Each finished fork feature is numbered here, in the order it was finished.
    in the composer.
 7. **[Telemetry controls](./docs/user/telemetry.md).** Choose product analytics, T3 Connect tracing, or your own OpenTelemetry receiver per environment and pause all exports with one switch.
 8. **[VCS and host plugins](./docs/user/vcs-plugins.md).** Import a plugin folder in **Settings →
-   Source control & issues** to work with a version control system T3 Code does not ship:
-   branches, commits, push and pull, worktrees, and each turn's diff and rollback. In its
-   repositories, file search covers the files the working copy and its branch changed, so a large
-   or mounted checkout is never read in full. When a worktree goes with its last thread, a plugin
-   can drop its branch too, unless another thread is on it. A host plugin adds a pull request host: create a
-   pull request, or have the agent open one, see when a branch's one merged, mark it ready or
-   merge it from the thread, watch it so the agent wakes for its checks, comments, conflicts,
-   merge or close, list its pull requests on the Pull requests page, start a thread on one with
-   its code, and open it in the browser. A host plugin that searches its index adds the published
-   files to `@` and to text search, and opens them read-only beside the thread.
+   Source control & issues** to work with a version control system T3 Code does not ship: branches,
+   commits, push and pull, worktrees, and each turn's diff and rollback. In its repositories, file
+   search covers the files the working copy and its branch changed, so a large or mounted checkout
+   is never read in full. When a worktree goes with its last thread, a plugin can drop its branch
+   too, unless another thread is on it. Storage cleanup mounts a virtual worktree a restart left
+   unmounted once it is due, then removes it as usual. A host plugin adds a pull request host:
+   create a pull request, or have the agent open one, see when a branch's one merged, mark it ready
+   or merge it from the thread, watch it so the agent wakes for its checks, comments, conflicts,
+   merge or close, list its pull requests on the Pull requests page, start a thread on one with its
+   code, and open it in the browser. A host plugin that searches its index adds the published files
+   to `@` and to text search, and opens them read-only beside the thread.
 9. **[Diff panel views for VCS plugins](./docs/user/vcs-plugins.md#operations).** A plugin
    that declares the commands gets the diff panel's Uncommitted, Changes (against a base you pick)
    and Commits views, and the unchanged lines around a change expand as with Git.
