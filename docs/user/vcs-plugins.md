@@ -207,7 +207,8 @@ picker opens again, and everywhere within two minutes.
 T3 Code runs `fetchRemote` as it fetches a Git remote: while a client shows the repository, at
 most once per **Settings → Maintenance → Background activity** Git fetch interval, which turns it off at 0.
 A failure is logged and shown on the plugin's row, and the next try waits longer, up to 15
-minutes. With `fetchRefs` and `listRefs`, the pickers for a new worktree's base and for the diff
+minutes. With `readHead`, a status refresh runs `status` once, and a second time when a
+`fetchRemote` ended after the first read; reads of one checkout that overlap share one run. With `fetchRefs` and `listRefs`, the pickers for a new worktree's base and for the diff
 panel's base offer **Fetch branches starting with "…"** for the text in their search, so a
 server with more branches than a checkout can hold still lets you pick any of them. The lists
 show what `listRefs` reports afterwards, filtered by what you typed. A prefix that is empty or

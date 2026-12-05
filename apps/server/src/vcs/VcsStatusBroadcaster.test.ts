@@ -29,8 +29,12 @@ import { applyGitStatusStreamEvent } from "@t3tools/shared/git";
 import * as VcsAutomaticFetchInterval from "./VcsAutomaticFetchInterval.ts";
 import * as VcsStatusBroadcaster from "./VcsStatusBroadcaster.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
+import * as GitManager from "../git/GitManager.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import { VcsPluginDrivers } from "../plugins/VcsPluginDrivers.ts";
+import * as GitVcsDriver from "./GitVcsDriver.ts";
+import * as VcsDriverRegistry from "./VcsDriverRegistry.ts";
+import { testVcsDriver } from "./testing/testVcsDriver.ts";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 
 const TEST_EPOCH = DateTime.makeUnsafe("1970-01-01T00:00:00.000Z");
@@ -135,6 +139,7 @@ function layerTestFor(state: {
     ),
     Layer.provide(
       Layer.mock(GitWorkflowService.GitWorkflowService)({
+        markStatusRequest: Effect.succeed(0),
         localStatus: (_input, options) =>
           Effect.suspend(() => {
             state.localStatusCalls += 1;
@@ -779,6 +784,7 @@ describe("VcsStatusBroadcaster", () => {
         ),
         Layer.provide(
           Layer.mock(GitWorkflowService.GitWorkflowService)({
+            markStatusRequest: Effect.succeed(0),
             localStatus: () => Effect.succeed(localStatus),
             headRef: () => Effect.succeed({ refName: localStatus.refName, kind: GIT_VCS_KIND }),
             currentBranch: () => Effect.succeed(localStatus.refName),
@@ -1551,6 +1557,7 @@ describe("VcsStatusBroadcaster", () => {
       Layer.provide(layerBackgroundPolicy(() => true)),
       Layer.provide(
         Layer.mock(GitWorkflowService.GitWorkflowService)({
+          markStatusRequest: Effect.succeed(0),
           localStatus: () =>
             Effect.sync(() => {
               state.localStatusCalls += 1;
@@ -1716,4 +1723,255 @@ it.effect("publishes overlapping branch reads in checkout order", () => {
       { refName: "new", isRepo: true },
     ]);
   }).pipe(Effect.provide(layerTestFor(state)));
+});
+
+/** A VCS plugin's checkout whose `status` counts its runs; behind grows with each one. */
+function makeCountedPlugin(options: { readonly fetches: boolean }) {
+  const kind = VcsDriverKind.make("kite");
+  const plugin = {
+    reads: 0,
+    fetches: 0,
+    aheadCount: 0,
+    branch: "topic",
+    files: [] as ReadonlyArray<string>,
+    interval: Duration.seconds(30),
+    fetchGate: null as Deferred.Deferred<void> | null,
+    fetchStarted: null as Deferred.Deferred<void> | null,
+    /** Taken in turn by the next reads, which report what they saw when they started. */
+    readGates: [] as Array<{ started: Deferred.Deferred<void>; release: Deferred.Deferred<void> }>,
+    onReadHead: Effect.void,
+  };
+  const driver = testVcsDriver({
+    workflow: {
+      status: () =>
+        Effect.gen(function* () {
+          const behindCount = ++plugin.reads;
+          const refName = plugin.branch;
+          const files = plugin.files.map((path) => ({ path, insertions: 1, deletions: 0 }));
+          const aheadCount = plugin.aheadCount;
+          const gate = plugin.readGates.shift();
+          if (gate) {
+            yield* Deferred.succeed(gate.started, undefined);
+            yield* Deferred.await(gate.release);
+          }
+          return {
+            isRepo: true,
+            hasPrimaryRemote: true,
+            isDefaultRef: false,
+            refName,
+            hasWorkingTreeChanges: files.length > 0,
+            workingTree: { files, insertions: files.length, deletions: 0 },
+            hasUpstream: true,
+            aheadCount,
+            behindCount,
+            pr: null,
+          } satisfies VcsStatusResult;
+        }),
+      readHead: () => Effect.suspend(() => plugin.onReadHead).pipe(Effect.map(() => plugin.branch)),
+      ...(options.fetches && {
+        fetchRemote: () =>
+          Effect.gen(function* () {
+            plugin.fetches++;
+            if (plugin.fetchStarted) yield* Deferred.succeed(plugin.fetchStarted, undefined);
+            if (plugin.fetchGate) yield* Deferred.await(plugin.fetchGate);
+          }),
+      }),
+    },
+  });
+  const handle = {
+    kind,
+    driver,
+    repository: {
+      rootPath: "/kite-repo",
+      metadataPath: null,
+      kind,
+      freshness: {
+        source: "live-local" as const,
+        observedAt: TEST_EPOCH,
+        expiresAt: Option.none(),
+      },
+    },
+  };
+  const layer = VcsStatusBroadcaster.layer.pipe(
+    Layer.provide(
+      GitWorkflowService.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({
+              hasAdditionalDrivers: true,
+              detect: () => Effect.succeed(handle),
+            }),
+            Layer.mock(GitVcsDriver.GitVcsDriver)({}),
+            Layer.mock(GitManager.GitManager)({
+              invalidateLocalStatus: () => Effect.void,
+              invalidateRemoteStatus: () => Effect.void,
+              invalidateStatus: () => Effect.void,
+            }),
+          ),
+        ),
+      ),
+    ),
+    Layer.provide(layerBackgroundPolicy(() => true)),
+    Layer.provideMerge(
+      Layer.succeed(
+        VcsAutomaticFetchInterval.VcsAutomaticFetchInterval,
+        Effect.sync(() => plugin.interval),
+      ),
+    ),
+    Layer.provideMerge(NodeServices.layer),
+  );
+  return { plugin, layer };
+}
+
+describe("VcsStatusBroadcaster with a VCS plugin", () => {
+  const cwd = "/kite-repo";
+
+  it.effect("a refresh reads status once, and once more when a fetch ended since", () => {
+    const { plugin, layer } = makeCountedPlugin({ fetches: true });
+    return Effect.gen(function* () {
+      const broadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
+      plugin.interval = Duration.zero;
+      yield* broadcaster.refreshStatus(cwd);
+      assert.deepEqual({ reads: plugin.reads, fetches: plugin.fetches }, { reads: 1, fetches: 0 });
+
+      plugin.interval = Duration.seconds(30);
+      const fetched = yield* broadcaster.refreshStatus(cwd);
+      assert.deepEqual({ reads: plugin.reads, fetches: plugin.fetches }, { reads: 3, fetches: 1 });
+      // What the read after the fetch saw, for the local and the remote part alike.
+      assert.equal(fetched.behindCount, 3);
+
+      // The fetch is not due again yet.
+      yield* broadcaster.refreshStatus(cwd);
+      assert.deepEqual({ reads: plugin.reads, fetches: plugin.fetches }, { reads: 4, fetches: 1 });
+
+      // After a turn, local changes and divergence come from one read.
+      yield* broadcaster.refreshLocalStatus(cwd);
+      assert.equal(plugin.reads, 5);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect.each([{ fetches: true }, { fetches: false }])(
+    "a background poll reads status once (fetchRemote: $fetches)",
+    (options) => {
+      const { plugin, layer } = makeCountedPlugin(options);
+      return Effect.gen(function* () {
+        const broadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
+        const remoteUpdates = yield* Queue.unbounded<number>();
+        yield* broadcaster.streamStatus({ cwd }).pipe(
+          Stream.runForEach((event) =>
+            event._tag === "remoteUpdated" && event.remote
+              ? Queue.offer(remoteUpdates, event.remote.behindCount)
+              : Effect.void,
+          ),
+          Effect.forkScoped,
+        );
+        // Opening reads the local part, then the first poll reads the remote part.
+        assert.equal(yield* Queue.take(remoteUpdates), 2);
+        for (const poll of [1, 2]) {
+          yield* TestClock.adjust("30 seconds");
+          assert.equal(yield* Queue.take(remoteUpdates), 2 + poll);
+        }
+        assert.equal(plugin.fetches, options.fetches ? 3 : 0);
+      }).pipe(Effect.provide(layer), Effect.scoped);
+    },
+  );
+
+  it.effect("a turn-end refresh during a refresh's fetch costs no extra read", () => {
+    const { plugin, layer } = makeCountedPlugin({ fetches: true });
+    return Effect.gen(function* () {
+      const broadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
+      yield* broadcaster.refreshStatus(cwd);
+      assert.equal(plugin.reads, 2);
+
+      yield* TestClock.adjust("30 seconds");
+      plugin.fetchGate = yield* Deferred.make<void>();
+      plugin.fetchStarted = yield* Deferred.make<void>();
+      const refresh = yield* Effect.forkChild(broadcaster.refreshStatus(cwd));
+      yield* Deferred.await(plugin.fetchStarted);
+      assert.equal(plugin.reads, 3);
+
+      // The turn committed while the refresh waits for its fetch.
+      plugin.aheadCount = 1;
+      yield* broadcaster.refreshLocalStatus(cwd);
+      assert.equal(plugin.reads, 4);
+
+      // The fetch outlasts the wait, so the refresh answers from the turn-end read, the newest.
+      yield* TestClock.adjust("5 seconds");
+      const status = yield* Fiber.join(refresh);
+      assert.deepEqual(
+        { reads: plugin.reads, aheadCount: status.aheadCount, behindCount: status.behindCount },
+        { reads: 4, aheadCount: 1, behindCount: 4 },
+      );
+      yield* Deferred.succeed(plugin.fetchGate, undefined);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("a request behind a refresh's re-read gets a read that started after it", () => {
+    const { plugin, layer } = makeCountedPlugin({ fetches: false });
+    const gate = Effect.all({ started: Deferred.make<void>(), release: Deferred.make<void>() });
+    return Effect.gen(function* () {
+      const broadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
+      plugin.interval = Duration.zero;
+      const local = yield* gate;
+      const other = yield* gate;
+      plugin.readGates = [local, other];
+      const refresh = yield* Effect.forkChild(broadcaster.refreshStatus(cwd));
+      yield* Deferred.await(local.started);
+      // Another local read queues for the folder, so the refresh's Changes re-read waits behind it.
+      const localOnly = yield* Effect.forkChild(
+        broadcaster.refreshStatus(cwd, { localOnly: true }),
+        {
+          startImmediately: true,
+        },
+      );
+      const remoteDone = yield* Deferred.make<void>();
+      let branchReads = 0;
+      plugin.onReadHead = Effect.suspend(() =>
+        ++branchReads === 2 ? Deferred.succeed(remoteDone, undefined) : Effect.void,
+      );
+      yield* Deferred.succeed(local.release, undefined);
+      yield* Deferred.await(other.started);
+      yield* Deferred.await(remoteDone);
+
+      // A file changes after the queued read started, then a turn ends behind the re-read.
+      plugin.files = ["a.txt"];
+      const turnEnd = yield* Effect.forkChild(broadcaster.refreshLocalStatus(cwd), {
+        startImmediately: true,
+      });
+      yield* Deferred.succeed(other.release, undefined);
+      yield* Fiber.join(localOnly);
+      yield* Fiber.join(refresh);
+      const afterTurn = yield* Fiber.join(turnEnd);
+      assert.deepEqual(
+        { reads: plugin.reads, files: afterTurn.workingTree.files.map((file) => file.path) },
+        { reads: 3, files: ["a.txt"] },
+      );
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect(
+    "a refresh's remote part reads again when the branch changed after its local read",
+    () => {
+      const { plugin, layer } = makeCountedPlugin({ fetches: false });
+      return Effect.gen(function* () {
+        const broadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
+        plugin.interval = Duration.zero;
+        const local = yield* Effect.all({
+          started: Deferred.make<void>(),
+          release: Deferred.make<void>(),
+        });
+        plugin.readGates = [local];
+        const refresh = yield* Effect.forkChild(broadcaster.refreshStatus(cwd));
+        yield* Deferred.await(local.started);
+        plugin.branch = "other";
+        yield* Deferred.succeed(local.release, undefined);
+        const status = yield* Fiber.join(refresh);
+        // The divergence comes from a read on the new branch, not the local read on the old one.
+        assert.deepEqual(
+          { refName: status.refName, behindCount: status.behindCount },
+          { refName: "other", behindCount: 2 },
+        );
+      }).pipe(Effect.provide(layer));
+    },
+  );
 });
