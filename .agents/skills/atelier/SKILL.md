@@ -140,8 +140,13 @@ Never delete or edit that data, and never touch the official app's `~/.t3`.
 Use when the user asks whether syncing with upstream is safe, and always as the first part of a
 sync. It never touches the build branch.
 
+A scheduled run has nobody to answer it. There, preview `origin/main` wherever the steps say
+`main`, because the build checkout may not have pulled yet, and say in the report when the two
+differ. Stop at the report: never sync, tag, push, or open issues. Finish with step 7.
+
 1. Make sure the remote exists: `git remote get-url upstream` should be
-   `https://github.com/pingdotgg/t3code.git`. Add it if missing. Then `git fetch upstream`.
+   `https://github.com/pingdotgg/t3code.git`. Add it if missing. Then
+   `git fetch --multiple upstream origin`.
 2. Survey what is coming. Work out the fork's files from git instead of trusting a list, because
    fork features also edit upstream files:
 
@@ -169,7 +174,9 @@ sync. It never touches the build branch.
    Read each hit and decide whether it bypasses the fork's changes. Hits inside the fork's own
    files are expected.
 
-4. Trial the rebase in a separate worktree next to this checkout, on a throwaway branch:
+4. Trial the rebase in a separate worktree next to this checkout, on a throwaway branch. Remove
+   a `../t3code-atelier-sync` worktree or an `atelier/sync-preview` branch an earlier preview left
+   first:
 
    ```sh
    git rev-parse main            # include this commit in the report
