@@ -23,6 +23,10 @@ import {
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_OUTPUT_BYTES = 1_000_000;
 const MAX_STDERR_REASON = 200;
+// Each plugin runs in a pool of its own. A VCS plugin keeps the four slots it could take before;
+// a host's API limits bursts, so it runs fewer.
+const VCS_PLUGIN_PROCESSES = 4;
+const HOST_PLUGIN_PROCESSES = 2;
 
 /** The last line a failed command wrote to stderr, as the reason shown for the failure. */
 function stderrReason(stderr: string): string | null {
@@ -161,6 +165,15 @@ export const makePluginCommandRunner = Effect.fn("pluginCommandRunner.make")(fun
         ...(options.onStdoutChunk ? { onStdoutChunk: options.onStdoutChunk } : {}),
         outputMode: options.onStdoutChunk ? "truncate" : "error",
         allowNonZeroExit: true,
+        // A host lookup first needs the remotes; they get a slot apart from the VCS's other
+        // commands, so a lookup never waits behind them.
+        pluginPool:
+          command === "listRemotes"
+            ? { id: `${manifest.kind}:${manifest.id}:listRemotes`, limit: 1 }
+            : {
+                id: `${manifest.kind}:${manifest.id}`,
+                limit: manifest.kind === "host" ? HOST_PLUGIN_PROCESSES : VCS_PLUGIN_PROCESSES,
+              },
       });
       if (output.exitCode === 0) return output;
       const detail = stderrReason(output.stderr) ?? "Process exited with a non-zero status.";

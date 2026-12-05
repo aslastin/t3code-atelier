@@ -689,6 +689,7 @@ export function fakeCalls(root: string): ReadonlyArray<string> {
  * command was given and move a change request to another state.
  */
 const PERCH_CLI = String.raw`#!/usr/bin/env node
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -766,9 +767,13 @@ switch (command) {
     break;
   }
   case "find-number": {
-    // A file named remote-on-find changes the repository's remote while the lookup runs.
+    // A file named remote-on-find changes the repository's remote while the lookup runs: in a
+    // Git repository its origin, whose remotes T3 Code reads afresh.
     const next = path.join(dir, "remote-on-find");
-    if (fs.existsSync(next)) fs.renameSync(next, path.join(process.cwd(), ".kite", "remote"));
+    if (fs.existsSync(path.join(process.cwd(), ".git")) && fs.existsSync(next)) {
+      execFileSync("git", ["remote", "set-url", "origin", fs.readFileSync(next, "utf8").trim()]);
+      fs.rmSync(next);
+    } else if (fs.existsSync(next)) fs.renameSync(next, path.join(process.cwd(), ".kite", "remote"));
     const found = Object.entries(read()).find(([, change]) => change.number === Number(args[0]));
     // The rows the list prints are the host's too, as the demo has them.
     const listed = path.join(dir, "listed.json");

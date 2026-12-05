@@ -23,6 +23,7 @@ import {
   type VcsStatusResult,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Cause from "effect/Cause";
@@ -92,6 +93,9 @@ const CHANGES_REFS: ReadonlySet<ManifestCommandName> = new Set([
   "pull",
   "push",
 ]);
+// T3 Code never changes a plugin's remotes; read again after a while for a change made outside it,
+// as Git's repository identity is.
+const REMOTES_TTL = Duration.minutes(15);
 
 /** Marker probes only: detection never starts a process. */
 const detectMarkerRoot = Effect.fn("ManifestVcsDriver.detectMarkerRoot")(function* (
@@ -249,6 +253,23 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
       ),
       Effect.mapError(toCommandError(command, cwd)),
     );
+
+  // Per checkout, until the driver is rebuilt as the plugin is turned on, off or rechecked.
+  // Failures are not kept: a run that timed out under load would hide the host until then.
+  // Keyed by the marker file and the physical root, so a checkout put where another one was
+  // gets its own answer; the root is the key's last part.
+  const remotes = yield* makePluginRefList(
+    (key: string) =>
+      Effect.all({
+        listed: json(
+          "listRemotes",
+          VcsPluginListRemotesOutput,
+          key.slice(key.lastIndexOf("\0") + 1),
+        ),
+        observedAt: DateTime.now,
+      }),
+    REMOTES_TTL,
+  );
 
   /** A command whose stdout is plain text, such as a patch. */
   const text = (
@@ -1126,17 +1147,31 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
       return yield* unsupported("listWorkspaceFiles", "Plugins do not list workspace files.");
     }),
     // Remotes only feed change-request hosts: a host plugin claims the repository by one.
-    // Asked afresh each time: which host serves the repository decides what cleanup may remove.
     listRemotes: Effect.fn("ManifestVcsDriver.listRemotes")(function* (cwd) {
       // A plugin whose remotes cannot be read has no host, as one that lists none.
-      const listed = runner.has("listRemotes")
-        ? yield* json("listRemotes", VcsPluginListRemotesOutput, cwd).pipe(
-            Effect.map((out) => out.remotes),
-            Effect.orElseSucceed(() => []),
-          )
-        : [];
+      const found = runner.has("listRemotes") ? yield* detect(cwd) : null;
+      const marker =
+        found === null
+          ? Option.none()
+          : yield* fs.stat(path.join(found.root, found.marker)).pipe(Effect.option);
+      const read =
+        found === null || Option.isNone(marker)
+          ? Option.none()
+          : yield* remotes
+              .get(
+                [
+                  Option.getOrElse(marker.value.ino, () => ""),
+                  Option.match(marker.value.birthtime, {
+                    onNone: () => "",
+                    onSome: (birthtime) => birthtime.getTime(),
+                  }),
+                  yield* real(found.root),
+                ].join("\0"),
+              )
+              .pipe(Effect.option);
+      const observedAt = Option.isSome(read) ? read.value.observedAt : yield* DateTime.now;
       return {
-        remotes: listed.map((remote, index) => ({
+        remotes: (Option.isSome(read) ? read.value.listed.remotes : []).map((remote, index) => ({
           name: remote.name ?? (index === 0 ? "origin" : `remote-${index + 1}`),
           url: remote.url,
           pushUrl: Option.none(),
@@ -1144,8 +1179,10 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
         })),
         freshness: {
           source: "live-local" as const,
-          observedAt: yield* DateTime.now,
-          expiresAt: Option.none(),
+          observedAt,
+          expiresAt: Option.isSome(read)
+            ? Option.some(DateTime.addDuration(observedAt, REMOTES_TTL))
+            : Option.none(),
         },
       };
     }),

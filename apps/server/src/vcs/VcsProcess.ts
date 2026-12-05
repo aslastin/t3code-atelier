@@ -52,6 +52,11 @@ export interface VcsProcessInput {
   readonly classifyFailure?: SourceControlProcessInput["classifyFailure"];
   readonly notFoundDetail?: string;
   readonly concurrency?: SourceControlProcessInput["concurrency"];
+  /**
+   * A plugin's own pool, taken instead of the shared ones, so a busy plugin queues only its own
+   * commands. A background call leaves one of its slots for the rest.
+   */
+  readonly pluginPool?: { readonly id: string; readonly limit: number };
 }
 
 export interface VcsProcessOutput {
@@ -219,7 +224,7 @@ const canRetryFullFsync = (stderr: string) =>
   /fsync error on [^\r\n]+: operation not supported\r?$/im.test(stderr) ||
   /cannot update ref [^\r\n]+: couldn't write '[^\r\n]+\.lock'\r?$/im.test(stderr);
 
-type SlotPool = "background" | "keyed" | "non_git" | "vcs";
+type SlotPool = "background" | "keyed" | "non_git" | "plugin" | "vcs";
 
 const outcomeAttributes = (exit: Exit.Exit<VcsProcessOutput, VcsError>) => {
   if (Exit.isSuccess(exit))
@@ -246,6 +251,21 @@ export const make = Effect.gen(function* () {
       keyedProcesses.set(concurrency.key, semaphore);
     }
     return semaphore;
+  };
+  const pluginPools = new Map<
+    string,
+    { readonly processes: Semaphore.Semaphore; readonly background: Semaphore.Semaphore }
+  >();
+  const pluginPool = (pool: NonNullable<VcsProcessInput["pluginPool"]>) => {
+    let semaphores = pluginPools.get(pool.id);
+    if (semaphores === undefined) {
+      semaphores = {
+        processes: Semaphore.makeUnsafe(pool.limit),
+        background: Semaphore.makeUnsafe(Math.max(1, pool.limit - 1)),
+      };
+      pluginPools.set(pool.id, semaphores);
+    }
+    return semaphores;
   };
 
   const spawn = Effect.fn("VcsProcess.spawn")(function* (
@@ -440,6 +460,13 @@ export const make = Effect.gen(function* () {
         });
       });
 
+    if (input.pluginPool !== undefined) {
+      const pool = pluginPool(input.pluginPool);
+      const running = slot("plugin", pool.processes)(runUnbounded(input));
+      // Taken first, as the shared background slot is.
+      const gated = (yield* Background) ? slot("background", pool.background)(running) : running;
+      return yield* gated.pipe(Effect.onExit(annotate));
+    }
     const bounded = slot("vcs", vcsProcesses)(runUnbounded(input));
     if (
       input.command === "git" &&

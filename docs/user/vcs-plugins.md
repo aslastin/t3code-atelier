@@ -121,6 +121,9 @@ though not expanding every folder at once, and a Git repository inside keeps its
 - Commands run in the project folder with a clean environment: `PATH`, `HOME`, the locale, the
   temporary folder, and `SSH_AUTH_SOCK` are passed on, plus `T3_PLUGIN_DIR` and
   `T3_PLUGIN_PROTOCOL`.
+- T3 Code runs up to four of a plugin's commands at once, apart from other plugins and Git; more
+  wait for a free slot. Background work, such as `fetchRemote`, takes at most three of them.
+  `listRemotes`, which a host plugin's lookups need first, has one more slot of its own.
 - Most commands time out after 30 seconds. Checkpoint commands, and the patches the diff panel
   reads, get two minutes, as does `forgetRefs`, and `renamePath` ten. `fetchRemote` is stopped after five minutes.
   `commit`, `push`, `pull`, `fetchBase`, `fetchRefs`, `checkoutBranch`, `createWorktree`,
@@ -173,7 +176,7 @@ Commands print JSON only where the result is structured. Optional fields are mar
 | `readFile`          | `{revision}`, `{path}`                    | The file's bytes, or a link's target. Exit with a non-zero code when it does not exist at that revision.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `listRevisionFiles` | `{fromRevision}`, `{toRevision}`          | `{ "files": [{ "path", "status": "modified" \| "added" \| "deleted", "external"?, "fromMode"?, "toMode"? }] }`: the files that differ between the two revisions. `fromMode` and `toMode` are the file's mode at each revision where it exists, `100644`, `100755` or `120000` for a link. `external` is `true` when only commits that came from elsewhere changed the file, such as a pull or a rebase onto another branch, and none made in this checkout. Files outside the folder the command runs in may be left out. A rewind needs `fromMode` for each file it brings back and refuses without it; a list longer than 500 files may leave modes out, since a rewind refuses that many anyway. |
 | `unstage`           | `{pathsFile}`                             | Anything. Return the staging area to the checkout's revision for the paths `{pathsFile}` lists, one per line and relative to the repository root, and leave the files themselves as they are, as `git reset -- <paths>` does. A path may be a folder, meaning everything staged in it, or one no longer on disk. T3 Code runs it in the repository root after a rewind restores files with `changed-files` or `full`. Leave it out if your VCS has no staging area.                                                                                                                                                                                                                                 |
-| `listRemotes`       |                                           | `{ "remotes": [{ "name"?, "url" }] }`. A [host plugin](#host-plugins) claims the repository by one of them. For a VCS without remote URLs, print `<id>://<repository>`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `listRemotes`       |                                           | `{ "remotes": [{ "name"?, "url" }] }`. A [host plugin](#host-plugins) claims the repository by one of them. For a VCS without remote URLs, print `<id>://<repository>`. Runs in the repository root. T3 Code reads them once per checkout and again after 15 minutes, or when the plugin is turned on or rechecked.                                                                                                                                                                                                                                                                                                                                                                                 |
 | `renamePath`        | `{oldPath}`, `{newPath}`                  | Anything. Rename the file or folder at `{oldPath}` to `{newPath}` in the same folder, tracked, untracked and ignored contents alike, as your VCS records a move. Runs in the repository root.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 "Anything" means T3 Code reads nothing from the output unless it is a JSON object. Paths are
@@ -405,9 +408,9 @@ browser on every client: there is no view of them inside T3 Code yet.
 ```
 
 The rules for `id`, commands, placeholders, timeouts and output are the ones for a VCS plugin,
-except that a host's commands have no `{repositoryRoot}` and `createChangeRequest` runs as long
-as it needs. An `id` cannot be a host T3 Code ships,
-such as `github`, or another installed plugin's.
+except that a host's commands have no `{repositoryRoot}`, `createChangeRequest` runs as long
+as it needs, and T3 Code runs up to two of them at once, one for background work. An `id` cannot
+be a host T3 Code ships, such as `github`, or another installed plugin's.
 
 - `vcs` lists the VCS kinds whose repositories the host serves: `git`, or a VCS plugin's `id`.
   With `git`, it adds a Git host.
