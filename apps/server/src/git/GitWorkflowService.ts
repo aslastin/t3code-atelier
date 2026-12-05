@@ -44,6 +44,7 @@ import {
   toRemoteStatusPart,
 } from "@t3tools/shared/git";
 import { makePluginBackgroundFetch } from "../plugins/pluginBackgroundFetch.ts";
+import { makePluginStatusReads, type PluginStatusRequest } from "../plugins/pluginStatusReads.ts";
 import { type ForgetGroup, PluginRefBatches } from "../plugins/PluginRefBatches.ts";
 import {
   pluginMarksBeforeGit,
@@ -78,8 +79,13 @@ export class GitWorkflowService extends Context.Service<
     ) => Effect.Effect<VcsStatusResult, GitManagerServiceError>;
     readonly localStatus: (
       input: VcsStatusInput,
-      options?: GitManager.GitLocalStatusOptions,
+      options?: GitManager.GitLocalStatusOptions & PluginStatusRequest,
     ) => Effect.Effect<VcsStatusLocalResult, GitManagerServiceError>;
+    /**
+     * Atelier fork: a mark for `requestedAt`, taken when a refresh starts, so its parts share one
+     * VCS plugin status read. Git checkouts read each part live and ignore it.
+     */
+    readonly markStatusRequest: Effect.Effect<number>;
     /**
      * Atelier fork: the VCS a folder answers to, found by its markers alone: no status runs, so
      * callers that only need the kind skip a plugin's process spawns. Null outside a repository.
@@ -93,7 +99,10 @@ export class GitWorkflowService extends Context.Service<
       { readonly refName: string | null; readonly kind: VcsDriverKind } | null,
       GitManagerServiceError
     >;
-    readonly upstreamDivergence: (cwd: string) => Effect.Effect<
+    readonly upstreamDivergence: (
+      cwd: string,
+      options?: PluginStatusRequest,
+    ) => Effect.Effect<
       {
         readonly refName: string;
         readonly aheadCount: number;
@@ -103,7 +112,7 @@ export class GitWorkflowService extends Context.Service<
     >;
     readonly remoteStatus: (
       input: VcsStatusInput,
-      options?: GitManager.GitRemoteStatusOptions,
+      options?: GitManager.GitRemoteStatusOptions & PluginStatusRequest,
     ) => Effect.Effect<VcsStatusRemoteResult | null, GitManagerServiceError>;
     readonly invalidateLocalStatus: (cwd: string) => Effect.Effect<void, never>;
     readonly invalidateRemoteStatus: (cwd: string) => Effect.Effect<void, never>;
@@ -791,8 +800,8 @@ export const make = Effect.gen(function* () {
         : {}),
     };
   });
-  const pluginStatus = (handle: DriverHandle, input: VcsStatusInput) =>
-    driverStatus(handle, input).pipe(
+  const pluginStatus = (handle: DriverHandle, input: VcsStatusInput, requestedAt?: number) =>
+    sharedStatus(handle, input, requestedAt).pipe(
       Effect.flatMap((status) => withChangeRequest(input.cwd, status)),
     );
   const automaticFetchInterval = yield* VcsAutomaticFetchInterval;
@@ -804,6 +813,37 @@ export const make = Effect.gen(function* () {
       Effect.orElseSucceed(() => handle.repository.rootPath),
       Effect.flatMap((root) => withoutFirmlink(fileSystem, root)),
     );
+  const statusReads = yield* makePluginStatusReads<VcsWorkflowCommandError>();
+  const sharedStatus = Effect.fnUntraced(function* (
+    handle: DriverHandle,
+    input: VcsStatusInput,
+    requestedAt?: number,
+  ) {
+    const root = yield* checkoutKey(handle);
+    const real = yield* fileSystem
+      .realPath(input.cwd)
+      .pipe(Effect.orElseSucceed(() => path.resolve(input.cwd)));
+    // One queue per folder and plugin however the folder is spelled.
+    const folder = `${handle.kind}\0${yield* withoutFirmlink(fileSystem, real)}`;
+    const run = driverStatus(handle, input);
+    // Reuse checks the branch with readHead; without it, every call reads afresh as before.
+    const readHead = handle.driver.workflow?.readHead;
+    const mark = readHead === undefined ? undefined : requestedAt;
+    const { status, fresh } = yield* statusReads.read(root, folder, mark, run);
+    if (fresh || readHead === undefined) return status;
+    // A reused read predates this call: it serves only while its branch is still checked out,
+    // read after the caller's own branch observations, so a newer published branch stays.
+    const head = yield* readHead({ cwd: input.cwd }).pipe(Effect.option);
+    if (Option.isSome(head) && head.value === status.refName) {
+      // A fetch that ended during the check, or a newer read, supersedes the checked one.
+      const again = yield* statusReads.read(root, folder, mark, run);
+      if (again.fresh || again.status === status) return again.status;
+    }
+    return (yield* statusReads.read(root, folder, undefined, run)).status;
+  });
+  /** A fetch moves what `status` counts against, so no read from before its end serves later. */
+  const marksFetch = <A, E, R>(handle: DriverHandle, fetch: Effect.Effect<A, E, R>) =>
+    Effect.ensuring(fetch, Effect.flatMap(checkoutKey(handle), statusReads.fetched));
 
   // Only a plugin that declares the whole feature takes part, so another one's picks close nothing.
   const tracksFetchedRefs = (handle: DriverHandle) =>
@@ -920,7 +960,7 @@ export const make = Effect.gen(function* () {
     const { fetchRefs } = handle.driver.workflow ?? {};
     if (fetchRefs === undefined) return yield* unsupported(handle, "GitWorkflowService.fetchRefs");
     if (refBatches === undefined || !tracksFetchedRefs(handle)) {
-      const { failure } = yield* fetchRefs(input);
+      const { failure } = yield* marksFetch(handle, fetchRefs(input));
       if (failure !== undefined) return yield* failure;
       return;
     }
@@ -930,7 +970,7 @@ export const make = Effect.gen(function* () {
     // Recorded before the checkout's turn ends, so a forget waiting for it sees this batch.
     const { failure } = yield* pluginBackgroundFetch.exclusive(
       root,
-      fetchRefs(input).pipe(
+      marksFetch(handle, fetchRefs(input)).pipe(
         Effect.tap(({ brought }) =>
           refBatches
             .record({ root, cwd, refNames: brought })
@@ -1088,7 +1128,10 @@ export const make = Effect.gen(function* () {
             return yield* refuse(
               `This repository has uncommitted changes. Commit or stash them before checking out pull request #${pullRequest.number} here, or check it out in its own folder.`,
             );
-          const { baseRef } = yield* fetchWorktreeBase({ cwd: input.cwd, refName: head });
+          const { baseRef } = yield* marksFetch(
+            handle,
+            fetchWorktreeBase({ cwd: input.cwd, refName: head }),
+          );
           yield* notePickInBackground(handle, baseRef);
           yield* checkoutBranch({ cwd: input.cwd, refName: head, baseRef });
           return {
@@ -1117,7 +1160,10 @@ export const make = Effect.gen(function* () {
       return yield* refuse(
         "This PR branch is already checked out in the main repo. Use Local, or switch the main repo off that branch before creating a worktree thread.",
       );
-    const { baseRef } = yield* fetchWorktreeBase({ cwd: input.cwd, refName: head });
+    const { baseRef } = yield* marksFetch(
+      handle,
+      fetchWorktreeBase({ cwd: input.cwd, refName: head }),
+    );
     yield* notePickInBackground(handle, baseRef);
     const relative = yield* relativeProjectFolder(fileSystem, path, root, input.cwd).pipe(
       Effect.orElseSucceed(() => ""),
@@ -1186,7 +1232,7 @@ export const make = Effect.gen(function* () {
   ) {
     if (handle.kind !== GIT_VCS_KIND) {
       const readHead = handle.driver.workflow?.readHead;
-      return readHead ? yield* readHead({ cwd }) : (yield* driverStatus(handle, { cwd })).refName;
+      return readHead ? yield* readHead({ cwd }) : (yield* sharedStatus(handle, { cwd })).refName;
     }
     const result = yield* git.execute({
       operation: "GitWorkflowService.currentBranch",
@@ -1283,9 +1329,10 @@ export const make = Effect.gen(function* () {
       if (!handle) return nonRepositoryLocalStatus(yield* nonRepositoryReason(input.cwd));
       const local = yield* handle.kind === GIT_VCS_KIND
         ? gitManager.localStatus(input, options)
-        : Effect.map(driverStatus(handle, input), toLocalStatusPart);
+        : Effect.map(sharedStatus(handle, input, options?.requestedAt), toLocalStatusPart);
       return yield* withHost(handle, input.cwd, local);
     }),
+    markStatusRequest: statusReads.markStatusRequest,
     vcsKind: Effect.fn("GitWorkflowService.vcsKind")(function* (cwd) {
       return (yield* detectWorkflow("GitWorkflowService.vcsKind", cwd))?.kind ?? null;
     }),
@@ -1297,27 +1344,31 @@ export const make = Effect.gen(function* () {
       const handle = yield* detectWorkflow("GitWorkflowService.headRef", cwd);
       return handle ? { refName: yield* handleBranch(handle, cwd), kind: handle.kind } : null;
     }),
-    upstreamDivergence: Effect.fn("GitWorkflowService.upstreamDivergence")(function* (cwd) {
-      // Git's status watcher already knows the checkout; keep its frequent probes on the fast path.
-      if (registry.hasAdditionalDrivers) {
-        const handle = yield* detectWorkflow("GitWorkflowService.upstreamDivergence", cwd);
-        if (!handle) return null;
-        if (handle.kind !== GIT_VCS_KIND) {
-          const { hasUpstream, refName, aheadCount, behindCount } = yield* driverStatus(handle, {
-            cwd,
-          });
-          return hasUpstream && refName !== null ? { refName, aheadCount, behindCount } : null;
-        }
-      }
-      const details = yield* git.statusDetailsRemote(cwd, { refreshUpstream: false });
-      return details.hasUpstream && details.branch !== null
-        ? {
-            refName: details.branch,
-            aheadCount: details.aheadCount,
-            behindCount: details.behindCount,
+    upstreamDivergence: Effect.fn("GitWorkflowService.upstreamDivergence")(
+      function* (cwd, options) {
+        // Git's status watcher already knows the checkout; keep its frequent probes on the fast path.
+        if (registry.hasAdditionalDrivers) {
+          const handle = yield* detectWorkflow("GitWorkflowService.upstreamDivergence", cwd);
+          if (!handle) return null;
+          if (handle.kind !== GIT_VCS_KIND) {
+            const { hasUpstream, refName, aheadCount, behindCount } = yield* sharedStatus(
+              handle,
+              { cwd },
+              options?.requestedAt,
+            );
+            return hasUpstream && refName !== null ? { refName, aheadCount, behindCount } : null;
           }
-        : null;
-    }),
+        }
+        const details = yield* git.statusDetailsRemote(cwd, { refreshUpstream: false });
+        return details.hasUpstream && details.branch !== null
+          ? {
+              refName: details.branch,
+              aheadCount: details.aheadCount,
+              behindCount: details.behindCount,
+            }
+          : null;
+      },
+    ),
     remoteStatus: Effect.fn("GitWorkflowService.remoteStatus")(function* (input, options) {
       const handle = yield* detectWorkflow("GitWorkflowService.remoteStatus", input.cwd);
       if (!handle) return null;
@@ -1328,9 +1379,12 @@ export const make = Effect.gen(function* () {
         yield* pluginBackgroundFetch.run(
           yield* checkoutKey(handle),
           yield* automaticFetchInterval,
-          fetchRemote({ cwd: input.cwd }),
+          marksFetch(handle, fetchRemote({ cwd: input.cwd })),
         );
-      return yield* Effect.map(pluginStatus(handle, input), toRemoteStatusPart);
+      return yield* Effect.map(
+        pluginStatus(handle, input, options?.requestedAt),
+        toRemoteStatusPart,
+      );
     }),
     invalidateLocalStatus: gitManager.invalidateLocalStatus,
     invalidateRemoteStatus: gitManager.invalidateRemoteStatus,
@@ -1547,20 +1601,28 @@ export const make = Effect.gen(function* () {
     ),
     fetchWorktreeBaseCommit: Effect.fn("GitWorkflowService.fetchWorktreeBaseCommit")(
       function (input) {
-        return routeCommand(
-          "GitWorkflowService.fetchWorktreeBaseCommit",
-          input.cwd,
-          () => git.fetchWorktreeBaseCommit(input),
-          (ops) =>
-            ops.fetchWorktreeBase === undefined
-              ? Effect.succeed(null)
-              : ops.fetchWorktreeBase({ cwd: input.cwd, refName: input.refName }).pipe(
-                  Effect.map(({ baseRef }) => ({
-                    commitSha: baseRef,
-                    remoteRefName: baseRef,
-                    baseRefName: baseRef,
-                  })),
-                ),
+        const operation = "GitWorkflowService.fetchWorktreeBaseCommit";
+        return resolveCommand(operation, input.cwd).pipe(
+          Effect.flatMap((handle) =>
+            route(
+              handle,
+              operation,
+              () => git.fetchWorktreeBaseCommit(input),
+              (ops) =>
+                ops.fetchWorktreeBase === undefined
+                  ? Effect.succeed(null)
+                  : marksFetch(
+                      handle,
+                      ops.fetchWorktreeBase({ cwd: input.cwd, refName: input.refName }),
+                    ).pipe(
+                      Effect.map(({ baseRef }) => ({
+                        commitSha: baseRef,
+                        remoteRefName: baseRef,
+                        baseRefName: baseRef,
+                      })),
+                    ),
+            ),
+          ),
         );
       },
     ),

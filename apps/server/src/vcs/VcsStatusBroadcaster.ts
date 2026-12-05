@@ -403,13 +403,14 @@ export const make = Effect.gen(function* () {
 
   const readLocalStatus = Effect.fn("VcsStatusBroadcaster.readLocalStatus")(function* (
     cwd: string,
+    requestedAt?: number,
   ) {
     const includeBranchChanges = wantsBranchChanges(cwd);
-    const local = yield* workflow.localStatus({ cwd }, { includeBranchChanges });
+    const local = yield* workflow.localStatus({ cwd }, { includeBranchChanges, requestedAt });
     // A subscriber that shows totals arrived during the read and must not receive it without them.
     if (!includeBranchChanges && wantsBranchChanges(cwd)) {
       return {
-        local: yield* workflow.localStatus({ cwd }, { includeBranchChanges: true }),
+        local: yield* workflow.localStatus({ cwd }, { includeBranchChanges: true, requestedAt }),
         includesBranchChanges: true,
       };
     }
@@ -542,8 +543,9 @@ export const make = Effect.gen(function* () {
     );
   }, Effect.scoped);
 
+  // A VCS plugin's status read that started after `statusRequestedAt` may serve this one.
   const refreshLocalStatusCore = Effect.fn("VcsStatusBroadcaster.refreshLocalStatusCore")(
-    function* (cwd: string) {
+    function* (cwd: string, statusRequestedAt?: number) {
       const requestedAt = (localRefreshRequests.get(cwd) ?? 0) + 1;
       localRefreshRequests.set(cwd, requestedAt);
       return yield* localRefreshLocks.withLock(
@@ -558,10 +560,13 @@ export const make = Effect.gen(function* () {
             return shared.local;
           }
           const startedAt = localRefreshRequests.get(cwd) ?? requestedAt;
+          // A plugin read reused under the mark may predate requests queued behind this one,
+          // which need a read that started after them; with any queued, read afresh and share.
+          const mark = startedAt === requestedAt ? statusRequestedAt : undefined;
           yield* workflow.invalidateLocalStatus(cwd);
           const observation = ++branchObservation;
-          const read = yield* readLocalStatus(cwd);
-          localRefreshResults.set(cwd, { startedAt, ...read });
+          const read = yield* readLocalStatus(cwd, mark);
+          if (mark === undefined) localRefreshResults.set(cwd, { startedAt, ...read });
           return yield* updateCachedLocalStatus(cwd, read, observation, { publish: true });
         }),
       );
@@ -572,11 +577,12 @@ export const make = Effect.gen(function* () {
     "VcsStatusBroadcaster.refreshLocalStatus",
   )(function* (rawCwd) {
     const cwd = yield* withFileSystem(normalizeCwd(rawCwd));
-    const local = yield* refreshLocalStatusCore(cwd);
+    const requestedAt = yield* workflow.markStatusRequest;
+    const local = yield* refreshLocalStatusCore(cwd, requestedAt);
     const cached = yield* getCachedStatus(cwd);
     // Divergence is local Git data; a slow forge lookup must not delay turn-end updates.
     if (cached?.remote?.value?.hasUpstream) {
-      const divergence = yield* workflow.upstreamDivergence(cwd);
+      const divergence = yield* workflow.upstreamDivergence(cwd, { requestedAt });
       const latest = yield* getCachedStatus(cwd);
       if (divergence && latest?.remote?.value && latest.remote.branch === divergence.refName) {
         const value = {
@@ -609,9 +615,11 @@ export const make = Effect.gen(function* () {
     const remote = yield* workflow.remoteStatus({ cwd }, options);
     const latest = yield* getCachedStatus(cwd);
     // An overlapping turn refresh and fetch can both move divergence during the forge lookup.
+    // A VCS plugin answers from its newest status read since `requestedAt`, which the overlapping
+    // writer's read cannot be newer than, as reads in a folder run one at a time.
     const refreshed =
       remote?.hasUpstream && latest?.remote !== previousRemote && latest?.remote?.branch === branch
-        ? yield* workflow.upstreamDivergence(cwd)
+        ? yield* workflow.upstreamDivergence(cwd, { requestedAt: options?.requestedAt })
         : null;
     const value =
       remote && refreshed?.refName === branch
@@ -692,10 +700,16 @@ export const make = Effect.gen(function* () {
       readonly refsAtLocalRead?: Ref.Ref<string | null>;
     },
   ) {
+    const requestedAt = yield* workflow.markStatusRequest;
     return yield* withRemoteWriteLock(
       cwd,
       Effect.gen(function* () {
-        const remoteRead = yield* readRemoteStatus(cwd, options);
+        const remoteRead = yield* readRemoteStatus(cwd, {
+          ...(options?.refreshUpstream === undefined
+            ? {}
+            : { refreshUpstream: options.refreshUpstream }),
+          requestedAt,
+        });
         const pulled =
           options?.refreshUpstream === false
             ? null
@@ -704,12 +718,12 @@ export const make = Effect.gen(function* () {
         // Base refs and merge bases can move without changing divergence counts.
         const refsAtLocalRead = options?.refsAtLocalRead;
         if (refsAtLocalRead === undefined) {
-          yield* refreshLocalStatusCore(cwd);
+          yield* refreshLocalStatusCore(cwd, requestedAt);
         } else {
           const refs = yield* workflow.readRefSnapshot(cwd);
           if (refs === null || refs !== (yield* Ref.get(refsAtLocalRead))) {
             yield* Ref.set(refsAtLocalRead, null);
-            yield* refreshLocalStatusCore(cwd);
+            yield* refreshLocalStatusCore(cwd, requestedAt);
             yield* Ref.set(refsAtLocalRead, refs);
           }
         }
@@ -719,14 +733,19 @@ export const make = Effect.gen(function* () {
   });
 
   const refreshRemoteAndLocalTotals = Effect.fn("VcsStatusBroadcaster.refreshRemoteAndLocalTotals")(
-    function* (cwd: string, policyCwd: string, refsBeforeLocalRead: string | null) {
+    function* (
+      cwd: string,
+      policyCwd: string,
+      refsBeforeLocalRead: string | null,
+      requestedAt: number | undefined,
+    ) {
       return yield* withRemoteWriteLock(
         cwd,
         Effect.gen(function* () {
           const refreshUpstream = !Duration.isZero(yield* automaticFetchInterval);
           // Bump the PR lookup epoch after earlier remote writers have finished.
           yield* workflow.invalidateStatus(cwd);
-          const remoteRead = yield* readRemoteStatus(cwd, { refreshUpstream });
+          const remoteRead = yield* readRemoteStatus(cwd, { refreshUpstream, requestedAt });
           // Without a fetch, the cached behind count cannot justify an automatic pull.
           const pulled = refreshUpstream
             ? yield* maybeAutoPull(cwd, remoteRead, [policyCwd])
@@ -738,7 +757,7 @@ export const make = Effect.gen(function* () {
             refsBeforeLocalRead === null ||
             (yield* workflow.readRefSnapshot(cwd)) !== refsBeforeLocalRead
           ) {
-            yield* refreshLocalStatusCore(cwd);
+            yield* refreshLocalStatusCore(cwd, requestedAt);
           }
           const parts = yield* getStatusParts(cwd);
           return mergeGitStatusParts(parts.local, parts.remote);
@@ -752,14 +771,16 @@ export const make = Effect.gen(function* () {
   )(function* (rawCwd, options) {
     const cwd = yield* withFileSystem(normalizeCwd(rawCwd));
     yield* acquireBranchChangesDemand(cwd);
-    const refsBeforeLocalRead = options?.localOnly ? null : yield* workflow.readRefSnapshot(cwd);
-    yield* refreshLocalStatusCore(cwd);
     if (options?.localOnly) {
+      yield* refreshLocalStatusCore(cwd);
       // Never cache a remote here: readers take `value: null` as "read and found no PR".
       const parts = yield* getStatusParts(cwd);
       return mergeGitStatusParts(parts.local, parts.remote);
     }
-    return yield* refreshRemoteAndLocalTotals(cwd, rawCwd, refsBeforeLocalRead);
+    const requestedAt = yield* workflow.markStatusRequest;
+    const refsBeforeLocalRead = yield* workflow.readRefSnapshot(cwd);
+    yield* refreshLocalStatusCore(cwd, requestedAt);
+    return yield* refreshRemoteAndLocalTotals(cwd, rawCwd, refsBeforeLocalRead, requestedAt);
   }, Effect.scoped);
 
   const refreshAfterCheckout: VcsStatusBroadcaster["Service"]["refreshAfterCheckout"] = Effect.fn(
@@ -767,10 +788,11 @@ export const make = Effect.gen(function* () {
   )(function* (rawCwd) {
     const cwd = yield* withFileSystem(normalizeCwd(rawCwd));
     const localDone = yield* Deferred.make<void>();
+    const requestedAt = yield* workflow.markStatusRequest;
     // Owned by the broadcaster so a client disconnecting mid-switch still leaves status correct.
-    yield* refreshLocalStatusCore(cwd).pipe(
+    yield* refreshLocalStatusCore(cwd, requestedAt).pipe(
       Effect.ensuring(Deferred.succeed(localDone, undefined)),
-      Effect.andThen(refreshRemoteAndLocalTotals(cwd, rawCwd, null)),
+      Effect.andThen(refreshRemoteAndLocalTotals(cwd, rawCwd, null, requestedAt)),
       Effect.ignoreCause({ log: true }),
       Effect.forkIn(broadcasterScope),
     );
@@ -780,6 +802,8 @@ export const make = Effect.gen(function* () {
   const refreshPullRequestStatus: VcsStatusBroadcaster["Service"]["refreshPullRequestStatus"] =
     Effect.fn("VcsStatusBroadcaster.refreshPullRequestStatus")(function* (rawCwd) {
       const cwd = yield* withFileSystem(normalizeCwd(rawCwd));
+      // Before the lock, so lookups queued behind one another can share a status read.
+      const requestedAt = yield* workflow.markStatusRequest;
       return yield* withRemoteWriteLock(
         cwd,
         Effect.gen(function* () {
@@ -789,6 +813,7 @@ export const make = Effect.gen(function* () {
           const remoteRead = yield* readRemoteStatus(cwd, {
             refreshUpstream: false,
             refreshMissingPullRequest: true,
+            requestedAt,
           });
           return yield* updateCachedRemoteStatus(cwd, remoteRead, { publish: true });
         }),
