@@ -3976,7 +3976,7 @@ describe("AntigravityAdapterV2 runtime mode ceiling", () => {
     }),
   );
 
-  it.effect("leaving Plan keeps the permission mode the thread has now", () =>
+  it.effect("refuses Plan, which agy does not offer, and opens Build in the thread's mode", () =>
     Effect.gen(function* () {
       const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const path = yield* Path.Path;
@@ -4010,48 +4010,31 @@ describe("AntigravityAdapterV2 runtime mode ceiling", () => {
         withProcess: (_stop, task) => task,
         defaultModel: Effect.undefined,
       });
-      const threadId = ThreadId.make("thread-antigravity-plan-exit");
-      const modelSelection = { instanceId, model: "gemini-test-low" } as const;
-      const planPolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
-        runtimeMode: "full-access",
-        interactionMode: "plan",
-        cwd: process.cwd(),
-      });
-      const session = yield* adapter.openSession({
-        threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-antigravity-plan-exit"),
-        modelSelection,
-        runtimePolicy: planPolicy,
-      });
-      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
-      yield* session.events.pipe(
-        Stream.runForEach((event) => Queue.offer(events, event)),
-        Effect.forkScoped,
+      const open = (
+        modes: Pick<
+          ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+          "runtimeMode" | "interactionMode"
+        >,
+      ) =>
+        adapter.openSession({
+          threadId: ThreadId.make("thread-antigravity-plan-exit"),
+          providerSessionId: ProviderSessionId.make("provider-session-antigravity-plan-exit"),
+          modelSelection: { instanceId, model: "gemini-test-low" },
+          runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+            ...modes,
+            cwd: process.cwd(),
+          }),
+        });
+      // No Plan session opens on instructions alone: the agent could still write.
+      const refused = yield* open({ runtimeMode: "full-access", interactionMode: "plan" }).pipe(
+        Effect.flip,
       );
-      const providerThread = yield* session.ensureThread({
-        threadId,
-        modelSelection,
-        runtimePolicy: planPolicy,
-      });
-      const supervisedPolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
-        runtimeMode: "approval-required",
-        interactionMode: "default",
-        cwd: process.cwd(),
-      });
-      yield* session.startTurn(
-        makeTurnInput({
-          threadId,
-          providerThread,
-          instanceId,
-          runtimePolicy: supervisedPolicy,
-          modelSelection,
-          now: yield* DateTime.now,
-        }),
+      assert.equal(refused._tag, "ProviderAdapterOpenSessionError");
+      assert.include(
+        String(refused._tag === "ProviderAdapterOpenSessionError" && refused.cause),
+        "This agent does not offer a native Plan mode.",
       );
-      yield* Stream.fromQueue(events).pipe(
-        Stream.filter((event) => event.type === "turn.terminal"),
-        Stream.runHead,
-      );
+      yield* open({ runtimeMode: "approval-required", interactionMode: "default" });
       assert.equal((yield* runtime!.getModeState)?.currentModeId, "default");
     }).pipe(Effect.provide(layerSession), Effect.scoped),
   );

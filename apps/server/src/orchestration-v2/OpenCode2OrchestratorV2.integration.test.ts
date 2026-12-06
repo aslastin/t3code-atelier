@@ -128,9 +128,13 @@ const autoEditRules = (name: string) => [
 ];
 
 const planRules = (name: string) => [
-  { action: "*", resource: "*", effect: "allow" },
-  { action: "edit", resource: "*", effect: "deny" },
-  ...PLAN_PATHS,
+  { action: "*", resource: "*", effect: "deny" },
+  ...["read", "glob", "grep", "list", "todowrite", "question"].map((action) => ({
+    action,
+    resource: "*",
+    effect: "allow",
+  })),
+  ...PLAN_PATHS.filter((entry) => entry.action === "external_directory"),
   ...mcpRules(name),
 ];
 
@@ -410,7 +414,7 @@ describe("OpenCode 2 through the orchestrator", () => {
     }),
   );
 
-  it.effect("denies edits outside the plan directory in plan mode and lifts it after", () =>
+  it.effect("allows only reads in plan mode and lifts it after", () =>
     Effect.gen(function* () {
       const name = "opencode2-plan-rules";
       const cwd = yield* checkpointWorkspace(name);
@@ -431,6 +435,8 @@ describe("OpenCode 2 through the orchestrator", () => {
           reply("session.update", null),
           out("session.switchAgent", { sessionID: SESSION, agent: "build" }),
           reply("session.switchAgent", null),
+          // The instructions drop their Plan section.
+          ...instructionsWritten,
           ...answeredPrompt("BUILT"),
         ],
         commands: [
