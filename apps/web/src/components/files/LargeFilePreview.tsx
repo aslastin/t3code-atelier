@@ -5,6 +5,7 @@ import { useGT } from "gt-react";
 import { lazy, Suspense, useImperativeHandle, useState, type RefObject } from "react";
 
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
+import { withPromptCommentAnnotations } from "./fileCommentAnnotations";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
 import { countLineBreaks, useFullFileMarkdown, useFullFileText } from "./fullFileText";
 import { nextCommentedSource } from "./LargeFilePreview.logic";
@@ -101,10 +102,18 @@ function CommentedSource(props: {
 }) {
   // Keep the commented version visible until the user submits or cancels the draft.
   const [source, setSource] = useState({ ...props.file, src: props.src });
-  const { fileProps, hasOpenCommentForm, retainUnchangedAnnotations } = useFileComments({
-    ...props.commentTarget,
+  const { fileProps, hasOpenCommentForm, retainUnchangedAnnotations, promptComments } =
+    useFileComments({
+      ...props.commentTarget,
+      contents: source.text,
+      revealRequestId: props.revealRequestId,
+    });
+  // A file reopened before its comments were sent: the composer still holds them, so they get
+  // their annotations back once the lines they were written on have arrived.
+  const { filePath } = props.commentTarget;
+  const lineAnnotations = withPromptCommentAnnotations(fileProps.lineAnnotations, promptComments, {
+    filePath,
     contents: source.text,
-    revealRequestId: props.revealRequestId,
   });
   const next = nextCommentedSource(source, { ...props.file, src: props.src }, hasOpenCommentForm);
   if (next !== null) {
@@ -118,7 +127,7 @@ function CommentedSource(props: {
       onPostRender={props.onPostRender?.(source.done)}
       wordWrap={props.wordWrap}
       tokenizeMaxLength={props.tokenizeMaxLength}
-      annotations={fileProps}
+      annotations={{ ...fileProps, lineAnnotations }}
     />
   );
 }

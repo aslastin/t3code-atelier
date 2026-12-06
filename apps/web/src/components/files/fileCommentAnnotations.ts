@@ -85,6 +85,55 @@ export function remapFileCommentAnnotations(
   }));
 }
 
+/**
+ * Adds the comments the composer still holds on this file to the placed annotations, for a view
+ * that opens after they were added. A comment whose lines no longer read as recorded is left
+ * out, as in the paged viewer.
+ */
+export function withPromptCommentAnnotations(
+  placed: FileCommentLineAnnotation[],
+  promptComments: ReadonlyArray<ReviewCommentContext>,
+  file: { filePath: string; contents: string },
+): FileCommentLineAnnotation[] {
+  const placedIds = new Set(
+    placed.flatMap((annotation) => annotation.metadata.entries.map((entry) => entry.id)),
+  );
+  const missing = promptComments.filter(
+    (comment) =>
+      !placedIds.has(comment.id) &&
+      comment.filePath === file.filePath &&
+      (comment.sectionId === `file:${comment.filePath}` ||
+        comment.sectionId.startsWith("file-sha256:")),
+  );
+  if (missing.length === 0) return placed;
+  const lines = file.contents.split(/\r\n|\r|\n/);
+  const byLine = new Map(
+    placed.map((annotation) => [annotation.lineNumber, [...annotation.metadata.entries]]),
+  );
+  let added = false;
+  for (const comment of missing) {
+    if (
+      comment.endIndex >= lines.length ||
+      lines.slice(comment.startIndex, comment.endIndex + 1).join("\n") !== comment.diff
+    )
+      continue;
+    const entry: FileCommentAnnotationEntry = {
+      id: comment.id,
+      kind: "comment",
+      startLine: comment.startIndex + 1,
+      endLine: comment.endIndex + 1,
+      text: comment.text,
+    };
+    const group = byLine.get(entry.endLine);
+    if (group) group.push(entry);
+    else byLine.set(entry.endLine, [entry]);
+    added = true;
+  }
+  return added
+    ? Array.from(byLine, ([lineNumber, entries]) => ({ lineNumber, metadata: { entries } }))
+    : placed;
+}
+
 /** Drafts and the comments still in the prompt; sent or removed ones are not shown or re-added. */
 /**
  * Rebuilds prompt comments at their remapped lines. The text comes from the prompt record: an

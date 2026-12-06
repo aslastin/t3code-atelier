@@ -3,7 +3,11 @@ import { openRtf, openNotebook, openDocument } from "./extendedDocumentPreview";
 import { openEpub } from "./epubPreview";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
-import { remapFileCommentAnnotations, remappedPromptComments } from "./fileCommentAnnotations";
+import {
+  remapFileCommentAnnotations,
+  remappedPromptComments,
+  withPromptCommentAnnotations,
+} from "./fileCommentAnnotations";
 import {
   resolveFilePreviewPath,
   shouldShowFileExplorer,
@@ -78,6 +82,64 @@ describe("file comment annotations", () => {
         { filePath: "a.ts", contents: "one\nthree" },
       ),
     ).toEqual([{ ...prompt, startIndex: 1, endIndex: 1, rangeLabel: "L2", fenceLanguage: "ts" }]);
+  });
+
+  it("places the comments the composer still holds when a view opens after they were added", () => {
+    const held = (
+      id: string,
+      startIndex: number,
+      endIndex: number,
+      diff: string,
+      filePath = "a.ts",
+    ) => ({
+      id,
+      sectionId: `file:${filePath}`,
+      sectionTitle: "File comment",
+      filePath,
+      startIndex,
+      endIndex,
+      rangeLabel: "",
+      text: `note ${id}`,
+      diff,
+    });
+    const draft = { id: "open", kind: "draft" as const, startLine: 2, endLine: 2, text: "" };
+    const placed = [{ lineNumber: 2, metadata: { entries: [draft] } }];
+    const file = { filePath: "a.ts", contents: "one\ntwo\nthree" };
+    expect(
+      withPromptCommentAnnotations(
+        placed,
+        [
+          held("kept", 0, 1, "one\ntwo"),
+          held("single", 2, 2, "three"),
+          // Lines that no longer read as recorded, another file, and a range past the end.
+          held("stale", 2, 2, "was three"),
+          held("elsewhere", 0, 0, "one", "b.ts"),
+          held("past", 9, 9, "ten"),
+          held("open", 1, 1, "two"),
+        ],
+        file,
+      ),
+    ).toEqual([
+      {
+        lineNumber: 2,
+        metadata: {
+          entries: [
+            draft,
+            { id: "kept", kind: "comment", startLine: 1, endLine: 2, text: "note kept" },
+          ],
+        },
+      },
+      {
+        lineNumber: 3,
+        metadata: {
+          entries: [
+            { id: "single", kind: "comment", startLine: 3, endLine: 3, text: "note single" },
+          ],
+        },
+      },
+    ]);
+    // Nothing to place keeps the same array, so the viewer is not rebuilt.
+    expect(withPromptCommentAnnotations(placed, [held("open", 1, 1, "two")], file)).toBe(placed);
   });
 });
 
