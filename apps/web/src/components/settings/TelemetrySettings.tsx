@@ -10,9 +10,9 @@ import { useEnvironmentsWithScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import {
+  desktopRelayTelemetryAllowed,
   relayTracingDestination,
-  relayTelemetryEnabled,
-  subscribeRelayTelemetryEnabled,
+  subscribeDesktopRelayTelemetry,
 } from "../../cloud/publicConfig";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { Switch } from "../ui/switch";
@@ -74,8 +74,8 @@ export function TelemetrySettings() {
   const [expanded, setExpanded] = useState<boolean | undefined>(targetsDisclosure || undefined);
   const [previousTarget, setPreviousTarget] = useState(searchTarget);
   const desktopAllowsRelay = useSyncExternalStore(
-    subscribeRelayTelemetryEnabled,
-    relayTelemetryEnabled,
+    subscribeDesktopRelayTelemetry,
+    desktopRelayTelemetryAllowed,
   );
   if (scope.kind !== "environment" && scope.kind !== "all") return null;
   if (previousTarget !== searchTarget) {

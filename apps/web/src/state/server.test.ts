@@ -132,35 +132,51 @@ describe("createShortcutKeybindingsAtom", () => {
   });
 });
 
-it("clears relay tracing permission when the primary session ends", () => {
-  const allowed = config([], true);
-  const sessionConfig = Atom.make<ServerConfig | null>(allowed);
+it("follows relay tracing permission from the primary session's own config", () => {
+  const sessionConfig = Atom.make<ServerConfig | null>(null);
   using _session = vi
     .spyOn(environmentSession, "initialConfigValueAtom")
     .mockReturnValue(sessionConfig);
-  // The previous session's config stream can retain its last live value across disconnect.
-  const lastProjection = serverEnvironment.configProjection({ environmentId: PRIMARY, input: {} });
-  const registry = AtomRegistry.make({
-    initialValues: [
-      [primaryEnvironmentIdAtom, PRIMARY],
-      [
-        lastProjection,
-        AsyncResult.success({
-          config: allowed,
-          latestEvent: { type: "snapshot", config: allowed },
-          source: "live",
-        }),
-      ],
-    ],
-  });
+  const projection = (allowed: boolean, source: "cache" | "live") => {
+    const current = config([], allowed);
+    return AsyncResult.success({
+      config: current,
+      latestEvent: { version: 1 as const, type: "snapshot" as const, config: current },
+      source,
+    });
+  };
+  const stream = Atom.make(projection(true, "cache"));
+  using _stream = vi.spyOn(serverEnvironment, "configProjection").mockReturnValue(stream);
+  const registry = AtomRegistry.make({ initialValues: [[primaryEnvironmentIdAtom, PRIMARY]] });
   registries.push(registry);
-  const answers: Array<boolean | null> = [];
-  registry.subscribe(primaryRelayTracingAllowedAtom, (answer) => answers.push(answer), {
-    immediate: true,
-  });
+  // Keep the atom mounted, like the app does.
+  registry.subscribe(primaryRelayTracingAllowedAtom, () => {});
+  const session = (allowed: boolean | null) => () =>
+    registry.set(sessionConfig, allowed === null ? null : config([], allowed));
+  const event = (allowed: boolean, source: "cache" | "live" = "live") => {
+    const next = projection(allowed, source);
+    return () => registry.set(stream, next);
+  };
 
-  registry.set(sessionConfig, null);
-  registry.set(sessionConfig, config([], false));
-
-  expect(answers).toEqual([true, null, false]);
+  const steps: ReadonlyArray<readonly [string, () => void, boolean | null]> = [
+    ["a cached config before any session", () => {}, null],
+    ["a session that starts with tracing off", session(false), false],
+    ["Settings turns it on", event(true), true],
+    ["Settings turns it off", event(false), false],
+    ["Settings turns it on again", event(true), true],
+    // The config stream retains its last live value across a disconnect.
+    ["the session ends", session(null), null],
+    ["the next session starts with tracing off", session(false), false],
+    ["that session's server turns it on", event(true), true],
+    ["that session's server turns it off", event(false), false],
+    ["the stream falls back to an older cached config", event(true, "cache"), false],
+    ["a session that starts with tracing on", session(true), true],
+    ["Settings turns it off", event(false), false],
+  ];
+  expect(
+    steps.map(([step, apply]) => {
+      apply();
+      return [step, registry.get(primaryRelayTracingAllowedAtom)];
+    }),
+  ).toEqual(steps.map(([step, , answer]) => [step, answer]));
 });

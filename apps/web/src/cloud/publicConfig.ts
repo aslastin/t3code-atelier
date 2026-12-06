@@ -74,26 +74,22 @@ export function setServerRelayTelemetry(allowed: boolean | null): void {
   for (const notify of serverRelayTelemetryListeners) notify();
 }
 
+/** The desktop shell's policy. A browser has no shell: only its server decides there. */
+export function desktopRelayTelemetryAllowed(): boolean | null {
+  if (typeof window === "undefined" || !window.desktopBridge) return true;
+  desktopRelayTelemetry ??= window.desktopBridge.getRelayTelemetryEnabled();
+  return desktopRelayTelemetry;
+}
+
 export function relayTelemetryEnabled(): boolean | null {
-  if (typeof window === "undefined") return true;
-  if (window.desktopBridge) {
-    desktopRelayTelemetry ??= window.desktopBridge.getRelayTelemetryEnabled();
-    return desktopRelayTelemetry;
-  }
+  if (typeof window === "undefined" || window.desktopBridge) return desktopRelayTelemetryAllowed();
   return serverRelayTelemetry ?? (isHostedStaticApp() ? true : null);
 }
 
-export function subscribeRelayTelemetryEnabled(notify: () => void) {
+export function subscribeDesktopRelayTelemetry(notify: () => void) {
   const bridge = typeof window !== "undefined" ? window.desktopBridge : undefined;
-  if (!bridge) {
-    // A browser follows its server, whose answer arrives with the session's own config.
-    serverRelayTelemetryListeners.add(notify);
-    return () => {
-      serverRelayTelemetryListeners.delete(notify);
-    };
-  }
   if (
-    !bridge.waitForRelayTelemetryEnabled ||
+    !bridge?.waitForRelayTelemetryEnabled ||
     desktopRelayTelemetry !== null ||
     !relayTracingDestination()
   ) {
@@ -108,6 +104,17 @@ export function subscribeRelayTelemetryEnabled(notify: () => void) {
   void pendingDesktopRelayTelemetry.then(finish, () => finish(false));
   return () => {
     subscribed = false;
+  };
+}
+
+export function subscribeRelayTelemetryEnabled(notify: () => void) {
+  if (typeof window !== "undefined" && window.desktopBridge) {
+    return subscribeDesktopRelayTelemetry(notify);
+  }
+  // A browser follows its server, whose answer changes with the session's config.
+  serverRelayTelemetryListeners.add(notify);
+  return () => {
+    serverRelayTelemetryListeners.delete(notify);
   };
 }
 

@@ -6,6 +6,7 @@ import {
   type ServerConfigStreamEvent,
   type ServerLifecycleLegacyThreadMigrationPayload,
   type ServerLifecycleWelcomePayload,
+  type ServerObservability,
   type ServerProvider,
   type ServerSettings,
 } from "@t3tools/contracts";
@@ -14,7 +15,10 @@ import {
   presentConnectionState,
   type EnvironmentPresentation,
 } from "@t3tools/client-runtime/connection";
-import { createServerEnvironmentAtoms } from "@t3tools/client-runtime/state/server";
+import {
+  createServerEnvironmentAtoms,
+  type ServerConfigProjection,
+} from "@t3tools/client-runtime/state/server";
 import { createOutdatedServerUpdateCommand } from "@t3tools/client-runtime/state/outdatedServerUpdate";
 import { createEnvironmentServerConfigsAtom } from "@t3tools/client-runtime/state/shell";
 import { mergeWithDefaultKeybindings } from "@t3tools/shared/keybindings";
@@ -86,12 +90,50 @@ export const primaryServerConfigAtom = Atom.make(
   (get): ServerConfig | null => get(primaryServerStateAtom).config,
 ).pipe(Atom.withLabel("web-primary-server-config"));
 
-// The config cache can outlive the session and predate an opt-out.
-export const primaryRelayTracingAllowedAtom = Atom.make((get): boolean | null => {
+interface SessionObservability {
+  /** The session's own first config; a different one marks a new session. */
+  readonly initial: ServerConfig;
+  /** What the config stream held when the session began: possibly the previous session's. */
+  readonly inherited: ServerObservability | undefined;
+  readonly current: ServerObservability;
+}
+
+/**
+ * What the current session's server last reported. The config cache and the value the stream
+ * keeps from the previous session can both predate an opt-out, so neither counts.
+ */
+function followSessionObservability(
+  previous: SessionObservability | null,
+  initial: ServerConfig | null,
+  projection: ServerConfigProjection | null,
+): SessionObservability | null {
+  if (initial === null) return null;
+  const live = projection?.source === "live" ? projection.config.observability : undefined;
+  const session =
+    previous?.initial === initial
+      ? previous
+      : { initial, inherited: live, current: initial.observability };
+  return live === undefined || live === session.inherited || live === session.current
+    ? session
+    : { ...session, current: live };
+}
+
+const primarySessionObservabilityAtom = Atom.make((get): SessionObservability | null => {
   const environmentId = get(primaryEnvironmentIdAtom);
-  const config =
-    environmentId === null ? null : get(environmentSession.initialConfigValueAtom(environmentId));
-  return config === null ? null : config.observability.relayTracingAllowed !== false;
+  if (environmentId === null) return null;
+  return followSessionObservability(
+    Option.getOrNull(get.self<SessionObservability | null>()),
+    get(environmentSession.initialConfigValueAtom(environmentId)),
+    AsyncResult.getOrElse(
+      get(serverEnvironment.configProjection({ environmentId, input: {} })),
+      () => null,
+    ),
+  );
+}).pipe(Atom.withLabel("web-primary-session-observability"));
+
+export const primaryRelayTracingAllowedAtom = Atom.make((get): boolean | null => {
+  const session = get(primarySessionObservabilityAtom);
+  return session === null ? null : session.current.relayTracingAllowed !== false;
 }).pipe(Atom.withLabel("web-primary-relay-tracing-allowed"));
 
 export const primaryServerConfigEventAtom = Atom.make(

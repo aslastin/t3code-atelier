@@ -1,10 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { hasCloudPublicConfig } from "./publicConfig.ts";
+import {
+  desktopRelayTelemetryAllowed,
+  hasCloudPublicConfig,
+  relayTelemetryEnabled,
+  setServerRelayTelemetry,
+} from "./publicConfig.ts";
 
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  setServerRelayTelemetry(null);
+});
+
+it("keeps a browser's relay tracing apart from desktop policy", () => {
+  vi.stubGlobal("window", { location: new URL("http://localhost:3773") });
+
+  expect(
+    [null, false, true].map((server) => {
+      setServerRelayTelemetry(server);
+      return [relayTelemetryEnabled(), desktopRelayTelemetryAllowed()];
+    }),
+  ).toEqual([
+    [null, true],
+    [false, true],
+    [true, true],
+  ]);
 });
 
 describe("hasCloudPublicConfig", () => {
