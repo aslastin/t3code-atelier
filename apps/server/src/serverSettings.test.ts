@@ -394,6 +394,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           observability: client.observability,
         });
         assert.deepEqual(echoed.observability.telemetry, saved.observability.telemetry);
+        // A new revision would drop the OTLP exporter's queue for an unchanged receiver.
+        assert.deepEqual(
+          echoed.observability.telemetryRevisions,
+          saved.observability.telemetryRevisions,
+        );
         assert.equal(echoed.observability.otlpTracesUrl, tracesUrl);
         assert.equal(echoed.observability.otlpMetricsUrl, metricsUrl);
 

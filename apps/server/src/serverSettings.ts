@@ -234,6 +234,24 @@ function withEchoedObservabilityUrls(
   };
 }
 
+/** Atelier: restores echoed URLs before the patch applies, so they don't advance the OTLP revision. */
+function withEchoedObservabilityUrlPatch(
+  current: ServerSettings,
+  patch: ServerSettingsPatch,
+): ServerSettingsPatch {
+  const observability = patch.observability;
+  if (observability === undefined) return patch;
+  const restored = { ...observability };
+  for (const key of ["otlpTracesUrl", "otlpMetricsUrl", "otlpLogsUrl"] as const) {
+    const url = observability[key];
+    const saved = current.observability[key];
+    if (url !== undefined && url !== saved && url === redactConfiguredUrl(saved)) {
+      restored[key] = saved;
+    }
+  }
+  return { ...patch, observability: restored };
+}
+
 /** A client shown a reference as a saved secret sends that marker back; it keeps the reference. */
 function withEchoedSecretReferences(current: ServerSettings, next: ServerSettings): ServerSettings {
   const references = new Map<string, SecretReference>();
@@ -1669,7 +1687,7 @@ const make = Effect.gen(function* () {
           Effect.map(() =>
             applyServerSettingsPatch(
               current,
-              patch,
+              withEchoedObservabilityUrlPatch(current, patch),
               telemetry.describe(current.observability).telemetry,
             ),
           ),
@@ -1682,7 +1700,7 @@ const make = Effect.gen(function* () {
           yield* ensureProviderInstanceMutationAllowed(current, mutation, settingsPath);
           const patched = applyServerSettingsPatch(
             current,
-            patch,
+            withEchoedObservabilityUrlPatch(current, patch),
             telemetry.describe(current.observability).telemetry,
           );
           return applyProviderInstanceMutation(patched, mutation);
