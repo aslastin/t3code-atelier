@@ -274,40 +274,53 @@ builds.
 
 ## Syncing with upstream
 
-Preview a sync before applying it. The preview rebases the fork onto upstream in a separate
-worktree, so the branch you build from stays untouched until you decide:
+The fork follows upstream by merging it into `main` once a week, right after a preview of what
+is coming. A merge keeps the fork's own commits as they are, so each upstream change is resolved
+once and old fork commits are never replayed. The preview changes nothing and shows the conflicts
+ahead:
 
 ```sh
 git remote add upstream https://github.com/pingdotgg/t3code.git  # once
-git fetch upstream
-git worktree add -b atelier/sync-preview ../t3code-atelier-sync main
+git fetch --multiple upstream origin
+git log --oneline origin/main..upstream/main                      # what is coming
+git merge-tree --write-tree --name-only --no-messages origin/main upstream/main   # conflicts
+```
+
+The sync itself merges in a separate worktree, so the branch you build from stays untouched until
+you decide:
+
+```sh
+git worktree add -b atelier/sync-<date> ../t3code-atelier-sync origin/main
 cd ../t3code-atelier-sync
-git rebase upstream/main     # conflicts show up here; git rebase --abort to back out
+git merge --no-ff upstream/main   # resolve conflicts here
 vp i
-vp run check:changed main
+vp run check:changed origin/main
 vp test run $(git diff --name-only --diff-filter=d upstream/main HEAD -- '*.test.*')   # fork's tests
 ```
 
-`check:changed main` compares against the fork's old `main`, so it tests what upstream changed. The last
-line runs the tests the fork added or changed, which tell you that each fork feature still works on
-top of the new upstream code. Also look at what upstream changed in files the fork edits, and at
-any new code that names the official app's data directory, bundle id, or profile: it can make
-Atelier use `~/.t3` without causing a conflict or a failing test.
+`check:changed origin/main` checks what upstream changed. The last line runs the tests the fork
+added or changed, which tell you that each fork feature still works on top of the new upstream
+code. Also look at what upstream changed in files the fork edits, and at any new code that names
+the official app's data directory, bundle id, or profile: it can make Atelier use `~/.t3` without
+causing a conflict or a failing test.
 
-If everything passes, apply it and keep a tag to return to:
+If everything passes, keep a tag to return to and push the merge onto `main`:
 
 ```sh
-cd <your checkout>
-git tag atelier/pre-sync-<date> main
-git switch main
-git reset --hard atelier/sync-preview
-git worktree remove ../t3code-atelier-sync
-git branch -D atelier/sync-preview
+git tag atelier/pre-sync-<date> origin/main
+git push origin HEAD:main atelier/pre-sync-<date>
 ```
 
-The `atelier` skill runs these steps and, before changing anything, reports what the sync brings
-and whether it is safe. Keep fork changes in separate files where possible (like this one and
-`assets/atelier/`) so rebases stay conflict-free.
+Syncs are the one change that reaches `main` without a pull request. The repository's pull
+requests land only by squash or rebase, and either would flatten upstream's history into the
+fork's and break the next merge. The branch starts at `origin/main`, so the merge's first parent
+is the fork's `main` and a sync raises `N` by one. To undo a sync, force-push the tag back onto
+`main`; reverting the merge would make the next one skip everything it brought.
+
+The `atelier` skill runs these steps, and a weekly scheduled run does the preview and the sync up
+to the report: it never pushes. The skill also lists the rules for resolving conflicts. Keep fork
+changes in their own files where possible (like this one and `assets/atelier/`), behind a
+one-line hook in upstream code, so merges stay conflict-free.
 
 ## Working on the fork
 
