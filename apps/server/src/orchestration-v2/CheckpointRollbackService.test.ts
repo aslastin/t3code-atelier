@@ -640,12 +640,15 @@ it.effect.each([
 );
 
 it.effect.each([
-  { restoreFiles: true, status: "ready", checkout: ".git" },
+  { restoreFiles: true, status: "ready", checkout: ".git", detected: "git" },
   // A plugin's checkout has no `.git`; it must not read as a folder left without its checkout.
-  { restoreFiles: true, status: "ready", checkout: ".kite/HEAD" },
+  { restoreFiles: true, status: "ready", checkout: ".kite/HEAD", detected: "kite" },
+  // A Git folder whose VCS could not be told keeps Git's order: it is not saved early.
+  { restoreFiles: true, status: "ready", checkout: ".git", detected: "nothing" },
+  { restoreFiles: true, status: "ready", checkout: ".git", detected: "an error" },
 ])(
-  "holds turn starts inside the worktree during rollback with restoreFiles $restoreFiles to a $status checkpoint in a $checkout checkout",
-  ({ restoreFiles, status, checkout }) =>
+  "holds turn starts inside the worktree during rollback with restoreFiles $restoreFiles to a $status checkpoint in a $checkout checkout detected as $detected",
+  ({ restoreFiles, status, checkout, detected }) =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -709,8 +712,23 @@ it.effect.each([
             Layer.mock(GitWorkflow.GitWorkflowService)({
               listWorktrees: () => Effect.succeed([worktreePath]),
               repositoryRoot: () => Effect.succeed(workspaceRoot),
-              vcsKind: () =>
-                Effect.succeed(checkout === ".git" ? GIT_VCS_KIND : VcsDriverKind.make("kite")),
+              vcsKind: (cwd) =>
+                detected === "an error"
+                  ? Effect.fail(
+                      new GitCommandError({
+                        operation: "test.vcsKind",
+                        command: "kite status",
+                        cwd,
+                        detail: "the plugin timed out",
+                      }),
+                    )
+                  : Effect.succeed(
+                      detected === "nothing"
+                        ? null
+                        : detected === "git"
+                          ? GIT_VCS_KIND
+                          : VcsDriverKind.make("kite"),
+                    ),
             }),
             Layer.mock(VcsPluginDrivers)({
               hasAny: () => true,
@@ -797,7 +815,7 @@ it.effect.each([
           restoreFiles ? ["files", "turn start", "turn start"] : ["turn start"],
         );
         // Only a plugin's folder is saved before the provider rewinds; Git's restore saves its own.
-        assert.deepEqual(savedFirst, checkout === ".git" ? [] : [worktreePath]);
+        assert.deepEqual(savedFirst, detected === "kite" ? [worktreePath] : []);
       }).pipe(Effect.provide(testLayer));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

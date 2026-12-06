@@ -180,14 +180,15 @@ export const layer: Layer.Layer<
       }
       return false;
     });
-    // Atelier fork: whether a folder's VCS is a plugin's, or cannot be told. Asked only where a
+    // Atelier fork: whether a folder's VCS was detected as a plugin's. One that cannot be told,
+    // from a failed or empty detection, is not: it keeps upstream's Git order. Asked only where a
     // plugin is installed, so a server with Git alone takes upstream's path without a lookup.
     const isPluginFolder = (cwd: string) =>
       rootMarkers().length === 0
         ? Effect.succeed(false)
         : gitWorkflow.vcsKind(cwd).pipe(
-            Effect.map((kind) => kind !== GIT_VCS_KIND),
-            Effect.orElseSucceed(() => true),
+            Effect.map((kind) => kind !== null && kind !== GIT_VCS_KIND),
+            Effect.orElseSucceed(() => false),
           );
 
     const checkoutRoot = (thread: { projectId: ProjectId }, folder: string) =>
