@@ -13,6 +13,7 @@ import {
   codexNeedsSetup,
   groupWelcomeAgents,
   resolveWelcomeEnvironmentId,
+  welcomeRequest,
 } from "./welcomePage.logic";
 
 function provider(name: string, overrides: Partial<ServerProvider> = {}): ServerProvider {
@@ -199,6 +200,19 @@ describe("resolveWelcomeEnvironmentId", () => {
     expect(resolve(remote, undefined, { importShortcut })).toBeNull();
     expect(resolve(undefined, undefined, { importShortcut })).toBeNull();
     expect(resolve(remote, "connected", { importShortcut, catalogReady: false })).toBeUndefined();
+    // The shortcut's own computer wins over `?environmentId=`: its history is read on opening.
+    expect(welcomeRequest({ hash: `projects:${remote}`, searchEnvironmentId: primary })).toEqual({
+      importShortcut,
+      requested: remote,
+    });
+    expect(welcomeRequest({ hash: "projects:", searchEnvironmentId: primary })).toEqual({
+      importShortcut,
+      requested: undefined,
+    });
+    expect(welcomeRequest({ hash: "", searchEnvironmentId: remote })).toEqual({
+      importShortcut: false,
+      requested: remote,
+    });
   });
 
   it("waits for the primary computer only until the catalog loads", () => {

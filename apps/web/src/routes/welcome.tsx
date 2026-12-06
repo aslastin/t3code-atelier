@@ -14,7 +14,7 @@ import { NoProjectsHero } from "../components/NoProjectsHero";
 import { WelcomePage } from "../components/onboarding/WelcomePage";
 import { useNavigateBack } from "../components/sidebar/mainAppLocation";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
-import { resolveWelcomeEnvironmentId } from "../onboarding/welcomePage.logic";
+import { resolveWelcomeEnvironmentId, welcomeRequest } from "../onboarding/welcomePage.logic";
 import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
 
 const decodeEnvironmentId = Schema.decodeUnknownOption(EnvironmentId);
@@ -42,15 +42,13 @@ export const Route = createFileRoute("/welcome")({
 function WelcomeRouteView() {
   const navigate = useNavigate();
   const hash = useLocation({ select: (location) => location.hash });
-  const reviewProjects = hash.startsWith("projects:");
   // Read leniently: the root can keep this outlet mounted after leaving /welcome.
   const search = useSearch({ from: "/welcome", shouldThrow: false });
   // A project import shortcut carries the computer it was opened for, until another is picked.
-  const requestedEnvironmentId =
-    search?.environmentId ??
-    (reviewProjects
-      ? Option.getOrUndefined(decodeEnvironmentId(hash.slice("projects:".length)))
-      : undefined);
+  const { importShortcut: reviewProjects, requested: requestedEnvironmentId } = welcomeRequest({
+    hash,
+    searchEnvironmentId: search?.environmentId,
+  });
   const openedFromSettings = search?.from === "settings";
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { environments, isReady } = useEnvironments();

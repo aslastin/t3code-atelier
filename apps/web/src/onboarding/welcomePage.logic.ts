@@ -1,6 +1,6 @@
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import {
-  type EnvironmentId,
+  EnvironmentId,
   isProviderAvailable,
   managedCapabilityDenial,
   type ManagedPolicySummary,
@@ -11,6 +11,9 @@ import {
   type ServerProvider,
   type ServerSettings,
 } from "@t3tools/contracts";
+
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import { getOnboardingProviderState } from "./providerReadiness.logic";
 
@@ -137,6 +140,27 @@ export function codexNeedsSetup(
     state === "signIn" ||
     (state === "attention" && isProviderAvailable(provider))
   );
+}
+
+const decodeEnvironmentId = Schema.decodeUnknownOption(EnvironmentId);
+const IMPORT_SHORTCUT_HASH = "projects:";
+
+/**
+ * What a `/welcome` address asks for. `?environmentId=` names a computer to set up. A
+ * `#projects:<id>` import shortcut reads history as the page opens, so the computer it names
+ * wins: the page must not read another computer's history for it.
+ */
+export function welcomeRequest(input: {
+  readonly hash: string;
+  readonly searchEnvironmentId: EnvironmentId | undefined;
+}): { readonly importShortcut: boolean; readonly requested: EnvironmentId | undefined } {
+  const importShortcut = input.hash.startsWith(IMPORT_SHORTCUT_HASH);
+  return {
+    importShortcut,
+    requested: importShortcut
+      ? Option.getOrUndefined(decodeEnvironmentId(input.hash.slice(IMPORT_SHORTCUT_HASH.length)))
+      : input.searchEnvironmentId,
+  };
 }
 
 /**
