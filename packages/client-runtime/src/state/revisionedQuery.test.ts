@@ -48,16 +48,24 @@ it("rereads the Uncommitted list when Git status reports a commit no mutation ma
   expect(reads).toBe(2);
   dirty();
 
-  // A VCS plugin may list the same files in another order: that is no change.
+  // A VCS plugin may list the same files in another order: that is no change. Git's own order
+  // is kept as listed, so its revision is the one upstream serializes.
   const files = [
     { path: "a.txt", insertions: 1, deletions: 0 },
-    { path: "b.txt", insertions: 1, deletions: 0 },
+    { path: "B.txt", insertions: 1, deletions: 0 },
   ];
-  const listed = (order: typeof files): VcsStatusResult => {
+  const listed = (order: typeof files, kind: string): VcsStatusResult => {
     const base = status(2);
-    return { ...base, workingTree: { ...base.workingTree, files: order } };
+    return {
+      ...base,
+      workingTree: { ...base.workingTree, files: order },
+      capabilities: { kind } as VcsStatusResult["capabilities"],
+    };
   };
-  expect(workingTreeStatusRevision(listed(files))).toBe(
-    workingTreeStatusRevision(listed(files.toReversed())),
+  expect(workingTreeStatusRevision(listed(files, "kite"))).toBe(
+    workingTreeStatusRevision(listed(files.toReversed(), "kite")),
+  );
+  expect(workingTreeStatusRevision(listed(files, "git"))).toBe(
+    JSON.stringify(["dev", 2, 0, files.map((file) => [file.path, 1, 0])]),
   );
 });

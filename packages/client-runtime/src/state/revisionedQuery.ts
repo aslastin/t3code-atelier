@@ -1,4 +1,4 @@
-import type { VcsStatusResult } from "@t3tools/contracts";
+import { GIT_VCS_KIND, type VcsStatusResult } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
@@ -115,18 +115,22 @@ export function revisionedQuery<A>(
  * A `detail` for a working-tree diff read: a commit or checkout from the Git menu changes Git
  * status but not the workspace mutation id, so the Uncommitted list follows status as well.
  */
-export const workingTreeStatusRevision = (status: VcsStatusResult | null | undefined) =>
-  status
-    ? JSON.stringify([
-        status.refName,
-        status.workingTree.insertions,
-        status.workingTree.deletions,
-        // Atelier fork: sorted, as a VCS plugin may list the same files in any order.
-        status.workingTree.files
-          .map((file) => [file.path, file.insertions, file.deletions] as const)
-          .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
-      ])
-    : undefined;
+export const workingTreeStatusRevision = (status: VcsStatusResult | null | undefined) => {
+  if (!status) return undefined;
+  const files = status.workingTree.files.map(
+    (file) => [file.path, file.insertions, file.deletions] as const,
+  );
+  // Atelier fork: a VCS plugin may list the same files in any order, so its list is sorted.
+  // Git's keeps the order Git gave it.
+  if (status.capabilities !== undefined && status.capabilities.kind !== GIT_VCS_KIND)
+    files.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+  return JSON.stringify([
+    status.refName,
+    status.workingTree.insertions,
+    status.workingTree.deletions,
+    files,
+  ]);
+};
 
 /**
  * A `detail` for a branch-range diff read: a checkout or pull outside a turn changes Git status
