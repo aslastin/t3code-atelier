@@ -2,6 +2,7 @@ import {
   CheckpointId,
   CheckpointScopeId,
   type CommandId,
+  GIT_VCS_KIND,
   latestProviderTurnForAttempt,
   type OrchestrationV2DomainEvent,
   pendingInteractionModeRunStatuses,
@@ -44,6 +45,7 @@ import { CheckpointRestoreError, CheckpointServiceV2 } from "./CheckpointService
 import { EventSinkV2 } from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { ProjectionStoreV2 } from "./ProjectionStore.ts";
+import { removeEmptyDirectory } from "../vcs/removeEmptyDirectory.ts";
 import { GIT_INDEX_LOCKED_DETAIL } from "../vcs/VcsProcess.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -178,6 +180,15 @@ export const layer: Layer.Layer<
       }
       return false;
     });
+    // Atelier fork: whether a folder's VCS is a plugin's, or cannot be told. Asked only where a
+    // plugin is installed, so a server with Git alone takes upstream's path without a lookup.
+    const isPluginFolder = (cwd: string) =>
+      rootMarkers().length === 0
+        ? Effect.succeed(false)
+        : gitWorkflow.vcsKind(cwd).pipe(
+            Effect.map((kind) => kind !== GIT_VCS_KIND),
+            Effect.orElseSucceed(() => true),
+          );
 
     const checkoutRoot = (thread: { projectId: ProjectId }, folder: string) =>
       worktreeRootForProject(
@@ -201,20 +212,28 @@ export const layer: Layer.Layer<
     }) {
       // A leftover folder set aside for a new checkout, kept until the session opens: the
       // provider can still change (reconcile) until then, and any failure puts the folder back.
-      let setAside: { readonly worktreePath: string; readonly aside: string } | undefined;
+      let setAside:
+        | { readonly worktreePath: string; readonly aside: string; readonly plugin: boolean }
+        | undefined;
       yield* Effect.addFinalizer(() => {
         if (setAside === undefined) return Effect.void;
-        const { worktreePath, aside } = setAside;
+        const { worktreePath, aside, plugin } = setAside;
+        const keptBoth = Effect.logWarning("Edit from here kept the folder it set aside", {
+          worktreePath,
+          setAside: path.join(aside, "folder"),
+        });
         return Effect.gen(function* () {
           // Atelier fork: a VCS plugin's checkout made in the folder's place is never deleted as
           // files, since it can be a mounted monorepo. It stays, and so does the folder set aside.
-          if (yield* hasPluginMarker(worktreePath)) {
-            return yield* Effect.logWarning("Edit from here kept the folder it set aside", {
-              worktreePath,
-              setAside: path.join(aside, "folder"),
-            });
-          }
-          yield* fileSystem.remove(worktreePath, { recursive: true, force: true });
+          if (yield* hasPluginMarker(worktreePath)) return yield* keptBoth;
+          // Atelier fork: where a plugin's checkout failed, only an empty folder makes way. Files
+          // that appeared there meanwhile, which the plugin refused, are not deleted.
+          if (!plugin) yield* fileSystem.remove(worktreePath, { recursive: true, force: true });
+          else if (
+            (yield* fileSystem.exists(worktreePath)) &&
+            !(yield* removeEmptyDirectory(worktreePath))
+          )
+            return yield* keptBoth;
           yield* fileSystem.rename(path.join(aside, "folder"), worktreePath);
           yield* fileSystem.remove(aside, { recursive: true, force: true });
         }).pipe(
@@ -463,6 +482,7 @@ export const layer: Layer.Layer<
               });
             }
             if (leftover && !nested) {
+              const plugin = yield* isPluginFolder(project.value.workspaceRoot);
               yield* Effect.uninterruptible(
                 Effect.gen(function* () {
                   const aside = yield* fileSystem.makeTempDirectory({
@@ -470,7 +490,7 @@ export const layer: Layer.Layer<
                     prefix: ".t3-replaced-",
                   });
                   yield* fileSystem.rename(worktreePath, path.join(aside, "folder"));
-                  setAside = { worktreePath, aside };
+                  setAside = { worktreePath, aside, plugin };
                 }),
               );
               yield* recreate;
@@ -613,14 +633,19 @@ export const layer: Layer.Layer<
       // A first prompt stopped before the provider started left no native conversation to rewind.
       const providerNeverStarted =
         providerThread.nativeThreadRef?.nativeId == null && providerThreadTurns.length === 0;
-      // Atelier fork: each folder is saved before the conversation changes; a folder that cannot
-      // be saved, such as one whose VCS plugin's strategies fail, stops the rewind here.
-      const saved = restoreFiles
-        ? yield* checkpoints.saveBeforeRestore({
-            targets: restoreTargets,
-            scopes: [scope, ...repositories],
-          })
-        : null;
+      // Atelier fork: a VCS plugin's folder is saved before the conversation changes; one that
+      // cannot be saved, such as when its strategies fail, stops the rewind here. A Git folder is
+      // saved by the restore itself, after the provider's rewind, as upstream does.
+      const savedFirst = restoreFiles
+        ? yield* Effect.filter(restoreTargets, (target) => isPluginFolder(target.scope.cwd))
+        : [];
+      const saved =
+        savedFirst.length === 0
+          ? null
+          : yield* checkpoints.saveBeforeRestore({
+              targets: savedFirst,
+              scopes: [scope, ...repositories],
+            });
       const snapshot =
         runsToRollback.length === 0 || providerNeverStarted
           ? { providerThread }

@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it, vi } from "@effect/vitest";
 import {
+  GIT_VCS_KIND,
   GitCommandError,
   CheckpointId,
   CheckpointRef,
@@ -18,6 +19,7 @@ import {
   ProviderSessionId,
   ProviderThreadId,
   ThreadId,
+  VcsDriverKind,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
@@ -211,6 +213,15 @@ it.effect.each([
   },
   // A bare repository left there outlives even a rewind that succeeds.
   { order: "cleanup-first", restoreFiles: true, leavesFolder: true, bareInside: true },
+  // A plugin refuses the folder because files appeared there since it was set aside.
+  {
+    order: "cleanup-first",
+    restoreFiles: true,
+    leavesFolder: true,
+    createFails: true,
+    pluginProject: true,
+    occupied: true,
+  },
 ])("locks rollback with %s", (row) =>
   Effect.gen(function* () {
     const { order, restoreFiles, unmanaged, leavesFolder, shared, createFails, provider } = row;
@@ -250,6 +261,7 @@ it.effect.each([
     const release = Deferred.makeUnsafe<void>();
     const openEntered = Deferred.makeUnsafe<void>();
     const calls: string[] = [];
+    const savedFirst: string[] = [];
     let cleanupEntered = false;
     const providerThread = { id: providerThreadId, providerSessionId, providerInstanceId, driver };
     const projection = {
@@ -291,6 +303,8 @@ it.effect.each([
             },
           }),
           Layer.mock(GitWorkflow.GitWorkflowService)({
+            vcsKind: () =>
+              Effect.succeed(row.pluginProject ? VcsDriverKind.make("kite") : GIT_VCS_KIND),
             pruneWorktrees: (input) =>
               Effect.sync(() => {
                 assert.deepEqual(input, { cwd: workspaceRoot });
@@ -305,6 +319,18 @@ it.effect.each([
                 });
                 calls.push("create");
                 if (provider === "reconciled") registeredDrivers.set("grok", "cursor");
+                if (row.occupied)
+                  yield* fileSystem
+                    .makeDirectory(worktreePath)
+                    .pipe(
+                      Effect.andThen(
+                        fileSystem.writeFileString(
+                          path.join(worktreePath, "foreign.txt"),
+                          "theirs",
+                        ),
+                      ),
+                      Effect.orDie,
+                    );
                 if (createFails)
                   return yield* new GitCommandError({
                     operation: "test.createWorktree",
@@ -337,7 +363,11 @@ it.effect.each([
                     }),
                   )
                 : Effect.void,
-            saveBeforeRestore: () => Effect.succeed({ discard: Effect.void }),
+            saveBeforeRestore: ({ targets }) =>
+              Effect.sync(() => {
+                savedFirst.push(...targets.map((target) => target.scope.cwd));
+                return { discard: Effect.void };
+              }),
             discardRepositorySnapshots: () => Effect.void,
             restore: () =>
               Effect.gen(function* () {
@@ -542,6 +572,26 @@ it.effect.each([
         assert.deepEqual(yield* fileSystem.readDirectory(path.dirname(worktreePath)), ["feature"]);
         return;
       }
+      if (row.occupied) {
+        const error = yield* Fiber.join(rollback).pipe(Effect.flip);
+        assert.equal(error.reason, "worktree-recreate-failed");
+        // Those files are not deleted to put the folder back: they stay, and so does the folder.
+        assert.equal(
+          yield* fileSystem.readFileString(path.join(worktreePath, "foreign.txt")),
+          "theirs",
+        );
+        const aside = (yield* fileSystem.readDirectory(path.dirname(worktreePath))).find((name) =>
+          name.startsWith(".t3-replaced-"),
+        );
+        assert.isDefined(aside);
+        assert.equal(
+          yield* fileSystem.readFileString(
+            path.join(path.dirname(worktreePath), aside!, "folder", "unsaved.txt"),
+          ),
+          "keep",
+        );
+        return;
+      }
       if (createFails) {
         const error = yield* Fiber.join(rollback).pipe(Effect.flip);
         assert.equal(error.reason, "worktree-recreate-failed");
@@ -569,6 +619,8 @@ it.effect.each([
       if (leavesFolder && !recreates) {
         assert.isTrue(yield* fileSystem.exists(path.join(worktreePath, "unsaved.txt")));
       }
+      // A Git folder is saved by the restore itself, after the provider's rewind, as upstream does.
+      assert.deepEqual(savedFirst, []);
       // A recreated checkout's set-aside folder is gone once the rewind is done.
       assert.isFalse(
         (yield* fileSystem.readDirectory(path.dirname(worktreePath))).some((entry) =>
@@ -605,6 +657,7 @@ it.effect.each([
       const restoreEntered = Deferred.makeUnsafe<void>();
       const releaseRestore = Deferred.makeUnsafe<void>();
       const calls: string[] = [];
+      const savedFirst: string[] = [];
       const projection = {
         thread: {
           id: threadId,
@@ -648,6 +701,8 @@ it.effect.each([
             Layer.mock(GitWorkflow.GitWorkflowService)({
               listWorktrees: () => Effect.succeed([worktreePath]),
               repositoryRoot: () => Effect.succeed(workspaceRoot),
+              vcsKind: () =>
+                Effect.succeed(checkout === ".git" ? GIT_VCS_KIND : VcsDriverKind.make("kite")),
             }),
             Layer.mock(VcsPluginDrivers)({
               hasAny: () => true,
@@ -659,7 +714,11 @@ it.effect.each([
             }),
             Layer.mock(CheckpointService.CheckpointServiceV2)({
               ensureRestorable: () => Effect.void,
-              saveBeforeRestore: () => Effect.succeed({ discard: Effect.void }),
+              saveBeforeRestore: ({ targets }) =>
+                Effect.sync(() => {
+                  savedFirst.push(...targets.map((target) => target.scope.cwd));
+                  return { discard: Effect.void };
+                }),
               discardRepositorySnapshots: () => Effect.void,
               restore: () =>
                 Deferred.succeed(restoreEntered, undefined).pipe(
@@ -729,6 +788,8 @@ it.effect.each([
           calls,
           restoreFiles ? ["files", "turn start", "turn start"] : ["turn start"],
         );
+        // Only a plugin's folder is saved before the provider rewinds; Git's restore saves its own.
+        assert.deepEqual(savedFirst, checkout === ".git" ? [] : [worktreePath]);
       }).pipe(Effect.provide(testLayer));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
