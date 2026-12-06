@@ -167,6 +167,6 @@ describe("diff comment drafts", () => {
         selection: { ...range, endSide: "additions" },
       }),
     ]);
-    expect(container.querySelector("p")?.textContent).toBe("Keep this draft");
+    expect(container.querySelector('[role="paragraph"]')?.textContent).toBe("Keep this draft");
   });
 });
