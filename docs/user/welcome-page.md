@@ -3,7 +3,7 @@
 The Welcome page runs on a fresh local installation to help you verify an agent, optionally import existing projects and conversations, and connect the mobile app. Only one ready agent is required to start.
 
 - Reopen it anytime from **Settings → About → Welcome page → Open**.
-- With another computer connected, such as one added over SSH, select the computer's name after **Setting up** to set that computer up instead: its agents, the projects in its history, and their import. The phone app section stays with the computer you are using.
+- With another computer connected, such as one added over SSH, select the computer's name after **Setting up** to set that computer up instead: its agents, the projects in its history, and their import. Its history is read only after you select **Find my projects**. The phone app section stays with the computer you are using.
 - To import more projects later, open **Settings → Projects → Import projects and their threads**. It scans the environment shown there and opens the full project list; pick another environment in Settings to import from it.
 - Hosted `app.t3.codes` skips this page and prompts you to sign in to T3 Connect and run `t3 connect` on your computer instead.
 

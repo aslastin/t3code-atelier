@@ -139,9 +139,12 @@ export function WelcomePage({
   onClose,
   onDone,
   reviewProjects = false,
+  pickedOnPage = false,
 }: {
   readonly environmentId: EnvironmentId;
   readonly onEnvironmentChange?: (environmentId: EnvironmentId) => void;
+  /** The computer was just picked in the page's own menu, so its history waits to be asked for. */
+  readonly pickedOnPage?: boolean;
   /** Present when the page may be left without finishing setup. */
   readonly onClose?: (() => void) | undefined;
   readonly onDone: (projectRef?: ScopedProjectRef) => void | Promise<void>;
@@ -170,8 +173,9 @@ export function WelcomePage({
     StoredWelcomeImportSelection,
   );
   // Agent history is read only after the user asks: a saved selection or the Settings import shortcut.
+  // Atelier fork: picks saved on a computer just picked here stay, but do not ask for it again.
   const [scanRequested, setScanRequested] = useState(
-    () => storedSelection !== null || reviewProjects,
+    () => reviewProjects || (storedSelection !== null && !pickedOnPage),
   );
   const scans = useProjectScans(scanRequested ? [environmentId] : []);
   // The page keeps its own copy, so a failed write (a full quota) cannot undo a choice.

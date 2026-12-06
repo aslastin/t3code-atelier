@@ -54,6 +54,8 @@ function WelcomeRouteView() {
   const { environments, isReady } = useEnvironments();
   // The requested computer this visit fell back from; picking a computer clears it.
   const [fellBackFrom, setFellBackFrom] = useState<EnvironmentId | undefined>(undefined);
+  // Set once a computer is picked in the page's menu: no history is read unasked after that.
+  const [pickedOnPage, setPickedOnPage] = useState(false);
   const environmentId = resolveWelcomeEnvironmentId({
     requested: requestedEnvironmentId,
     primary: primaryEnvironmentId,
@@ -83,8 +85,10 @@ function WelcomeRouteView() {
       key={environmentId}
       environmentId={environmentId}
       reviewProjects={reviewProjects}
+      pickedOnPage={pickedOnPage}
       onEnvironmentChange={(next) => {
         setFellBackFrom(undefined);
+        setPickedOnPage(true);
         // Without the hash: a picked computer's history is read only once asked for.
         void navigate({
           to: "/welcome",

@@ -319,13 +319,14 @@ async function click(label: string) {
 }
 
 // Agent history is read only after "Find my projects", so most cases press it right away.
-async function mountWelcome({ findProjects = true, closable = false } = {}) {
+async function mountWelcome({ findProjects = true, closable = false, pickedOnPage = false } = {}) {
   await using stack = new AsyncDisposableStack();
   const screen = stack.use(
     await render(
       <RegistryContext.Provider value={appAtomRegistry}>
         <WelcomePage
           environmentId={primaryId}
+          pickedOnPage={pickedOnPage}
           onClose={closable ? state.onClose : undefined}
           onDone={state.onDone}
         />
@@ -391,6 +392,17 @@ it("reads no agent history until Find my projects is pressed, which can also all
   appAtomRegistry.set(state.config as Atom.Writable<unknown>, {
     settings: { providerInstances: {} },
   });
+  {
+    // A computer just picked on the page waits too, and keeps the picks an earlier visit saved.
+    const key = welcomeImportSelectionKey(primaryId);
+    const saved = JSON.stringify({ knownKeys: ["/projects/first"], keys: [], optedOut: false });
+    localStorage.setItem(key, saved);
+    await using _picked = await mountWelcome({ findProjects: false, pickedOnPage: true });
+    expect(pageText()).toContain("Bring in your projects");
+    expect(state.scan).not.toHaveBeenCalled();
+    expect(localStorage.getItem(key)).toBe(saved);
+    localStorage.removeItem(key);
+  }
   await using _screen = await mountWelcome({ findProjects: false });
   expect(pageText()).toContain("Bring in your projects");
   expect(state.scan).not.toHaveBeenCalled();
