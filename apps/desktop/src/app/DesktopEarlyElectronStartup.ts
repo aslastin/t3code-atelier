@@ -30,8 +30,12 @@ export interface EarlyLinuxElectronOptions {
   readonly passwordStore: LinuxPasswordStoreSwitch | null;
 }
 
+// Atelier fork: the installed app's id on every platform.
+// Keep equal to DESKTOP_APP_ID in scripts/build-desktop-artifact.ts.
+export const DESKTOP_APP_ID = "io.github.aslastin.t3code-atelier";
+
 export const resolveLinuxDesktopEntryName = (isDevelopment: boolean): string =>
-  isDevelopment ? "com.t3tools.T3Code.Development.desktop" : "com.t3tools.T3Code.desktop";
+  isDevelopment ? "com.t3tools.T3Code.Development.desktop" : `${DESKTOP_APP_ID}.desktop`;
 
 const trimNonEmpty = (value: string | undefined): string | null => {
   const trimmed = value?.trim();

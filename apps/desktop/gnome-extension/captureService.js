@@ -1,4 +1,6 @@
 export const CLIENT_NAMES = [
+  // Atelier fork: the installed app owns this name; the official names stay for a shared extension.
+  "io.github.aslastin.t3code-atelier.SnapShot",
   "com.t3tools.T3Code.SnapShot",
   "com.t3tools.T3Code.Development.SnapShot",
 ];
