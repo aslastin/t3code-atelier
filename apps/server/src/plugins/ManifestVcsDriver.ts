@@ -914,6 +914,9 @@ export const makeManifestVcsDriver = Effect.fn("ManifestVcsDriver.make")(functio
     listWorktrees: Effect.fn("ManifestVcsDriver.listWorktrees")(function* (request) {
       return yield* listWorktreePaths(request.cwd);
     }),
+    listWorktreeRefs: Effect.fn("ManifestVcsDriver.listWorktreeRefs")(function* (request) {
+      return yield* listedWorktrees(request.cwd);
+    }),
   };
 
   const isServerInternalPath = yield* makeIsServerInternalPath;

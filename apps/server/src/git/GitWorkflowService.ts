@@ -53,7 +53,12 @@ import {
   VcsPluginDrivers,
   withoutFirmlink,
 } from "../plugins/VcsPluginDrivers.ts";
-import type { ListRefsRequest, RemoveWorktreeRequest, VcsWorkflowOps } from "../vcs/VcsDriver.ts";
+import type {
+  ListRefsRequest,
+  RemoveWorktreeRequest,
+  VcsWorkflowOps,
+  WorktreeRef,
+} from "../vcs/VcsDriver.ts";
 import { VcsAutomaticFetchInterval } from "../vcs/VcsAutomaticFetchInterval.ts";
 import * as GitManager from "./GitManager.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
@@ -150,6 +155,13 @@ export class GitWorkflowService extends Context.Service<
     readonly listWorktrees: (
       cwd: string,
     ) => Effect.Effect<ReadonlyArray<string>, VcsWorkflowCommandError>;
+    /**
+     * Atelier fork: a VCS plugin's worktree entries, read afresh, each with the ref it names. The
+     * branch picker's list is no substitute: it hides a failed listing and keeps one path per ref.
+     */
+    readonly listWorktreeRefs: (
+      cwd: string,
+    ) => Effect.Effect<ReadonlyArray<WorktreeRef>, VcsWorkflowCommandError>;
     readonly updateWorktreeSubmodules: (input: {
       readonly cwd: string;
       readonly worktreePath: string;
@@ -1565,6 +1577,19 @@ export const make = Effect.gen(function* () {
     }),
     listWorktrees: Effect.fn("GitWorkflowService.listWorktrees")(function (cwd) {
       return listWorktrees(cwd);
+    }),
+    listWorktreeRefs: Effect.fn("GitWorkflowService.listWorktreeRefs")(function* (cwd) {
+      const operation = "GitWorkflowService.listWorktreeRefs";
+      const handle = yield* resolveCommand(operation, cwd);
+      const list =
+        handle.kind === GIT_VCS_KIND ? undefined : handle.driver.workflow?.listWorktreeRefs;
+      if (list === undefined)
+        return yield* new VcsUnsupportedOperationError({
+          operation,
+          kind: handle.kind,
+          detail: "The selected VCS driver does not list the ref of each worktree.",
+        });
+      return yield* list({ cwd });
     }),
     updateWorktreeSubmodules: Effect.fn("GitWorkflowService.updateWorktreeSubmodules")(
       function (input) {

@@ -291,9 +291,10 @@ apply. A worktree stays when:
 An empty folder that `listWorktrees` lists counts as the plugin's worktree, such as a virtual
 checkout that nothing mounted again after a restart. Cleanup mounts it only once it is due, which
 the thread and the host plugin tell without the folder, so a worktree that is not due stays
-unmounted. It runs `attachWorktree` at the branch `listWorktrees` reports there, or else at the
-thread's branch, then the checks above. A worktree they keep stays mounted. If `attachWorktree`
-fails, the worktree stays and **Last run** shows the command's error.
+unmounted. It runs `attachWorktree` at the `ref` `listWorktrees` reports there, or at the thread's
+branch when that entry has no `ref`, then the checks above. A worktree they keep stays mounted. If
+`listWorktrees` fails, the worktree stays unmounted. If `attachWorktree` fails, the worktree stays
+and **Last run** shows the command's error.
 
 ### Checkpoints
 

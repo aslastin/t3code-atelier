@@ -481,16 +481,19 @@ const make = Effect.gen(function* () {
     if (project === "unanswered" || project === null) return false;
     return yield* pluginLists(projectRoot, worktreePath).pipe(Effect.orElseSucceed(() => false));
   });
-  // The branch an unmounted checkout holds, as its plugin lists it.
-  const listedBranch = Effect.fnUntraced(function* (worktreePath: string, projectRoot: string) {
-    const { refs } = yield* gitWorkflow.listRefs({
-      cwd: projectRoot,
-      refKind: "local",
-      live: true,
-    });
-    for (const ref of refs)
-      if (ref.worktreePath !== null && (yield* samePath(ref.worktreePath, worktreePath)))
-        return ref.name;
+  // The branch an unmounted checkout holds, by its own entry in the plugin's worktree list; the
+  // thread's branch only for an entry that names none. Null when the list fails or no entry is
+  // the folder's: the branch picker's ref list would hide both, and the checkout then stays.
+  const listedBranch = Effect.fnUntraced(function* (
+    worktreePath: string,
+    projectRoot: string,
+    threadBranch: string,
+  ) {
+    const entries = yield* gitWorkflow
+      .listWorktreeRefs(projectRoot)
+      .pipe(Effect.orElseSucceed(() => null));
+    for (const entry of entries ?? [])
+      if (yield* samePath(entry.path, worktreePath)) return entry.ref ?? threadBranch;
     return null;
   });
   // The checkout around `target` for a plugin's worktree, found by the project plugin's marker as
@@ -2099,10 +2102,13 @@ const make = Effect.gen(function* () {
           const mergedBranch = eligible ? null : thread.branch;
           if (unmounted) {
             if (thread.branch === null) return keep("thread has no branch");
-            const branch =
-              (yield* listedBranch(worktreePath, project.workspaceRoot)) ?? thread.branch;
+            const threadBranch = thread.branch;
+            const held = listedBranch(worktreePath, project.workspaceRoot, threadBranch);
+            const unlisted = "its VCS plugin did not say which branch it holds";
             // The checkout's repository is the project's, which can be asked before mounting.
-            if (mergedBranch !== null && !(yield* hostSaysMerged(branch, project.workspaceRoot)))
+            const asked = mergedBranch === null ? undefined : yield* held;
+            if (asked === null) return keep(unlisted);
+            if (asked !== undefined && !(yield* hostSaysMerged(asked, project.workspaceRoot)))
               return keep(notDueReason);
             const blockedBeforeMount = yield* withCleanupLease(
               worktreePath,
@@ -2113,12 +2119,17 @@ const make = Effect.gen(function* () {
                 const pathReasonBeforeMount = yield* worktreePathReason(worktreePath, false);
                 if (pathReasonBeforeMount !== null) return pathReasonBeforeMount;
                 // The thread's next turn may have mounted it meanwhile.
-                if (yield* isEmptyFolder(worktreePath))
-                  yield* gitWorkflow.createWorktree({
-                    cwd: project.workspaceRoot,
-                    refName: branch,
-                    path: worktreePath,
-                  });
+                if (!(yield* isEmptyFolder(worktreePath))) return null;
+                // Read under the lease: the branch mounted is the one the checkout holds now.
+                const branch = yield* held;
+                if (branch === null) return unlisted;
+                if (asked !== undefined && branch !== asked)
+                  return "repository or branch changed since check";
+                yield* gitWorkflow.createWorktree({
+                  cwd: project.workspaceRoot,
+                  refName: branch,
+                  path: worktreePath,
+                });
                 return null;
               }),
             );

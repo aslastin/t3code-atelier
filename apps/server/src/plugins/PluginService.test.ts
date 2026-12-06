@@ -1025,6 +1025,9 @@ describe("ManifestVcsDriver", () => {
       assert.strictEqual(worktree.refName, "t3code/feature");
       assert.strictEqual(worktree.projectPath, `${worktree.path}/sub`);
       assert.deepStrictEqual(yield* workflow.listWorktrees!({ cwd: repository }), [worktree.path]);
+      assert.deepStrictEqual(yield* workflow.listWorktreeRefs!({ cwd: repository }), [
+        { path: worktree.path, ref: "t3code/feature" },
+      ]);
       const refs = yield* workflow.listRefs!({ cwd: repository });
       assert.strictEqual(
         refs.refs.find((ref) => ref.name === "t3code/feature")?.worktreePath,

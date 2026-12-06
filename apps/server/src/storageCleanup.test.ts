@@ -368,6 +368,8 @@ const cleanupFixture = (
     const pluginRemovals: Array<{ readonly path: string }> = [];
     const pluginAttaches: Array<{ readonly path: string; readonly refName: string }> = [];
     let pluginAttachFailure: string | null = null;
+    // How the plugin's worktree list answers for the checkout: with its ref, without one, or not.
+    let pluginWorktreeList: "named" | "unnamed" | "fails" = "named";
     let pluginLookups = 0;
     let pluginStatus = {
       refName: "feature",
@@ -555,17 +557,23 @@ const cleanupFixture = (
             ),
           listLocalBranchNames: () => Effect.sync(() => pluginStatus.repositoryBranches),
           // The plugin's worktree list says which branch each checkout holds.
-          listRefs: () =>
-            Effect.sync(() => ({
-              refs: [
-                {
-                  name: pluginStatus.refName,
-                  current: false,
-                  isDefault: false,
-                  worktreePath: pluginWorktree,
-                },
-              ],
-            })),
+          listWorktreeRefs: () =>
+            Effect.suspend(() =>
+              pluginWorktreeList === "fails"
+                ? Effect.fail(
+                    new GitCommandError({
+                      operation: "kite.listWorktrees",
+                      command: "listWorktrees",
+                      cwd: repo,
+                      detail: "Kite could not list its worktrees.",
+                    }),
+                  )
+                : Effect.succeed([
+                    pluginWorktreeList === "unnamed"
+                      ? { path: pluginWorktree }
+                      : { path: pluginWorktree, ref: pluginStatus.refName },
+                  ]),
+            ),
           // Brings an unmounted checkout back, as the plugin's `attachWorktree` does.
           createWorktree: (input: { readonly path: string; readonly refName: string }) =>
             Effect.gen(function* () {
@@ -740,6 +748,9 @@ const cleanupFixture = (
       pluginAttaches: () => pluginAttaches,
       failPluginAttach: (detail: string) => {
         pluginAttachFailure = detail;
+      },
+      setPluginWorktreeList: (next: typeof pluginWorktreeList) => {
+        pluginWorktreeList = next;
       },
       duringFirstPluginLookup: (run: Effect.Effect<void>) => {
         duringFirstPluginLookup = run;
@@ -2420,6 +2431,18 @@ describe("VCS plugin worktrees", () => {
     },
     // A project in a subfolder: the thread records that folder inside the checkout.
     { name: "a subfolder project's", subfolder: true, removed: "Settled for 20 days" },
+    // A list that fails says nothing of the branch the checkout holds, so it stays unmounted.
+    {
+      name: "a settled thread's unlisted",
+      worktreeList: "fails" as const,
+      kept: "Its VCS plugin did not say which branch it holds",
+    },
+    // Only an entry that names no ref stands for the thread's own branch.
+    {
+      name: "a settled thread's unnamed",
+      worktreeList: "unnamed" as const,
+      removed: "Settled for 20 days",
+    },
   ])("mounts $name unmounted VCS plugin worktree only when it is due", (row) =>
     Effect.gen(function* () {
       yield* TestClock.setTime(NOW_MS);
@@ -2434,6 +2457,7 @@ describe("VCS plugin worktrees", () => {
         { recreates: true, unmounted: true },
       );
       fixture.setPluginPullRequest(row.pullRequest ?? null);
+      if (row.worktreeList) fixture.setPluginWorktreeList(row.worktreeList);
       fixture.setPluginStatus({
         refName: row.listedRef ?? "feature",
         files: row.files ?? [],

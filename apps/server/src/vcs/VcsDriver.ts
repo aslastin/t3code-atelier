@@ -191,6 +191,12 @@ export type RemoveWorktreeRequest = VcsRemoveWorktreeInput & {
   readonly onlyIfUnchanged?: UnchangedCheckout;
 };
 
+/** Atelier fork: one entry of a VCS plugin's worktree list. */
+export interface WorktreeRef {
+  readonly path: string;
+  readonly ref?: string;
+}
+
 /**
  * Atelier fork: a VCS plugin's driver serves the branch picker and the diff panel from a list it
  * shares for a while; `live` reads afresh, for checks that decide what to change or remove.
@@ -205,6 +211,8 @@ export interface VcsWorkflowOps {
   readonly createWorktree?: WorkflowOperation<VcsCreateWorktreeInput, VcsCreateWorktreeResult>;
   readonly removeWorktree?: WorkflowOperation<RemoveWorktreeRequest, void>;
   readonly listWorktrees?: WorkflowOperation<VcsStatusInput, ReadonlyArray<string>>;
+  /** Atelier fork: every worktree entry read afresh, with the ref it names when it names one. */
+  readonly listWorktreeRefs?: WorkflowOperation<VcsStatusInput, ReadonlyArray<WorktreeRef>>;
   /** Uncommitted changes as a Git-format patch, to write a commit message from. */
   readonly workingDiff?: WorkflowOperation<
     { readonly cwd: string; readonly filePaths?: ReadonlyArray<string> | undefined },
