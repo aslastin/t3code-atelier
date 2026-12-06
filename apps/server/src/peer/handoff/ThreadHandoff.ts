@@ -41,6 +41,7 @@ import * as RepositoryIdentityResolver from "../../project/RepositoryIdentityRes
 import { forkParked } from "../../serverActivation.ts";
 import * as PeerForwarding from "../PeerForwarding.ts";
 import * as PeerLinks from "../PeerLinks.ts";
+import { withProposedPlans } from "./atelierHandoffPlans.ts";
 import * as HandoffGit from "./HandoffGit.ts";
 
 /** What the thread there starts with, unless the move names its own. */
@@ -263,7 +264,7 @@ const make = Effect.gen(function* () {
   /** The conversation as the thread there will see it. */
   const conversation = (threadId: ThreadId) =>
     threads
-      .getThreadRecords(threadId, ["messages"], {
+      .getThreadRecords(threadId, ["messages", "plans"], {
         messageRoles: ["user", "assistant"],
         recentMessageLimit: 2_000,
       })
@@ -271,7 +272,7 @@ const make = Effect.gen(function* () {
         Effect.map((records) => {
           const messages: Array<OrchestratorMcpImportedMessage> = [];
           let bytes = 0;
-          for (const message of records.messages.toReversed()) {
+          for (const message of withProposedPlans(records.messages, records.plans).toReversed()) {
             if (
               message.streaming ||
               message.notification !== undefined ||
