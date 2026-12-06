@@ -3871,6 +3871,11 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         promptAccepted,
       ];
       const succeeded = event("session.execution.succeeded", { sessionID: SESSION });
+      const instructionsPut = out("session.instructions.entry.put", {
+        sessionID: SESSION,
+        key: "t3-code",
+        value: "<any>",
+      });
       const runtime = yield* openCode2ReplayRuntime(
         [
           ...opening,
@@ -3881,11 +3886,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           reply("session.update", null),
           ...addUserMcp("docs"),
           ...addUserMcp("docs_wiki"),
-          out("session.instructions.entry.put", {
-            sessionID: SESSION,
-            key: "t3-code",
-            value: "<any>",
-          }),
+          instructionsPut,
           reply("session.instructions.entry.put", null),
           ...prompt,
           succeeded,
@@ -3904,6 +3905,29 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           ...addUserMcp("docs"),
           ...prompt,
           succeeded,
+          // Plan gets none of the user's servers: the ones Build registered are removed.
+          out("session.switchAgent", { sessionID: SESSION, agent: "plan" }),
+          reply("session.switchAgent", null),
+          out("agent.list", "<any>"),
+          reply("agent.list", agentList),
+          out("session.update", { sessionID: SESSION, permissions: "<any>" }),
+          reply("session.update", null),
+          removeUserMcp("docs"),
+          reply("mcp.remove", null),
+          instructionsPut,
+          reply("session.instructions.entry.put", null),
+          ...prompt,
+          succeeded,
+          // Build registers them again.
+          out("session.switchAgent", { sessionID: SESSION, agent: "build" }),
+          reply("session.switchAgent", null),
+          userToolRules(["docs"], ["grill-me"]),
+          reply("session.update", null),
+          ...addUserMcp("docs"),
+          instructionsPut,
+          reply("session.instructions.entry.put", null),
+          ...prompt,
+          succeeded,
           // A removal that fails on unload is retried when the session closes.
           removeUserMcp("docs"),
           reply("mcp.remove", { status: 500, body: { message: "busy" } }),
@@ -3918,10 +3942,19 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         modelSelection: bigPickle,
         runtimePolicy: policy(),
       });
-      for (const servers of [["docs", "docs_wiki"], ["docs"], ["docs"]]) {
+      for (const [servers, interactionMode] of [
+        [["docs", "docs_wiki"], "default"],
+        [["docs"], "default"],
+        [["docs"], "default"],
+        [["docs"], "plan"],
+        [["docs"], "default"],
+      ] as const) {
         yield* setUserTools(servers, ["grill-me"]);
         const terminal = yield* terminalOf(runtime).pipe(Effect.forkScoped);
-        const started = yield* runtime.startTurn(turnInput(thread)).pipe(Effect.forkScoped);
+        const input = turnInput(thread);
+        const started = yield* runtime
+          .startTurn({ ...input, runtimePolicy: { ...input.runtimePolicy, interactionMode } })
+          .pipe(Effect.forkScoped);
         // Before 2.2.6 a turn that adds a server waits for OpenCode to load its tools.
         yield* TestClock.adjust("250 millis");
         yield* Fiber.join(started);

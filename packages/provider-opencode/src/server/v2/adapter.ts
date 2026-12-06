@@ -4702,11 +4702,8 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       state: ThreadState,
       threadId: ThreadId,
       directory: string,
-      mcpSession: McpProviderSession.McpProviderSessionConfig | undefined,
+      servers: McpProviderSession.McpProviderSessionTools["servers"],
     ) {
-      // Unlike T3's own endpoint, the user's servers do not depend on reaching
-      // T3, so an external OpenCode server gets them too.
-      const servers = mcpSession?.tools?.servers ?? [];
       if (servers.length === 0 && state.userMcp.length === 0) return;
       const prefix = yield* userMcpPrefixFor(threadId);
       const wanted = new Set(servers.map((server) => `${prefix}-${server.name}`));
@@ -4815,7 +4812,17 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
           yield* Effect.sleep(MCP_TOOL_RELOAD_SETTLE);
         }
       }
-      yield* prepareUserMcp(state, turnInput.threadId, directory, mcpSession);
+      // Unlike T3's own endpoint, the user's servers do not depend on reaching
+      // T3, so an external OpenCode server gets them too. Plan gets none: the
+      // empty list also removes the ones a Build turn registered.
+      yield* prepareUserMcp(
+        state,
+        turnInput.threadId,
+        directory,
+        turnInput.runtimePolicy.interactionMode === "plan"
+          ? []
+          : (mcpSession?.tools?.servers ?? []),
+      );
       const instructions = [
         buildRuntimeInstructions({
           agentFeedback: mcpAvailable ? (turnInput.agentFeedback ?? "off") : "off",
