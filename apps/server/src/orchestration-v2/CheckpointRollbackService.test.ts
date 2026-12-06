@@ -201,6 +201,14 @@ it.effect.each([
   { order: "cleanup-first", restoreFiles: true, leavesFolder: true, provider: "reconciled" },
   // The checkout comes back, then its snapshot turns out to be gone with the old one.
   { order: "cleanup-first", restoreFiles: true, leavesFolder: true, unrestorable: true },
+  // The same with a VCS plugin's checkout, which is never deleted as files to undo it.
+  {
+    order: "cleanup-first",
+    restoreFiles: true,
+    leavesFolder: true,
+    unrestorable: true,
+    pluginCheckout: true,
+  },
   // A bare repository left there outlives even a rewind that succeeds.
   { order: "cleanup-first", restoreFiles: true, leavesFolder: true, bareInside: true },
 ])("locks rollback with %s", (row) =>
@@ -305,11 +313,19 @@ it.effect.each([
                     detail: "the branch is gone",
                   });
                 yield* fileSystem
-                  .makeDirectory(path.join(worktreePath, ".git"), { recursive: true })
+                  .makeDirectory(
+                    path.join(worktreePath, row.pluginCheckout ? ".kite/HEAD" : ".git"),
+                    {
+                      recursive: true,
+                    },
+                  )
                   .pipe(Effect.orDie);
                 return {} as never;
               }),
           }),
+          Layer.succeed(VcsPluginDrivers, {
+            installedMarkers: () => [".kite/HEAD"],
+          } as unknown as VcsPluginDrivers["Service"]),
           Layer.mock(CheckpointService.CheckpointServiceV2)({
             ensureRestorable: () =>
               row.unrestorable
@@ -496,6 +512,22 @@ it.effect.each([
           yield* fileSystem.exists(
             path.join(path.dirname(worktreePath), aside!, "folder", "archive.git", "HEAD"),
           ),
+        );
+        return;
+      }
+      if (row.unrestorable && row.pluginCheckout) {
+        yield* Fiber.join(rollback).pipe(Effect.flip);
+        // The plugin's checkout stays, and the files the failed removal left stay set aside.
+        assert.isTrue(yield* fileSystem.exists(path.join(worktreePath, ".kite", "HEAD")));
+        const aside = (yield* fileSystem.readDirectory(path.dirname(worktreePath))).find((name) =>
+          name.startsWith(".t3-replaced-"),
+        );
+        assert.isDefined(aside);
+        assert.equal(
+          yield* fileSystem.readFileString(
+            path.join(path.dirname(worktreePath), aside!, "folder", "unsaved.txt"),
+          ),
+          "keep",
         );
         return;
       }
