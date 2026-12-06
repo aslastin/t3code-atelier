@@ -59,28 +59,41 @@ function FullTextPreview(props: Parameters<typeof LargeFilePreview>[0]) {
   const file = useFullFileText(props.src, props.preview);
   // Deciding from the full text would highlight the preview, then drop it once the file arrives.
   const highlight = estimatedLines(props.preview, props.sizeBytes) <= HIGHLIGHT_MAX_LINES;
-  if (file === "too-large" || file === "failed") return <PlainViewer {...props} />;
+  const [draftOpen, setDraftOpen] = useState(false);
+  const available = file === "too-large" || file === "failed" ? null : file;
+  const { commentTarget } = props;
+  // The paged viewer would unmount an open comment form with its text and selected lines, so
+  // it takes over once the draft is submitted or cancelled.
+  if (available === null && !(draftOpen && commentTarget && props.markdownCwd === null)) {
+    return <PlainViewer {...props} />;
+  }
   return (
     <>
-      <CopyText copyContents={props.copyContents} text={file.done ? file.text : null} />
-      {props.markdownCwd !== null ? (
-        <MarkdownText {...props} markdownCwd={props.markdownCwd} file={file} />
-      ) : props.commentTarget ? (
+      <CopyText copyContents={props.copyContents} text={available?.done ? available.text : null} />
+      {props.markdownCwd !== null && available !== null ? (
+        <MarkdownText {...props} markdownCwd={props.markdownCwd} file={available} />
+      ) : commentTarget ? (
         <CommentedSource
-          commentTarget={props.commentTarget}
+          commentTarget={{
+            ...commentTarget,
+            onDraftChange: (open) => {
+              setDraftOpen(open);
+              commentTarget.onDraftChange?.(open);
+            },
+          }}
           src={props.src}
           name={props.name}
-          file={file}
+          file={available}
           revealRequestId={props.revealRequestId}
           onPostRender={props.onPostRender}
           wordWrap={props.wordWrap}
           tokenizeMaxLength={highlight ? Number.POSITIVE_INFINITY : 0}
         />
-      ) : (
+      ) : available === null ? null : (
         <SourceFilePreview
           name={props.name}
-          text={file.text}
-          onPostRender={props.onPostRender?.(file.done)}
+          text={available.text}
+          onPostRender={props.onPostRender?.(available.done)}
           wordWrap={props.wordWrap}
           tokenizeMaxLength={highlight ? Number.POSITIVE_INFINITY : 0}
         />
@@ -94,14 +107,15 @@ function CommentedSource(props: {
   readonly commentTarget: FileCommentTarget;
   readonly src: string;
   readonly name: string;
-  readonly file: { readonly text: string; readonly done: boolean };
+  /** Null once the download failed or passed a cap; an open draft keeps what it shows. */
+  readonly file: { readonly text: string; readonly done: boolean } | null;
   readonly revealRequestId: number;
   readonly onPostRender: Parameters<typeof LargeFilePreview>[0]["onPostRender"];
   readonly wordWrap: boolean;
   readonly tokenizeMaxLength: number;
 }) {
   // Keep the commented version visible until the user submits or cancels the draft.
-  const [source, setSource] = useState({ ...props.file, src: props.src });
+  const [source, setSource] = useState({ text: "", done: false, ...props.file, src: props.src });
   const { fileProps, hasOpenCommentForm, retainUnchangedAnnotations, promptComments } =
     useFileComments({
       ...props.commentTarget,
@@ -115,7 +129,10 @@ function CommentedSource(props: {
     filePath,
     contents: source.text,
   });
-  const next = nextCommentedSource(source, { ...props.file, src: props.src }, hasOpenCommentForm);
+  const next =
+    props.file === null
+      ? null
+      : nextCommentedSource(source, { ...props.file, src: props.src }, hasOpenCommentForm);
   if (next !== null) {
     if (next.compareLines) retainUnchangedAnnotations(source.text, next.source.text);
     setSource(next.source);
