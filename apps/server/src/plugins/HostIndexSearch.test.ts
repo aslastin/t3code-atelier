@@ -181,9 +181,18 @@ describe("host index search", () => {
         const { index, repository, requests } = yield* setup();
         // A character outside the BMP before the match: the plugin counts it as one.
         NodeFS.writeFileSync(`${repository}/.kite/base/docs/session.md`, "# 🪁 refreshSession\n");
+        // A long line whose preview would end between the two halves of a kite.
+        const shown = `refreshSession ${"x".repeat(496)}`;
+        NodeFS.writeFileSync(`${repository}/.kite/base/docs/long.md`, `${shown}🪁 tail\n`);
         const found = yield* index.search(contents(repository, "refreshSession"));
         assert.strictEqual(found.status, "ok");
         assert.deepStrictEqual(found.matches, [
+          {
+            path: "docs/long.md",
+            lineNumber: 1,
+            lineContent: shown,
+            matchRanges: [{ start: 0, end: 14 }],
+          },
           {
             path: "docs/session.md",
             lineNumber: 1,

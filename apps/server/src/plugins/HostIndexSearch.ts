@@ -10,6 +10,7 @@ import {
   compileRemoteMatch,
   remoteMatchGroups,
 } from "@t3tools/source-control-core/shared/hostPlugin";
+import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -110,7 +111,10 @@ function hostMatchesInProject(
     const relative = hostPathInProject(match.path, projectPath);
     if (relative === null) continue;
     const line = match.text.replace(/\r?\n$/, "");
-    const lineContent = line.slice(0, LINE_MAX_LENGTH);
+    const lineContent = line.slice(
+      0,
+      splitsSurrogatePair(line, LINE_MAX_LENGTH) ? LINE_MAX_LENGTH - 1 : LINE_MAX_LENGTH,
+    );
     matches.push({
       path: relative,
       lineNumber: match.line,
