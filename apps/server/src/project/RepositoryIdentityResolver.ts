@@ -69,8 +69,9 @@ function isInsteadOfShorthand(url: string): boolean {
   );
 }
 
+// Atelier fork: as a Git remote, so a host plugin serving only another VCS claims none here.
 const isRecognizedRemote = (url: string) =>
-  (sourceControlDefinitions.recognizeRemote(url)?.kind ?? "unknown") !== "unknown";
+  (recognizeGitRemote(url)?.kind ?? "unknown") !== "unknown";
 
 // `git remote -v` applies url.*.insteadOf, which can point a GitHub remote at a proxy or mirror.
 // A recognized configured URL wins unless it is a shorthand like `github:` rewritten to a forge.

@@ -134,6 +134,49 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
     }).pipe(Effect.provide(ProcessRunner.layer)),
   );
 
+  it.effect(
+    "keys a mirror Git rewrites to GitHub as GitHub when another VCS's host claims it",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const cwd = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "t3-repository-identity-mirror-test-",
+        });
+        yield* git(cwd, ["init"]);
+        yield* git(cwd, ["remote", "add", "origin", "https://mirror.corp.example/owner/repo.git"]);
+        yield* git(cwd, [
+          "config",
+          "url.https://github.com/.insteadOf",
+          "https://mirror.corp.example/",
+        ]);
+        // The mirror's host plugin serves another VCS's repositories, never a Git one.
+        yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            sourceControlDefinitions.setHostPlugins("identity-mirror-test", [
+              {
+                id: SourceControlProviderKind.make("mirror-host"),
+                label: "Mirror",
+                vcs: ["kite"],
+                remoteMatch: "^https://mirror\\.corp\\.example/(?<repository>.+?)(?:\\.git)?$",
+                webUrl: "https://mirror.corp.example",
+                changeRequestUrl: "{webUrl}/{repository}/review/{number}",
+                iconSvg: null,
+                changeRequestIconSvg: null,
+              },
+            ]),
+          ),
+          () =>
+            Effect.sync(() => sourceControlDefinitions.setHostPlugins("identity-mirror-test", [])),
+        );
+
+        const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
+        expect(yield* resolver.resolve(cwd)).toMatchObject({
+          canonicalKey: "github.com/owner/repo",
+          provider: "github",
+        });
+      }).pipe(Effect.provide(RepositoryIdentityResolver.layer)),
+  );
+
   it.effect("keeps a login embedded in a remote URL out of the identity", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
