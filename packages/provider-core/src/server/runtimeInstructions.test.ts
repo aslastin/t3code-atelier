@@ -36,6 +36,18 @@ describe("buildRuntimeInstructions", () => {
     });
     assert.isTrue(listed.startsWith(`${single}\n\n<workspace_folders>\n`));
     const withFeedback = buildRuntimeInstructions({ harness: "Codex", agentFeedback: "auto" });
+    assert.include(withFeedback, "t3_feedback");
+    // The tool is refused in Plan and not offered while feedback is off.
+    for (const unavailable of [
+      { agentFeedback: "auto", runtimePolicy: { cwd: null, interactionMode: "plan" } },
+      { agentFeedback: "on-request", runtimePolicy: { cwd: null, interactionMode: "plan" } },
+      { agentFeedback: "off" },
+    ] as const) {
+      assert.notInclude(
+        buildRuntimeInstructions({ harness: "Codex", ...unavailable }),
+        "t3_feedback",
+      );
+    }
     assert.isTrue(
       buildRuntimeInstructions({
         harness: "Codex",

@@ -1023,7 +1023,11 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
             {
               model: input.modelSelection.model,
               reasoningEffort: effort ?? undefined,
-              agentFeedback: input.agentFeedback ?? "off",
+              // Plan refuses `t3_feedback`, so a Plan turn is not told to call it.
+              agentFeedback:
+                input.runtimePolicy.interactionMode === "plan"
+                  ? "off"
+                  : (input.agentFeedback ?? "off"),
             },
             {
               browser: input.browserToolsAvailable ?? true,

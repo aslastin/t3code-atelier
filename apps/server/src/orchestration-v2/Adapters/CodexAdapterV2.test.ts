@@ -174,11 +174,17 @@ describe("CodexAdapterV2 runtime policy", () => {
                   : { options: [{ id: "reasoningEffort", value: reasoningEffort }] }),
               },
               ...(hasT3Mcp === undefined ? {} : { hasT3Mcp }),
+              agentFeedback: "auto",
             });
 
             assert.equal(
               params.sandboxPolicy?.type,
               interactionMode === "plan" ? "readOnly" : "dangerFullAccess",
+            );
+            // Plan refuses `t3_feedback`, so its turn is not told to call it.
+            assert.equal(
+              params.additionalContext?.t3_code_runtime?.value.includes("t3_feedback") === true,
+              hasT3Mcp && interactionMode === "default",
             );
             if (interactionMode === "plan") assert.equal(params.approvalPolicy, "never");
             assert.deepEqual(params.collaborationMode, {
