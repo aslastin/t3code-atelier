@@ -310,6 +310,32 @@ describe("host plugins", () => {
     ),
   );
 
+  it.live("keeps the checkout of a VCS plugin that is off from the Git repository around it", () =>
+    run(
+      Effect.gen(function* () {
+        const { changeRequests, plugins, temp } = yield* setup();
+        const outer = yield* temp("t3-outer-git-");
+        NodeChildProcess.execFileSync("git", ["init", "-q", outer]);
+        const nested = makeFakeRepository(`${outer}/nested`, { "a.txt": "one\n" });
+        const withheld = (cwd: string) => changeRequests.withheldFromGit(cwd);
+        // While the plugin answers, the checkout goes to it and nothing is asked of Git.
+        assert.isTrue(yield* changeRequests.handles(nested));
+        yield* plugins.setEnabled("kite", false);
+        assert.isFalse(yield* changeRequests.handles(nested));
+        assert.deepStrictEqual(
+          [yield* withheld(nested), yield* withheld(`${nested}/.kite`), yield* withheld(outer)],
+          [true, true, false],
+        );
+        // A Git repository inside the checkout is Git's, and so is a folder pinned to Git.
+        NodeChildProcess.execFileSync("git", ["init", "-q", `${nested}/vendored`]);
+        assert.isFalse(yield* withheld(`${nested}/vendored`));
+        NodeFS.mkdirSync(`${nested}/.t3code`);
+        NodeFS.writeFileSync(`${nested}/.t3code/vcs.json`, JSON.stringify({ vcsKind: "git" }));
+        assert.isFalse(yield* withheld(nested));
+      }),
+    ),
+  );
+
   it.live("serves a Git repository whose remote a host plugin listing git matches", () =>
     run(
       Effect.gen(function* () {

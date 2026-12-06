@@ -3821,6 +3821,18 @@ export const make = Effect.gen(function* () {
       pluginChangeRequests !== undefined && (yield* pluginChangeRequests.handles(request.cwd))
         ? pluginChangeRequests
         : undefined;
+    // Git discovers the repository around the checkout of a plugin that is off, and would find
+    // and publish that repository's branch from it.
+    if (
+      pluginRepository === undefined &&
+      pluginChangeRequests !== undefined &&
+      (yield* pluginChangeRequests.withheldFromGit(request.cwd))
+    )
+      return yield* new GitManagerError({
+        operation: "createPullRequest",
+        cwd: request.cwd,
+        detail: `${request.cwd} is the checkout of a VCS plugin that is off or unavailable. Nothing was pushed.`,
+      });
     const input =
       request.headBranch === undefined || pluginRepository !== undefined
         ? request

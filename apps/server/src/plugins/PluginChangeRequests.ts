@@ -31,7 +31,7 @@ import { sourceControlDefinitions } from "../sourceControl/sourceControlDefiniti
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import { HostPluginDrivers } from "./HostPluginDrivers.ts";
-import { VcsPluginDrivers } from "./VcsPluginDrivers.ts";
+import { pluginMarksBeforeGit, VcsPluginDrivers } from "./VcsPluginDrivers.ts";
 
 const LOOKUP_TTL = Duration.seconds(60);
 const NO_ANSWER_TTL = Duration.seconds(5);
@@ -51,6 +51,12 @@ export class PluginChangeRequests extends Context.Service<
   {
     /** Whether `cwd` is in a VCS plugin's repository, whose change requests are read here. */
     readonly handles: (cwd: string) => Effect.Effect<boolean>;
+    /**
+     * Whether `cwd` is a checkout the driver registry keeps from Git: another driver's, or one
+     * an installed plugin marks while that plugin is off or unavailable. A Git repository around
+     * it is another repository, so nothing of Git's is looked up or pushed from there.
+     */
+    readonly withheldFromGit: (cwd: string) => Effect.Effect<boolean>;
     /**
      * The host plugin serving the repository at `cwd`, and whether it can create. `refresh` reads
      * the folder's remotes again, as before anything is pushed for a change request.
@@ -393,6 +399,15 @@ const make = Effect.gen(function* () {
   return PluginChangeRequests.of({
     handles: Effect.fnUntraced(function* (cwd) {
       return (yield* pluginHandle(cwd)) !== null;
+    }),
+    withheldFromGit: Effect.fnUntraced(function* (cwd) {
+      const markers = vcsPlugins?.installedMarkers() ?? [];
+      if (markers.length === 0) return false;
+      // The registry answers first: a folder `.t3code/vcs.json` pins to Git is Git's.
+      const handle = yield* registry.detect({ cwd }).pipe(Effect.orElseSucceed(() => null));
+      if (handle !== null) return handle.kind !== GIT_VCS_KIND;
+      // No driver at all is also a bare Git project, which only a plugin's marker rules out.
+      return yield* pluginMarksBeforeGit(fileSystem, path, cwd, markers);
     }),
     host,
     hostCreates,

@@ -666,18 +666,28 @@ function makeManager(input?: {
   >;
   /** Makes the repository's host a host plugin whose manifest carries this writing guidance. */
   hostAuthoringHint?: string;
+  /** Checkouts of a VCS plugin that is off: the driver registry gives them to no driver. */
+  withheldFromGit?: ReadonlyArray<string>;
 }) {
   const { service: fakeProvider, calls: providerCalls } = createFakeSourceControlProvider(
     input?.providerScenario,
   );
   const layerHostPlugins =
     input?.hostAuthoringHint === undefined
-      ? Layer.empty
+      ? input?.withheldFromGit === undefined
+        ? Layer.empty
+        : Layer.mock(PluginChangeRequests)({
+            readsByNumber: () => false,
+            handles: () => Effect.succeed(false),
+            withheldFromGit: (cwd) => Effect.succeed(input.withheldFromGit?.includes(cwd) === true),
+            hostCreates: () => undefined,
+          })
       : Layer.merge(
           // A Git repository: its change requests are not read through a VCS plugin.
           Layer.mock(PluginChangeRequests)({
             readsByNumber: () => false,
             handles: () => Effect.succeed(false),
+            withheldFromGit: () => Effect.succeed(false),
             hostCreates: () => true,
           }),
           Layer.succeed(HostPluginDrivers, {
@@ -3679,6 +3689,28 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
             title: "Feature",
             body: "Body",
           });
+
+        // The checkout of a VCS plugin that is off is not the Git repository around it: no
+        // branch of that repository is found from there, with or without a head named.
+        const pluginDir = NodePath.join(repoDir, "plugin-checkout");
+        NodeFS.mkdirSync(pluginDir);
+        const withheld = yield* makeManager({ withheldFromGit: [pluginDir] });
+        for (const attempt of [
+          open(withheld, "feature/sibling", pluginDir),
+          withheld.manager.createPullRequest({
+            cwd: pluginDir,
+            projectId: ProjectId.make("project-1"),
+            title: "Feature",
+            body: "Body",
+          }),
+        ]) {
+          expect((yield* attempt.pipe(Effect.flip)).message).toContain(
+            "is the checkout of a VCS plugin that is off or unavailable. Nothing was pushed.",
+          );
+        }
+        expect(created(withheld.providerCalls)).toEqual([]);
+        expect(yield* remoteHead("feature/sibling")).toBe("");
+        expect(yield* remoteHead("feature/thread")).toBe("");
 
         // A project opened through a symlink to a subdirectory is still this repository.
         NodeFS.mkdirSync(NodePath.join(repoDir, "packages", "app"), { recursive: true });
