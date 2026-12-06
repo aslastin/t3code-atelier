@@ -15734,7 +15734,18 @@
   "7827714f8d90cc16": ["Publicado em ", ["host"]],
   "02041ea8d63decfd": [["host"], " não consegue buscar com: ", ["options"]],
   "079f907f073b1e8f": [["results"], "+ resultados"],
-  "c6e64b2c8c63e4f8": [["results"], " resultados"],
+  "734aa7bb9eba6859": [
+    ["results"],
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "resultado",
+        "other": "resultados"
+      }
+    ]
+  ],
   "31993333c1aef477": "Mostrar mais resultados",
   "3e03e56b3141e088": "Há mais resultados. Refine a busca para vê-los.",
   "87cdf1594c1d940e": "Pesquisando…",

@@ -463,7 +463,7 @@ function OpenContentSearchDialog(props: {
                           ? gt`${{ host: hostLabel }} cannot search with: ${{ options: hosted.unsupported.map((option) => optionLabels[option]).join(", ") }}`
                           : hosted.truncated
                             ? gt`${{ results: hosted.matches.length.toLocaleString() }}+ results`
-                            : gt`${{ results: hosted.matches.length.toLocaleString() }} results`}
+                            : gt`${{ results: hosted.matches.length.toLocaleString() }} ${plural({ resultCount: hosted.matches.length }, { one: "result", other: "results" })}`}
                     </span>
                   </>
                 )}
