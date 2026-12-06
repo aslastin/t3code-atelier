@@ -278,7 +278,8 @@ export const writesThreads = <P, A, E, R>(
           ),
         );
       }),
-    () => writingCaller.pipe(Effect.tap(requireBuildMode)),
+    // A linked environment holds the call to the caller's modes, Plan included.
+    () => writingCaller,
   );
 
 const escalationDenied = (refusal: DispatchModeRefusal) =>
@@ -312,7 +313,7 @@ export const startsThreads = <P, A, E, R>(
 ) => {
   const started = Effect.fn("McpToolAccess.started")(function* (caller: Caller, params: P) {
     const requested = modes(params);
-    const resolved = {
+    return {
       runtimeMode: yield* resolveRuntimeMode(caller.limits.runtimeMode, requested.runtimeMode),
       interactionMode: yield* resolveInteractionMode(
         caller.limits.interactionMode,
@@ -320,16 +321,17 @@ export const startsThreads = <P, A, E, R>(
       ),
       linkOrigin: callerLinkOrigin(caller),
     } satisfies StartedModes;
-    yield* requireBuildMode(caller);
-    return resolved;
   });
   return declare(
     (params: P) =>
       Effect.gen(function* () {
         const caller = yield* writingCaller;
         if (linked !== "stamped") yield* assertNotLinked(caller, linked.refused);
-        return yield* handle(params, yield* started(caller, params));
+        const resolved = yield* started(caller, params);
+        yield* requireBuildMode(caller);
+        return yield* handle(params, resolved);
       }),
+    // A thread a Plan caller starts in a linked environment runs in Plan there.
     (params: P) => Effect.flatMap(writingCaller, (caller) => started(caller, params)),
   );
 };

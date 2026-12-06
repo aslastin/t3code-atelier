@@ -408,7 +408,15 @@ it.effect.each([
     { environmentId: box, interactionMode: "default" },
     "interaction_mode_escalation_denied",
   ],
-  ["starts_threads", plan, { environmentId: box }, "capability_denied"],
+  ["starts_threads", plan, { environmentId: box }, "starts_threads in environment-box"],
+  // Plan sends and launches go with the caller's modes; other changes there wait for Build.
+  [
+    "writes_threads",
+    plan,
+    { environmentId: box, threadId: fullAccessThreadId },
+    "writes_threads in environment-box",
+  ],
+  ["writes_with_capability", plan, { environmentId: box }, "capability_denied"],
   ["writes_environment", supervised, { environmentId: box }, "capability_denied"],
   [
     "writes_environment",
