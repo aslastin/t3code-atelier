@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 
 import * as ServerConfig from "../config.ts";
 
@@ -40,7 +41,10 @@ it.effect("names what blocks T3 telemetry and keeps endpoint credentials from cl
     assert.notInclude(shown, "otlp-password");
     assert.notInclude(shown, "otlp-key");
   }).pipe(
-    Effect.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-telemetry-control-" })),
-    Effect.provide(NodeServices.layer),
+    Effect.provide(
+      ServerConfig.layerTest(process.cwd(), { prefix: "t3-telemetry-control-" }).pipe(
+        Layer.provide(NodeServices.layer),
+      ),
+    ),
   ),
 );
