@@ -15391,9 +15391,67 @@
   "461ee89588d5a7df": "Match whole word",
   "d4e4b2126eba7df0": "Use regular expression",
   "fdf7427f8ae3ab9f": ["Search in ", ["project"]],
-  "70a7f660b9b194d4": [["results"], " results so far, ", ["files"], " changed files not read yet"],
-  "6a204d62970d2dc3": [["results"], "+ results in ", ["files"], " changed files"],
-  "55bd3746d238e848": [["results"], " results in ", ["files"], " changed files"],
+  "cf2b660127b64dac": [
+    ["results"],
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "result",
+        "other": "results"
+      }
+    ],
+    " so far, ",
+    ["files"],
+    " changed ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "file",
+        "other": "files"
+      }
+    ],
+    " not read yet"
+  ],
+  "c17bab118c5414a3": [
+    ["results"],
+    "+ results in ",
+    ["files"],
+    " changed ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "file",
+        "other": "files"
+      }
+    ]
+  ],
+  "6528682445ceb9df": [
+    ["results"],
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "result",
+        "other": "results"
+      }
+    ],
+    " in ",
+    ["files"],
+    " changed ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "file",
+        "other": "files"
+      }
+    ]
+  ],
   "b22081731a91c44d": [
     ["results"],
     "+ results in ",
@@ -15432,7 +15490,20 @@
     ]
   ],
   "3f7cc599f76d9a2b": "Checking file access…",
-  "16d2b7a673956ddd": ["No results so far. ", ["files"], " changed files not read yet."],
+  "38d397b646140662": [
+    "No results so far. ",
+    ["files"],
+    " changed ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "file",
+        "other": "files"
+      }
+    ],
+    " not read yet."
+  ],
   "c5ba9811325b8389": "No results in the changed files searched. The search stopped at its limit.",
   "339b4108a8081fc0": "No results in changed files. Only changed files are searched here.",
   "1dba319be363366f": "No results found.",

@@ -15514,14 +15514,48 @@
   "461ee89588d5a7df": "Matcha hela ord",
   "d4e4b2126eba7df0": "Använd reguljärt uttryck",
   "fdf7427f8ae3ab9f": ["Sök i ", ["project"]],
-  "70a7f660b9b194d4": [
+  "cf2b660127b64dac": [
     ["results"],
     " resultat hittills, ",
     ["files"],
-    " ändrade filer har inte lästs än"
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "ändrad fil har inte lästs än",
+        "other": "ändrade filer har inte lästs än"
+      }
+    ]
   ],
-  "6a204d62970d2dc3": [["results"], "+ resultat i ", ["files"], " ändrade filer"],
-  "55bd3746d238e848": [["results"], " resultat i ", ["files"], " ändrade filer"],
+  "c17bab118c5414a3": [
+    ["results"],
+    "+ resultat i ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "ändrad fil",
+        "other": "ändrade filer"
+      }
+    ]
+  ],
+  "6528682445ceb9df": [
+    ["results"],
+    " resultat i ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "ändrad fil",
+        "other": "ändrade filer"
+      }
+    ]
+  ],
   "b22081731a91c44d": [
     ["results"],
     "+ resultat i ",
@@ -15551,7 +15585,20 @@
     ]
   ],
   "3f7cc599f76d9a2b": "Kontrollerar filåtkomst…",
-  "16d2b7a673956ddd": ["Inga resultat hittills. ", ["files"], " ändrade filer har inte lästs än."],
+  "38d397b646140662": [
+    "Inga resultat hittills. ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "ändrad fil har inte lästs än",
+        "other": "ändrade filer har inte lästs än"
+      }
+    ],
+    "."
+  ],
   "c5ba9811325b8389": "Inga resultat i de ändrade filer som söktes igenom. Sökningen nådde sin gräns.",
   "339b4108a8081fc0": "Inga resultat i ändrade filer. Här söks bara ändrade filer.",
   "1dba319be363366f": "Inga resultat hittades.",

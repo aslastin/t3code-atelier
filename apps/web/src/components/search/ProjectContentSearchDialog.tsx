@@ -396,11 +396,11 @@ function OpenContentSearchDialog(props: {
           ) : search.localChangesOnly ? (
             // Atelier fork: a VCS plugin's repository, where only the changed files are searched.
             search.unreadFiles > 0 ? (
-              gt`${{ results: matches.length.toLocaleString() }} results so far, ${{ files: search.unreadFiles.toLocaleString() }} changed files not read yet`
+              gt`${{ results: matches.length.toLocaleString() }} ${plural({ resultCount: matches.length }, { one: "result", other: "results" })} so far, ${{ files: search.unreadFiles.toLocaleString() }} changed ${plural({ fileCount: search.unreadFiles }, { one: "file", other: "files" })} not read yet`
             ) : search.truncated ? (
-              gt`${{ results: matches.length.toLocaleString() }}+ results in ${{ files: fileCount.toLocaleString() }} changed files`
+              gt`${{ results: matches.length.toLocaleString() }}+ results in ${{ files: fileCount.toLocaleString() }} changed ${plural({ fileCount }, { one: "file", other: "files" })}`
             ) : (
-              gt`${{ results: matches.length.toLocaleString() }} results in ${{ files: fileCount.toLocaleString() }} changed files`
+              gt`${{ results: matches.length.toLocaleString() }} ${plural({ resultCount: matches.length }, { one: "result", other: "results" })} in ${{ files: fileCount.toLocaleString() }} changed ${plural({ fileCount }, { one: "file", other: "files" })}`
             )
           ) : search.truncated ? (
             gt`${{ results: matches.length.toLocaleString() }}+ results in ${{ files: fileCount.toLocaleString() }} ${plural({ fileCount }, { one: "file", other: "files" })}`
@@ -418,7 +418,7 @@ function OpenContentSearchDialog(props: {
               ? search.error
               : search.hasQuery && !search.isPending && !search.error
                 ? search.unreadFiles > 0
-                  ? gt`No results so far. ${{ files: search.unreadFiles.toLocaleString() }} changed files not read yet.`
+                  ? gt`No results so far. ${{ files: search.unreadFiles.toLocaleString() }} changed ${plural({ fileCount: search.unreadFiles }, { one: "file", other: "files" })} not read yet.`
                   : search.localChangesOnly
                     ? search.truncated
                       ? gt`No results in the changed files searched. The search stopped at its limit.`

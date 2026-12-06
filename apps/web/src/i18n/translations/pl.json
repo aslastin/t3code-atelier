@@ -16921,14 +16921,14 @@
   "461ee89588d5a7df": "Dopasuj całe słowo",
   "d4e4b2126eba7df0": "Użyj wyrażenia regularnego",
   "fdf7427f8ae3ab9f": ["Szukaj w ", ["project"]],
-  "70a7f660b9b194d4": [
+  "cf2b660127b64dac": [
     "Wyników do tej pory: ",
     ["results"],
     ", nieprzeczytanych zmienionych plików: ",
     ["files"]
   ],
-  "6a204d62970d2dc3": ["Wyników: ", ["results"], "+, zmienionych plików: ", ["files"]],
-  "55bd3746d238e848": ["Wyników: ", ["results"], ", zmienionych plików: ", ["files"]],
+  "c17bab118c5414a3": ["Wyników: ", ["results"], "+, zmienionych plików: ", ["files"]],
+  "6528682445ceb9df": ["Wyników: ", ["results"], ", zmienionych plików: ", ["files"]],
   "b22081731a91c44d": [
     ["results"],
     "+ wyników",
@@ -16974,7 +16974,7 @@
     ]
   ],
   "3f7cc599f76d9a2b": "Sprawdzanie dostępu do plików…",
-  "16d2b7a673956ddd": [
+  "38d397b646140662": [
     "Na razie brak wyników. Nieprzeczytanych zmienionych plików: ",
     ["files"],
     "."

@@ -15613,14 +15613,66 @@
   "461ee89588d5a7df": "Palavra inteira",
   "d4e4b2126eba7df0": "Usar expressão regular",
   "fdf7427f8ae3ab9f": ["Pesquisar em ", ["project"]],
-  "70a7f660b9b194d4": [
+  "cf2b660127b64dac": [
     ["results"],
-    " resultados até agora, ",
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "resultado",
+        "other": "resultados"
+      }
+    ],
+    " até agora, ",
     ["files"],
-    " arquivos alterados ainda não lidos"
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "arquivo alterado ainda não lido",
+        "other": "arquivos alterados ainda não lidos"
+      }
+    ]
   ],
-  "6a204d62970d2dc3": [["results"], "+ resultados em ", ["files"], " arquivos alterados"],
-  "55bd3746d238e848": [["results"], " resultados em ", ["files"], " arquivos alterados"],
+  "c17bab118c5414a3": [
+    ["results"],
+    "+ resultados em ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "arquivo alterado",
+        "other": "arquivos alterados"
+      }
+    ]
+  ],
+  "6528682445ceb9df": [
+    ["results"],
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "resultado",
+        "other": "resultados"
+      }
+    ],
+    " em ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "arquivo alterado",
+        "other": "arquivos alterados"
+      }
+    ]
+  ],
   "b22081731a91c44d": [
     "Mais de ",
     ["results"],
@@ -15661,10 +15713,19 @@
     ]
   ],
   "3f7cc599f76d9a2b": "Verificando acesso aos arquivos…",
-  "16d2b7a673956ddd": [
+  "38d397b646140662": [
     "Nenhum resultado até agora. ",
     ["files"],
-    " arquivos alterados ainda não lidos."
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "arquivo alterado ainda não lido",
+        "other": "arquivos alterados ainda não lidos"
+      }
+    ],
+    "."
   ],
   "c5ba9811325b8389": "Nenhum resultado nos arquivos alterados pesquisados. A pesquisa atingiu o limite.",
   "339b4108a8081fc0": "Nenhum resultado nos arquivos alterados. Aqui, apenas os arquivos alterados são pesquisados.",

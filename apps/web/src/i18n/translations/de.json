@@ -15651,14 +15651,67 @@
   "461ee89588d5a7df": "Nur ganzes Wort",
   "d4e4b2126eba7df0": "Regulären Ausdruck verwenden",
   "fdf7427f8ae3ab9f": ["In ", ["project"], " suchen"],
-  "70a7f660b9b194d4": [
+  "cf2b660127b64dac": [
     ["results"],
-    " Ergebnisse bisher, ",
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "Ergebnis",
+        "other": "Ergebnisse"
+      }
+    ],
+    " bisher, ",
     ["files"],
-    " geänderte Dateien noch nicht gelesen"
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "geänderte Datei",
+        "other": "geänderte Dateien"
+      }
+    ],
+    " noch nicht gelesen"
   ],
-  "6a204d62970d2dc3": [["results"], "+ Ergebnisse in ", ["files"], " geänderten Dateien"],
-  "55bd3746d238e848": [["results"], " Ergebnisse in ", ["files"], " geänderten Dateien"],
+  "c17bab118c5414a3": [
+    ["results"],
+    "+ Ergebnisse in ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "geänderter Datei",
+        "other": "geänderten Dateien"
+      }
+    ]
+  ],
+  "6528682445ceb9df": [
+    ["results"],
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "Ergebnis",
+        "other": "Ergebnisse"
+      }
+    ],
+    " in ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "geänderter Datei",
+        "other": "geänderten Dateien"
+      }
+    ]
+  ],
   "b22081731a91c44d": [
     ["results"],
     "+ Ergebnisse",
@@ -15698,10 +15751,19 @@
     ]
   ],
   "3f7cc599f76d9a2b": "Dateizugriff wird geprüft…",
-  "16d2b7a673956ddd": [
+  "38d397b646140662": [
     "Bisher keine Ergebnisse. ",
     ["files"],
-    " geänderte Dateien noch nicht gelesen."
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "geänderte Datei",
+        "other": "geänderte Dateien"
+      }
+    ],
+    " noch nicht gelesen."
   ],
   "c5ba9811325b8389": "Keine Ergebnisse in den durchsuchten geänderten Dateien. Die Suche hat ihr Limit erreicht.",
   "339b4108a8081fc0": "Keine Ergebnisse in geänderten Dateien. Hier werden nur geänderte Dateien durchsucht.",
