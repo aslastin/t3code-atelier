@@ -2285,6 +2285,60 @@ describe("VCS plugin worktrees", () => {
     }).pipe(Effect.provide(cleanupTestLayer)),
   );
 
+  it.effect(
+    "keeps a task folder's plugin checkout when only the unchanged rule removes the folder",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW_MS);
+        const fixture = yield* cleanupFixture(
+          {
+            ...DEFAULT_SERVER_SETTINGS.storageCleanup,
+            worktreeUnchanged: true,
+            worktreeOnMerge: true,
+          },
+          undefined,
+          { recreates: true, listsGitWorktree: true },
+        );
+        yield* fixture.command(fixture.repo, ["branch", "-m", "main", "trunk"]);
+        // The thread's own checkout is Git's and has no commit beyond the project branch, so the
+        // folder goes under the unchanged rule, which reads history a plugin does not expose.
+        fixture.setThreads([
+          shell({ branch: "feature", worktreePath: fixture.worktree, archivedAt: at(-DAY_MS) }),
+        ]);
+        fixture.setPluginStatus({
+          refName: "feature",
+          files: [],
+          aheadCount: 0,
+          repositoryBranches: ["feature"],
+        });
+        let verdict: unknown;
+        fixture.setTaskFolders({
+          find: () =>
+            Effect.succeed({
+              root: fixture.worktree,
+              projectId: ProjectId.make("project-1"),
+              projectRoot: fixture.repo,
+              anchor: fixture.repo,
+              projectPath: fixture.worktree,
+              projectIsWorktree: true,
+              repositories: [],
+            }),
+          remove: (input) =>
+            input.inspect!({
+              worktreePath: fixture.pluginWorktree,
+              repositoryPath: fixture.repo,
+            }).pipe(
+              Effect.map((decided) => {
+                verdict = decided.keep;
+                return { removed: [], kept: [] };
+              }),
+            ),
+        });
+        yield* fixture.service.runNow;
+        expect(verdict).toBe("not merged");
+      }).pipe(Effect.provide(cleanupTestLayer)),
+  );
+
   it.effect("keeps a VCS plugin worktree holding another plugin's checkout", () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(NOW_MS);
