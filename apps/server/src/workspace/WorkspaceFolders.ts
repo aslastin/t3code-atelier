@@ -1,4 +1,5 @@
 import {
+  GIT_VCS_KIND,
   PROJECT_TRACKED_FOLDERS_MAX,
   type ProjectId,
   type ProjectTrackedFolder,
@@ -26,6 +27,7 @@ import * as Schema from "effect/Schema";
 
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import * as VcsProjectConfig from "../vcs/VcsProjectConfig.ts";
 import { VcsPluginDrivers } from "../plugins/VcsPluginDrivers.ts";
 import { isWithinRoot } from "./KnownWorkspaces.ts";
 import * as TaskFolderStore from "./TaskFolderStore.ts";
@@ -501,6 +503,18 @@ const make = Effect.gen(function* () {
 
   const { exists, realPath, classify, hasPluginMarker } = yield* folderProbes;
   const pluginDrivers = yield* Effect.serviceOption(VcsPluginDrivers);
+  const projectConfig = yield* VcsProjectConfig.make;
+  // Atelier fork: the available plugin whose marker a folder holds, as the driver registry
+  // picks one; null for a folder none of them marks.
+  const pluginAt = Effect.fnUntraced(function* (folder: string) {
+    const plugins = yield* Effect.serviceOption(VcsPluginDrivers);
+    for (const plugin of Option.isSome(plugins) ? plugins.value.available() : []) {
+      for (const marker of plugin.markers) {
+        if (yield* exists(path.join(folder, marker))) return plugin.markers.join("\0");
+      }
+    }
+    return null;
+  });
 
   const readProject = Effect.fn("WorkspaceFolders.readProject")(function* (projectId: ProjectId) {
     const row = yield* projects
@@ -606,7 +620,15 @@ const make = Effect.gen(function* () {
         if (recorded.has(folder.path) || !isWithinRoot(path, folder.path, taskFolder.anchor))
           return [];
         const checkout = path.join(taskFolder.root, path.relative(taskFolder.anchor, folder.path));
-        if (recorded.has(checkout) || !(yield* exists(path.join(checkout, ".git")))) return [];
+        if (recorded.has(checkout)) return [];
+        // Atelier fork: a VCS plugin's checkout carries its marker where Git's carries `.git`,
+        // and counts when the tracked folder is that plugin's repository.
+        const plugin = yield* pluginAt(checkout);
+        const checkedOut =
+          plugin === null
+            ? yield* exists(path.join(checkout, ".git"))
+            : plugin === (yield* pluginAt(folder.path));
+        if (!checkedOut) return [];
         const real = yield* realPath(checkout);
         if (real === cwd || !isWithinRoot(path, real, cwd)) return [];
         return [
@@ -708,8 +730,11 @@ const make = Effect.gen(function* () {
           Effect.fnUntraced(function* (folder) {
             if (folder.state !== "git") return folder;
             // Atelier fork: Git is not asked about a VCS plugin's repository, where its answer
-            // would be about a Git repository around it.
-            if (yield* hasPluginMarker(folder.path, (plugins) => plugins.installedMarkers()))
+            // would be about a Git repository around it. One whose config selects Git is Git's.
+            if (
+              (yield* hasPluginMarker(folder.path, (plugins) => plugins.installedMarkers())) &&
+              (yield* projectConfig.resolveKind({ cwd: folder.path })) !== GIT_VCS_KIND
+            )
               return folder;
             return yield* git
               .execute({

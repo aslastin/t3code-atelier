@@ -413,11 +413,24 @@ it.layer(NodeServices.layer)("WorkspaceFolders", (it) => {
         yield* gitRepository(unborn, true);
         yield* fileSystem.makeDirectory(path.join(unborn, "kite", ".kite"), { recursive: true });
         yield* fileSystem.writeFileString(path.join(unborn, "kite", ".kite", "HEAD"), "main\n");
+        // A folder whose config selects Git is Git's despite the marker, and is asked as upstream.
+        const pinned = path.join(unborn, "pinned");
+        yield* gitRepository(pinned, true);
+        yield* fileSystem.makeDirectory(path.join(pinned, ".kite"));
+        yield* fileSystem.writeFileString(path.join(pinned, ".kite", "HEAD"), "main\n");
+        yield* fileSystem.makeDirectory(path.join(pinned, ".t3code"));
+        yield* fileSystem.writeFileString(
+          path.join(pinned, ".t3code", "vcs.json"),
+          '{ "vcs": { "kind": "git" } }',
+        );
         const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
         const { folders } = yield* workspaceFolders.list({ projectId });
         assert.deepEqual(
           folders.map((folder) => [folder.name, folder.hasCommits]),
-          [["kite", undefined]],
+          [
+            ["kite", undefined],
+            ["pinned", false],
+          ],
         );
       }).pipe(
         Effect.provideService(VcsPluginDrivers, plugins),
@@ -575,9 +588,14 @@ it.layer(NodeServices.layer)("WorkspaceFolders", (it) => {
         yield* fileSystem.makeDirectory(directory, { recursive: true });
       }
       yield* fileSystem.symlink(realWorktrees, worktrees);
+      const tools = path.join(ctx, "tools");
+      const plain = path.join(ctx, "plain");
+      const inTask = (...parts: ReadonlyArray<string>) => path.join(taskRoot, ...parts);
       const trackedFolders = [
         { name: "app", path: app },
         { name: "lib", path: lib },
+        { name: "tools", path: tools },
+        { name: "plain", path: plain },
       ];
 
       yield* Effect.gen(function* () {
@@ -644,6 +662,32 @@ it.layer(NodeServices.layer)("WorkspaceFolders", (it) => {
             worktreePath: path.join(worktrees, "x", "single"),
           }),
           { folders: [], extraRoots: [] },
+        );
+        // A VCS plugin's repository an agent checked out there since is found by its marker, as
+        // a Git one is by `.git`; the same marker in a folder that tracks plain files is not.
+        yield* fileSystem.makeDirectory(plain);
+        for (const folder of [tools, ...["tools", "plain"].map((name) => inTask("ctx", name))]) {
+          yield* fileSystem.makeDirectory(path.join(folder, ".kite"), { recursive: true });
+          yield* fileSystem.writeFileString(path.join(folder, ".kite", "HEAD"), "main\n");
+        }
+        assert.deepEqual(
+          (yield* workspaceFolders
+            .forThread({ projectId, worktreePath: path.join(taskRoot, "ctx") })
+            .pipe(
+              Effect.provideService(VcsPluginDrivers, {
+                markers: () => [".kite/HEAD"],
+                installedMarkers: () => [".kite/HEAD"],
+                available: () => [{ markers: [".kite/HEAD"], worktrees: true }],
+              } as unknown as VcsPluginDrivers["Service"]),
+            )).folders.slice(2),
+          [
+            {
+              name: "tools",
+              path: inTask("ctx", "tools"),
+              isGitRepository: true,
+              repositoryPath: tools,
+            },
+          ],
         );
       }).pipe(Effect.provide(layerFor({ workspaceRoot: ctx, trackedFolders })));
     }),
