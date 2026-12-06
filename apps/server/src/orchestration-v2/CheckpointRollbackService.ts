@@ -213,11 +213,11 @@ export const layer: Layer.Layer<
       // A leftover folder set aside for a new checkout, kept until the session opens: the
       // provider can still change (reconcile) until then, and any failure puts the folder back.
       let setAside:
-        | { readonly worktreePath: string; readonly aside: string; readonly plugin: boolean }
+        | { readonly worktreePath: string; readonly aside: string; readonly recreated: boolean }
         | undefined;
       yield* Effect.addFinalizer(() => {
         if (setAside === undefined) return Effect.void;
-        const { worktreePath, aside, plugin } = setAside;
+        const { worktreePath, aside, recreated } = setAside;
         const keptBoth = Effect.logWarning("Edit from here kept the folder it set aside", {
           worktreePath,
           setAside: path.join(aside, "folder"),
@@ -226,9 +226,11 @@ export const layer: Layer.Layer<
           // Atelier fork: a VCS plugin's checkout made in the folder's place is never deleted as
           // files, since it can be a mounted monorepo. It stays, and so does the folder set aside.
           if (yield* hasPluginMarker(worktreePath)) return yield* keptBoth;
-          // Atelier fork: where a plugin's checkout failed, only an empty folder makes way. Files
-          // that appeared there meanwhile, which the plugin refused, are not deleted.
-          if (!plugin) yield* fileSystem.remove(worktreePath, { recursive: true, force: true });
+          // Atelier fork: only the Git checkout this rewind made is deleted as files. Where making
+          // it failed, in any VCS, only an empty folder makes way: files that appeared there
+          // meanwhile, which the checkout refused, are not deleted.
+          if (recreated && (yield* fileSystem.exists(path.join(worktreePath, ".git"))))
+            yield* fileSystem.remove(worktreePath, { recursive: true, force: true });
           else if (
             (yield* fileSystem.exists(worktreePath)) &&
             !(yield* removeEmptyDirectory(worktreePath))
@@ -482,18 +484,18 @@ export const layer: Layer.Layer<
               });
             }
             if (leftover && !nested) {
-              const plugin = yield* isPluginFolder(project.value.workspaceRoot);
-              yield* Effect.uninterruptible(
+              const replaced = yield* Effect.uninterruptible(
                 Effect.gen(function* () {
                   const aside = yield* fileSystem.makeTempDirectory({
                     directory: path.dirname(worktreePath),
                     prefix: ".t3-replaced-",
                   });
                   yield* fileSystem.rename(worktreePath, path.join(aside, "folder"));
-                  setAside = { worktreePath, aside, plugin };
+                  return (setAside = { worktreePath, aside, recreated: false });
                 }),
               );
               yield* recreate;
+              setAside = { ...replaced, recreated: true };
             } else {
               yield* recreate;
             }

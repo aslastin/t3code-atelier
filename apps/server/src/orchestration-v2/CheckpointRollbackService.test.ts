@@ -222,6 +222,14 @@ it.effect.each([
     pluginProject: true,
     occupied: true,
   },
+  // Git fails the same way: the files that appeared are not deleted to put the folder back.
+  {
+    order: "cleanup-first",
+    restoreFiles: true,
+    leavesFolder: true,
+    createFails: true,
+    occupied: true,
+  },
 ])("locks rollback with %s", (row) =>
   Effect.gen(function* () {
     const { order, restoreFiles, unmanaged, leavesFolder, shared, createFails, provider } = row;
