@@ -178,11 +178,15 @@ const resolveInstallLauncher = Effect.gen(function* () {
 /**
  * Uses this install's `t3` on PATH, the originating runner, or its absolute launcher path.
  * Arguments are quoted for POSIX shells or PowerShell on Windows.
+ *
+ * Atelier fork: `absolute` never prints a bare `t3`, for a hint that must run this install from a
+ * shell with another PATH: the `t3` this process finds first can be another install's there.
  */
 export const resolveHostCliCommand = Effect.fn("invocation.resolveHostCliCommand")(function* (
   subcommand: string,
   args: ReadonlyArray<string> = [],
   systemPathOnly = false,
+  absolute = false,
 ) {
   const platform = yield* HostProcess.Platform;
   const withArgs = (prefix: string) =>
@@ -215,10 +219,14 @@ export const resolveHostCliCommand = Effect.fn("invocation.resolveHostCliCommand
         searchPath.split(":").some((entry) => !path.isAbsolute(entry));
       const outsideSystemPath =
         systemPathOnly && !ROOT_PATH_DIRECTORIES.includes(path.dirname(onPath));
-      if (!cwdDependent && !outsideSystemPath)
-        return { command: withArgs(command), launcher: false };
-      const quoted = hostShellWord(platform, path.resolve(onPath));
-      return { command: withArgs(`${quoted} ${subcommand}`), launcher: false };
+      const plain = !cwdDependent && !outsideSystemPath;
+      if (plain && !absolute) return { command: withArgs(command), launcher: false };
+      // Named in full only when it is known to be this install; else the launcher below.
+      if (!plain || own !== null) {
+        const quoted = hostShellWord(platform, path.resolve(onPath));
+        const call = platform === "win32" ? `& ${quoted}` : quoted;
+        return { command: withArgs(`${call} ${subcommand}`), launcher: false };
+      }
     }
   }
   const launcher = yield* resolveInstallLauncher;

@@ -647,18 +647,26 @@ it.layer(NodeServices.layer)("t3 update checks the database before switching", (
     ),
   );
 
-  it.effect("names its own executable and home in the token retry hint", () =>
+  it.effect("names its own executable and home in the hints it prints", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-hint-" });
+      const root = yield* fs.realPath(
+        yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-hint-" }),
+      );
       const baseDir = path.join(root, ".t3-atelier");
       const executable = path.join(baseDir, "runtime/versions/1.0.0/t3");
       // Another install's `t3` is what a bare `t3 update` would run here.
       const otherBin = path.join(root, "bin");
-      yield* fs.makeDirectory(otherBin, { recursive: true });
-      yield* fs.writeFileString(path.join(otherBin, "t3"), "#!/bin/sh\n");
-      yield* fs.chmod(path.join(otherBin, "t3"), 0o755);
+      // This install's launcher, which the updating process can find first on a PATH set for it.
+      const ownBin = path.join(root, "own-bin");
+      for (const directory of [otherBin, ownBin, path.dirname(executable)])
+        yield* fs.makeDirectory(directory, { recursive: true });
+      for (const file of [path.join(otherBin, "t3"), executable]) {
+        yield* fs.writeFileString(file, "#!/bin/sh\n");
+        yield* fs.chmod(file, 0o755);
+      }
+      yield* fs.symlink(executable, path.join(ownBin, "t3"));
       const service = Layer.mock(BootService.BootService, {
         status: Effect.succeed<BootService.BootServiceStatus>({
           supported: true,
@@ -668,41 +676,59 @@ it.layer(NodeServices.layer)("t3 update checks the database before switching", (
           logPath: path.join(baseDir, "boot-service.log"),
         }),
       });
-
-      const error = yield* runUpdate({
-        baseDir,
-        logsDir: baseDir,
-        databasePath: path.join(baseDir, "userdata", "statev2.sqlite"),
-        serverRuntimeStatePath: path.join(baseDir, "server-runtime.json"),
-        channel: undefined,
-        requestedVersion: "99.0.0",
-        allowDowngrade: false,
-        assumeYes: true,
-      }).pipe(
-        Effect.flip,
-        Effect.provide(
-          Layer.mergeAll(
-            service,
-            Layer.succeed(ProcessRunner.ProcessRunner, unrelatedLsof),
-            ManagedPolicy.layerTest(),
-            Layer.succeed(
-              HttpClient.HttpClient,
-              HttpClient.make((request) =>
-                Effect.succeed(
-                  HttpClientResponse.fromWeb(request, new Response("Not Found", { status: 404 })),
+      const update = (requestedVersion: string, searchPath: string) =>
+        runUpdate({
+          baseDir,
+          logsDir: baseDir,
+          databasePath: path.join(baseDir, "userdata", "statev2.sqlite"),
+          serverRuntimeStatePath: path.join(baseDir, "server-runtime.json"),
+          channel: undefined,
+          requestedVersion,
+          allowDowngrade: false,
+          assumeYes: true,
+        }).pipe(
+          Effect.flip,
+          Effect.flatMap((error) =>
+            Effect.map(TestConsole.logLines, (lines) => ({ error, printed: lines.join("\n") })),
+          ),
+          Effect.provide(
+            Layer.mergeAll(
+              service,
+              Layer.succeed(ProcessRunner.ProcessRunner, unrelatedLsof),
+              ManagedPolicy.layerTest(),
+              Layer.succeed(
+                HttpClient.HttpClient,
+                HttpClient.make((request) =>
+                  Effect.succeed(
+                    HttpClientResponse.fromWeb(request, new Response("Not Found", { status: 404 })),
+                  ),
                 ),
               ),
+              Layer.fresh(TestConsole.layer),
             ),
-            Layer.fresh(TestConsole.layer),
           ),
-        ),
-        Effect.provideService(HostProcess.Environment, { PATH: otherBin }),
-        Effect.provideService(HostProcess.ExecutablePath, executable),
-      );
+          Effect.provideService(HostProcess.Environment, { PATH: searchPath }),
+          Effect.provideService(HostProcess.ExecutablePath, executable),
+        );
 
+      const foreign = yield* update("99.0.0", otherBin);
       assert.include(
-        error.message,
+        foreign.error.message,
         `run \`${executable} update 99.0.0 --yes --base-dir ${baseDir} --github-token $(gh auth token)\`.`,
+      );
+      // Found on PATH, it is still named in full: the hint is pasted into a shell whose PATH
+      // can put the other install first.
+      const own = path.join(ownBin, "t3");
+      const onPath = yield* update("99.0.0", `${ownBin}:${otherBin}`);
+      assert.include(
+        onPath.error.message,
+        `run \`${own} update 99.0.0 --yes --base-dir ${baseDir} --github-token $(gh auth token)\`.`,
+      );
+      // The way back from a preview build is this install's too.
+      const preview = yield* update("99.0.0-preview.20260101.1", `${ownBin}:${otherBin}`);
+      assert.include(
+        preview.printed,
+        `with \`${own} update --channel stable --allow-downgrade --base-dir ${baseDir}\`.`,
       );
     }).pipe(
       Effect.provideService(HostProcess.Platform, "linux"),

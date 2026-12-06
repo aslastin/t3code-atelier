@@ -93,9 +93,15 @@ const resolveGithubToken = (
   undefined;
 
 /**
- * The retry runs this install against this home. A bare `t3 update` runs whichever `t3` is on
- * PATH against its default home, which on a host with another install updates that one.
+ * An update hint runs this install against this home. A bare `t3 update` runs whichever `t3` is
+ * first on the PATH of the shell it is pasted into, against that one's default home: on a host
+ * with another install it updates that one, or runs it against this home.
  */
+const ownUpdateCommand = (baseDir: string, args: ReadonlyArray<string>) =>
+  resolveHostCliCommand("update", [...args, "--base-dir", baseDir], false, true).pipe(
+    Effect.map(({ command }) => command),
+  );
+
 const buildAuthenticatedUpdateCommand = Effect.fn("cli.update.authenticated_command")(
   function* (input: {
     readonly baseDir: string;
@@ -104,7 +110,7 @@ const buildAuthenticatedUpdateCommand = Effect.fn("cli.update.authenticated_comm
     readonly allowDowngrade?: boolean;
     readonly assumeYes?: boolean;
   }) {
-    const { command } = yield* resolveHostCliCommand("update", [
+    const command = yield* ownUpdateCommand(input.baseDir, [
       ...(input.requestedVersion !== undefined
         ? [input.requestedVersion]
         : input.channel !== undefined
@@ -112,8 +118,6 @@ const buildAuthenticatedUpdateCommand = Effect.fn("cli.update.authenticated_comm
           : []),
       ...(input.allowDowngrade ? ["--allow-downgrade"] : []),
       ...(input.assumeYes ? ["--yes"] : []),
-      "--base-dir",
-      input.baseDir,
     ]);
     // Left unquoted, for the shell to run.
     return `${command} --github-token $(gh auth token)`;
@@ -490,12 +494,17 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
 
   const currentChannel = cliReleaseChannelOf(currentVersion);
   if (targetChannel === "preview" && currentChannel !== "preview") {
+    const switchBack = yield* ownUpdateCommand(input.baseDir, [
+      "--channel",
+      currentChannel,
+      "--allow-downgrade",
+    ]);
     yield* Console.log(
       [
         `t3@${targetVersion} is a preview build.`,
         "  Preview builds are cut by maintainers from unreleased branches to exercise the release",
         "  pipeline. They can be broken, receive no fixes, and are never offered as updates; you",
-        `  will have to switch back to ${currentChannel} yourself with \`t3 update --channel ${currentChannel} --allow-downgrade\`.`,
+        `  will have to switch back to ${currentChannel} yourself with \`${switchBack}\`.`,
       ].join("\n"),
     );
     if (!(process.stdin.isTTY && process.stdout.isTTY)) {
