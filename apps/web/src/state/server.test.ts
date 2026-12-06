@@ -21,11 +21,16 @@ const B = EnvironmentId.make("b");
 const SWAPPED: KeybindingRule[] = [{ key: "mod+n", command: "chat.newLocal" }];
 const STALE: KeybindingRule[] = [{ key: "mod+n", command: "chat.newWithoutProject" }];
 
-function config(rules: readonly KeybindingRule[], relayTracingAllowed?: boolean) {
+function config(
+  rules: readonly KeybindingRule[],
+  relayTracingAllowed?: boolean,
+  environment?: object,
+) {
   return {
     keybindings: compileResolvedKeybindingsConfig(rules),
     providers: [],
     observability: { relayTracingAllowed },
+    ...(environment === undefined ? {} : { environment }),
   } as unknown as ServerConfig;
 }
 
@@ -137,8 +142,8 @@ it("follows relay tracing permission from the primary session's own config", () 
   using _session = vi
     .spyOn(environmentSession, "initialConfigValueAtom")
     .mockReturnValue(sessionConfig);
-  const projection = (allowed: boolean, source: "cache" | "live") => {
-    const current = config([], allowed);
+  const projection = (allowed: boolean, source: "cache" | "live", environment?: object) => {
+    const current = config([], allowed, environment);
     return AsyncResult.success({
       config: current,
       latestEvent: { version: 1 as const, type: "snapshot" as const, config: current },
@@ -151,12 +156,14 @@ it("follows relay tracing permission from the primary session's own config", () 
   registries.push(registry);
   // Keep the atom mounted, like the app does.
   registry.subscribe(primaryRelayTracingAllowedAtom, () => {});
-  const session = (allowed: boolean | null) => () =>
-    registry.set(sessionConfig, allowed === null ? null : config([], allowed));
-  const event = (allowed: boolean, source: "cache" | "live" = "live") => {
-    const next = projection(allowed, source);
+  // A session's stream replays that session's first config, so both carry one `environment`.
+  const session = (allowed: boolean | null, environment?: object) => () =>
+    registry.set(sessionConfig, allowed === null ? null : config([], allowed, environment));
+  const event = (allowed: boolean, source: "cache" | "live" = "live", environment?: object) => {
+    const next = projection(allowed, source, environment);
     return () => registry.set(stream, next);
   };
+  const [third, fourth] = [{}, {}];
 
   const steps: ReadonlyArray<readonly [string, () => void, boolean | null]> = [
     ["a cached config before any session", () => {}, null],
@@ -172,6 +179,12 @@ it("follows relay tracing permission from the primary session's own config", () 
     ["the stream falls back to an older cached config", event(true, "cache"), false],
     ["a session that starts with tracing on", session(true), true],
     ["Settings turns it off", event(false), false],
+    ["the session ends", session(null), null],
+    // The stream can deliver a session's change before the session's first config is seen.
+    ["the next session's stream reports tracing turned on", event(true, "live", third), null],
+    ["its first config, from before that change, arrives", session(false, third), true],
+    ["the session ends", session(null), null],
+    ["a session starts with the last one's stream value", session(false, fourth), false],
   ];
   expect(
     steps.map(([step, apply]) => {

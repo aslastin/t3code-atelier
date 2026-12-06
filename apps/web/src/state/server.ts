@@ -91,31 +91,42 @@ export const primaryServerConfigAtom = Atom.make(
 ).pipe(Atom.withLabel("web-primary-server-config"));
 
 interface SessionObservability {
-  /** The session's own first config; a different one marks a new session. */
-  readonly initial: ServerConfig;
-  /** What the config stream held when the session began: possibly the previous session's. */
-  readonly inherited: ServerObservability | undefined;
-  readonly current: ServerObservability;
+  /** The session's own first config, null between sessions; a different one marks a new session. */
+  readonly initial: ServerConfig | null;
+  /** `environment` of the last snapshot the config stream applied. */
+  readonly snapshotOf: ServerConfig["environment"] | undefined;
+  /** The stream's event when the session began, if an earlier session left it there. */
+  readonly inherited: ServerConfigStreamEvent | undefined;
+  readonly current: ServerObservability | null;
 }
 
 /**
  * What the current session's server last reported. The config cache and the value the stream
- * keeps from the previous session can both predate an opt-out, so neither counts.
+ * keeps from the previous session can both predate an opt-out, so neither counts. A session's
+ * stream replays that session's first config, `environment` object included: a snapshot with
+ * it is the session's own, even one the stream applied before the first config was seen.
  */
 function followSessionObservability(
   previous: SessionObservability | null,
   initial: ServerConfig | null,
   projection: ServerConfigProjection | null,
-): SessionObservability | null {
-  if (initial === null) return null;
-  const live = projection?.source === "live" ? projection.config.observability : undefined;
-  const session =
-    previous?.initial === initial
-      ? previous
-      : { initial, inherited: live, current: initial.observability };
-  return live === undefined || live === session.inherited || live === session.current
-    ? session
-    : { ...session, current: live };
+): SessionObservability {
+  const live = projection?.source === "live" ? projection : undefined;
+  const event = live?.latestEvent;
+  const snapshotOf = event?.type === "snapshot" ? event.config.environment : previous?.snapshotOf;
+  if (initial === null) return { initial, snapshotOf, inherited: undefined, current: null };
+  const session = previous !== null && previous.initial === initial ? previous : null;
+  const ownSnapshot = snapshotOf !== undefined && snapshotOf === initial.environment;
+  const inherited = session === null ? (ownSnapshot ? undefined : event) : session.inherited;
+  return {
+    initial,
+    snapshotOf,
+    inherited,
+    current:
+      live !== undefined && event !== inherited
+        ? live.config.observability
+        : (session?.current ?? initial.observability),
+  };
 }
 
 const primarySessionObservabilityAtom = Atom.make((get): SessionObservability | null => {
@@ -132,8 +143,8 @@ const primarySessionObservabilityAtom = Atom.make((get): SessionObservability | 
 }).pipe(Atom.withLabel("web-primary-session-observability"));
 
 export const primaryRelayTracingAllowedAtom = Atom.make((get): boolean | null => {
-  const session = get(primarySessionObservabilityAtom);
-  return session === null ? null : session.current.relayTracingAllowed !== false;
+  const current = get(primarySessionObservabilityAtom)?.current ?? null;
+  return current === null ? null : current.relayTracingAllowed !== false;
 }).pipe(Atom.withLabel("web-primary-relay-tracing-allowed"));
 
 export const primaryServerConfigEventAtom = Atom.make(
