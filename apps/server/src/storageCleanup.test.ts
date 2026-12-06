@@ -606,7 +606,10 @@ const cleanupFixture = (
                             ].map((worktreePath) => ({ worktreePath }))
                           : strings.join("").includes("scheduled_tasks")
                             ? scheduledThreadIds.map((threadId) => ({ threadId }))
-                            : [],
+                            : // The plugin checkpoint table exists.
+                              strings.join("").includes("sqlite_master")
+                              ? [{}]
+                              : [],
             )) as unknown as SqlClient.SqlClient),
       ),
       Effect.provideService(GitManager.GitManager, {

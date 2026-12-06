@@ -99,6 +99,7 @@ const FilesJson = Schema.fromJsonString(VcsPluginChangedFilesOutput.fields.files
 const decodeRecordRow = Schema.decodeUnknownEffect(RecordRow);
 const decodeFiles = Schema.decodeEffect(FilesJson);
 const encodeFiles = Schema.encodeEffect(FilesJson);
+const encodePrefixes = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
 
 /** Repository-relative, `/`-separated, and inside the repository. */
 const isRepositoryPath = (value: string) =>
@@ -122,6 +123,17 @@ export interface PluginCheckpointContext {
   readonly repositoryRoot: (cwd: string) => Effect.Effect<string, VcsError>;
 }
 
+// A database no plugin ever wrote to has no table. Asked apart from the reads below, so any
+// other failure of theirs stays an error instead of reading as "nothing recorded".
+const hasCheckpointTable = Effect.fnUntraced(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const tables = yield* sql`
+    SELECT 1 FROM sqlite_master
+    WHERE type = 'table' AND name = 'atelier_vcs_plugin_checkpoint_records' LIMIT 1
+  `;
+  return tables.length > 0;
+});
+
 /**
  * Recorded plugin checkpoints named `<prefix><ordinal>`, for cleanup of deleted threads. Empty
  * when no plugin ever recorded one.
@@ -129,7 +141,11 @@ export interface PluginCheckpointContext {
 export const pluginCheckpointsWithPrefixes = Effect.fn("pluginCheckpoints.withPrefixes")(function* (
   prefixes: ReadonlySet<string>,
 ) {
+  if (prefixes.size === 0) return [];
   const sql = yield* SqlClient.SqlClient;
+  if (!(yield* hasCheckpointTable())) return [];
+  const requested = yield* encodePrefixes([...prefixes]).pipe(Effect.orDie);
+  // The ordinal's digits come off in SQLite, so only the requested prefixes' rows are loaded.
   const rows = yield* sql<{
     repositoryRoot: string;
     pluginId: string;
@@ -138,7 +154,9 @@ export const pluginCheckpointsWithPrefixes = Effect.fn("pluginCheckpoints.withPr
       SELECT repository_root AS "repositoryRoot", plugin_id AS "pluginId",
         checkpoint_ref AS "checkpointRef"
       FROM atelier_vcs_plugin_checkpoint_records
-    `.pipe(Effect.orElseSucceed(() => []));
+      WHERE rtrim(checkpoint_ref, '0123456789')
+        IN (SELECT value FROM json_each(${requested}))
+    `;
   return rows.filter((row) => {
     const ordinalStart = row.checkpointRef.lastIndexOf("/") + 1;
     return (
@@ -150,16 +168,18 @@ export const pluginCheckpointsWithPrefixes = Effect.fn("pluginCheckpoints.withPr
 
 /**
  * Whether a checkout holds native snapshots T3 Code still records. A plugin may keep them inside
- * the checkout, so removing it for a live thread would lose the thread's checkpoints.
+ * the checkout, so removing it for a live thread would lose the thread's checkpoints. A read
+ * that fails is an error, never "none": the caller keeps the checkout.
  */
 export const hasNativeCheckpointsIn = Effect.fn("pluginCheckpoints.hasNativeCheckpointsIn")(
   function* (roots: ReadonlyArray<string>) {
     const sql = yield* SqlClient.SqlClient;
+    if (!(yield* hasCheckpointTable())) return false;
     for (const root of new Set(roots)) {
       const rows = yield* sql`
         SELECT 1 FROM atelier_vcs_plugin_checkpoint_records
         WHERE repository_root = ${root} AND strategy = 'native' LIMIT 1
-      `.pipe(Effect.orElseSucceed(() => []));
+      `;
       if (rows.length > 0) return true;
     }
     return false;

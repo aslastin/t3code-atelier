@@ -1,11 +1,61 @@
 import { assert, it } from "@effect/vitest";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as Effect from "effect/Effect";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import {
+  ensurePluginCheckpointTable,
   filterPatch,
+  hasNativeCheckpointsIn,
   patchToNumstat,
+  pluginCheckpointsWithPrefixes,
   readReviewPatch,
   reviewFileKey,
 } from "./pluginCheckpoints.ts";
+
+it.effect("reads checkpoint records for cleanup, and fails when they cannot be read", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const prefix = "refs/t3/checkpoints/thread/turn/";
+    // A database no plugin ever wrote to has no table: nothing is recorded.
+    assert.isFalse(yield* hasNativeCheckpointsIn(["/checkout"]));
+    assert.deepStrictEqual(yield* pluginCheckpointsWithPrefixes(new Set([prefix])), []);
+
+    // A table that cannot be read is not "nothing recorded": cleanup keeps the checkout.
+    yield* sql`CREATE TABLE atelier_vcs_plugin_checkpoint_records (repository_root TEXT)`;
+    yield* sql`INSERT INTO atelier_vcs_plugin_checkpoint_records VALUES ('/checkout')`;
+    assert.strictEqual(
+      (yield* hasNativeCheckpointsIn(["/checkout"]).pipe(Effect.flip))._tag,
+      "SqlError",
+    );
+    yield* sql`DROP TABLE atelier_vcs_plugin_checkpoint_records`;
+
+    yield* ensurePluginCheckpointTable();
+    const record = (root: string, ref: string, strategy: string) => sql`
+      INSERT INTO atelier_vcs_plugin_checkpoint_records
+        (repository_root, checkpoint_ref, plugin_id, strategy, revision, created_at)
+      VALUES (${root}, ${ref}, 'kite', ${strategy}, 'r1', '2026-01-01T00:00:00.000Z')
+    `;
+    yield* record("/checkout", `${prefix}0`, "native");
+    yield* record("/checkout", `${prefix}12`, "full");
+    yield* record("/checkout", `${prefix}pre-rewind`, "full");
+    yield* record("/other", "refs/t3/checkpoints/another/turn/3", "full");
+    assert.isTrue(yield* hasNativeCheckpointsIn(["/elsewhere", "/checkout"]));
+    assert.isFalse(yield* hasNativeCheckpointsIn(["/other"]));
+    assert.sameMembers(
+      (yield* pluginCheckpointsWithPrefixes(new Set([prefix]))).map((row) => row.checkpointRef),
+      [`${prefix}0`, `${prefix}12`],
+    );
+    // No deleted thread to look for: the table is not read at all.
+    assert.deepStrictEqual(
+      yield* pluginCheckpointsWithPrefixes(new Set()).pipe(
+        Effect.provideService(SqlClient.SqlClient, (() =>
+          Effect.die("read without a prefix")) as unknown as SqlClient.SqlClient),
+      ),
+      [],
+    );
+  }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+);
 
 it("filters a pure rename whose header splits two ways by its rename lines", () => {
   const rename = [
