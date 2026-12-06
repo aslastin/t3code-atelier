@@ -1454,6 +1454,7 @@ function makeLocalCommandHarness(input: {
                   workspaceRoot: input.workspaceRoot ?? "/tmp/native-account-project",
                 } as never,
                 worktreePath: input.worktreePath,
+                worktreeRoot: input.worktreePath,
               };
             }),
         }),

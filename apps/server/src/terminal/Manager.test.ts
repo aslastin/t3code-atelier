@@ -641,14 +641,13 @@ it.layer(
         yield* launch;
         if (!insideCheckout) yield* Fiber.join(yield* Deferred.await(cleanupQueued));
         assert.equal(creations, insideCheckout ? 0 : 1);
-        // Setup is owed where the thread runs; a checkout that only lost the folder owes none.
+        // Setup is owed by the checkout, whichever of its folders a thread is bound to. A
+        // checkout that only lost the project folder owes none.
         if (!insideCheckout)
-          expect(
-            yield* pendingSetup({
-              projectId: ProjectId.make("project-1"),
-              worktreePath: threadFolder,
-            }),
-          ).toMatchObject({ worktreePath: threadFolder });
+          for (const bound of [threadFolder, worktreePath])
+            expect(
+              yield* pendingSetup({ projectId: ProjectId.make("project-1"), worktreePath: bound }),
+            ).toMatchObject({ worktreePath: bound });
         assert.equal(ptyAdapter.spawnInputs.length, 1);
         assert.equal(ptyAdapter.spawnInputs[0]?.cwd, cwd);
         assert.equal(ptyAdapter.spawnInputs[0]?.env.T3CODE_WORKTREE_PATH, threadFolder);

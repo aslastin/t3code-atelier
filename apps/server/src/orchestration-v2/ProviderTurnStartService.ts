@@ -1045,17 +1045,17 @@ export const layer: Layer.Layer<
         return;
       }
       if (recreateResult.success !== undefined)
-        yield* worktreeRestore.markSetupPending(recreateResult.success.worktreePath);
+        yield* worktreeRestore.markSetupPending(recreateResult.success.worktreeRoot);
       const recreated =
         recreateResult.success ?? (yield* worktreeRestore.pendingSetup(projection.thread));
       if (recreated !== undefined) {
-        const { project, worktreePath } = recreated;
+        const { project, worktreePath, worktreeRoot } = recreated;
         // Opening the setup terminal takes its own workspace lease.
         return {
           worktreeSetup: Effect.gen(function* () {
             const setupResult = yield* Effect.result(
               worktreeRestore.runSetupOnce(
-                worktreePath,
+                worktreeRoot,
                 Effect.gen(function* () {
                   const setup = yield* setupScripts.runForThread({
                     threadId: projection.thread.id,
@@ -1077,7 +1077,7 @@ export const layer: Layer.Layer<
                         });
                     }
                   }
-                  yield* worktreeRestore.setupDone(worktreePath);
+                  yield* worktreeRestore.setupDone(worktreeRoot);
                 }),
                 { recreated: recreateResult.success !== undefined },
               ),
