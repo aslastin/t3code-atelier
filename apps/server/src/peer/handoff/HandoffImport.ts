@@ -15,6 +15,7 @@ import {
 import * as ServerConfig from "../../config.ts";
 import type * as ThreadImportService from "../../orchestration-v2/ThreadImportService.ts";
 import * as ServerSettings from "../../serverSettings.ts";
+import { worktreeProjectFolder } from "../../workspace/worktreeProjectPath.ts";
 import { resolveWorktreesDirectory } from "../../worktreesDirectory.ts";
 import * as HandoffGit from "./HandoffGit.ts";
 
@@ -47,6 +48,28 @@ const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const git = yield* HandoffGit.HandoffGit;
   const uploadOwners = yield* PendingUploadOwners.PendingUploadOwners;
+
+  // A project can be a subfolder of its repository. Its thread runs in the same subfolder of
+  // the new checkout, or in the checkout root when the bundle's branch has no such folder.
+  const projectFolderIn = Effect.fn("HandoffImport.projectFolderIn")(
+    function* (projectCwd: string, checkout: string) {
+      const project = yield* fileSystem.realPath(projectCwd);
+      let repository = project;
+      while (!(yield* fileSystem.exists(path.join(repository, ".git")))) {
+        const parent = path.dirname(repository);
+        if (parent === repository) return checkout;
+        repository = parent;
+      }
+      const folder = yield* worktreeProjectFolder(
+        fileSystem,
+        path,
+        path.relative(repository, project),
+        checkout,
+      );
+      return folder ?? checkout;
+    },
+    (effect, _projectCwd, checkout) => effect.pipe(Effect.orElseSucceed(() => checkout)),
+  );
 
   const applyBundle: HandoffImport["Service"]["applyBundle"] = Effect.fn(
     "HandoffImport.applyBundle",
@@ -130,7 +153,8 @@ const make = Effect.gen(function* () {
         ),
       );
     return {
-      worktreePath,
+      // `undo` still takes out the whole checkout.
+      worktreePath: yield* projectFolderIn(input.repoRoot, worktreePath),
       branch: applied.branch,
       undo: applied.undo,
     } satisfies ThreadImportService.ImportedWorkspace;

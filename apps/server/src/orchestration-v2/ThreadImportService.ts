@@ -66,6 +66,7 @@ export type ThreadImportError =
 
 /** A checkout an import prepared for its thread. */
 export interface ImportedWorkspace {
+  /** Where the thread runs: the project's folder inside the checkout, or the checkout itself. */
   readonly worktreePath: string;
   readonly branch: string | null;
   readonly undo: Effect.Effect<void>;
