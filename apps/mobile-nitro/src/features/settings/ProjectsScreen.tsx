@@ -5,7 +5,6 @@ import {
   pickableProjectGroups,
   type ProjectGroup,
 } from "@t3tools/client-runtime/state/project-grouping";
-import { planProjectRemoval } from "@t3tools/client-runtime/state/projects";
 import {
   runAtomCommand,
   squashAtomCommandFailure,
@@ -24,6 +23,7 @@ import { projectEnvironment, projectGroupsAtom } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentThreadShells } from "../../state/threads.ts";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
+import { planProjectRemoval } from "./projectRemovalPlan.ts";
 import {
   ActionRow,
   ConfirmRow,

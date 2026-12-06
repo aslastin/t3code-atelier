@@ -3232,6 +3232,36 @@
   "eb98e651a49c646d": "bundled native library",
   "ef54905141390481": "bundled on Android",
   "6ab64ac5ef3524e8": "Scanned QR code did not contain a pairing URL.",
+  "c4b7304c1507325a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Remove checkout \"", ["label"], "\" and delete its ", ["count"], " thread?"],
+        "other": ["Remove checkout \"", ["label"], "\" and delete its ", ["count"], " threads?"]
+      }
+    ]
+  ],
+  "0227b7751f2891ac": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Remove project \"", ["label"], "\" and delete its ", ["count"], " thread?"],
+        "other": ["Remove project \"", ["label"], "\" and delete its ", ["count"], " threads?"]
+      }
+    ]
+  ],
+  "67addbaea3b64653": ["Remove checkout \"", ["label"], "\"?"],
+  "9779e0598b05a0ea": ["Remove project \"", ["label"], "\"?"],
+  "94e485621988ab44": ["Path: ", ["path"]],
+  "ff56417bdb195448": ["Environment: ", ["environment"]],
+  "d4c2ae84e841347e": ["This removes ", ["count"], " grouped project entries."],
+  "883dcb0264d65bf1": "Those threads and any archived threads are deleted from T3 Code. Provider sessions are kept.",
+  "f8991a490732b907": "Any archived threads are deleted from T3 Code. Provider sessions are kept.",
+  "bebcd316dae945d9": "This removes only the project entries, not the files on disk.",
+  "35dbd4fa0d95b57e": "Other entries in this grouped project are unaffected.",
+  "0e54bead1984a4c7": "This action cannot be undone.",
   "7437bb452487e077": [["branch"], " · from origin"],
   "dacb40d170b2af7d": "Every day",
   "d1a4bc08377537c4": "Weekdays",

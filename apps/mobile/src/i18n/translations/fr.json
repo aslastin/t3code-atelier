@@ -3304,6 +3304,36 @@
   "eb98e651a49c646d": "bundled native library",
   "ef54905141390481": "bundled on Android",
   "6ab64ac5ef3524e8": "Le code QR scanné ne contenait pas d’URL d’appairage.",
+  "c4b7304c1507325a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Retirer le checkout « ", ["label"], " » et supprimer son fil (", ["count"], ") ?"],
+        "other": ["Retirer le checkout « ", ["label"], " » et supprimer ses ", ["count"], " fils ?"]
+      }
+    ]
+  ],
+  "0227b7751f2891ac": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Retirer le projet « ", ["label"], " » et supprimer son fil (", ["count"], ") ?"],
+        "other": ["Retirer le projet « ", ["label"], " » et supprimer ses ", ["count"], " fils ?"]
+      }
+    ]
+  ],
+  "67addbaea3b64653": ["Retirer le checkout « ", ["label"], " » ?"],
+  "9779e0598b05a0ea": ["Retirer le projet « ", ["label"], " » ?"],
+  "94e485621988ab44": ["Chemin : ", ["path"]],
+  "ff56417bdb195448": ["Environnement : ", ["environment"]],
+  "d4c2ae84e841347e": ["Cela retire ", ["count"], " entrées de projet regroupées."],
+  "883dcb0264d65bf1": "Ces fils et tous les fils archivés sont supprimés de T3 Code. Les sessions du fournisseur sont conservées.",
+  "f8991a490732b907": "Tous les fils archivés sont supprimés de T3 Code. Les sessions du fournisseur sont conservées.",
+  "bebcd316dae945d9": "Cela retire uniquement les entrées de projet, pas les fichiers sur le disque.",
+  "35dbd4fa0d95b57e": "Les autres entrées de ce projet regroupé ne sont pas affectées.",
+  "0e54bead1984a4c7": "Cette action est irréversible.",
   "7437bb452487e077": [["branch"], " · from origin"],
   "dacb40d170b2af7d": "Tous les jours",
   "d1a4bc08377537c4": "En semaine",

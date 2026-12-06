@@ -3262,6 +3262,36 @@
   "eb98e651a49c646d": "bundled native library",
   "ef54905141390481": "bundled on Android",
   "6ab64ac5ef3524e8": "Der gescannte QR-Code enthielt keine Kopplungs-URL.",
+  "c4b7304c1507325a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Checkout „", ["label"], "“ entfernen und seinen ", ["count"], " Thread löschen?"],
+        "other": ["Checkout „", ["label"], "“ entfernen und seine ", ["count"], " Threads löschen?"]
+      }
+    ]
+  ],
+  "0227b7751f2891ac": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Projekt „", ["label"], "“ entfernen und seinen ", ["count"], " Thread löschen?"],
+        "other": ["Projekt „", ["label"], "“ entfernen und seine ", ["count"], " Threads löschen?"]
+      }
+    ]
+  ],
+  "67addbaea3b64653": ["Checkout „", ["label"], "“ entfernen?"],
+  "9779e0598b05a0ea": ["Projekt „", ["label"], "“ entfernen?"],
+  "94e485621988ab44": ["Pfad: ", ["path"]],
+  "ff56417bdb195448": ["Umgebung: ", ["environment"]],
+  "d4c2ae84e841347e": ["Dadurch werden ", ["count"], " gruppierte Projekteinträge entfernt."],
+  "883dcb0264d65bf1": "Diese Threads und alle archivierten Threads werden aus T3 Code gelöscht. Anbietersitzungen bleiben erhalten.",
+  "f8991a490732b907": "Alle archivierten Threads werden aus T3 Code gelöscht. Anbietersitzungen bleiben erhalten.",
+  "bebcd316dae945d9": "Dadurch werden nur die Projekteinträge entfernt, nicht die Dateien auf der Festplatte.",
+  "35dbd4fa0d95b57e": "Andere Einträge in diesem gruppierten Projekt sind nicht betroffen.",
+  "0e54bead1984a4c7": "Diese Aktion kann nicht rückgängig gemacht werden.",
   "7437bb452487e077": [["branch"], " · from origin"],
   "dacb40d170b2af7d": "Jeden Tag",
   "d1a4bc08377537c4": "Werktags",

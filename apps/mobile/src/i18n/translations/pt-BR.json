@@ -3281,6 +3281,48 @@
   "eb98e651a49c646d": "bundled native library",
   "ef54905141390481": "bundled on Android",
   "6ab64ac5ef3524e8": "O QR code escaneado não continha uma URL de pareamento.",
+  "c4b7304c1507325a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Remover o checkout \"", ["label"], "\" e excluir a ", ["count"], " thread dele?"],
+        "other": [
+          "Remover o checkout \"",
+          ["label"],
+          "\" e excluir as ",
+          ["count"],
+          " threads dele?"
+        ]
+      }
+    ]
+  ],
+  "0227b7751f2891ac": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Remover o projeto \"", ["label"], "\" e excluir a ", ["count"], " thread dele?"],
+        "other": [
+          "Remover o projeto \"",
+          ["label"],
+          "\" e excluir as ",
+          ["count"],
+          " threads dele?"
+        ]
+      }
+    ]
+  ],
+  "67addbaea3b64653": ["Remover o checkout \"", ["label"], "\"?"],
+  "9779e0598b05a0ea": ["Remover o projeto \"", ["label"], "\"?"],
+  "94e485621988ab44": ["Caminho: ", ["path"]],
+  "ff56417bdb195448": ["Ambiente: ", ["environment"]],
+  "d4c2ae84e841347e": ["Isto remove ", ["count"], " entradas de projeto agrupadas."],
+  "883dcb0264d65bf1": "Essas threads e as threads arquivadas são excluídas do T3 Code. As sessões do provedor são mantidas.",
+  "f8991a490732b907": "As threads arquivadas são excluídas do T3 Code. As sessões do provedor são mantidas.",
+  "bebcd316dae945d9": "Isto remove apenas as entradas do projeto, não os arquivos no disco.",
+  "35dbd4fa0d95b57e": "As outras entradas deste projeto agrupado não são afetadas.",
+  "0e54bead1984a4c7": "Esta ação não pode ser desfeita.",
   "7437bb452487e077": [["branch"], " · from origin"],
   "dacb40d170b2af7d": "Todos os dias",
   "d1a4bc08377537c4": "Dias úteis",

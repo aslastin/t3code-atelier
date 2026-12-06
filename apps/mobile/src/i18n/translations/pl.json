@@ -3384,6 +3384,40 @@
   "eb98e651a49c646d": "bundled native library",
   "ef54905141390481": "bundled on Android",
   "6ab64ac5ef3524e8": "Zeskanowany kod QR nie zawierał adresu URL parowania.",
+  "c4b7304c1507325a": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Usunąć checkout „", ["label"], "” i usunąć jego ", ["count"], " wątki?"],
+        "many": ["Usunąć checkout „", ["label"], "” i usunąć jego ", ["count"], " wątków?"],
+        "one": ["Usunąć checkout „", ["label"], "” i usunąć jego ", ["count"], " wątek?"],
+        "other": ["Usunąć checkout „", ["label"], "” i usunąć jego ", ["count"], " wątków?"]
+      }
+    ]
+  ],
+  "0227b7751f2891ac": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Usunąć projekt „", ["label"], "” i usunąć jego ", ["count"], " wątki?"],
+        "many": ["Usunąć projekt „", ["label"], "” i usunąć jego ", ["count"], " wątków?"],
+        "one": ["Usunąć projekt „", ["label"], "” i usunąć jego ", ["count"], " wątek?"],
+        "other": ["Usunąć projekt „", ["label"], "” i usunąć jego ", ["count"], " wątków?"]
+      }
+    ]
+  ],
+  "67addbaea3b64653": ["Usunąć checkout „", ["label"], "”?"],
+  "9779e0598b05a0ea": ["Usunąć projekt „", ["label"], "”?"],
+  "94e485621988ab44": ["Ścieżka: ", ["path"]],
+  "ff56417bdb195448": ["Środowisko: ", ["environment"]],
+  "d4c2ae84e841347e": ["To usuwa ", ["count"], " zgrupowanych wpisów projektów."],
+  "883dcb0264d65bf1": "Te wątki i wszystkie zarchiwizowane wątki zostają usunięte z T3 Code. Sesje dostawców są zachowane.",
+  "f8991a490732b907": "Wszystkie zarchiwizowane wątki zostają usunięte z T3 Code. Sesje dostawców są zachowane.",
+  "bebcd316dae945d9": "To usuwa tylko wpisy projektów, a nie pliki na dysku.",
+  "35dbd4fa0d95b57e": "Inne wpisy w tym zgrupowanym projekcie pozostają bez zmian.",
+  "0e54bead1984a4c7": "Tej akcji nie można cofnąć.",
   "7437bb452487e077": [["branch"], " · from origin"],
   "dacb40d170b2af7d": "Codziennie",
   "d1a4bc08377537c4": "Dni robocze",
