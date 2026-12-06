@@ -27,7 +27,7 @@ import { Input } from "../ui/input";
 import { RefreshIcon } from "../ui/refresh-icon";
 import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SettingsSection } from "./settingsLayout";
 
 // Atelier fork: VCS plugins installed on the environment, with the way in and out.
@@ -190,26 +190,24 @@ function PluginRow({
           {failure ? <p className="text-xs text-destructive">{failure}</p> : null}
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  size="icon-xs"
-                  variant="ghost-muted"
-                  disabled={!canManage || busy || !plugin.enabled}
-                  onClick={() => void run(() => recheck({ environmentId, input }))}
-                  aria-label={gt`Re-check ${{ plugin: plugin.label }}`}
-                >
-                  {busy ? <Spinner /> : <CircleCheckIcon />}
-                </Button>
-              }
-            />
-            <TooltipPopup>
+          <SharedTooltipTrigger
+            render={
+              <Button
+                size="icon-xs"
+                variant="ghost-muted"
+                disabled={!canManage || busy || !plugin.enabled}
+                onClick={() => void run(() => recheck({ environmentId, input }))}
+                aria-label={gt`Re-check ${{ plugin: plugin.label }}`}
+              >
+                {busy ? <Spinner /> : <CircleCheckIcon />}
+              </Button>
+            }
+            label={
               <T>
                 Check <Var>{plugin.label}</Var> again
               </T>
-            </TooltipPopup>
-          </Tooltip>
+            }
+          />
           <Switch
             checked={plugin.enabled}
             disabled={!canManage || busy}
@@ -376,24 +374,20 @@ export function VcsPluginSettings({
     <SettingsSection
       title={`${gt`VCS plugins`}${titleSuffix}`}
       headerAction={
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                size="icon-xs"
-                variant="ghost-muted"
-                onClick={list.refresh}
-                disabled={list.isPending}
-                aria-label={gt`Refresh VCS plugins`}
-              >
-                <RefreshIcon refreshing={list.isPending} />
-              </Button>
-            }
-          />
-          <TooltipPopup>
-            <T>Reload the list</T>
-          </TooltipPopup>
-        </Tooltip>
+        <SharedTooltipTrigger
+          render={
+            <Button
+              size="icon-xs"
+              variant="ghost-muted"
+              onClick={list.refresh}
+              disabled={list.isPending}
+              aria-label={gt`Refresh VCS plugins`}
+            >
+              <RefreshIcon refreshing={list.isPending} />
+            </Button>
+          }
+          label={<T>Reload the list</T>}
+        />
       }
     >
       {result.plugins.map((plugin) => (
