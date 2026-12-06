@@ -697,7 +697,12 @@ export const make = Effect.gen(function* () {
     // Read before the local refresh: a base that moves after it changes the next poll's stamp.
     const inputStamp = branch === currentBranch && poll ? yield* poll.inputStampAfterLookup : null;
     if (refreshedLocal) {
-      yield* refreshLocalStatusCore(cwd);
+      // Atelier fork: with HEAD the same before and after, a VCS plugin's read since the mark
+      // saw this branch and serves a local part still on the old one. A moved HEAD reads afresh.
+      yield* refreshLocalStatusCore(
+        cwd,
+        branch === currentBranch ? options?.requestedAt : undefined,
+      );
     }
     return {
       remote:

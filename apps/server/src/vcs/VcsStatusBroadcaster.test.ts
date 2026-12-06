@@ -1872,6 +1872,13 @@ describe("VcsStatusBroadcaster with a VCS plugin", () => {
           assert.equal(yield* Queue.take(remoteUpdates), 2 + poll);
         }
         assert.equal(plugin.fetches, options.fetches ? 3 : 0);
+
+        // A branch checked out before a poll: the poll's read saw it, and serves the local
+        // part still on the old branch too.
+        plugin.branch = "other";
+        yield* TestClock.adjust("30 seconds");
+        assert.equal(yield* Queue.take(remoteUpdates), 5);
+        assert.equal(plugin.reads, 5);
       }).pipe(Effect.provide(layer), Effect.scoped);
     },
   );
