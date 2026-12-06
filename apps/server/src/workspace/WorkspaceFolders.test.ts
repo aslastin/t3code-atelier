@@ -406,6 +406,23 @@ it.layer(NodeServices.layer)("WorkspaceFolders", (it) => {
         Effect.provideService(VcsPluginDrivers, plugins),
         Effect.provide(layerFor({ workspaceRoot, trackedFolders: [] })),
       );
+      // Git is not asked whether a plugin's repository has commits: the Git repository around
+      // this one has none, and would answer for it.
+      const unborn = path.join(tmp, "unborn");
+      yield* Effect.gen(function* () {
+        yield* gitRepository(unborn, true);
+        yield* fileSystem.makeDirectory(path.join(unborn, "kite", ".kite"), { recursive: true });
+        yield* fileSystem.writeFileString(path.join(unborn, "kite", ".kite", "HEAD"), "main\n");
+        const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
+        const { folders } = yield* workspaceFolders.list({ projectId });
+        assert.deepEqual(
+          folders.map((folder) => [folder.name, folder.hasCommits]),
+          [["kite", undefined]],
+        );
+      }).pipe(
+        Effect.provideService(VcsPluginDrivers, plugins),
+        Effect.provide(layerFor({ workspaceRoot: unborn, trackedFolders: [] })),
+      );
     }),
   );
 
