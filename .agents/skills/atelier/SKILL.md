@@ -194,8 +194,8 @@ differ. Stop at the report: never sync, tag, push, or open issues. Finish with s
 
    ```sh
    vp i
-   vp run check:changed
-   vp test run $(git diff --name-only --diff-filter=d "$base" main -- '*.test.*')   # fork's tests
+   vp run check:changed main
+   vp test run $(git diff --name-only --diff-filter=d upstream/main HEAD -- '*.test.*')   # fork's tests
    ```
 
 6. Report to the user, starting with what the sync brings: from the incoming commit titles, the new

@@ -142,6 +142,9 @@ not imported.
 Both apps register the `t3code://` link scheme, so macOS opens external `t3code://` links (pairing
 links, Codex sign-in handoff) in only one of them.
 
+Both apps read the same managed policy (`/Library/Managed Preferences/com.t3tools.t3code.plist` on
+macOS), so settings an organization locks for T3 Code apply to the Atelier app too.
+
 ## Rebuild and update the installed app
 
 Local builds have no update feed, so **Check for updates** stays disabled and there is no
@@ -281,12 +284,11 @@ git worktree add -b atelier/sync-preview ../t3code-atelier-sync main
 cd ../t3code-atelier-sync
 git rebase upstream/main     # conflicts show up here; git rebase --abort to back out
 vp i
-vp run check:changed
-base="$(git merge-base main upstream/main)"
-vp test run $(git diff --name-only --diff-filter=d "$base" main -- '*.test.*')   # fork's tests
+vp run check:changed main
+vp test run $(git diff --name-only --diff-filter=d upstream/main HEAD -- '*.test.*')   # fork's tests
 ```
 
-`check:changed` compares against the fork's old `main`, so it tests what upstream changed. The last
+`check:changed main` compares against the fork's old `main`, so it tests what upstream changed. The last
 line runs the tests the fork added or changed, which tell you that each fork feature still works on
 top of the new upstream code. Also look at what upstream changed in files the fork edits, and at
 any new code that names the official app's data directory, bundle id, or profile: it can make
