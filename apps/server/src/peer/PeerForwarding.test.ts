@@ -465,14 +465,14 @@ it.effect("an agent here works on a linked environment's threads within its own 
         title: "thread:laptop-full",
       });
 
-      // A plan-mode agent here may not steer that thread there: the box
-      // refuses it, because the call carries the agent's own modes.
+      // A plan-mode agent here may not steer that thread there: Plan mode
+      // refuses the send here, before the call leaves.
       const planned = yield* a.call("thread:laptop-plan", "t3_thread_send", {
         environmentId: box.environmentId,
         threadId: boxThread,
         message: "Change course.",
       });
-      expect(failureOf(planned)).toMatchObject({ code: "interaction_mode_escalation_denied" });
+      expect(failureOf(planned)).toMatchObject({ code: "capability_denied" });
       expect((yield* Ref.get(seen)).sends).toHaveLength(1);
 
       // stop=true stops the thread there as its Stop button does: the whole
@@ -562,23 +562,23 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
           ...args,
         });
 
-      const first = yield* launch("thread:laptop-plan");
+      const first = yield* launch("thread:laptop-full");
       expect(first.isError).toBe(false);
       expect(first.structuredContent).toMatchObject({
         projectId: boxProject,
         modelSelection: codex,
       });
-      const retried = yield* launch("thread:laptop-plan");
+      const retried = yield* launch("thread:laptop-full");
       const [launched, relaunched] = (yield* Ref.get(seen)).launches;
-      // The thread there runs with the caller's own modes here, below the
-      // link's full access, and a retry asks for the same thread.
-      expect(launched).toMatchObject({ runtimeMode: "full-access", interactionMode: "plan" });
+      // The thread there runs with the caller's own modes here, and a retry
+      // asks for the same thread.
+      expect(launched).toMatchObject({ runtimeMode: "full-access", interactionMode: "default" });
       expect(relaunched?.threadId).toBe(launched?.threadId);
       expect(retried.structuredContent).toEqual(first.structuredContent);
 
-      // An escalation past the caller's own modes is refused here.
-      const escalated = yield* launch("thread:laptop-plan", { interactionMode: "default" });
-      expect(failureOf(escalated)).toMatchObject({ code: "interaction_mode_escalation_denied" });
+      // A plan-mode agent here launches nothing: Plan mode refuses it before the call leaves.
+      const planned = yield* launch("thread:laptop-plan");
+      expect(failureOf(planned)).toMatchObject({ code: "capability_denied" });
       // A pending upload lives here, so it cannot go along.
       yield* Ref.set(b.bearers, []);
       const withUpload = yield* launch("thread:laptop-full", {

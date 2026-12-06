@@ -233,7 +233,13 @@ it.live.each(belowFullAccess)(
 
         const result = yield* handoff;
 
-        assert.include(result.message, "only have run from a thread in Full access");
+        // Plan mode refuses the handoff itself, before it looks at the layout command.
+        assert.include(
+          result.message,
+          modes.interactionMode === "plan"
+            ? "Implement the plan before changing the environment."
+            : "only have run from a thread in Full access",
+        );
         assert.isUndefined(result.worktreePath);
         assert.isFalse(yield* layoutRan);
         assert.deepEqual(setupScriptRuns, []);
@@ -248,9 +254,15 @@ it.live.each(belowFullAccess)(
       Effect.gen(function* () {
         const result = yield* handoff;
 
-        assert.isString(result.worktreePath);
-        assert.deepEqual(result.setupScript, { status: "skipped" });
-        assert.include(result.note, "Project setup scripts do not run");
+        if (modes.interactionMode === "plan") {
+          // Plan mode makes no worktree at all.
+          assert.include(result.message, "Implement the plan before changing the environment.");
+          assert.isUndefined(result.worktreePath);
+        } else {
+          assert.isString(result.worktreePath);
+          assert.deepEqual(result.setupScript, { status: "skipped" });
+          assert.include(result.note, "Project setup scripts do not run");
+        }
         assert.deepEqual(setupScriptRuns, []);
       }),
     ),
