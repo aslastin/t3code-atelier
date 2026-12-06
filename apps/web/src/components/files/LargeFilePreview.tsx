@@ -7,6 +7,7 @@ import { lazy, Suspense, useImperativeHandle, useState, type RefObject } from "r
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
 import { countLineBreaks, useFullFileMarkdown, useFullFileText } from "./fullFileText";
+import { nextCommentedSource } from "./LargeFilePreview.logic";
 import { FULL_TEXT_MAX_BYTES } from "./largeTextProtocol";
 import SourceFilePreview from "./ReadOnlySourcePreview";
 import { useFileComments, type FileCommentTarget } from "./useFileComments";
@@ -105,12 +106,10 @@ function CommentedSource(props: {
     contents: source.text,
     revealRequestId: props.revealRequestId,
   });
-  // A download only appends lines. Another revision can change any line, so it waits for its
-  // full text, which is compared with the commented lines once.
-  const revised = source.src !== props.src;
-  if (!hasOpenCommentForm && source.text !== props.file.text && (!revised || props.file.done)) {
-    if (revised) retainUnchangedAnnotations(source.text, props.file.text);
-    setSource({ ...props.file, src: props.src });
+  const next = nextCommentedSource(source, { ...props.file, src: props.src }, hasOpenCommentForm);
+  if (next !== null) {
+    if (next.compareLines) retainUnchangedAnnotations(source.text, next.source.text);
+    setSource(next.source);
   }
   return (
     <SourceFilePreview
