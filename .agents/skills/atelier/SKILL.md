@@ -140,29 +140,28 @@ Never delete or edit that data, and never touch the official app's `~/.t3`.
 ## Preview a sync
 
 Use when the user asks whether syncing with upstream is safe, and always as the first part of a
-sync. It never touches the build branch.
-
-A scheduled run has nobody to answer it. There, preview `origin/main` wherever the steps say
-`main`, because the build checkout may not have pulled yet, and say in the report when the two
-differ. Stop at the report: never sync, tag, push, or open issues. Finish with step 7.
+sync. It changes nothing: no worktree, no branch, no build branch.
 
 1. Make sure the remote exists: `git remote get-url upstream` should be
    `https://github.com/pingdotgg/t3code.git`. Add it if missing. Then
    `git fetch --multiple upstream origin`.
 2. Survey what is coming. Work out the fork's files from git instead of trusting a list, because
-   fork features also edit upstream files:
+   fork features also edit upstream files. Compare against `origin/main`, the line the sync merges
+   into, and say in the report when the build checkout's `main` differs from it:
 
    ```sh
-   base="$(git merge-base main upstream/main)"
-   git log --oneline main..upstream/main                 # incoming commits; none means stop here
-   git diff --name-only --no-renames "$base" main | sort > /tmp/atelier-fork-files
+   base="$(git merge-base origin/main upstream/main)"
+   git log --oneline origin/main..upstream/main          # incoming commits; none means stop here
+   git diff --name-only --no-renames "$base" origin/main | sort > /tmp/atelier-fork-files
    git diff --name-only --no-renames "$base" upstream/main | sort > /tmp/atelier-upstream-files
    comm -12 /tmp/atelier-fork-files /tmp/atelier-upstream-files   # files both sides changed
+   git merge-tree --write-tree --name-only --no-messages origin/main upstream/main   # conflicts
    ```
 
-   For each file both sides changed, note the upstream commits that touched it
-   (`git log --oneline "$base"..upstream/main -- <file>`). These are the likely conflicts and the
-   places where a clean rebase can still break a fork feature.
+   `merge-tree` prints a tree id, then one line per file the merge would conflict on. For each
+   file both sides changed, note the upstream commits that touched it
+   (`git log --oneline "$base"..upstream/main -- <file>`). The conflicts need a decision; the
+   other shared files merge cleanly but can still break a fork feature.
 
 3. Scan upstream for changes that could silently undo the fork's identity. Upstream code that
    introduces a data path, profile name, or bundle id without going through the code the fork
@@ -176,68 +175,134 @@ differ. Stop at the report: never sync, tag, push, or open issues. Finish with s
    Read each hit and decide whether it bypasses the fork's changes. Hits inside the fork's own
    files are expected.
 
-4. Trial the rebase in a separate worktree next to this checkout, on a throwaway branch. Remove
-   a `../t3code-atelier-sync` worktree or an `atelier/sync-preview` branch an earlier preview left
-   first:
-
-   ```sh
-   git rev-parse main            # include this commit in the report
-   git worktree add -b atelier/sync-preview ../t3code-atelier-sync main
-   cd ../t3code-atelier-sync
-   git rebase upstream/main
-   ```
-
-   If it stops on conflicts, record each conflicted file with both sides, run
-   `git rebase --abort`, and skip to the report. Never resolve fork-specific code on your own.
-
-5. If the rebase applied, check it in that worktree:
-
-   ```sh
-   vp i
-   vp run check:changed main
-   vp test run $(git diff --name-only --diff-filter=d upstream/main HEAD -- '*.test.*')   # fork's tests
-   ```
-
-6. Report to the user, starting with what the sync brings: from the incoming commit titles, the new
+4. Report to the user, starting with what the sync brings: from the incoming commit titles, the new
    features and the fixes for bugs the user could hit, each in one plain line, grouped by area. Skip
    internal refactors, CI, and tests, and say so plainly when nothing notable arrives. Then: how
-   many upstream commits arrive, the files both sides changed, any conflicts, the identity scan hits
-   that need attention, and the check results with the output of anything that failed. Name fork
-   features without tests as unverified. List open `upstream-candidate` issues the incoming commits
-   appear to fix, so the user can label them `upstream-merged` and drop the fork's copy in the sync.
-   End with a recommendation that weighs what the sync brings against its risk: sync now, sync
-   after resolving the listed conflicts together, or wait.
-7. If the user does not go on to sync, remove the worktree and branch:
-   `git worktree remove ../t3code-atelier-sync && git branch -D atelier/sync-preview`.
+   many upstream commits arrive, the conflicts with the upstream commits behind each, the identity
+   scan hits that need attention, and the open `upstream-candidate` issues the incoming commits
+   appear to fix, so the user can label them `upstream-merged` and the sync can drop the fork's
+   copy. A scheduled run goes straight on to "Sync with upstream" and reports once, at its end.
 
 ## Sync with upstream
 
-Use when the user asks to update the fork from upstream T3 Code.
+Use when the user asks to update the fork from upstream T3 Code, and in the weekly scheduled run
+right after "Preview a sync". The sync merges upstream into the fork's `main`, so the fork's own
+commits are never replayed and each upstream change is resolved once.
 
-1. Run "Preview a sync" first and show the report. Continue only after the user confirms, and
-   only if the preview rebase applied and its checks passed or the user accepted the failures.
-2. Make sure the build branch is clean and `git rev-parse main` still prints the commit the
-   preview started from. If it moved, preview again.
-3. Keep a way back, then move the build branch onto the checked result:
+A scheduled run has nobody to answer it. It goes as far as step 6 and stops at the report: never
+push, tag, open issues, or disable workflows there, and leave the worktree for the user.
+
+1. Run "Preview a sync" first. Interactively, show its report and continue only after the user
+   confirms.
+2. Merge in a separate worktree next to this checkout. Remove a `../t3code-atelier-sync` worktree
+   or `atelier/sync-*` branch an earlier sync left only after checking with the user that nothing
+   in it is still needed; in a scheduled run, stop and report it instead. Pin the upstream commit,
+   so the report names exactly what was merged:
 
    ```sh
-   git tag "atelier/pre-sync-$(date +%Y-%m-%d)" main
-   git switch main
-   git reset --hard atelier/sync-preview
-   git worktree remove ../t3code-atelier-sync
-   git branch -D atelier/sync-preview
-   vp i
+   up="$(git rev-parse upstream/main)"
+   git worktree add -b "atelier/sync-$(date +%Y-%m-%d)" ../t3code-atelier-sync origin/main
+   cd ../t3code-atelier-sync
+   git merge --no-ff "$up" -m "chore(atelier): merge upstream T3 Code $(git rev-parse --short=10 "$up")"
    ```
 
-   To undo the sync, `git reset --hard atelier/pre-sync-<date>` on the build branch.
+   The branch must start at `origin/main` and the merge must run on it: the merge's first parent is
+   then the fork's `main`, which `N` and the release workflow count along.
 
-4. Pushing a rebased branch needs a force push; ask the user before pushing anything, including
-   the tag.
-5. After the push, list the fork's workflows with
-   `gh workflow list -R aslastin/t3code-atelier --all`. Any active one other than "Atelier release"
-   came from upstream; ask the user to disable it (`gh workflow disable <id>`) before it runs.
-6. Offer steps 3 and 4 of "Update after a merge": publish CLI archives, then build and install the
-   app from the synced `main`.
+3. Resolve conflicts by the rules in "Resolving sync conflicts" below, keeping a journal outside
+   the repository (`../atelier-sync-<date>/journal.md`): per conflicted file, what upstream
+   wanted, what the fork wanted, and the decision. When a rule says to stop, stop: leave the merge
+   unfinished in the worktree and put the question in the report. Once everything is resolved,
+   `git diff --check`, `git add`, and `git commit --no-edit`.
+4. Check the result in the worktree:
+
+   ```sh
+   vp i
+   vp run check:changed origin/main
+   vp test run $(git diff --name-only --diff-filter=d "$up" HEAD -- '*.test.*')   # fork's tests
+   ```
+
+   `check:changed origin/main` checks what upstream changed; the last line runs the tests the fork
+   added or changed, which tell you that each fork feature still works on the new upstream code.
+   Fix failures the merge caused in separate commits on the sync branch (`fix(atelier): …`). A test
+   that fails the same way on a clean checkout of `$up` is the environment's, not the sync's; say
+   which.
+
+5. When the merge had conflicts in fork code, offer the user a review of the resolutions by another
+   model before the push. `git show --remerge-diff <merge>` shows exactly how each conflict was
+   resolved; give the reviewer that and the journal.
+6. Report, in this order: the preview report, the merged upstream commit, each conflict and its
+   decision, the fixes, the check results with the output of anything that failed, fork features
+   without tests (unverified), and the questions a rule stopped on. Ask for the user's OK to push.
+7. After the OK, make sure `origin/main` has not moved: `git fetch origin` and
+   `git merge-base --is-ancestor origin/main HEAD`. If it moved, merge the sync branch into a fresh
+   branch from the new `origin/main`, check it again, and push that one instead:
+   `git switch -c atelier/sync-<date>-2 origin/main && git merge --no-ff atelier/sync-<date>`.
+8. Keep a way back, then push the merge onto `main` as a fast-forward:
+
+   ```sh
+   git tag "atelier/pre-sync-$(date +%Y-%m-%d)" origin/main
+   git push origin HEAD:main "atelier/pre-sync-$(date +%Y-%m-%d)"
+   ```
+
+   This push goes past the rule that `main` takes changes only through pull requests, which the
+   repository's admin role may do. Never land a sync through a pull request: the repository allows
+   only squash and rebase, and either one would flatten upstream's history into the fork's and
+   break the next merge.
+
+9. Update the build checkout and clean up:
+
+   ```sh
+   cd <the build checkout>
+   git switch main && git merge --ff-only origin/main && vp i
+   git worktree remove ../t3code-atelier-sync
+   git branch -D atelier/sync-<date>
+   ```
+
+   To undo the sync, push `atelier/pre-sync-<date>` back onto `main` with a force push, after asking
+   the user. Never `git revert` the merge: a later merge would then skip everything it brought.
+
+10. List the fork's workflows with `gh workflow list -R aslastin/t3code-atelier --all`. Any active
+    one other than "Atelier release" came from upstream. Name each to the user, with whether it
+    can run in the fork (no `github.repository == 'pingdotgg/t3code'` guard), and disable it after
+    they agree (`gh workflow disable <name> -R aslastin/t3code-atelier`).
+11. Offer steps 3 and 4 of "Update after a merge": publish CLI archives, then build and install the
+    app from the synced `main`.
+
+## Resolving sync conflicts
+
+Read `AGENTS.md` and `ATELIER.md` first. Before resolving a file, read the upstream commits that
+changed it (`git log --oneline "$base".."$up" -- <file>`) and the fork commits that did
+(`git log --oneline --first-parent "$base"..origin/main -- <file>`, then the pull request behind
+each).
+
+1. Identity (`T3 Code (Atelier)`, `io.github.aslastin.t3code-atelier`, `~/.t3-atelier`, the
+   `t3code-atelier` profile, `assets/atelier`, the Atelier stage): the fork always wins, applied on
+   upstream's new structure.
+2. Everywhere else, take upstream's structure and apply the fork's intent on top. Never revert an
+   upstream fix or feature to make a fork change apply. Follow upstream's renames and fix the
+   fork's references to them.
+3. Behavior that the fork adds only for VCS or host plugins stays scoped to plugin checkouts and
+   targets: built-in Git and hosts keep upstream's sequencing, errors, ordering, and cleanup.
+   Never drop a fork data-safety rule (never deleting non-empty foreign content, keeping checkouts
+   with unpushed work or the only copy of a snapshot, failing closed on read errors) when combining
+   it with upstream logic: keep both.
+4. When upstream deletes or moves a test file the fork changed, keep only the fork's cases, in a
+   fork-owned `atelier*.test.ts` file.
+5. Fork tables are `atelier_*` and stay outside the numbered `Migrations.ts`; the web cache stays in
+   its own IndexedDB `t3code-atelier:client-cache`.
+6. User-facing text the fork adds ships in every locale upstream has, including ones upstream just
+   added (`vp run i18n:generate`, translate, `vp run i18n:check`).
+7. Wire-format renames need no backward compatibility: no old-version clients exist.
+8. When upstream adds a new surface where a fork feature plainly belongs (a reworked view, a new
+   shared model, a new code path for the same operation), wire the feature into it if its intent
+   clearly covers it.
+9. Stop and ask when the intent is unclear, or when keeping a fork feature would change what the
+   user sees or which behavior wins. Don't guess.
+
+Fork code in its own modules, behind a one-line hook in upstream files, rarely conflicts. When a
+resolution has to rewrite the same fork change in an upstream file again, mention it in the report
+as a candidate to move out.
 
 ## Publish CLI archives
 
