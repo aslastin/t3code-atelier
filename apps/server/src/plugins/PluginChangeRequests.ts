@@ -31,6 +31,7 @@ import type {
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
+import * as VcsProjectConfig from "../vcs/VcsProjectConfig.ts";
 import { HostPluginDrivers } from "./HostPluginDrivers.ts";
 import { pluginMarksBeforeGit, VcsPluginDrivers } from "./VcsPluginDrivers.ts";
 
@@ -173,6 +174,7 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const vcsPlugins = Option.getOrUndefined(yield* Effect.serviceOption(VcsPluginDrivers));
   const hostPlugins = Option.getOrUndefined(yield* Effect.serviceOption(HostPluginDrivers));
+  const projectConfig = yield* VcsProjectConfig.make;
 
   const pluginHandle = Effect.fnUntraced(function* (cwd: string) {
     if (vcsPlugins === undefined || !vcsPlugins.hasAny()) return null;
@@ -434,9 +436,13 @@ const make = Effect.gen(function* () {
       return (yield* pluginHandle(cwd)) !== null;
     }),
     withheldFromGit: Effect.fnUntraced(function* (cwd) {
+      // A folder `.t3code/vcs.json` pins to another VCS is not Git's, even on a host with no
+      // plugin for that VCS: the registry has no driver to answer for it there.
+      const pinned = yield* projectConfig.resolveKind({ cwd });
+      if (pinned !== "auto" && pinned !== "unknown" && pinned !== GIT_VCS_KIND) return true;
       const markers = vcsPlugins?.installedMarkers() ?? [];
       if (markers.length === 0) return false;
-      // The registry answers first: a folder `.t3code/vcs.json` pins to Git is Git's.
+      // The registry answers next: a folder pinned to Git is Git's.
       const handle = yield* registry.detect({ cwd }).pipe(Effect.orElseSucceed(() => null));
       if (handle !== null) return handle.kind !== GIT_VCS_KIND;
       // No driver at all is also a bare Git project, which only a plugin's marker rules out.

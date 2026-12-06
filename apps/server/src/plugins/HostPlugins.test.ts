@@ -429,6 +429,15 @@ describe("host plugins", () => {
         NodeFS.mkdirSync(`${nested}/.t3code`);
         NodeFS.writeFileSync(`${nested}/.t3code/vcs.json`, JSON.stringify({ vcsKind: "git" }));
         assert.isFalse(yield* withheld(nested));
+        // A folder pinned to another VCS is not Git's on a host that has no plugin for it either.
+        const pinned = `${outer}/pinned`;
+        NodeFS.mkdirSync(`${pinned}/.t3code`, { recursive: true });
+        NodeFS.writeFileSync(`${pinned}/.t3code/vcs.json`, JSON.stringify({ vcsKind: "kite" }));
+        yield* plugins.remove("kite");
+        assert.deepStrictEqual(
+          [yield* withheld(pinned), yield* withheld(`${pinned}/src`), yield* withheld(outer)],
+          [true, true, false],
+        );
       }),
     ),
   );
