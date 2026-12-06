@@ -777,6 +777,21 @@ describe("host plugins", () => {
         assert.include(cannotCreate.message, "has no createChangeRequest command");
         assert.isFalse(fakeCalls(findOnly.repository).some((call) => call.startsWith("push")));
 
+        // A draft the host's command cannot open is refused before the branch is pushed. A
+        // branch whose change request is open already is answered with that one instead.
+        const draftless = yield* setup();
+        NodeFS.writeFileSync(`${draftless.repository}/.kite/HEAD`, "feature\n");
+        const draft = { cwd: draftless.repository, title: "T", body: "B", draft: true };
+        const cannotDraft = yield* draftless.changeRequests.pushAndCreate(draft).pipe(Effect.flip);
+        assert.include(cannotDraft.message, "The Perch plugin cannot open a draft.");
+        assert.isFalse(fakeCalls(draftless.repository).some((call) => call.startsWith("push")));
+        const opened = yield* draftless.changeRequests.pushAndCreate({ ...draft, draft: false });
+        assert.isDefined(opened.number);
+        assert.deepInclude(yield* draftless.changeRequests.pushAndCreate(draft), {
+          status: "opened_existing",
+          number: opened.number,
+        });
+
         // The host is asked again before the push: a remote changed a moment ago to one no host
         // serves is not answered from the host of a moment ago.
         const moved = yield* setup();

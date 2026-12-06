@@ -3649,7 +3649,14 @@ export const make = Effect.gen(function* () {
   // refuse is refused before anything is committed or pushed for it.
   const ensureHostPluginCreates = Effect.fn("GitManager.ensureHostPluginCreates")(function* (
     cwd: string,
-    draft: boolean,
+    /** The checked-out branch a draft is asked for, as status read it. */
+    draft:
+      | false
+      | {
+          readonly branch: string | null;
+          readonly hasUpstream: boolean;
+          readonly upstreamRef: string | null;
+        },
   ) {
     if (pluginChangeRequests === undefined || (hostPlugins?.entries().length ?? 0) === 0) return;
     // The host the create itself goes to, not the one status names for the branch's remote.
@@ -3658,13 +3665,26 @@ export const make = Effect.gen(function* () {
     const creates = pluginChangeRequests.hostCreates(provider.kind);
     if (creates === undefined) return;
     const label = hostPluginLabel(provider.kind);
-    const detail = !creates
-      ? `The ${label} plugin has no createChangeRequest command.`
-      : draft && provider.createsDraftChangeRequests !== true
-        ? `The ${label} plugin cannot open a draft.`
-        : null;
-    if (detail !== null)
-      return yield* new GitManagerError({ operation: "createPullRequest", cwd, detail });
+    const refuse = (detail: string) =>
+      new GitManagerError({ operation: "createPullRequest", cwd, detail });
+    if (!creates) return yield* refuse(`The ${label} plugin has no createChangeRequest command.`);
+    if (draft !== false && provider.createsDraftChangeRequests !== true) {
+      // A branch whose change request is open already has none to open: the caller returns
+      // that one, and says with its link that it is no draft.
+      const open =
+        draft.branch !== null && draft.hasUpstream
+          ? yield* findOpenPr(
+              cwd,
+              yield* resolveBranchHeadContext(cwd, {
+                branch: draft.branch,
+                upstreamRef: draft.upstreamRef,
+              }),
+              undefined,
+              provider,
+            )
+          : null;
+      if (open === null) return yield* refuse(`The ${label} plugin cannot open a draft.`);
+    }
     return createRepository(handle);
   });
 
@@ -3696,7 +3716,10 @@ export const make = Effect.gen(function* () {
   ) {
     const status = yield* gitCore.statusDetails(input.cwd);
     yield* requireHeadBranch(input, status.branch);
-    const heldRepository = yield* ensureHostPluginCreates(input.cwd, input.draft === true);
+    const heldRepository = yield* ensureHostPluginCreates(
+      input.cwd,
+      input.draft === true ? status : false,
+    );
     const needsPush = yield* createPrNeedsPush(input.cwd, status);
     if (needsPush && status.branch) {
       yield* ensurePrHeadIsNotBase(

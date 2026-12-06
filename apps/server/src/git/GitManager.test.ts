@@ -3955,6 +3955,35 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       ).toEqual([true]);
       expect(newActions).toEqual([]);
 
+      // A host plugin whose command takes no draft answers a retry for the branch's open PR
+      // with its link and why it is no draft, and refuses a new draft before anything is opened.
+      const draftless = (prListSequence: NonNullable<FakeProviderScenario["prListSequence"]>) =>
+        makeManager({
+          hostAuthoringHint: "Write plainly.",
+          providerScenario: { prListSequence, createsDraftChangeRequests: false },
+        });
+      const createDraft = ({ manager }: { readonly manager: GitManager.GitManager["Service"] }) =>
+        manager.createPullRequest({
+          cwd: repoDir,
+          projectId: ProjectId.make("project-1"),
+          title: "Feature",
+          body: "Body",
+          draft: true,
+        });
+      const pluginOpen = yield* draftless([[open], [open]]);
+      expect(yield* createDraft(pluginOpen)).toMatchObject({
+        status: "opened_existing",
+        url: open.url,
+        notDrafted: "The Host plugin cannot make an open pull request a draft.",
+      });
+      const pluginNew = yield* draftless([[], []]);
+      expect((yield* createDraft(pluginNew).pipe(Effect.flip)).message).toContain(
+        "The Host plugin cannot open a draft.",
+      );
+      expect(created(pluginOpen.providerCalls).concat(created(pluginNew.providerCalls))).toEqual(
+        [],
+      );
+
       // A host failure after the push says the branch was pushed, and a retry that none was needed.
       NodeFS.writeFileSync(NodePath.join(repoDir, "limited.txt"), "limited\n");
       yield* runGit(repoDir, ["add", "limited.txt"]);

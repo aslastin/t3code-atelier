@@ -432,18 +432,25 @@ const make = Effect.gen(function* () {
             ? "No host plugin serves this repository."
             : `The ${serving.provider.name} plugin has no createChangeRequest command.`,
         );
-      if (
+      const draftless =
         input.draft === true &&
         (yield* providers.resolveHandle({ cwd: input.cwd })).provider.createsDraftChangeRequests !==
-          true
+          true;
+      const status = yield* ops.status({ cwd: input.cwd });
+      const branch = status.refName;
+      // Refused before the push too, unless the branch's change request is open already: there
+      // is none to open then, and the caller says with that one's link that it is no draft.
+      if (
+        draftless &&
+        (branch === null ||
+          (yield* find({ cwd: input.cwd, branch, repository: serving.repository }))?.state !==
+            "open")
       )
         return yield* failure(
           operation,
           input.cwd,
           `The ${serving.provider.name} plugin cannot open a draft.`,
         );
-      const status = yield* ops.status({ cwd: input.cwd });
-      const branch = status.refName;
       if (branch === null)
         return yield* failure(operation, input.cwd, "No branch is checked out here.");
       const baseBranch = input.baseBranch ?? (yield* defaultBranch(input.cwd));
