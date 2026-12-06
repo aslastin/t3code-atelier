@@ -1084,6 +1084,24 @@ const make = Effect.gen(function* () {
     }
   });
 
+  // Atelier fork: a path that filled up is no proof this operation filled it: another process
+  // can mount a checkout there before the plugin's command runs. A VCS plugin's checkout goes
+  // only when its createWorktree returned it, and only as it was made. Git's goes as before.
+  const rollBackCheckout = Effect.fnUntraced(function* (
+    checkout: TaskFolderCheckout,
+    deleteBranch: string | undefined,
+    keepRef: boolean,
+    made: { readonly refName: string } | undefined,
+  ) {
+    if ((yield* pluginOwnsRepository(checkout)) === false)
+      return yield* removeCheckout(checkout, true, deleteBranch, keepRef);
+    if (made === undefined) return;
+    yield* removeCheckout(checkout, true, deleteBranch, keepRef, {
+      refName: made.refName,
+      files: [],
+    });
+  });
+
   // Folders whose creation ended before the project's layout command started, while their
   // record is still there: a later removal has nothing of the project's to tear down either.
   const neverLaidOut = new Set<string>();
@@ -1312,11 +1330,11 @@ const make = Effect.gen(function* () {
           occupied(worktreePath).pipe(
             Effect.flatMap((left) =>
               left
-                ? removeCheckout(
+                ? rollBackCheckout(
                     { repositoryPath: repository.path, worktreePath },
-                    true,
                     undefined,
                     false,
+                    undefined,
                   )
                 : Effect.void,
             ),
@@ -1735,27 +1753,31 @@ const make = Effect.gen(function* () {
           .pipe(Effect.mapError(fail("add-repository", "Could not list branches")))).includes(
           branch,
         );
+        // The checkout this call made, once its creation returned it.
+        let made: { readonly refName: string } | undefined;
         yield* Effect.gen(function* () {
           yield* fileSystem.makeDirectory(path.dirname(worktreePath), { recursive: true });
           if (existing) {
             // The thread's branch is already there, so it is checked out, not started again.
-            yield* git.createWorktree({
+            const created = yield* git.createWorktree({
               cwd: repositoryPath,
               refName: branch,
               path: worktreePath,
             });
+            made = created.worktree;
           } else {
             const start = yield* repositoryStart(repositoryPath, startFromOrigin);
-            const made = yield* git.createWorktree({
+            const created = yield* git.createWorktree({
               cwd: repositoryPath,
               refName: start.refName,
               newRefName: branch,
               baseRefName: start.baseRefName,
               path: worktreePath,
             });
-            yield* onBranch("add-repository", folder.name, branch, made).pipe(
+            made = created.worktree;
+            yield* onBranch("add-repository", folder.name, branch, created).pipe(
               Effect.tapError(() =>
-                removeCheckout({ repositoryPath, worktreePath }, true, undefined, false).pipe(
+                rollBackCheckout({ repositoryPath, worktreePath }, undefined, false, made).pipe(
                   Effect.ignoreCause({ log: true }),
                 ),
               ),
@@ -1767,11 +1789,11 @@ const make = Effect.gen(function* () {
             occupied(worktreePath).pipe(
               Effect.flatMap((left) =>
                 left
-                  ? removeCheckout(
+                  ? rollBackCheckout(
                       { repositoryPath, worktreePath },
-                      true,
                       existing ? undefined : branch,
                       true,
+                      made,
                     )
                   : Effect.void,
               ),
@@ -1792,11 +1814,11 @@ const make = Effect.gen(function* () {
           .put(updated)
           .pipe(
             Effect.onError(() =>
-              removeCheckout(
+              rollBackCheckout(
                 { repositoryPath, worktreePath },
-                true,
                 existing ? undefined : branch,
                 true,
+                made,
               ).pipe(Effect.ignoreCause({ log: true }), Effect.andThen(relink)),
             ),
           );

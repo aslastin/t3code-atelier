@@ -2,6 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
+  GitCommandError,
   type ManagedPolicyDocument,
   type ProjectTrackedFolder,
   ThreadId,
@@ -448,6 +449,59 @@ it.live(
         state.pluginRemoved?.map((removed) => removed.keepRef),
         [true, false, false],
       );
+
+      // Another process mounts a checkout at the path before the plugin's command runs, and
+      // the plugin refuses the occupied path: what is there is not this creation's to remove.
+      const mounted: string[] = [];
+      const mountedMeanwhile = (target: string) =>
+        Effect.gen(function* () {
+          mounted.push(target);
+          yield* fileSystem.makeDirectory(path.join(target, ".kite"), { recursive: true });
+          yield* fileSystem.writeFileString(path.join(target, ".kite", "HEAD"), "theirs\n");
+        }).pipe(
+          Effect.orDie,
+          Effect.andThen(
+            Effect.fail(
+              new GitCommandError({
+                operation: "kite.createWorktree",
+                command: "createWorktree",
+                cwd: web,
+                detail: `${target} already holds files, so no checkout is created there.`,
+              }),
+            ),
+          ),
+        );
+      const theirs = () => fileSystem.exists(path.join(mounted.at(-1)!, ".kite", "HEAD"));
+      state.pluginNamesBranch = undefined;
+      state.onPluginCreate = mountedMeanwhile;
+      yield* create("third").pipe(Effect.flip);
+      assert.isTrue(yield* theirs());
+      assert.lengthOf(state.pluginRemoved ?? [], 3);
+
+      // A repository added to a folder that exists: a checkout the plugin made goes only as it
+      // was made, and one mounted meanwhile stays here too.
+      state.onPluginCreate = undefined;
+      const { taskFolder: joined } = yield* create("fourth");
+      state.thread = { worktreePath: joined.root, branch: "fourth" };
+      const api = path.join(shop, "api");
+      yield* fileSystem.makeDirectory(path.join(api, ".kite"), { recursive: true });
+      yield* fileSystem.writeFileString(path.join(api, ".kite", "HEAD"), "main\n");
+      state.trackedFolders = tracked(web, docs, api);
+      const add = taskFolders
+        .addRepository({ threadId, repositoryPath: api, startFromOrigin: false })
+        .pipe(Effect.flip);
+      state.pluginNamesBranch = "kite/other";
+      state.removals = [];
+      yield* add;
+      assert.deepEqual(
+        state.removals.map((removal) => removal.onlyIfUnchanged),
+        [{ refName: "kite/other", files: [] }],
+      );
+      state.pluginNamesBranch = undefined;
+      state.onPluginCreate = mountedMeanwhile;
+      yield* add;
+      assert.isTrue(yield* theirs());
+      assert.lengthOf(state.removals, 1);
     }).pipe(
       Effect.provide(
         layerFor(state).pipe(

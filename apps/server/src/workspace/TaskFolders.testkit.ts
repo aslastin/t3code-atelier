@@ -1,4 +1,5 @@
 import {
+  type GitCommandError,
   type ManagedPolicyDocument,
   type OrchestrationV2ThreadShell,
   ProjectId,
@@ -47,7 +48,9 @@ export interface TaskFoldersTestState {
   /** The worktrees a VCS plugin was asked to remove, and whether to keep their branch. */
   pluginRemoved?: Array<{ readonly path: string; readonly keepRef: boolean | undefined }>;
   /** The branch a VCS plugin names instead of the one asked for. */
-  pluginNamesBranch?: string;
+  pluginNamesBranch?: string | undefined;
+  /** Runs in place of a VCS plugin's creation when it fails, with the path asked for. */
+  onPluginCreate?: ((path: string) => Effect.Effect<void, GitCommandError>) | undefined;
   /** Checkouts whose plugin status fails, as one whose store is gone. */
   brokenCheckouts?: ReadonlyArray<string>;
   /** Every removal the workflow service was asked for, when a test collects them. */
@@ -87,6 +90,7 @@ export const layerTaskFoldersWithGit = (
           Effect.gen(function* () {
             if (!(yield* isKite(input.cwd))) return yield* git.createWorktree(input, options);
             const path = input.path!;
+            if (state.onPluginCreate) yield* state.onPluginCreate(path);
             (state.pluginCreated ??= []).push({ path, refName: input.refName });
             yield* fs.makeDirectory(`${path}/.kite`, { recursive: true }).pipe(Effect.orDie);
             yield* fs
