@@ -20,6 +20,7 @@ import * as GitManager from "./GitManager.ts";
 import * as GitWorkflowService from "./GitWorkflowService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
+import { VcsPluginDrivers } from "../plugins/VcsPluginDrivers.ts";
 import { testVcsDriver } from "../vcs/testing/testVcsDriver.ts";
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowService", (it) => {
@@ -399,6 +400,43 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       );
       yield* workflow.removeWorktree({ cwd: "/bare.git", path: "/worktree" });
       assert.deepEqual(removed, ["/worktree"]);
-    }),
+
+      // A checkout whose plugin is off has no driver either, and is never handed to Git: a
+      // forced `git worktree remove` would skip the checks the plugin's own removal makes.
+      const fileSystem = yield* FileSystem.FileSystem;
+      const checkout = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-plugin-off-" });
+      yield* fileSystem.makeDirectory(`${checkout}/.kite`);
+      yield* fileSystem.writeFileString(`${checkout}/.kite/HEAD`, "feature\n");
+      yield* fileSystem.writeFileString(`${checkout}/.git`, "gitdir: /bare.git/worktrees/x\n");
+      for (const hasAdditionalDrivers of [true, false]) {
+        const guarded = yield* GitWorkflowService.make.pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({
+                hasAdditionalDrivers,
+                detect: () => Effect.succeed(null),
+              }),
+              Layer.mock(GitVcsDriver.GitVcsDriver)({
+                removeWorktree: (input) =>
+                  Effect.sync(() => {
+                    removed.push(input.path);
+                  }),
+              }),
+              Layer.mock(GitManager.GitManager)({}),
+              Layer.succeed(VcsPluginDrivers, {
+                installedMarkers: () => [".kite/HEAD"],
+              } as unknown as VcsPluginDrivers["Service"]),
+            ),
+          ),
+        );
+        const refused = yield* guarded
+          .removeWorktree({ cwd: "/bare.git", path: checkout, force: true })
+          .pipe(Effect.flip);
+        assert.include(refused, { _tag: "VcsUnsupportedOperationError" });
+        // Git still removes its own worktree while that plugin is installed.
+        yield* guarded.removeWorktree({ cwd: "/bare.git", path: "/worktree" });
+      }
+      assert.deepEqual(removed, ["/worktree", "/worktree", "/worktree"]);
+    }).pipe(Effect.scoped),
   );
 });

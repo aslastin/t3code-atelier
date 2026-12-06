@@ -2,6 +2,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
 import {
@@ -32,7 +33,7 @@ import {
   type VcsStatusLocalResult,
   type VcsStatusRemoteResult,
   type VcsStatusResult,
-  type VcsDriverKind,
+  VcsDriverKind,
 } from "@t3tools/contracts";
 
 import { trimAsciiWhitespace } from "@t3tools/contracts";
@@ -42,6 +43,7 @@ import {
   toLocalStatusPart,
   toRemoteStatusPart,
 } from "@t3tools/shared/git";
+import { pluginMarksBeforeGit, VcsPluginDrivers } from "../plugins/VcsPluginDrivers.ts";
 import type { VcsWorkflowOps } from "../vcs/VcsDriver.ts";
 import * as GitManager from "./GitManager.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -445,6 +447,7 @@ export const make = Effect.gen(function* () {
   const gitManager = yield* GitManager.GitManager;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const plugins = Option.getOrUndefined(yield* Effect.serviceOption(VcsPluginDrivers));
 
   // Nested projects and path aliases must share the checkout's branch-mutation lease.
   const withCheckoutLease = <A, E, R>(rootPath: string, effect: Effect.Effect<A, E, R>) =>
@@ -929,7 +932,23 @@ export const make = Effect.gen(function* () {
       const handle = registry.hasAdditionalDrivers
         ? yield* detectCommand(operation, input.cwd)
         : null;
-      if (!handle) return yield* git.removeWorktree(input);
+      if (!handle) {
+        // Atelier fork: a checkout an installed plugin marks has no driver while that plugin is
+        // off. Git is not asked instead: forced, it would skip the plugin's own removal checks.
+        const marked = yield* pluginMarksBeforeGit(
+          fileSystem,
+          path,
+          path.resolve(input.cwd, input.path),
+          plugins?.installedMarkers() ?? [],
+        );
+        if (marked)
+          return yield* new VcsUnsupportedOperationError({
+            operation,
+            kind: VcsDriverKind.make("unknown"),
+            detail: `${input.path} is a checkout of a VCS plugin that is off or unavailable.`,
+          });
+        return yield* git.removeWorktree(input);
+      }
       return yield* route(
         handle,
         operation,
