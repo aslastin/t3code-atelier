@@ -663,14 +663,48 @@ const make = Effect.gen(function* () {
     protectedRoot = root,
   ) => withExclusiveWorkspaceReservation(fs, path, protectedRoot, withWorkspaceLease(root, effect));
 
+  // Atelier fork: whether a thread, archived ones too, is on a branch checked out at `target`.
+  // A branch that cannot be read counts as one a thread is on, so its plugin keeps it.
+  const threadOnBranchAt = Effect.fnUntraced(
+    function* (target: string) {
+      const taskFolder = yield* taskFolders.find(target);
+      const checkouts =
+        taskFolder === null
+          ? [target]
+          : [
+              ...(taskFolder.projectIsWorktree ? [taskFolder.projectPath] : []),
+              ...taskFolder.repositories.map((repository) => repository.worktreePath),
+            ];
+      const held = new Set<string>();
+      for (const checkout of checkouts) {
+        const branch = yield* gitWorkflow.currentBranch(checkout);
+        if (branch === null) return true;
+        held.add(branch);
+      }
+      const snapshot = yield* projections.getShellSnapshot().pipe(NodeSqliteClient.readOnly);
+      return [...snapshot.threads, ...snapshot.archivedThreads].some(
+        (thread) => thread.branch !== null && held.has(thread.branch),
+      );
+    },
+    Effect.orElseSucceed(() => true),
+  );
+
   const removeWorktree = Effect.fn("StorageCleanup.removeWorktree")(function* (
     requested: VcsRemoveWorktreeInput,
     projectCommands: TaskFolders.ProjectCommandsNow,
   ) {
-    // Atelier fork: the branch may go only with a worktree no thread uses.
+    // Atelier fork: the branch may go only with a worktree no thread uses. The caller can ask
+    // to keep it, never to drop it: its thread list has no archived threads, so the threads
+    // are read here, right before the removal.
     const { keepRef, ...rest } = requested;
-    const input = { ...rest, keepRef: keepRef !== false || requested.onlyIfUnused !== true };
+    const mayDrop = keepRef === false && requested.onlyIfUnused === true;
     const remove = Effect.gen(function* () {
+      const input = {
+        ...rest,
+        keepRef:
+          !mayDrop ||
+          (gitWorkflowHasPlugins() && (yield* threadOnBranchAt(path.resolve(rest.cwd, rest.path)))),
+      };
       const removed = yield* taskFolders
         .removeIfTaskFolder({
           path: input.path,
@@ -691,9 +725,9 @@ const make = Effect.gen(function* () {
         );
       if (!removed) yield* gitWorkflow.removeWorktree(input);
     });
-    if (!input.onlyIfUnused) return yield* remove;
-    const root = yield* removalRoot(input.path, input.cwd).pipe(
-      Effect.mapError(checkFailed(input.cwd)),
+    if (!requested.onlyIfUnused) return yield* remove;
+    const root = yield* removalRoot(requested.path, requested.cwd).pipe(
+      Effect.mapError(checkFailed(requested.cwd)),
     );
     return yield* withCleanupLease(root, ensureUnused(root).pipe(Effect.andThen(remove)));
   });

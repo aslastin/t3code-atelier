@@ -368,6 +368,8 @@ const cleanupFixture = (
     const pluginRemovals: Array<{ readonly path: string }> = [];
     const pluginAttaches: Array<{ readonly path: string; readonly refName: string }> = [];
     let pluginAttachFailure: string | null = null;
+    // The branch the plugin's checkout names when asked, or that the read fails; Git's read when unset.
+    let pluginHead: string | "unread" | undefined;
     // How the plugin's worktree list answers for the checkout: with its ref, without one, or not.
     let pluginWorktreeList: "named" | "unnamed" | "fails" = "named";
     let pluginLookups = 0;
@@ -541,6 +543,21 @@ const cleanupFixture = (
             Effect.map((result) => result.stdout.trim() || null),
           ),
         ...(plugin && {
+          currentBranch: (cwd: string) =>
+            pluginHead === undefined || !`${cwd}/`.startsWith(`${pluginWorktree}/`)
+              ? command(cwd, ["branch", "--show-current"]).pipe(
+                  Effect.map((result) => result.stdout.trim() || null),
+                )
+              : pluginHead === "unread"
+                ? Effect.fail(
+                    new GitCommandError({
+                      operation: "kite.readHead",
+                      command: "readHead",
+                      cwd,
+                      detail: "Kite could not read the branch.",
+                    }),
+                  )
+                : Effect.succeed(pluginHead),
           listWorktrees: () =>
             Effect.succeed(plugin.listsGitWorktree ? [pluginWorktree, worktree] : [pluginWorktree]),
           // Cleanup reads it twice: before the lease, and as its last look under it.
@@ -716,6 +733,7 @@ const cleanupFixture = (
         find: (target: string) => taskFolders.find(target),
         remove: (input: Parameters<TaskFolders.TaskFolders["Service"]["remove"]>[0]) =>
           taskFolders.remove(input),
+        removeIfTaskFolder: () => Effect.succeed(false),
       } as unknown as TaskFolders.TaskFolders["Service"]),
     );
     return {
@@ -751,6 +769,9 @@ const cleanupFixture = (
       },
       setPluginWorktreeList: (next: typeof pluginWorktreeList) => {
         pluginWorktreeList = next;
+      },
+      setPluginHead: (next: typeof pluginHead) => {
+        pluginHead = next;
       },
       duringFirstPluginLookup: (run: Effect.Effect<void>) => {
         duringFirstPluginLookup = run;
@@ -2363,6 +2384,43 @@ describe("VCS plugin worktrees", () => {
             keepRef: row.deleted !== true || row.branchElsewhere === true,
           },
         ]);
+    }).pipe(Effect.provide(cleanupTestLayer)),
+  );
+
+  // The client asks to drop the branch by the threads it sees, which leave archived ones out.
+  it.effect.each([
+    { name: "keeps the branch an archived thread elsewhere is on", archived: true, keepRef: true },
+    { name: "keeps a branch the checkout does not name", unread: true, keepRef: true },
+    { name: "drops the branch no thread is on", keepRef: false },
+  ])("removing a deleted thread's VCS plugin worktree $name", (row) =>
+    Effect.gen(function* () {
+      const fixture = yield* cleanupFixture(undefined, undefined, { recreates: true });
+      fixture.setPluginHead(row.unread ? "unread" : "feature");
+      fixture.setThreads(
+        row.archived
+          ? [
+              shell({
+                id: ThreadId.make("thread-archived"),
+                branch: "feature",
+                worktreePath: `${fixture.repo}/gone-elsewhere`,
+                archivedAt: at(-DAY_MS),
+              }),
+            ]
+          : [],
+      );
+      yield* fixture.service.removeWorktree(
+        {
+          cwd: fixture.repo,
+          path: fixture.pluginWorktree,
+          force: true,
+          onlyIfUnused: true,
+          keepRef: false,
+        },
+        "permitted",
+      );
+      expect(fixture.pluginRemovals()).toMatchObject([
+        { path: fixture.pluginWorktree, keepRef: row.keepRef },
+      ]);
     }).pipe(Effect.provide(cleanupTestLayer)),
   );
 

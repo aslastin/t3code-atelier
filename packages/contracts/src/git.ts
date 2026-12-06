@@ -211,7 +211,10 @@ export const VcsRemoveWorktreeInput = Schema.Struct({
   path: NonBlankString,
   onlyIfUnused: Schema.optional(Schema.Boolean),
   force: Schema.optional(Schema.Boolean),
-  /** Atelier fork: `false` when no thread will check the branch out again. Git ignores it. */
+  /**
+   * Atelier fork: `false` asks a VCS plugin to drop the branch with the worktree. The server
+   * still keeps it while any thread, archived ones too, is on it. Git ignores it.
+   */
   keepRef: Schema.optional(Schema.Boolean),
 });
 export type VcsRemoveWorktreeInput = typeof VcsRemoveWorktreeInput.Type;

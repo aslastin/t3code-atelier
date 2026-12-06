@@ -720,7 +720,7 @@ export function useThreadActions() {
             path: orphanedWorktreePath,
             onlyIfUnused: true,
             force: true,
-            // Its only thread is gone; another thread on the branch may still check it out.
+            // Only a request: the server keeps the branch for any thread on it, archived too.
             keepRef: survivingThreads.some(
               (entry) =>
                 entry.id !== threadRef.threadId &&
