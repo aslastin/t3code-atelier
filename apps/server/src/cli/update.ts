@@ -57,7 +57,7 @@ import { managedUpdateMirror, managedUpdateRefusal } from "../policy/managedUpda
 import * as ProcessRunner from "../processRunner.ts";
 import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntimeState.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
-import { hostShellWord } from "./invocation.ts";
+import { hostShellWord, resolveHostCliCommand } from "./invocation.ts";
 import { createUpdateProgress } from "./updateProgress.ts";
 import * as CliService from "./service.ts";
 
@@ -92,27 +92,38 @@ const resolveGithubToken = (
   environment.GITHUB_TOKEN?.trim() ||
   undefined;
 
-const buildAuthenticatedUpdateCommand = (input: {
-  readonly requestedVersion?: string | undefined;
-  readonly channel?: CliReleaseChannel | undefined;
-  readonly allowDowngrade?: boolean;
-  readonly assumeYes?: boolean;
-}): string => {
-  const parts = ["t3", "update"];
-  if (input.requestedVersion !== undefined) {
-    parts.push(input.requestedVersion);
-  } else if (input.channel !== undefined) {
-    parts.push("--channel", input.channel);
-  }
-  if (input.allowDowngrade) parts.push("--allow-downgrade");
-  if (input.assumeYes) parts.push("--yes");
-  parts.push("--github-token", "$(gh auth token)");
-  return parts.join(" ");
-};
+/**
+ * The retry runs this install against this home. A bare `t3 update` runs whichever `t3` is on
+ * PATH against its default home, which on a host with another install updates that one.
+ */
+const buildAuthenticatedUpdateCommand = Effect.fn("cli.update.authenticated_command")(
+  function* (input: {
+    readonly baseDir: string;
+    readonly requestedVersion?: string | undefined;
+    readonly channel?: CliReleaseChannel | undefined;
+    readonly allowDowngrade?: boolean;
+    readonly assumeYes?: boolean;
+  }) {
+    const { command } = yield* resolveHostCliCommand("update", [
+      ...(input.requestedVersion !== undefined
+        ? [input.requestedVersion]
+        : input.channel !== undefined
+          ? ["--channel", input.channel]
+          : []),
+      ...(input.allowDowngrade ? ["--allow-downgrade"] : []),
+      ...(input.assumeYes ? ["--yes"] : []),
+      "--base-dir",
+      input.baseDir,
+    ]);
+    // Left unquoted, for the shell to run.
+    return `${command} --github-token $(gh auth token)`;
+  },
+);
 
 export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(function* (
   channel: CliReleaseChannel,
   explicitGithubToken?: string | undefined,
+  /** How to run this update again with a token; a caller without one gets no hint. */
   retryCommand?: string | undefined,
 ) {
   const httpClient = yield* HttpClient.HttpClient;
@@ -160,12 +171,13 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
     if (releases.length === 0) break;
   }
   if (channel === "preview") {
-    const command = retryCommand ?? buildAuthenticatedUpdateCommand({ channel: "preview" });
     return yield* new CliUpdateError({
       reason:
-        githubToken === undefined
-          ? `No published preview release was found. If it's behind auth, run \`${command}\`.`
-          : `No preview release was found. Make sure your GitHub token has access to ${CLI_RELEASE_REPOSITORY}.`,
+        githubToken !== undefined
+          ? `No preview release was found. Make sure your GitHub token has access to ${CLI_RELEASE_REPOSITORY}.`
+          : retryCommand === undefined
+            ? "No published preview release was found."
+            : `No published preview release was found. If it's behind auth, run \`${retryCommand}\`.`,
     });
   }
   return yield* new CliUpdateError({ reason: `No published ${channel} release was found.` });
@@ -458,7 +470,8 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
       reason: `'${input.requestedVersion}' is not an exact t3 version.`,
     });
   }
-  const retryCommand = buildAuthenticatedUpdateCommand({
+  const retryCommand = yield* buildAuthenticatedUpdateCommand({
+    baseDir: input.baseDir,
     requestedVersion: input.requestedVersion,
     channel: input.channel,
     allowDowngrade: input.allowDowngrade,

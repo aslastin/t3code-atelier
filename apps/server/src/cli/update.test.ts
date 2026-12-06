@@ -646,4 +646,68 @@ it.layer(NodeServices.layer)("t3 update checks the database before switching", (
       }),
     ),
   );
+
+  it.effect("names its own executable and home in the token retry hint", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-hint-" });
+      const baseDir = path.join(root, ".t3-atelier");
+      const executable = path.join(baseDir, "runtime/versions/1.0.0/t3");
+      // Another install's `t3` is what a bare `t3 update` would run here.
+      const otherBin = path.join(root, "bin");
+      yield* fs.makeDirectory(otherBin, { recursive: true });
+      yield* fs.writeFileString(path.join(otherBin, "t3"), "#!/bin/sh\n");
+      yield* fs.chmod(path.join(otherBin, "t3"), 0o755);
+      const service = Layer.mock(BootService.BootService, {
+        status: Effect.succeed<BootService.BootServiceStatus>({
+          supported: true,
+          installed: false,
+          current: false,
+          unitPath: path.join(baseDir, "t3code.service"),
+          logPath: path.join(baseDir, "boot-service.log"),
+        }),
+      });
+
+      const error = yield* runUpdate({
+        baseDir,
+        logsDir: baseDir,
+        databasePath: path.join(baseDir, "userdata", "statev2.sqlite"),
+        serverRuntimeStatePath: path.join(baseDir, "server-runtime.json"),
+        channel: undefined,
+        requestedVersion: "99.0.0",
+        allowDowngrade: false,
+        assumeYes: true,
+      }).pipe(
+        Effect.flip,
+        Effect.provide(
+          Layer.mergeAll(
+            service,
+            Layer.succeed(ProcessRunner.ProcessRunner, unrelatedLsof),
+            ManagedPolicy.layerTest(),
+            Layer.succeed(
+              HttpClient.HttpClient,
+              HttpClient.make((request) =>
+                Effect.succeed(
+                  HttpClientResponse.fromWeb(request, new Response("Not Found", { status: 404 })),
+                ),
+              ),
+            ),
+            Layer.fresh(TestConsole.layer),
+          ),
+        ),
+        Effect.provideService(HostProcess.Environment, { PATH: otherBin }),
+        Effect.provideService(HostProcess.ExecutablePath, executable),
+      );
+
+      assert.include(
+        error.message,
+        `run \`${executable} update 99.0.0 --yes --base-dir ${baseDir} --github-token $(gh auth token)\`.`,
+      );
+    }).pipe(
+      Effect.provideService(HostProcess.Platform, "linux"),
+      Effect.provideService(HostProcess.Architecture, "x64"),
+      Effect.provideService(HostProcess.IsExecutable, true),
+    ),
+  );
 });
