@@ -24,13 +24,13 @@ const STALE: KeybindingRule[] = [{ key: "mod+n", command: "chat.newWithoutProjec
 function config(
   rules: readonly KeybindingRule[],
   relayTracingAllowed?: boolean,
-  environment?: object,
+  serverTime?: string,
 ) {
   return {
     keybindings: compileResolvedKeybindingsConfig(rules),
     providers: [],
     observability: { relayTracingAllowed },
-    ...(environment === undefined ? {} : { environment }),
+    ...(serverTime === undefined ? {} : { serverTime }),
   } as unknown as ServerConfig;
 }
 
@@ -142,8 +142,8 @@ it("follows relay tracing permission from the primary session's own config", () 
   using _session = vi
     .spyOn(environmentSession, "initialConfigValueAtom")
     .mockReturnValue(sessionConfig);
-  const projection = (allowed: boolean, source: "cache" | "live", environment?: object) => {
-    const current = config([], allowed, environment);
+  const projection = (allowed: boolean, source: "cache" | "live", serverTime?: string) => {
+    const current = config([], allowed, serverTime);
     return AsyncResult.success({
       config: current,
       latestEvent: { version: 1 as const, type: "snapshot" as const, config: current },
@@ -156,35 +156,43 @@ it("follows relay tracing permission from the primary session's own config", () 
   registries.push(registry);
   // Keep the atom mounted, like the app does.
   registry.subscribe(primaryRelayTracingAllowedAtom, () => {});
-  // A session's stream replays that session's first config, so both carry one `environment`.
-  const session = (allowed: boolean | null, environment?: object) => () =>
-    registry.set(sessionConfig, allowed === null ? null : config([], allowed, environment));
-  const event = (allowed: boolean, source: "cache" | "live" = "live", environment?: object) => {
-    const next = projection(allowed, source, environment);
+  // A session's server stamps its first snapshot; what the stream builds on it keeps the stamp.
+  const session = (allowed: boolean | null, serverTime?: string) => () =>
+    registry.set(sessionConfig, allowed === null ? null : config([], allowed, serverTime));
+  const event = (allowed: boolean, serverTime?: string, source: "cache" | "live" = "live") => {
+    const next = projection(allowed, source, serverTime);
     return () => registry.set(stream, next);
   };
-  const [third, fourth] = [{}, {}];
 
   const steps: ReadonlyArray<readonly [string, () => void, boolean | null]> = [
     ["a cached config before any session", () => {}, null],
-    ["a session that starts with tracing off", session(false), false],
-    ["Settings turns it on", event(true), true],
-    ["Settings turns it off", event(false), false],
-    ["Settings turns it on again", event(true), true],
+    ["a session that starts with tracing off", session(false, "t1"), false],
+    ["its stream applies the session's snapshot", event(false, "t1"), false],
+    ["Settings turns it on", event(true, "t1"), true],
+    ["Settings turns it off", event(false, "t1"), false],
+    ["Settings turns it on again", event(true, "t1"), true],
     // The config stream retains its last live value across a disconnect.
     ["the session ends", session(null), null],
-    ["the next session starts with tracing off", session(false), false],
-    ["that session's server turns it on", event(true), true],
-    ["that session's server turns it off", event(false), false],
-    ["the stream falls back to an older cached config", event(true, "cache"), false],
-    ["a session that starts with tracing on", session(true), true],
-    ["Settings turns it off", event(false), false],
+    ["the next session starts with tracing off", session(false, "t2"), false],
+    // The stream can still deliver an event it buffered for the last session.
+    ["a buffered event of the last session arrives", event(true, "t1"), false],
+    ["the session's own snapshot arrives", event(false, "t2"), false],
+    ["that session's server turns it on", event(true, "t2"), true],
+    ["that session's server turns it off", event(false, "t2"), false],
+    ["the stream falls back to an older cached config", event(true, undefined, "cache"), false],
+    ["a session that starts with tracing on", session(true, "t3"), true],
+    ["its stream applies the session's snapshot", event(true, "t3"), true],
+    ["Settings turns it off", event(false, "t3"), false],
     ["the session ends", session(null), null],
-    // The stream can deliver a session's change before the session's first config is seen.
-    ["the next session's stream reports tracing turned on", event(true, "live", third), null],
-    ["its first config, from before that change, arrives", session(false, third), true],
+    // The stream can apply a session's snapshot and a change before its first config is seen.
+    ["the next session's stream reports tracing turned on", event(true, "t4"), null],
+    ["its first config, from before that change, arrives", session(false, "t4"), true],
     ["the session ends", session(null), null],
-    ["a session starts with the last one's stream value", session(false, fourth), false],
+    ["a session starts with the last one's stream value", session(false, "t5"), false],
+    ["the session ends", session(null), null],
+    // Without a stamp nothing ties the stream to the session, so its first config stands.
+    ["a session whose server sends no stamp starts", session(false), false],
+    ["its stream reports tracing on", event(true), false],
   ];
   expect(
     steps.map(([step, apply]) => {

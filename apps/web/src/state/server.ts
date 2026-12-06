@@ -93,38 +93,33 @@ export const primaryServerConfigAtom = Atom.make(
 interface SessionObservability {
   /** The session's own first config, null between sessions; a different one marks a new session. */
   readonly initial: ServerConfig | null;
-  /** `environment` of the last snapshot the config stream applied. */
-  readonly snapshotOf: ServerConfig["environment"] | undefined;
-  /** The stream's event when the session began, if an earlier session left it there. */
-  readonly inherited: ServerConfigStreamEvent | undefined;
+  /** Whether the config stream has applied this session's own snapshot. */
+  readonly synced: boolean;
   readonly current: ServerObservability | null;
 }
 
 /**
- * What the current session's server last reported. The config cache and the value the stream
- * keeps from the previous session can both predate an opt-out, so neither counts. A session's
- * stream replays that session's first config, `environment` object included: a snapshot with
- * it is the session's own, even one the stream applied before the first config was seen.
+ * What the current session's server last reported. The cache and the previous session's stream
+ * events can predate an opt-out: only the session's first config counts until the stream has
+ * applied its own snapshot, which is the one carrying that config's fresh `serverTime`.
  */
 function followSessionObservability(
   previous: SessionObservability | null,
   initial: ServerConfig | null,
   projection: ServerConfigProjection | null,
 ): SessionObservability {
-  const live = projection?.source === "live" ? projection : undefined;
-  const event = live?.latestEvent;
-  const snapshotOf = event?.type === "snapshot" ? event.config.environment : previous?.snapshotOf;
-  if (initial === null) return { initial, snapshotOf, inherited: undefined, current: null };
+  if (initial === null) return { initial, synced: false, current: null };
   const session = previous !== null && previous.initial === initial ? previous : null;
-  const ownSnapshot = snapshotOf !== undefined && snapshotOf === initial.environment;
-  const inherited = session === null ? (ownSnapshot ? undefined : event) : session.inherited;
+  const live = projection?.source === "live" ? projection.config : undefined;
+  const synced =
+    session?.synced === true ||
+    (initial.serverTime !== undefined && live?.serverTime === initial.serverTime);
   return {
     initial,
-    snapshotOf,
-    inherited,
+    synced,
     current:
-      live !== undefined && event !== inherited
-        ? live.config.observability
+      synced && live !== undefined
+        ? live.observability
         : (session?.current ?? initial.observability),
   };
 }
