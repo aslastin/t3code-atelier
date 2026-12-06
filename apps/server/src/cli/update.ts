@@ -102,6 +102,11 @@ const ownUpdateCommand = (baseDir: string, args: ReadonlyArray<string>) =>
     Effect.map(({ command }) => command),
   );
 
+const ownServiceRestartCommand = (baseDir: string) =>
+  resolveHostCliCommand("service", ["restart", "--base-dir", baseDir], false, true).pipe(
+    Effect.map(({ command }) => command),
+  );
+
 const buildAuthenticatedUpdateCommand = Effect.fn("cli.update.authenticated_command")(
   function* (input: {
     readonly baseDir: string;
@@ -591,7 +596,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
       ).pipe(Effect.catchTags({ QuitError: () => Effect.succeed(false) }));
     } else {
       yield* Console.log(
-        "  Not a terminal, so the service keeps running its current version. Rerun with --yes to restart it now, or run `t3 service restart` later.",
+        `  Not a terminal, so the service keeps running its current version. Rerun with --yes to restart it now, or run \`${yield* ownServiceRestartCommand(input.baseDir)}\` later.`,
       );
     }
   }
@@ -756,7 +761,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
           ? `the version before ${serviceVersion}`
           : serviceVersion;
     yield* Console.log(
-      `  Background service still running ${running}. Run \`t3 service restart\` when you are ready to switch it to ${targetVersion}.`,
+      `  Background service still running ${running}. Run \`${yield* ownServiceRestartCommand(input.baseDir)}\` when you are ready to switch it to ${targetVersion}.`,
     );
   } else if (status.installed && status.installedBaseDir === undefined) {
     yield* Console.log(
