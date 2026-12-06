@@ -1481,9 +1481,10 @@ const make = Effect.gen(function* () {
                     cause: removeCause,
                   });
                   if (!discardPending) return;
+                  // A check that fails cannot say the checkout is gone, so it counts as kept.
                   const kept = yield* fileSystem
                     .exists(removedPath)
-                    .pipe(Effect.orElseSucceed(() => false));
+                    .pipe(Effect.orElseSucceed(() => true));
                   const detail = failureDetail(Cause.squash(removeCause));
                   yield* recordNotice(
                     threadId,
@@ -1494,7 +1495,8 @@ const make = Effect.gen(function* () {
                       ? `Kept ${removedPath} (branch ${removedBranch}). ${detail}`
                       : `Could not finish cleaning up ${removedPath} (branch ${removedBranch}). ${detail}`,
                   ).pipe(Effect.ignoreCause({ log: true }));
-                  if (workspaceRecorded && cancelled) yield* detach;
+                  // A kept checkout keeps its binding, so the thread can still reach it.
+                  if (workspaceRecorded && cancelled && !kept) yield* detach;
                 }),
               ),
             );

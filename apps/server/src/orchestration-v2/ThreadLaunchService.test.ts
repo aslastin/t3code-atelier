@@ -1863,9 +1863,10 @@ it.live.each([
             yield* Deferred.await(entered);
             assert.isTrue(yield* tracker.cancel(threadId));
             const stopped = yield* preparationSettled(threadId);
-            assert.isNull(stopped.thread.worktreePath);
             assert.equal(stopped.messages.length, 1);
             if (folder === "cancel-root-with-files") {
+              // The checkout stayed, so the thread stays bound to it.
+              assert.equal(stopped.thread.worktreePath, worktreePath);
               assert.equal(yield* fs.readFileString(`${worktreePath}/local-draft`), "setup output");
               assert.isTrue(
                 stopped.turnItems.some(
@@ -1876,6 +1877,7 @@ it.live.each([
                 ),
               );
             } else {
+              assert.isNull(stopped.thread.worktreePath);
               assert.isFalse(yield* fs.exists(worktreePath));
               assert.equal(
                 (yield* command(cwd, ["branch", "--list", "feature"])).stdout.trim(),
