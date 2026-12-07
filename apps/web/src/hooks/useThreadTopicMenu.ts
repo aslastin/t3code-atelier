@@ -1,4 +1,7 @@
-import { threadTopicOf } from "@t3tools/client-runtime/state/thread-topics";
+import {
+  EMPTY_THREAD_TOPIC_INDEX,
+  threadTopicOf,
+} from "@t3tools/client-runtime/state/thread-topics";
 import {
   AuthOrchestrationOperateScope,
   type ContextMenuItem,
@@ -48,11 +51,12 @@ export function withTopicMenuItems<T extends string>(
   return [...items.slice(0, index), ...topicItems, ...items.slice(index)];
 }
 
-async function createTopicFromThreads(threads: readonly TopicThread[]): Promise<boolean> {
+async function createTopicFromThreads(threads: readonly TopicThread[], onCommit: () => void) {
   const project = sharedTopicProject(threads);
-  if (project === null) return false;
+  if (project === null) return;
   const title = await requestTopicName();
-  if (title === null) return false;
+  if (title === null) return;
+  onCommit();
   await mutateTopics(
     project.environmentId,
     {
@@ -64,21 +68,23 @@ async function createTopicFromThreads(threads: readonly TopicThread[]): Promise<
     },
     m(msg("Could not create topic")),
   );
-  return true;
 }
 
-/** Runs a "Move to topic" choice; false when the user cancelled it. */
+/** Runs a "Move to topic" choice; `onCommit` runs once it is confirmed, not when cancelled. */
 export async function runThreadTopicMenuAction(
   id: TopicMenuId,
   threads: readonly TopicThread[],
-): Promise<boolean> {
-  if (id === NEW_TOPIC_ID) return createTopicFromThreads(threads);
-  if (id === REMOVE_FROM_TOPIC_ID) {
+  onCommit: () => void = () => {},
+) {
+  if (id === NEW_TOPIC_ID) {
+    await createTopicFromThreads(threads, onCommit);
+  } else if (id === REMOVE_FROM_TOPIC_ID) {
+    onCommit();
     assignThreadsToTopic(threads, null);
   } else if (id.startsWith(ASSIGN_PREFIX)) {
+    onCommit();
     assignThreadsToTopic(threads, ThreadTopicId.make(id.slice(ASSIGN_PREFIX.length)));
   }
-  return true;
 }
 
 /** Builds "Move to topic" for one thread or a selection; empty where topics do not apply. */
@@ -87,9 +93,9 @@ export function useThreadTopicMenu() {
   return (threads: readonly TopicThread[]): ReadonlyArray<ContextMenuItem<TopicMenuId>> => {
     const project = sharedTopicProject(threads);
     if (project === null) return [];
-    // Absent for servers without topics.
+    // Absent for servers without topics; the sentinel until the first snapshot lists them.
     const index = indexes.get(project.environmentId);
-    if (index === undefined) return [];
+    if (index === undefined || index === EMPTY_THREAD_TOPIC_INDEX) return [];
     const canOperate = readEnvironmentScope(project.environmentId, AuthOrchestrationOperateScope);
     const topics = index.topicsByProjectId.get(project.projectId) ?? [];
     // A membership left behind by Move to project does not count until the next snapshot.

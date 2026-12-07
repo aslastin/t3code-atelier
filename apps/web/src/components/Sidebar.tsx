@@ -2772,7 +2772,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       if (clicked._tag === "Failure" || clicked.value === null) return;
       if (isTopicMenuId(clicked.value)) {
         if (!checkThreadOperations(selectedThreads)) return;
-        if (await runThreadTopicMenuAction(clicked.value, selectedThreads)) clearSelection();
+        await runThreadTopicMenuAction(clicked.value, selectedThreads, clearSelection);
         return;
       }
       const actionTargets =
