@@ -1,3 +1,4 @@
+import { threadTopicOf } from "@t3tools/client-runtime/state/thread-topics";
 import {
   AuthOrchestrationOperateScope,
   type ContextMenuItem,
@@ -47,11 +48,11 @@ export function withTopicMenuItems<T extends string>(
   return [...items.slice(0, index), ...topicItems, ...items.slice(index)];
 }
 
-async function createTopicFromThreads(threads: readonly TopicThread[]) {
+async function createTopicFromThreads(threads: readonly TopicThread[]): Promise<boolean> {
   const project = sharedTopicProject(threads);
-  if (project === null) return;
+  if (project === null) return false;
   const title = await requestTopicName();
-  if (title === null) return;
+  if (title === null) return false;
   await mutateTopics(
     project.environmentId,
     {
@@ -63,16 +64,21 @@ async function createTopicFromThreads(threads: readonly TopicThread[]) {
     },
     m(msg("Could not create topic")),
   );
+  return true;
 }
 
-export async function runThreadTopicMenuAction(id: TopicMenuId, threads: readonly TopicThread[]) {
-  if (id === NEW_TOPIC_ID) {
-    await createTopicFromThreads(threads);
-  } else if (id === REMOVE_FROM_TOPIC_ID) {
+/** Runs a "Move to topic" choice; false when the user cancelled it. */
+export async function runThreadTopicMenuAction(
+  id: TopicMenuId,
+  threads: readonly TopicThread[],
+): Promise<boolean> {
+  if (id === NEW_TOPIC_ID) return createTopicFromThreads(threads);
+  if (id === REMOVE_FROM_TOPIC_ID) {
     assignThreadsToTopic(threads, null);
   } else if (id.startsWith(ASSIGN_PREFIX)) {
     assignThreadsToTopic(threads, ThreadTopicId.make(id.slice(ASSIGN_PREFIX.length)));
   }
+  return true;
 }
 
 /** Builds "Move to topic" for one thread or a selection; empty where topics do not apply. */
@@ -86,9 +92,8 @@ export function useThreadTopicMenu() {
     if (index === undefined) return [];
     const canOperate = readEnvironmentScope(project.environmentId, AuthOrchestrationOperateScope);
     const topics = index.topicsByProjectId.get(project.projectId) ?? [];
-    const currentTopicIds = new Set(
-      threads.map((thread) => index.topicIdByThreadId.get(thread.id)),
-    );
+    // A membership left behind by Move to project does not count until the next snapshot.
+    const currentTopicIds = new Set(threads.map((thread) => threadTopicOf(index, thread)?.id));
     const sharedTopicId = currentTopicIds.size === 1 ? [...currentTopicIds][0] : undefined;
     const anyInTopic = [...currentTopicIds].some((topicId) => topicId !== undefined);
     return [

@@ -2771,8 +2771,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
       if (clicked._tag === "Failure" || clicked.value === null) return;
       if (isTopicMenuId(clicked.value)) {
-        clearSelection();
-        await runThreadTopicMenuAction(clicked.value, selectedThreads);
+        if (!checkThreadOperations(selectedThreads)) return;
+        if (await runThreadTopicMenuAction(clicked.value, selectedThreads)) clearSelection();
         return;
       }
       const actionTargets =
@@ -3137,7 +3137,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           return;
         }
         if (isTopicMenuId(clicked.value)) {
-          await runThreadTopicMenuAction(clicked.value, [thread]);
+          if (checkThreadOperations([thread]))
+            await runThreadTopicMenuAction(clicked.value, [thread]);
           return;
         }
         if (
