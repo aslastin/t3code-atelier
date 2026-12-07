@@ -51,12 +51,15 @@ Enable **Settings → Labs → Boring sidebar (group by project)** on web/deskto
 
 #### Topics
 
-Topics group related threads inside a project's folder. Right-click a thread, or several selected
-threads from one project, and choose **Move to topic → New topic…** to start one. Topics come
-first in the folder, in the order you drag their headers into, followed by threads without a
-topic. Drag a thread onto a topic to add it, or onto the folder's header or its threads without a
-topic to take it out. **Move to topic** also lists every topic in the project and offers
-**Remove from topic**.
+Topics group related threads within a project. Right-click a thread, or several selected threads
+from one project, and choose **Move to topic → New topic…** to start one. **Move to topic** also
+lists every topic in the project and offers **Remove from topic**. It works in both sidebar modes,
+in the open thread's menu in the chat header (click its title), and in the command palette
+(search for "topic").
+
+In a project's folder, topics come first, in the order you drag their headers into, followed by
+threads without a topic. Drag a thread onto a topic to add it, or onto the folder's header or its
+threads without a topic to take it out.
 
 Right-click a topic to rename it, start a thread in it, settle all its active threads at once, or
 disband it. Disbanding keeps the threads in the folder. Both Settle topic and Disband topic can be

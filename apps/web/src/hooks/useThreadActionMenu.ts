@@ -57,6 +57,15 @@ import { useCopyToClipboard } from "./useCopyToClipboard";
 import { useNewThreadHandler } from "./useHandleNewThread";
 import { useClientSettings } from "./useSettings";
 import { canTurnThreadIntoProject, useThreadActions } from "./useThreadActions";
+import {
+  isTopicMenuId,
+  runThreadTopicMenuAction,
+  type TopicMenuId,
+  useThreadTopicMenu,
+  withTopicMenuItems,
+} from "./useThreadTopicMenu";
+
+export type ThreadMenuId = ThreadActionMenuId | TopicMenuId;
 
 function failureToast(title: string, error: unknown) {
   toastManager.add(
@@ -103,6 +112,7 @@ export function useThreadActionMenu(input: {
     reportFailure: false,
   });
   const handleNewThread = useNewThreadHandler();
+  const buildTopicMenuItems = useThreadTopicMenu();
   const confirmThreadDelete = useClientSettings((s) => s.confirmThreadDelete);
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
@@ -137,7 +147,7 @@ export function useThreadActionMenu(input: {
     };
     const isRegeneratingTitle = thread.titleRegeneration != null;
     const snoozePresets = resolveSnoozePresets(now, timestampFormat, threadRef.environmentId);
-    const items = buildThreadActionMenuItems({
+    const actionItems = buildThreadActionMenuItems({
       canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
       canTriage: threadTriagePermitted(threadRef.environmentId),
       canFind: onFind !== undefined,
@@ -163,19 +173,25 @@ export function useThreadActionMenu(input: {
         threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
       canTurnIntoProject: canTurnThreadIntoProject(threadRef),
     });
-    const run = async (action: ThreadActionMenuId) => {
+    const items = withTopicMenuItems(actionItems, buildTopicMenuItems([thread]), "rename");
+    const run = async (action: ThreadMenuId) => {
       const api = readLocalApi();
       if (!api) return;
-      if (
-        threadActionRequiresOperate(action) &&
-        !(isThreadTriageAction(action)
-          ? threadTriagePermitted(threadRef.environmentId)
-          : readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope))
-      ) {
+      const permitted = isTopicMenuId(action)
+        ? readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)
+        : !threadActionRequiresOperate(action) ||
+          (isThreadTriageAction(action)
+            ? threadTriagePermitted(threadRef.environmentId)
+            : readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope));
+      if (!permitted) {
         failureToast(
           m(msg("Thread action unavailable")),
           new Error(m(msg("This connection cannot change threads."))),
         );
+        return;
+      }
+      if (isTopicMenuId(action)) {
+        await runThreadTopicMenuAction(action, [thread]);
         return;
       }
       if (action.startsWith("snooze:")) {

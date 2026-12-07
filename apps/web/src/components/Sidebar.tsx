@@ -154,6 +154,12 @@ import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useNowMinute } from "../hooks/useNowMinute";
 import {
+  isTopicMenuId,
+  runThreadTopicMenuAction,
+  useThreadTopicMenu,
+  withTopicMenuItems,
+} from "../hooks/useThreadTopicMenu";
+import {
   useEnvironmentIdentities,
   useConnectedEnvironmentIds,
   useEnvironmentMachines,
@@ -300,11 +306,9 @@ import {
 import { SidebarTopicHeader } from "./sidebar/SidebarTopicHeader";
 import { useSidebarTopicDrag } from "./sidebar/useSidebarTopicDrag";
 import {
-  isTopicMenuId,
   TOPIC_FILTER_MENU_ID,
   useSidebarTopicActions,
   useSidebarTopicLayout,
-  withTopicMenuItems,
   withTopicMenuItemsAfter,
 } from "./sidebar/useSidebarTopics";
 import {
@@ -1973,8 +1977,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       attemptSettle(scopeThreadRef(thread.environmentId, thread.id), { coSettlingKeys });
     }
   };
+  const buildTopicMenuItems = useThreadTopicMenu();
   const topicActions = useSidebarTopicActions({
-    enabled: boringSidebarEnabled,
     isActiveThread: (threadKey) => sectionByThreadKeyRef.current.get(threadKey) === "active",
     settleThreads: (refs) => {
       const coSettlingKeys = new Set(refs.map(scopedThreadKey));
@@ -2758,7 +2762,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 disabled: !canOperateThreads(selectedThreads),
               },
             ],
-            topicActions.buildThreadMenuItems(selectedThreads),
+            buildTopicMenuItems(selectedThreads),
             markUnreadThreads.length > 0 ? "mark-unread" : "delete",
           ),
           position,
@@ -2767,8 +2771,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
       if (clicked._tag === "Failure" || clicked.value === null) return;
       if (isTopicMenuId(clicked.value)) {
-        clearSelection();
-        await topicActions.handleThreadMenuClick(clicked.value, selectedThreads);
+        if (!checkThreadOperations(selectedThreads)) return;
+        await runThreadTopicMenuAction(clicked.value, selectedThreads, clearSelection);
         return;
       }
       const actionTargets =
@@ -3107,7 +3111,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   },
                   snoozePresets,
                 }),
-                topicActions.buildThreadMenuItems([thread]),
+                buildTopicMenuItems([thread]),
                 "rename",
               ),
               threadTopicFilterItem,
@@ -3133,7 +3137,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           return;
         }
         if (isTopicMenuId(clicked.value)) {
-          await topicActions.handleThreadMenuClick(clicked.value, [thread]);
+          if (checkThreadOperations([thread]))
+            await runThreadTopicMenuAction(clicked.value, [thread]);
           return;
         }
         if (

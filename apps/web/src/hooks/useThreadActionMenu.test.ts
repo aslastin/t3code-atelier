@@ -153,6 +153,13 @@ vi.mock("./useThreadActions", () => ({
     ),
 }));
 
+vi.mock("./useThreadTopicMenu", () => ({
+  isTopicMenuId: () => false,
+  runThreadTopicMenuAction: async () => {},
+  useThreadTopicMenu: () => () => [],
+  withTopicMenuItems: (items: unknown) => items,
+}));
+
 import { useThreadActionMenu } from "./useThreadActionMenu";
 
 const target = {
