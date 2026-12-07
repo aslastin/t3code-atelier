@@ -19,12 +19,13 @@ Each finished fork feature is numbered here, in the order it was finished.
    the app, a bordeaux leather strip with a brass stitch tops the sidebar, and the send button is
    a leather disc with a stitched ring and a brass arrow. **Settings → Appearance → Environment
    identification** switches them to a version pill or turns them off.
-2. **Thread topics.** In the boring sidebar, a project's threads can be filed under named topics:
-   create, rename, reorder, and collapse them, drag threads in and out, and start a new thread in
-   a topic. A collapsed topic shows a dot with its most urgent thread status. Agents can file
-   threads under a topic too. The sidebar's project filter also picks topics, and No topic,
-   under each project. The ungrouped sidebar and the chat header name a thread's topic next to
-   its project.
+2. **Thread topics.** A project's threads can be filed under named topics with **Move to topic**,
+   in the thread menu of either sidebar mode, the chat header, and the command palette. The boring
+   sidebar shows topics as headers in a project's folder: rename, reorder, and collapse them, drag
+   threads in and out, and start a new thread in a topic. A collapsed topic shows a dot with its
+   most urgent thread status. Agents can file threads under a topic too. The sidebar's project
+   filter also picks topics, and No topic, under each project. The ungrouped sidebar and the chat
+   header name a thread's topic next to its project.
 3. **[Plan mode](#plan-mode).** Refine a proposal, then implement it in the current thread or a new thread in the same checkout.
 4. **Reasoning effort in model mentions.** Picking a model in the composer's `@` menu lists its
    reasoning levels in the same menu, and the chip reads **Model · Level**. Click the level to
