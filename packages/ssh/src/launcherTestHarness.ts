@@ -66,6 +66,14 @@ function holdLock(path: string) {
   return { [Symbol.dispose]: () => db.close() };
 }
 
+function readLinkOrNull(path: string) {
+  try {
+    return NodeFS.readlinkSync(path);
+  } catch {
+    return null;
+  }
+}
+
 export function runLauncher(
   script: string,
   options: {
@@ -91,10 +99,17 @@ export function runLauncher(
     readonly allowFailure?: boolean;
     // The desktop publishes runtime and removes the marker right after the first runtime read.
     readonly publishAfterFirstRuntimeRead?: boolean;
+    // The launch session's forwarded agent. The agent link is skipped past the sun_path
+    // limit, so this launch runs in a short home.
+    readonly agentSocket?: string;
   },
 ) {
   const root = NodeURL.fileURLToPath(new URL("../../../", import.meta.url));
-  const home = NodeFS.mkdtempSync(NodePath.join(root, "packages/ssh/.ssh-launcher-test-"));
+  const home = NodeFS.mkdtempSync(
+    options.agentSocket === undefined
+      ? NodePath.join(root, "packages/ssh/.ssh-launcher-test-")
+      : "/tmp/t3-launch-",
+  );
   try {
     const bin = NodePath.join(home, "bin");
     const runtime = NodePath.join(home, ".t3-atelier/runtime");
@@ -170,7 +185,10 @@ if [ -n "$TEST_CLOCK_JUMP" ] && [ ! -e "$HOME/jumped" ]; then
   touch "$HOME/jumped"
 fi`,
     );
-    executable("nohup", 'printf "%s" "$$" > "$HOME/started-server"');
+    executable(
+      "nohup",
+      'printf "%s" "${SSH_AUTH_SOCK:-}" > "$HOME/server-agent"; printf "%s" "$$" > "$HOME/started-server"',
+    );
     // The test process stands in for a recorded server; report the serve command it would run.
     executable(
       "ps",
@@ -262,6 +280,7 @@ ${script}`,
         TEST_SERVER_RUID:
           options.recordedServer?.ruid === undefined ? "" : String(options.recordedServer.ruid),
         TEST_PUBLISH_AFTER_FIRST_READ: options.publishAfterFirstRuntimeRead ? "1" : "0",
+        SSH_AUTH_SOCK: options.agentSocket,
       },
     });
     if (result.error || (result.status !== 0 && !options.allowFailure))
@@ -275,6 +294,12 @@ ${script}`,
       events: NodeFS.readFileSync(NodePath.join(home, "events"), "utf8").trim().split("\n"),
       now: Number(NodeFS.readFileSync(NodePath.join(home, "clock"), "utf8")),
       markerExists: NodeFS.existsSync(markerPath),
+      serverAgentSocket: NodeFS.existsSync(NodePath.join(home, "server-agent"))
+        ? NodeFS.readFileSync(NodePath.join(home, "server-agent"), "utf8")
+        : null,
+      agentLinkTarget: readLinkOrNull(NodePath.join(home, ".t3-atelier/ssh-agent/sock")),
+      launchAgentTarget: readLinkOrNull(NodePath.join(home, ".t3-atelier/ssh-agent/s.launch")),
+      home,
     };
   } finally {
     NodeFS.rmSync(home, { recursive: true, force: true });

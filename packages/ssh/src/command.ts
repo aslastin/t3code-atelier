@@ -454,25 +454,29 @@ export const resolveSshTarget = Effect.fn("ssh/command.resolveSshTarget")(functi
   );
 });
 
-/** The control path of the user's signed-in ControlMaster for `target`, or null when none is live. */
+/**
+ * The user's signed-in ControlMaster for `target`, or null when none is live. `forwardAgent`
+ * carries the alias's own setting, which `controlMasterArgs` would otherwise drop.
+ */
 export const findLiveControlPath = Effect.fn("ssh/command.findLiveControlPath")(function* (
   target: DesktopSshEnvironmentTarget,
 ): Effect.fn.Return<
-  string | null,
+  { readonly controlPath: string; readonly forwardAgent: boolean } | null,
   never,
   ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
 > {
   const resolved = yield* runSshCommand(target, { preHostArgs: ["-G"] }).pipe(Effect.option);
-  const controlPath = Option.isSome(resolved)
-    ? parseSshConfigOutput(resolved.value.stdout).get("controlpath")
-    : undefined;
+  const values = Option.isSome(resolved) ? parseSshConfigOutput(resolved.value.stdout) : null;
+  const controlPath = values?.get("controlpath");
   if (controlPath === undefined || controlPath === "none") {
     return null;
   }
+  // ForwardAgent also takes a socket path, which still means forwarding.
+  const forwardAgent = (values?.get("forwardagent") ?? "no") !== "no";
   return yield* runSshCommand(target, {
     preHostArgs: [...controlMasterArgs(controlPath), "-O", "check"],
   }).pipe(
-    Effect.as(controlPath),
+    Effect.as({ controlPath, forwardAgent }),
     Effect.orElseSucceed(() => null),
   );
 });
