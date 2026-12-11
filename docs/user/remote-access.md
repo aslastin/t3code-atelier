@@ -49,6 +49,9 @@ In the desktop app, open **Settings → Environments → Add environment → SSH
 - With `ForwardAgent yes` for the host, agents, terminals, and git on the host use the SSH agent of a live desktop connection, also after a reconnect.
   When the desktop connects through your `ControlMaster`, the master connection's agent is used.
   A server you started yourself keeps the agent it started with.
+  If your agent asks to confirm each use (for example, 1Password, Secretive, or keys added with `ssh-add -c`), expect more prompts while the host runs git or agents.
+- On a server the desktop starts, `SSH_AUTH_SOCK` is always set, even when no agent is available yet.
+  If a shell startup file on the host starts its own agent only when `SSH_AUTH_SOCK` is empty, make it start one unless `[ -S "$SSH_AUTH_SOCK" ]` succeeds.
 - Revoke unused SSH sessions in **Settings → Sharing & access**, or on a headless host with the server's own executable and home, since a bare `t3` there may be the official one: `~/.t3-atelier/runtime/versions/<version>/t3 auth session revoke <id> --base-dir ~/.t3-atelier`.
 
 ## Browser on a remote environment
