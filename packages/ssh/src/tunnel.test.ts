@@ -374,7 +374,7 @@ describe("ssh tunnel scripts", () => {
           Effect.map((now) => port === LOCAL_PORT && now >= forwardListensAt),
         );
       const spawner = ChildProcessSpawner.make((command) =>
-        commandArgs(command).includes("-N")
+        commandArgs(command).includes(SshTunnel.REMOTE_AGENT_HOLD_COMMAND)
           ? Effect.gen(function* () {
               forwardListensAt = (yield* Clock.currentTimeMillis) + SSH_CONNECT_MS;
               yield* Deferred.succeed(tunnelSpawned, undefined);
@@ -453,7 +453,7 @@ describe("ssh tunnel scripts", () => {
       let forwards = 0;
       let connected = false;
       const spawner = ChildProcessSpawner.make((command) =>
-        commandArgs(command).includes("-N")
+        commandArgs(command).includes(SshTunnel.REMOTE_AGENT_HOLD_COMMAND)
           ? Effect.sync(() => ++forwards).pipe(
               Effect.flatMap((count) =>
                 Deferred.succeed(count === 1 ? tunnelSpawned : forwardReplaced, undefined),
@@ -535,7 +535,7 @@ describe("ssh tunnel scripts", () => {
       let staleRequests = 0;
       const spawner = ChildProcessSpawner.make((command) =>
         Effect.sync(() => {
-          if (!commandArgs(command).includes("-N"))
+          if (!commandArgs(command).includes(SshTunnel.REMOTE_AGENT_HOLD_COMMAND))
             return makeSuccessfulProcess('{"remotePort":3773}\n');
           const first = ++forwards === 1;
           return ChildProcessSpawner.makeHandle({
@@ -608,7 +608,7 @@ describe("ssh tunnel scripts", () => {
               makeSuccessfulProcess(`hostname 127.0.0.1\nuser developer\nport ${configPort}\n`),
             );
           }
-          if (args.includes("-N")) {
+          if (args.includes(SshTunnel.REMOTE_AGENT_HOLD_COMMAND)) {
             const port = Number(args[args.indexOf("-p") + 1]);
             return Effect.succeed(makeRunningProcess(() => killedPorts.push(port)));
           }
@@ -656,7 +656,7 @@ describe("ssh tunnel scripts", () => {
       const tunnelSpawned = yield* Deferred.make<void>();
       let tunnelKilled = false;
       const spawner = ChildProcessSpawner.make((command) =>
-        commandArgs(command).includes("-N")
+        commandArgs(command).includes(SshTunnel.REMOTE_AGENT_HOLD_COMMAND)
           ? Deferred.succeed(tunnelSpawned, undefined).pipe(
               Effect.as(
                 makeRunningProcess(() => {
@@ -802,7 +802,7 @@ describe("ssh tunnel scripts", () => {
               }
               return makeSuccessfulProcess("");
             }
-            if (args.includes("-N")) {
+            if (args.includes(SshTunnel.REMOTE_AGENT_HOLD_COMMAND)) {
               const tunnel = makeRunningProcess(() => undefined);
               if (isTarget && ++tunnels === 1 && stalledStep === "local tunnel") {
                 return {
@@ -913,6 +913,8 @@ describe("ssh tunnel scripts", () => {
               // Only the signed-in master can pass the host's one-time-code prompt.
               if (!masterLive || args.includes("ControlPath=none")) return failed(denied);
               openedForwards.push(forward);
+              // -F none would drop the agent the master is allowed to forward.
+              assert.include(args, "ForwardAgent=yes");
               return muxCommand === "forward"
                 ? makeSuccessfulProcess("")
                 : makeRunningProcess(() => undefined);
@@ -1452,6 +1454,123 @@ describe("SSH launch during desktop update", () => {
       assert.equal(result.events.filter((event) => event.startsWith("start ")).length, 1);
       assert.equal(result.events.filter((event) => event.startsWith("marker ")).length, 1);
       assert.equal(result.events.filter((event) => event.startsWith("runtime ")).length, 1);
+    }),
+  );
+});
+
+// Agent sockets stand in for the ones sshd forwards; sun_path keeps their paths short.
+describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("SSH agent link", () => {
+  const listenAt = (path: string) =>
+    new Promise<NodeNet.Server>((resolve, reject) => {
+      const server = NodeNet.createServer().once("error", reject);
+      server.listen(path, () => resolve(server));
+    });
+  // Closing a socket server removes its file, as sshd does when the connection closes.
+  const closeServer = (server: NodeNet.Server) =>
+    new Promise<void>((resolve) => server.close(() => resolve()));
+  const withAgentRoot = <A>(use: (root: string) => Promise<A>) =>
+    Effect.promise(async () => {
+      const root = NodeFS.mkdtempSync("/tmp/t3-agent-");
+      try {
+        return await use(root);
+      } finally {
+        NodeFS.rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+  it.live("starts the server with the agent link at the launch session's agent", () =>
+    Effect.gen(function* () {
+      const script = yield* captureLauncher;
+      yield* withAgentRoot(async (root) => {
+        const agent = await listenAt(`${root}/agent`);
+        try {
+          const result = runLauncher(script, { agentSocket: `${root}/agent` });
+          assert.deepEqual(result.output, { remotePort: 5999, serverKind: "managed" });
+          assert.equal(result.serverAgentSocket, `${result.home}/.t3-atelier/ssh-agent/sock`);
+          assert.equal(result.agentLinkTarget, `${root}/agent`);
+        } finally {
+          await closeServer(agent);
+        }
+      });
+    }),
+  );
+
+  it.live("keeps the agent link at a live tunnel session", () =>
+    withAgentRoot(async (root) => {
+      const home = `${root}/home`;
+      const bin = `${root}/bin`;
+      NodeFS.mkdirSync(home);
+      NodeFS.mkdirSync(bin);
+      // Reports that the session has set up its agent and now holds the connection.
+      NodeFS.writeFileSync(
+        `${bin}/cat`,
+        `#!/bin/sh\nprintf 'holding\\n' >&2\nexec /bin/cat "$@"\n`,
+        {
+          mode: 0o755,
+        },
+      );
+      const linkTarget = () => NodeFS.readlinkSync(`${home}/.t3-atelier/ssh-agent/sock`);
+      const sessions: Array<NodeChildProcess.ChildProcess> = [];
+      const startSession = (agent?: string) =>
+        new Promise<NodeChildProcess.ChildProcess>((resolve, reject) => {
+          const child = NodeChildProcess.spawn(
+            "/bin/sh",
+            ["-c", SshTunnel.REMOTE_AGENT_HOLD_COMMAND],
+            {
+              env: {
+                PATH: `${bin}:/usr/bin:/bin`,
+                HOME: home,
+                ...(agent === undefined ? {} : { SSH_AUTH_SOCK: agent }),
+              },
+              stdio: ["pipe", "ignore", "pipe"],
+            },
+          );
+          sessions.push(child);
+          child.once("error", reject);
+          child.once("exit", (code) => reject(new Error(`session exited with ${code}`)));
+          child.stderr?.on("data", (chunk) => {
+            if (String(chunk).includes("holding")) resolve(child);
+          });
+        });
+      // The connection closes: sshd removes the socket and the session's stdin ends.
+      const closeConnection = async (
+        server: NodeNet.Server,
+        session: NodeChildProcess.ChildProcess,
+      ) => {
+        await closeServer(server);
+        const exited = new Promise((resolve) => session.once("exit", resolve));
+        session.stdin?.end();
+        await exited;
+      };
+      try {
+        const first = await listenAt(`${root}/first`);
+        const firstSession = await startSession(`${root}/first`);
+        assert.equal(linkTarget(), `${root}/first`);
+        const second = await listenAt(`${root}/second`);
+        const secondSession = await startSession(`${root}/second`);
+        assert.equal(linkTarget(), `${root}/second`);
+
+        // The old connection closes after the new one took the link, which stays untouched.
+        const linkInode = () => NodeFS.lstatSync(`${home}/.t3-atelier/ssh-agent/sock`).ino;
+        const secondLink = linkInode();
+        await closeConnection(first, firstSession);
+        assert.equal(linkInode(), secondLink);
+
+        // ForwardAgent no: the session leaves the link alone.
+        const unforwarded = await startSession();
+        assert.equal(linkInode(), secondLink);
+        unforwarded.stdin?.end();
+
+        // The session that holds the link hands it to another live one.
+        const third = await listenAt(`${root}/third`);
+        const thirdSession = await startSession(`${root}/third`);
+        assert.equal(linkTarget(), `${root}/third`);
+        await closeConnection(third, thirdSession);
+        assert.equal(linkTarget(), `${root}/second`);
+        await closeConnection(second, secondSession);
+      } finally {
+        for (const session of sessions) session.kill();
+      }
     }),
   );
 });

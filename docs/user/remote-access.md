@@ -46,6 +46,9 @@ In the desktop app, open **Settings → Environments → Add environment → SSH
 
 - Provider CLIs must be on a non-interactive login shell's `PATH` (check with `ssh user@example.com 'sh -lc "command -v claude codex"'`).
 - For 2FA/Duo hosts on macOS/Linux, enable SSH `ControlMaster` in `~/.ssh/config` and open a terminal SSH session first.
+- With `ForwardAgent yes` for the host, agents, terminals, and git on the host use the SSH agent of a live desktop connection, also after a reconnect.
+  When the desktop connects through your `ControlMaster`, the master connection's agent is used.
+  A server you started yourself keeps the agent it started with.
 - Revoke unused SSH sessions in **Settings → Sharing & access**, or on a headless host with the server's own executable and home, since a bare `t3` there may be the official one: `~/.t3-atelier/runtime/versions/<version>/t3 auth session revoke <id> --base-dir ~/.t3-atelier`.
 
 ## Browser on a remote environment

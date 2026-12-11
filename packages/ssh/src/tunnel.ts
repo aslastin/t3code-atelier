@@ -648,6 +648,26 @@ const REMOTE_ENSURE_T3_HOME_SCRIPT = `if [ -L "$HOME/${REMOTE_T3_HOME}" ] && [ !
   (cd "$HOME" && mkdir -p "$(readlink ${REMOTE_T3_HOME})")
 fi`;
 
+// sshd removes a forwarded agent's socket when the connection that made it closes, so a
+// server must not keep the socket of the session that started it. Atelier starts servers
+// with SSH_AUTH_SOCK at a link in their home, which every client and alias shares, and
+// tunnel sessions point it at a live socket. sun_path holds 104 bytes on BSD, 108 on Linux.
+const REMOTE_AGENT_DIR = `$HOME/${REMOTE_T3_HOME}/ssh-agent`;
+const REMOTE_AGENT_LINK_MAX_LENGTH = 103;
+
+// A session with a forwarded agent points the link at its socket, and on exit hands it to
+// another live session unless a newer one took it. Rename keeps the link always present.
+// The login shell (fish, csh) parses this before sh: one line, no single quotes or backslashes.
+export const REMOTE_AGENT_HOLD_COMMAND = `sh -c ${shellSingleQuote(
+  [
+    `D="${REMOTE_AGENT_DIR}"; L="$D/sock"; S="\${SSH_AUTH_SOCK:-}"; E="$D/s.$$";`,
+    `point() { rm -f "$L.$$"; ln -s "$1" "$L.$$" && mv -f "$L.$$" "$L"; };`,
+    `release() { rm -f "$E"; if [ "$(readlink "$L")" = "$S" ] || [ ! -S "$L" ]; then for F in "$D"/s.*; do if [ -S "$F" ]; then point "$(readlink "$F")"; break; fi; rm -f "$F"; done; fi; };`,
+    `if [ -n "$S" ] && [ -S "$S" ] && [ \${#L} -le ${REMOTE_AGENT_LINK_MAX_LENGTH} ] && mkdir -p "$D" && chmod 700 "$D" && rm -f "$E" && ln -s "$S" "$E"; then trap release EXIT; trap "exit 0" HUP INT TERM PIPE; point "$S"; fi;`,
+    "cat >/dev/null",
+  ].join(" "),
+)}`;
+
 const REMOTE_LAUNCH_SCRIPT = `set -eu
 @@T3_NODE_ENV_SCRIPT@@
 STATE_KEY="$1"
@@ -1073,6 +1093,18 @@ if [ -z "$REMOTE_PORT" ]; then
   # earlier launch can still hold the old log open and keep writing to it.
   rm -f "$LOG_FILE"
   (umask 077 && : >"$LOG_FILE")
+  # The server's children inherit its SSH_AUTH_SOCK, so it names the agent link that
+  # tunnel sessions keep at a live agent. Until one does, it points at this session's.
+  AGENT_DIR="${REMOTE_AGENT_DIR}"
+  AGENT_LINK="$AGENT_DIR/sock"
+  if [ \${#AGENT_LINK} -le ${REMOTE_AGENT_LINK_MAX_LENGTH} ] && mkdir -p "$AGENT_DIR" && chmod 700 "$AGENT_DIR"; then
+    if [ -S "\${SSH_AUTH_SOCK:-}" ] && [ ! -S "$AGENT_LINK" ]; then
+      rm -f "$AGENT_LINK.$$"
+      { ln -s "$SSH_AUTH_SOCK" "$AGENT_LINK.$$" && mv -f "$AGENT_LINK.$$" "$AGENT_LINK"; } || true
+    fi
+    SSH_AUTH_SOCK="$AGENT_LINK"
+    export SSH_AUTH_SOCK
+  fi
   nohup env T3CODE_NO_BROWSER=1 "$RUNNER_FILE" serve --base-dir "$DEFAULT_SERVER_HOME" --host 127.0.0.1 --port "$REMOTE_PORT" >>"$LOG_FILE" 2>&1 < /dev/null &
   REMOTE_PID="$!"
   printf '%s\\n' "$REMOTE_PID" >"$PID_FILE"
@@ -1653,38 +1685,37 @@ const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: 
     "ServerAliveInterval=15",
     "-o",
     "ServerAliveCountMax=3",
-    "-n",
-    "-N",
     "-L",
     `${input.localPort}:127.0.0.1:${input.remotePort}`,
     "--",
     hostSpec,
+    REMOTE_AGENT_HOLD_COMMAND,
   ];
   const { controlPath, scope } = input;
   // The master's own GatewayPorts would otherwise decide the bind address.
   const controlMasterForward = `127.0.0.1:${input.localPort}:127.0.0.1:${input.remotePort}`;
-  const { args, stdin } =
+  // Both branches hold a session open on stdin instead of -N: agent forwarding needs a
+  // session, and a mux client with -N exits once the master takes the forward.
+  const args =
     controlPath === null
-      ? { args: directArgs, stdin: { stream: Stream.empty, endOnDone: true } }
-      : {
-          // A mux client with -N exits once the master takes the forward, so hold a session
-          // open on stdin to keep a process whose exit means the tunnel is gone.
-          args: [
-            ...baseSshArgs(input.resolvedTarget, { batchMode: "yes" }),
-            ...controlMasterArgs(controlPath),
-            "-o",
-            "ExitOnForwardFailure=yes",
-            "-o",
-            "ControlMaster=no",
-            "-T",
-            "-L",
-            controlMasterForward,
-            "--",
-            hostSpec,
-            "sh -c 'exec cat >/dev/null'",
-          ],
-          stdin: "pipe" as const,
-        };
+      ? directArgs
+      : [
+          ...baseSshArgs(input.resolvedTarget, { batchMode: "yes" }),
+          ...controlMasterArgs(controlPath),
+          "-o",
+          "ExitOnForwardFailure=yes",
+          "-o",
+          "ControlMaster=no",
+          // The master forwards the agent only if its own config allows it too.
+          "-o",
+          "ForwardAgent=yes",
+          "-T",
+          "-L",
+          controlMasterForward,
+          "--",
+          hostSpec,
+          REMOTE_AGENT_HOLD_COMMAND,
+        ];
   const sshCommand = yield* resolveSshCommand;
   const tunnelCommand = [sshCommand, ...args];
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -1723,7 +1754,9 @@ const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: 
       ChildProcess.make(sshCommand, args, {
         env: childEnvironment,
         extendEnv: true,
-        stdin,
+        stdin: "pipe",
+        // The remote login shell may print a banner that nothing reads.
+        stdout: "ignore",
       }),
     )
     .pipe(
