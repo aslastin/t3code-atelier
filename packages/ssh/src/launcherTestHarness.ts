@@ -298,6 +298,7 @@ ${script}`,
         ? NodeFS.readFileSync(NodePath.join(home, "server-agent"), "utf8")
         : null,
       agentLinkTarget: readLinkOrNull(NodePath.join(home, ".t3-atelier/ssh-agent/sock")),
+      launchAgentTarget: readLinkOrNull(NodePath.join(home, ".t3-atelier/ssh-agent/s.launch")),
       home,
     };
   } finally {

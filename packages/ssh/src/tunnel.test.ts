@@ -1488,6 +1488,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("SSH agent link
           assert.deepEqual(result.output, { remotePort: 5999, serverKind: "managed" });
           assert.equal(result.serverAgentSocket, `${result.home}/.t3-atelier/ssh-agent/sock`);
           assert.equal(result.agentLinkTarget, `${root}/agent`);
+          assert.equal(result.launchAgentTarget, `${root}/agent`);
         } finally {
           await closeServer(agent);
         }
@@ -1567,7 +1568,24 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("SSH agent link
         assert.equal(linkTarget(), `${root}/third`);
         await closeConnection(third, thirdSession);
         assert.equal(linkTarget(), `${root}/second`);
+
+        // Mux sessions on one master share its socket, so one of them leaving keeps the link.
+        const master = await listenAt(`${root}/master`);
+        const firstMux = await startSession(`${root}/master`);
+        const secondMux = await startSession(`${root}/master`);
+        const masterLink = linkInode();
+        const firstMuxExited = new Promise((resolve) => firstMux.once("exit", resolve));
+        firstMux.stdin?.end();
+        await firstMuxExited;
+        assert.equal(linkInode(), masterLink);
+
+        // With no tunnel session left, the link falls back to the agent a launch registered.
+        const host = await listenAt(`${root}/host`);
+        NodeFS.symlinkSync(`${root}/host`, `${home}/.t3-atelier/ssh-agent/s.launch`);
         await closeConnection(second, secondSession);
+        await closeConnection(master, secondMux);
+        assert.equal(linkTarget(), `${root}/host`);
+        await closeServer(host);
       } finally {
         for (const session of sessions) session.kill();
       }

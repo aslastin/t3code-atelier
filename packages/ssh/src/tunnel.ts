@@ -650,20 +650,32 @@ fi`;
 
 // sshd removes a forwarded agent's socket when the connection that made it closes, so a
 // server must not keep the socket of the session that started it. Atelier starts servers
-// with SSH_AUTH_SOCK at a link in their home, which every client and alias shares, and
-// tunnel sessions point it at a live socket. sun_path holds 104 bytes on BSD, 108 on Linux.
+// with SSH_AUTH_SOCK at a link in their home, which every client and alias shares, and keeps
+// it at a live socket that a session registered. sun_path: 104 bytes on BSD, 108 on Linux.
 const REMOTE_AGENT_DIR = `$HOME/${REMOTE_T3_HOME}/ssh-agent`;
-const REMOTE_AGENT_LINK_MAX_LENGTH = 103;
 
-// A session with a forwarded agent points the link at its socket, and on exit hands it to
-// another live session unless a newer one took it. Rename keeps the link always present.
-// The login shell (fish, csh) parses this before sh: one line, no single quotes or backslashes.
+// One line without single quotes or backslashes: the hold command passes through the
+// account's login shell (fish, csh) first. A lock orders the link's check and its rename,
+// and the rename keeps the link present. A stale lock only outlives a killed holder.
+const REMOTE_AGENT_FUNCTIONS = [
+  `AGENT_LINK="$AGENT_DIR/sock";`,
+  'agent_link_fits() { [ $(printf %s "$AGENT_LINK" | wc -c) -le 103 ]; };',
+  'agent_lock() { AGENT_WAIT=0; until mkdir "$AGENT_DIR/lock" 2>/dev/null; do AGENT_WAIT=$((AGENT_WAIT + 1)); if [ "$AGENT_WAIT" -ge 50 ]; then rmdir "$AGENT_DIR/lock" 2>/dev/null || :; AGENT_WAIT=0; fi; sleep 0.1; done; };',
+  'agent_unlock() { rmdir "$AGENT_DIR/lock" 2>/dev/null || :; };',
+  'agent_point() { rm -f "$AGENT_LINK.$$"; { ln -s "$1" "$AGENT_LINK.$$" && mv -f "$AGENT_LINK.$$" "$AGENT_LINK"; } || :; };',
+  // Keeps a live link unless it names the socket in $1, which is leaving, and no other
+  // session (mux sessions on one master) still uses it. Otherwise moves to a live entry.
+  'agent_settle() { AGENT_CURRENT="$(readlink "$AGENT_LINK" 2>/dev/null || :)"; [ "$AGENT_CURRENT" = "$1" ] || [ ! -S "$AGENT_LINK" ] || return 0; AGENT_NEXT=""; for AGENT_FILE in "$AGENT_DIR"/s.*; do if [ -S "$AGENT_FILE" ]; then AGENT_TARGET="$(readlink "$AGENT_FILE" || :)"; [ "$AGENT_TARGET" != "$AGENT_CURRENT" ] || return 0; [ -n "$AGENT_NEXT" ] || AGENT_NEXT="$AGENT_TARGET"; else rm -f "$AGENT_FILE"; fi; done; [ -z "$AGENT_NEXT" ] || agent_point "$AGENT_NEXT"; };',
+].join(" ");
+
+// Holds the tunnel's session until its connection closes. A session with a forwarded agent
+// registers its socket and points the link at it; on exit it hands the link on.
 export const REMOTE_AGENT_HOLD_COMMAND = `sh -c ${shellSingleQuote(
   [
-    `D="${REMOTE_AGENT_DIR}"; L="$D/sock"; S="\${SSH_AUTH_SOCK:-}"; E="$D/s.$$";`,
-    `point() { rm -f "$L.$$"; ln -s "$1" "$L.$$" && mv -f "$L.$$" "$L"; };`,
-    `release() { rm -f "$E"; if [ "$(readlink "$L")" = "$S" ] || [ ! -S "$L" ]; then for F in "$D"/s.*; do if [ -S "$F" ]; then point "$(readlink "$F")"; break; fi; rm -f "$F"; done; fi; };`,
-    `if [ -n "$S" ] && [ -S "$S" ] && [ \${#L} -le ${REMOTE_AGENT_LINK_MAX_LENGTH} ] && mkdir -p "$D" && chmod 700 "$D" && rm -f "$E" && ln -s "$S" "$E"; then trap release EXIT; trap "exit 0" HUP INT TERM PIPE; point "$S"; fi;`,
+    `AGENT_DIR="${REMOTE_AGENT_DIR}"; AGENT_SOCK="\${SSH_AUTH_SOCK:-}"; AGENT_ENTRY="$AGENT_DIR/s.$$";`,
+    REMOTE_AGENT_FUNCTIONS,
+    'agent_release() { agent_lock; rm -f "$AGENT_ENTRY"; agent_settle "$AGENT_SOCK"; agent_unlock; };',
+    'if [ -S "$AGENT_SOCK" ] && agent_link_fits && mkdir -p "$AGENT_DIR" && chmod 700 "$AGENT_DIR"; then trap agent_release EXIT; trap "exit 0" HUP INT TERM PIPE; agent_lock; rm -f "$AGENT_ENTRY"; ln -s "$AGENT_SOCK" "$AGENT_ENTRY" && agent_point "$AGENT_SOCK"; agent_unlock; fi;',
     "cat >/dev/null",
   ].join(" "),
 )}`;
@@ -1079,6 +1091,17 @@ while [ -z "$REMOTE_PORT" ] && ! managed_server_running "$(cat "$PID_FILE" 2>/de
   sleep 1
   OWNER_WAITED=$((OWNER_WAITED + 1))
 done
+# This session's agent, which may be the host's own, is a fallback for the agent link
+# once no tunnel session holds it. It never takes a live link.
+AGENT_DIR="${REMOTE_AGENT_DIR}"
+${REMOTE_AGENT_FUNCTIONS}
+if [ -S "\${SSH_AUTH_SOCK:-}" ] && agent_link_fits && mkdir -p "$AGENT_DIR" && chmod 700 "$AGENT_DIR"; then
+  agent_lock
+  rm -f "$AGENT_DIR/s.launch"
+  ln -s "$SSH_AUTH_SOCK" "$AGENT_DIR/s.launch" || :
+  agent_settle ""
+  agent_unlock
+fi
 if [ -z "$REMOTE_PORT" ]; then
   REMOTE_PORT="$(pick_port)" || true
   if [ -z "$REMOTE_PORT" ]; then
@@ -1093,15 +1116,8 @@ if [ -z "$REMOTE_PORT" ]; then
   # earlier launch can still hold the old log open and keep writing to it.
   rm -f "$LOG_FILE"
   (umask 077 && : >"$LOG_FILE")
-  # The server's children inherit its SSH_AUTH_SOCK, so it names the agent link that
-  # tunnel sessions keep at a live agent. Until one does, it points at this session's.
-  AGENT_DIR="${REMOTE_AGENT_DIR}"
-  AGENT_LINK="$AGENT_DIR/sock"
-  if [ \${#AGENT_LINK} -le ${REMOTE_AGENT_LINK_MAX_LENGTH} ] && mkdir -p "$AGENT_DIR" && chmod 700 "$AGENT_DIR"; then
-    if [ -S "\${SSH_AUTH_SOCK:-}" ] && [ ! -S "$AGENT_LINK" ]; then
-      rm -f "$AGENT_LINK.$$"
-      { ln -s "$SSH_AUTH_SOCK" "$AGENT_LINK.$$" && mv -f "$AGENT_LINK.$$" "$AGENT_LINK"; } || true
-    fi
+  # The server's children inherit its SSH_AUTH_SOCK, so it names the agent link.
+  if agent_link_fits; then
     SSH_AUTH_SOCK="$AGENT_LINK"
     export SSH_AUTH_SOCK
   fi
