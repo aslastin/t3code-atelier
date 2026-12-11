@@ -1788,42 +1788,73 @@ const CODEX_T3_MCP_SERVERS: ReadonlySet<string> = new Set([
 ]);
 const CODEX_DIRECT_ONLY_T3_TOOLS = ["t3_thread_wait", "delegate_task"];
 
-/** Each configured server's per-tool table, which Plan rewrites so no tool keeps its own approval. */
-function codexMcpServerToolTables(
+/** A configured server's approval settings, which Plan rewrites so none admits a write. */
+interface CodexMcpServerApprovals {
+  readonly defaultMode?: Schema.Json;
+  readonly tools?: Readonly<Record<string, Schema.Json>>;
+}
+
+function codexMcpServerApprovals(
   mcpServers: unknown,
-): Readonly<Record<string, Readonly<Record<string, Schema.Json>>>> {
+): Readonly<Record<string, CodexMcpServerApprovals>> {
   if (mcpServers === null || typeof mcpServers !== "object") return {};
   return Object.fromEntries(
-    Object.entries(mcpServers).flatMap(([name, server]) => {
-      const tools =
-        server !== null && typeof server === "object" ? Reflect.get(server, "tools") : undefined;
-      return tools !== null && typeof tools === "object" && !Array.isArray(tools)
-        ? [[name, tools as Record<string, Schema.Json>]]
-        : [];
+    Object.entries(mcpServers).map(([name, server]) => {
+      const record = server !== null && typeof server === "object" ? server : {};
+      const defaultMode = Reflect.get(record, "default_tools_approval_mode") as
+        | Schema.Json
+        | undefined;
+      const tools = Reflect.get(record, "tools");
+      return [
+        name,
+        {
+          ...(defaultMode === undefined ? {} : { defaultMode }),
+          ...(tools !== null && typeof tools === "object" && !Array.isArray(tools)
+            ? { tools: tools as Record<string, Schema.Json> }
+            : {}),
+        },
+      ];
     }),
   );
 }
 
+/** Changes when a config edit, applied by a later MCP reload, could loosen a Plan thread's servers. */
+function codexPlanMcpFingerprint(mcpServers: unknown): string {
+  return JSON.stringify(
+    Object.entries(codexMcpServerApprovals(mcpServers)).toSorted(([left], [right]) =>
+      left.localeCompare(right),
+    ),
+  );
+}
+
 // Codex skips approval only for tools whose server sets `readOnlyHint`; Plan's `never` policy refuses
-// the rest before they reach the server. A tool's own approval mode would outrank the server's.
+// the rest before they reach the server. A tool's own approval mode would outrank the server's, and
+// `prompt`, which asks even for reads, stays: Plan refuses it rather than run it unasked.
 const CODEX_PLAN_MCP_APPROVAL = "writes";
 
-function codexPlanMcpServerPolicy(tools: Readonly<Record<string, Schema.Json>> | undefined) {
+const codexPlanApprovalMode = (mode: unknown) =>
+  mode === "prompt" ? "prompt" : CODEX_PLAN_MCP_APPROVAL;
+
+function codexPlanMcpServerPolicy(approvals: CodexMcpServerApprovals | undefined) {
   return {
-    default_tools_approval_mode: CODEX_PLAN_MCP_APPROVAL,
-    ...(tools === undefined
+    default_tools_approval_mode: codexPlanApprovalMode(approvals?.defaultMode),
+    ...(approvals?.tools === undefined
       ? {}
       : {
           tools: Object.fromEntries(
-            Object.entries(tools).map(([tool, config]) => [
-              tool,
-              {
-                ...(config !== null && typeof config === "object" && !Array.isArray(config)
+            Object.entries(approvals.tools).map(([tool, config]) => {
+              const table =
+                config !== null && typeof config === "object" && !Array.isArray(config)
                   ? config
-                  : {}),
-                approval_mode: CODEX_PLAN_MCP_APPROVAL,
-              },
-            ]),
+                  : {};
+              return [
+                tool,
+                {
+                  ...table,
+                  approval_mode: codexPlanApprovalMode(Reflect.get(table, "approval_mode")),
+                },
+              ];
+            }),
           ),
         }),
   };
@@ -1850,8 +1881,9 @@ export function codexThreadRuntimeParams(input: {
   readonly mcpConfig?: {
     readonly stdio: ReadonlyArray<string>;
     readonly configured: ReadonlyArray<string>;
-    /** Per-tool tables of configured servers, read only for Plan. */
-    readonly toolTables?: Readonly<Record<string, Readonly<Record<string, Schema.Json>>>>;
+    /** Approval settings of configured servers, read only for Plan. */
+    readonly approvals?: Readonly<Record<string, CodexMcpServerApprovals>>;
+    readonly planFingerprint?: string;
   };
   readonly modelSelection?: { readonly model: string };
   readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
@@ -1911,7 +1943,7 @@ export function codexThreadRuntimeParams(input: {
                     !tools.servers.some((server) => server.name === name),
                 )
                 .flatMap((name) =>
-                  Object.entries(codexPlanMcpServerPolicy(input.mcpConfig?.toolTables?.[name])).map(
+                  Object.entries(codexPlanMcpServerPolicy(input.mcpConfig?.approvals?.[name])).map(
                     ([key, value]) => [`mcp_servers.${name}.${key}`, value],
                   ),
                 ),
@@ -1938,7 +1970,7 @@ export function codexThreadRuntimeParams(input: {
             // the user's servers go in the same way, one key each.
             ...codexUserMcpServers(
               tools.servers,
-              planning ? (input.mcpConfig?.toolTables ?? {}) : undefined,
+              planning ? (input.mcpConfig?.approvals ?? {}) : undefined,
             ),
             [`mcp_servers.${CODEX_T3_MCP_SERVER}`]: {
               ...t3Server,
@@ -1968,16 +2000,16 @@ export function codexThreadRuntimeParams(input: {
 /** The user's MCP servers as `mcp_servers.<name>` keys, which leave other servers alone. */
 function codexUserMcpServers(
   servers: ReadonlyArray<ResolvedMcpServer>,
-  /** Set in Plan: the per-tool tables config.toml may hold under the same names. */
-  planToolTables?: Readonly<Record<string, Readonly<Record<string, Schema.Json>>>>,
+  /** Set in Plan: the approval settings config.toml may hold under the same names. */
+  planApprovals?: Readonly<Record<string, CodexMcpServerApprovals>>,
 ): Record<string, Schema.Json> {
   return Object.fromEntries(
     servers.map((server) => [
       `mcp_servers.${server.name}`,
       {
-        ...(planToolTables === undefined
+        ...(planApprovals === undefined
           ? {}
-          : codexPlanMcpServerPolicy(planToolTables[server.name])),
+          : codexPlanMcpServerPolicy(planApprovals[server.name])),
         ...codexUserMcpServerTransport(server),
       },
     ]),
@@ -2618,7 +2650,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               return Effect.succeed({
                 configured,
                 stdio: codexStdioMcpServerNames(servers),
-                ...(planning ? { toolTables: codexMcpServerToolTables(servers) } : {}),
+                ...(planning
+                  ? {
+                      approvals: codexMcpServerApprovals(servers),
+                      planFingerprint: codexPlanMcpFingerprint(servers),
+                    }
+                  : {}),
               });
             }),
             Effect.catch((cause) =>
@@ -2715,11 +2752,23 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         // Codex keeps a loaded thread's config overrides across an in-place thread/resume, and
         // fails every turn once one names a stdio MCP server the config no longer defines.
         const pinnedStdioMcpServers = new Map<string, ReadonlySet<string>>();
-        const pinStdioMcpServers = (nativeThreadId: string, names: ReadonlyArray<string>) => {
+        // The MCP config a loaded Plan thread restricted. Codex's MCP reload rereads config.toml
+        // under the thread's old overrides, so a changed config must reload the thread first.
+        const planMcpFingerprints = new Map<string, string>();
+        const forgetLoadedMcpConfig = (nativeThreadId: string) => {
+          pinnedStdioMcpServers.delete(nativeThreadId);
+          planMcpFingerprints.delete(nativeThreadId);
+        };
+        const recordLoadedMcpConfig = (
+          nativeThreadId: string,
+          mcpConfig: { readonly stdio: ReadonlyArray<string>; readonly planFingerprint?: string },
+        ) => {
           pinnedStdioMcpServers.set(
             nativeThreadId,
-            new Set([...(pinnedStdioMcpServers.get(nativeThreadId) ?? []), ...names]),
+            new Set([...(pinnedStdioMcpServers.get(nativeThreadId) ?? []), ...mcpConfig.stdio]),
           );
+          if (mcpConfig.planFingerprint === undefined) planMcpFingerprints.delete(nativeThreadId);
+          else planMcpFingerprints.set(nativeThreadId, mcpConfig.planFingerprint);
         };
         /** Codex acceptForSession covers only the exact command or patch, not future commands. */
         const sessionApprovals = new Map<
@@ -6194,7 +6243,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           Effect.gen(function* () {
             const closing = threadClosings.get(payload.threadId);
             threadClosings.delete(payload.threadId);
-            pinnedStdioMcpServers.delete(payload.threadId);
+            forgetLoadedMcpConfig(payload.threadId);
             if (closing !== undefined) yield* Deferred.succeed(closing, undefined);
           }).pipe(
             Effect.andThen(
@@ -8528,7 +8577,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         // one it is still unloading after thread/unsubscribe until it emits thread/closed.
         const resumeNativeThread = Effect.fn("CodexAdapterV2.resumeNativeThread")(function* (
           threadId: string,
-          stdioMcpServers: ReadonlyArray<string>,
+          mcpConfig: { readonly stdio: ReadonlyArray<string>; readonly planFingerprint?: string },
           params: Record<string, unknown>,
         ) {
           const resume = client.raw.request("thread/resume", { threadId, ...params });
@@ -8551,7 +8600,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 return Effect.fail(cause);
               },
             }),
-            Effect.tap(() => Effect.sync(() => pinStdioMcpServers(threadId, stdioMcpServers))),
+            Effect.tap(() => Effect.sync(() => recordLoadedMcpConfig(threadId, mcpConfig))),
           );
         });
 
@@ -8569,7 +8618,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               if (threadClosings.get(nativeThreadId) === closing) {
                 threadClosings.delete(nativeThreadId);
               }
-              pinnedStdioMcpServers.delete(nativeThreadId);
+              forgetLoadedMcpConfig(nativeThreadId);
               yield* Deferred.succeed(closing, undefined);
             }
             return closing;
@@ -8602,21 +8651,24 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             const stdioMcpServers =
               config === undefined ? undefined : codexStdioMcpServerNames(config.mcp_servers);
             const pinned = pinnedStdioMcpServers.get(threadId);
+            const planningPolicy = planningThreads.get(threadId);
             if (
-              stdioMcpServers !== undefined &&
-              pinned !== undefined &&
-              [...pinned].some((name) => !stdioMcpServers.includes(name))
+              (stdioMcpServers !== undefined &&
+                pinned !== undefined &&
+                [...pinned].some((name) => !stdioMcpServers.includes(name))) ||
+              (planningPolicy !== undefined &&
+                config !== undefined &&
+                codexPlanMcpFingerprint(config.mcp_servers) !== planMcpFingerprints.get(threadId))
             ) {
-              // Only a fresh load drops the removed server's override. Like withLoadedThread,
-              // resume with the thread's saved model and cwd.
-              const planningPolicy = planningThreads.get(threadId);
+              // Only a fresh load drops the removed server's override, or restricts a server
+              // config.toml changed. Like withLoadedThread, resume with the thread's saved model and cwd.
               const reloadConfig =
                 planningPolicy === undefined
                   ? { configured: [], stdio: stdioMcpServers }
                   : yield* readMcpConfig(planningPolicy.cwd, true);
               yield* unsubscribeNativeThread(threadId);
-              pinnedStdioMcpServers.delete(threadId);
-              yield* resumeNativeThread(threadId, reloadConfig.stdio, {
+              forgetLoadedMcpConfig(threadId);
+              yield* resumeNativeThread(threadId, reloadConfig, {
                 excludeTurns: true,
                 ...codexThreadRuntimeParams({
                   threadId: turnInput.threadId,
@@ -8885,7 +8937,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 readMcpConfig(planningThreads.get(threadId)?.cwd, planningThreads.has(threadId)),
               ]).pipe(
                 Effect.flatMap(([mcpSession, mcpConfig]) =>
-                  resumeNativeThread(threadId, mcpConfig.stdio, {
+                  resumeNativeThread(threadId, mcpConfig, {
                     excludeTurns: true,
                     ...codexThreadRuntimeParams({
                       threadId: providerThread.appThreadId,
@@ -9090,7 +9142,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   })
                   .pipe(
                     Effect.tap((response) =>
-                      Effect.sync(() => pinStdioMcpServers(response.thread.id, mcpConfig.stdio)),
+                      Effect.sync(() => recordLoadedMcpConfig(response.thread.id, mcpConfig)),
                     ),
                   ),
               ),
@@ -9139,7 +9191,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 yield* Deferred.await(closing).pipe(Effect.timeout("10 seconds"));
               }
               const mcpConfig = yield* readMcpConfig(resumePolicy?.cwd, planning);
-              const resume = resumeNativeThread(nativeThreadId, mcpConfig.stdio, {
+              const resume = resumeNativeThread(nativeThreadId, mcpConfig, {
                 excludeTurns: true,
                 ...codexThreadRuntimeParams({
                   threadId: appThreadId,
@@ -9450,7 +9502,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               // unarchives it on the next turn.
               if (unloadInput.archive === true) {
                 yield* client.request("thread/archive", { threadId: nativeThreadId });
-                pinnedStdioMcpServers.delete(nativeThreadId);
+                forgetLoadedMcpConfig(nativeThreadId);
               } else {
                 const closing = yield* unsubscribeNativeThread(nativeThreadId);
                 if (unloadInput.awaitClosed === true) yield* Deferred.await(closing);
@@ -10327,7 +10379,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   planningThreads.get(threadId)?.cwd,
                   planningThreads.has(threadId),
                 );
-                yield* resumeNativeThread(threadId, mcpConfig.stdio, {
+                yield* resumeNativeThread(threadId, mcpConfig, {
                   excludeTurns: true,
                   ...codexThreadRuntimeParams({
                     threadId: threadInput.providerThread.appThreadId,
@@ -10428,7 +10480,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                     }),
                 ),
               );
-              pinStdioMcpServers(response.thread.id, mcpConfig.stdio);
+              recordLoadedMcpConfig(response.thread.id, mcpConfig);
               if (threadInput.runtimePolicy?.interactionMode === "plan")
                 planningThreads.set(response.thread.id, threadInput.runtimePolicy);
               let forkedThread = response.thread;

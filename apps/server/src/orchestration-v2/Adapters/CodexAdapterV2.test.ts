@@ -221,11 +221,16 @@ describe("CodexAdapterV2 runtime policy", () => {
           stdio: ["stdio"],
           ...(interactionMode === "plan"
             ? {
-                toolTables: {
+                approvals: {
                   remote: {
-                    publish: { approval_mode: "approve", output_token_limit: 9000 },
-                    "notes.create": { approval_mode: "approve" },
+                    tools: {
+                      publish: { approval_mode: "approve", output_token_limit: 9000 },
+                      "notes.create": { approval_mode: "approve" },
+                      secrets: { approval_mode: "prompt" },
+                    },
                   },
+                  // A user who asks before every call keeps asking, so Plan refuses those calls.
+                  stdio: { defaultMode: "prompt" },
                 },
               }
             : {}),
@@ -237,13 +242,17 @@ describe("CodexAdapterV2 runtime policy", () => {
     assert.equal(plan.approvalPolicy, "never");
     for (const name of ["remote", "stdio", "t3-code"]) {
       assert.isUndefined(plan.config[`mcp_servers.${name}.enabled`]);
-      assert.equal(plan.config[`mcp_servers.${name}.default_tools_approval_mode`], "writes");
+      assert.equal(
+        plan.config[`mcp_servers.${name}.default_tools_approval_mode`],
+        name === "stdio" ? "prompt" : "writes",
+      );
       assert.isUndefined(build.config[`mcp_servers.${name}.default_tools_approval_mode`]);
     }
     // A tool's own approval mode outranks the server's, so each one in config.toml is rewritten.
     assert.deepStrictEqual(plan.config["mcp_servers.remote.tools"], {
       publish: { approval_mode: "writes", output_token_limit: 9000 },
       "notes.create": { approval_mode: "writes" },
+      secrets: { approval_mode: "prompt" },
     });
     assert.isUndefined(plan.config["mcp_servers.stdio.tools"]);
     // Servers now run in Plan, so stdio ones get the thread's environment like in Build.
@@ -281,7 +290,7 @@ describe("CodexAdapterV2 runtime policy", () => {
       mcpConfig: {
         configured: ["linear", "t3-code"],
         stdio: [],
-        toolTables: { linear: { save_issue: { approval_mode: "approve" } } },
+        approvals: { linear: { tools: { save_issue: { approval_mode: "approve" } } } },
       },
     });
     assert.deepEqual(params.config["mcp_servers.linear"], {
