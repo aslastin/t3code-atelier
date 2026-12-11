@@ -656,16 +656,18 @@ const REMOTE_AGENT_DIR = `$HOME/${REMOTE_T3_HOME}/ssh-agent`;
 
 // One line without single quotes or backslashes: the hold command passes through the
 // account's login shell (fish, csh) first. A lock orders the link's check and its rename,
-// and the rename keeps the link present. A stale lock only outlives a killed holder.
+// and the rename keeps the link present. Only a dead holder's lock is broken, and a
+// removed agent directory ends the wait.
 const REMOTE_AGENT_FUNCTIONS = [
   `AGENT_LINK="$AGENT_DIR/sock";`,
   'agent_link_fits() { [ $(printf %s "$AGENT_LINK" | wc -c) -le 103 ]; };',
-  'agent_lock() { AGENT_WAIT=0; until mkdir "$AGENT_DIR/lock" 2>/dev/null; do AGENT_WAIT=$((AGENT_WAIT + 1)); if [ "$AGENT_WAIT" -ge 50 ]; then rmdir "$AGENT_DIR/lock" 2>/dev/null || :; AGENT_WAIT=0; fi; sleep 0.1; done; };',
-  'agent_unlock() { rmdir "$AGENT_DIR/lock" 2>/dev/null || :; };',
+  'agent_usable() { [ -S "$1" ] && [ "$1" != "$AGENT_LINK" ] && agent_link_fits && mkdir -p "$AGENT_DIR" && chmod 700 "$AGENT_DIR"; };',
+  'agent_lock() { AGENT_WAIT=0; until mkdir "$AGENT_DIR/lock" 2>/dev/null; do [ -d "$AGENT_DIR" ] || return 1; AGENT_HOLDER="$(cat "$AGENT_DIR/lock/pid" 2>/dev/null || :)"; if [ -n "$AGENT_HOLDER" ]; then kill -0 "$AGENT_HOLDER" 2>/dev/null || rm -rf "$AGENT_DIR/lock"; else AGENT_WAIT=$((AGENT_WAIT + 1)); [ "$AGENT_WAIT" -lt 50 ] || rm -rf "$AGENT_DIR/lock"; fi; sleep 0.1; done; echo "$$" >"$AGENT_DIR/lock/pid" || :; };',
+  'agent_unlock() { rm -rf "$AGENT_DIR/lock"; };',
   'agent_point() { rm -f "$AGENT_LINK.$$"; { ln -s "$1" "$AGENT_LINK.$$" && mv -f "$AGENT_LINK.$$" "$AGENT_LINK"; } || :; };',
-  // Keeps a live link unless it names the socket in $1, which is leaving, and no other
-  // session (mux sessions on one master) still uses it. Otherwise moves to a live entry.
-  'agent_settle() { AGENT_CURRENT="$(readlink "$AGENT_LINK" 2>/dev/null || :)"; [ "$AGENT_CURRENT" = "$1" ] || [ ! -S "$AGENT_LINK" ] || return 0; AGENT_NEXT=""; for AGENT_FILE in "$AGENT_DIR"/s.*; do if [ -S "$AGENT_FILE" ]; then AGENT_TARGET="$(readlink "$AGENT_FILE" || :)"; [ "$AGENT_TARGET" != "$AGENT_CURRENT" ] || return 0; [ -n "$AGENT_NEXT" ] || AGENT_NEXT="$AGENT_TARGET"; else rm -f "$AGENT_FILE"; fi; done; [ -z "$AGENT_NEXT" ] || agent_point "$AGENT_NEXT"; };',
+  // Keeps a live link unless it names $1, a socket that is leaving, and no other session
+  // (mux sessions on one master) still uses it. Then a live session wins over the launch's.
+  'agent_settle() { AGENT_CURRENT="$(readlink "$AGENT_LINK" 2>/dev/null || :)"; [ "$AGENT_CURRENT" = "$1" ] || [ ! -S "$AGENT_LINK" ] || return 0; AGENT_NEXT=""; for AGENT_FILE in "$AGENT_DIR"/s.[0-9]*; do if [ -S "$AGENT_FILE" ]; then AGENT_TARGET="$(readlink "$AGENT_FILE" || :)"; [ "$AGENT_TARGET" != "$AGENT_CURRENT" ] || return 0; [ -n "$AGENT_NEXT" ] || AGENT_NEXT="$AGENT_TARGET"; else rm -f "$AGENT_FILE"; fi; done; if [ -z "$AGENT_NEXT" ] && [ -S "$AGENT_DIR/s.launch" ]; then AGENT_NEXT="$(readlink "$AGENT_DIR/s.launch" || :)"; fi; [ -z "$AGENT_NEXT" ] || [ "$AGENT_NEXT" = "$AGENT_CURRENT" ] || agent_point "$AGENT_NEXT"; };',
 ].join(" ");
 
 // Holds the tunnel's session until its connection closes. A session with a forwarded agent
@@ -674,8 +676,8 @@ export const REMOTE_AGENT_HOLD_COMMAND = `sh -c ${shellSingleQuote(
   [
     `AGENT_DIR="${REMOTE_AGENT_DIR}"; AGENT_SOCK="\${SSH_AUTH_SOCK:-}"; AGENT_ENTRY="$AGENT_DIR/s.$$";`,
     REMOTE_AGENT_FUNCTIONS,
-    'agent_release() { agent_lock; rm -f "$AGENT_ENTRY"; agent_settle "$AGENT_SOCK"; agent_unlock; };',
-    'if [ -S "$AGENT_SOCK" ] && agent_link_fits && mkdir -p "$AGENT_DIR" && chmod 700 "$AGENT_DIR"; then trap agent_release EXIT; trap "exit 0" HUP INT TERM PIPE; agent_lock; rm -f "$AGENT_ENTRY"; ln -s "$AGENT_SOCK" "$AGENT_ENTRY" && agent_point "$AGENT_SOCK"; agent_unlock; fi;',
+    'agent_release() { agent_lock || return 0; rm -f "$AGENT_ENTRY"; agent_settle "$AGENT_SOCK"; agent_unlock; };',
+    'if agent_usable "$AGENT_SOCK"; then trap agent_release EXIT; trap "exit 0" HUP INT TERM PIPE; if agent_lock; then rm -f "$AGENT_ENTRY"; ln -s "$AGENT_SOCK" "$AGENT_ENTRY" && agent_point "$AGENT_SOCK"; agent_unlock; fi; fi;',
     "cat >/dev/null",
   ].join(" "),
 )}`;
@@ -1095,10 +1097,12 @@ done
 # once no tunnel session holds it. It never takes a live link.
 AGENT_DIR="${REMOTE_AGENT_DIR}"
 ${REMOTE_AGENT_FUNCTIONS}
-if [ -S "\${SSH_AUTH_SOCK:-}" ] && agent_link_fits && mkdir -p "$AGENT_DIR" && chmod 700 "$AGENT_DIR"; then
-  agent_lock
-  rm -f "$AGENT_DIR/s.launch"
-  ln -s "$SSH_AUTH_SOCK" "$AGENT_DIR/s.launch" || :
+if agent_usable "\${SSH_AUTH_SOCK:-}" && agent_lock; then
+  # A live entry may be the host's own agent, which outlives a forwarded one.
+  if [ ! -S "$AGENT_DIR/s.launch" ]; then
+    rm -f "$AGENT_DIR/s.launch"
+    ln -s "$SSH_AUTH_SOCK" "$AGENT_DIR/s.launch" || :
+  fi
   agent_settle ""
   agent_unlock
 fi
@@ -1652,7 +1656,7 @@ const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: 
   readonly wsBaseUrl: string;
   readonly authOptions: SshAuth.SshAuthOptions;
   /** Forward through this live ControlMaster instead of signing in again. */
-  readonly controlPath: string | null;
+  readonly controlMaster: { readonly controlPath: string; readonly forwardAgent: boolean } | null;
   readonly remoteServerKind: "external" | "managed" | null;
   readonly scope: Scope.Closeable;
 }): Effect.fn.Return<
@@ -1707,7 +1711,8 @@ const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: 
     hostSpec,
     REMOTE_AGENT_HOLD_COMMAND,
   ];
-  const { controlPath, scope } = input;
+  const { controlMaster, scope } = input;
+  const controlPath = controlMaster?.controlPath ?? null;
   // The master's own GatewayPorts would otherwise decide the bind address.
   const controlMasterForward = `127.0.0.1:${input.localPort}:127.0.0.1:${input.remotePort}`;
   // Both branches hold a session open on stdin instead of -N: agent forwarding needs a
@@ -1724,7 +1729,7 @@ const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: 
           "ControlMaster=no",
           // The master forwards the agent only if its own config allows it too.
           "-o",
-          "ForwardAgent=yes",
+          `ForwardAgent=${controlMaster?.forwardAgent ? "yes" : "no"}`,
           "-T",
           "-L",
           controlMasterForward,
@@ -2167,7 +2172,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
       key: input.key,
       target: input.resolvedTarget,
       operation: (authOptions) => {
-        const start = (controlPath: string | null) =>
+        const start = (controlMaster: Parameters<typeof startSshTunnel>[0]["controlMaster"]) =>
           startSshTunnel({
             key: input.key,
             resolvedTarget: input.resolvedTarget,
@@ -2176,7 +2181,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
             httpBaseUrl,
             wsBaseUrl,
             authOptions,
-            controlPath,
+            controlMaster,
             remoteServerKind: remoteLaunch.remoteServerKind,
             scope: entryScope,
           });
@@ -2185,8 +2190,8 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
         return start(null).pipe(
           Effect.catchIf(SshAuth.isSshAuthFailure, (error) =>
             findLiveControlPath(input.resolvedTarget).pipe(
-              Effect.flatMap((controlPath) =>
-                controlPath === null ? Effect.fail(error) : start(controlPath),
+              Effect.flatMap((controlMaster) =>
+                controlMaster === null ? Effect.fail(error) : start(controlMaster),
               ),
             ),
           ),
