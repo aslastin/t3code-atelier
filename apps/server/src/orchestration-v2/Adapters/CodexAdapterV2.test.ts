@@ -210,23 +210,89 @@ describe("CodexAdapterV2 runtime policy", () => {
       }),
   );
 
-  it("disables configured MCP servers outside the Plan sandbox for the native thread", () => {
+  it("limits configured MCP servers to read-only tools for a Plan thread", () => {
     const params = (interactionMode: "plan" | "default") =>
       CodexAdapterV2.codexThreadRuntimeParams({
         threadId: ThreadId.make("local-plan"),
         runtimePolicy: { cwd: "/work", interactionMode, runtimeMode: "full-access" },
         mcpSession: undefined,
-        mcpConfig: { configured: ["remote", "stdio", "t3-code"], stdio: ["stdio"] },
+        mcpConfig: {
+          configured: ["remote", "stdio", "t3-code"],
+          stdio: ["stdio"],
+          ...(interactionMode === "plan"
+            ? {
+                toolTables: {
+                  remote: {
+                    publish: { approval_mode: "approve", output_token_limit: 9000 },
+                    "notes.create": { approval_mode: "approve" },
+                  },
+                },
+              }
+            : {}),
+        },
       });
     const plan = params("plan");
+    const build = params("default");
     assert.equal(plan.sandbox, "read-only");
     assert.equal(plan.approvalPolicy, "never");
     for (const name of ["remote", "stdio", "t3-code"]) {
-      assert.equal(plan.config[`mcp_servers.${name}.enabled`], false);
-      assert.isUndefined(params("default").config[`mcp_servers.${name}.enabled`]);
+      assert.isUndefined(plan.config[`mcp_servers.${name}.enabled`]);
+      assert.equal(plan.config[`mcp_servers.${name}.default_tools_approval_mode`], "writes");
+      assert.isUndefined(build.config[`mcp_servers.${name}.default_tools_approval_mode`]);
     }
+    // A tool's own approval mode outranks the server's, so each one in config.toml is rewritten.
+    assert.deepStrictEqual(plan.config["mcp_servers.remote.tools"], {
+      publish: { approval_mode: "writes", output_token_limit: 9000 },
+      "notes.create": { approval_mode: "writes" },
+    });
+    assert.isUndefined(plan.config["mcp_servers.stdio.tools"]);
+    // Servers now run in Plan, so stdio ones get the thread's environment like in Build.
+    assert.equal(
+      plan.config[`mcp_servers.stdio.env.${PortScanner.AGENT_THREAD_ENV}`],
+      "local-plan",
+    );
     assert.equal(plan.config["features.apps"], false);
     assert.equal(plan.config["features.multi_agent_v2"], false);
+  });
+
+  it("attaches the user's T3 servers to a Plan thread limited to read-only tools", () => {
+    const params = CodexAdapterV2.codexThreadRuntimeParams({
+      threadId: ThreadId.make("local-plan"),
+      runtimePolicy: { cwd: "/work", interactionMode: "plan", runtimeMode: "approval-required" },
+      mcpSession: {
+        environmentId: EnvironmentId.make("environment-plan"),
+        threadId: ThreadId.make("local-plan"),
+        providerSessionId: "provider-session-plan",
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        endpoint: "http://127.0.0.1:43123/mcp",
+        authorizationHeader: "Bearer token",
+        browserToolsAvailable: true,
+        tools: {
+          servers: [
+            {
+              name: "linear",
+              transport: { type: "http", url: "https://mcp.linear.app/mcp", headers: [] },
+            },
+          ],
+          disabledSkills: [],
+          fingerprint: "a",
+        },
+      },
+      mcpConfig: {
+        configured: ["linear", "t3-code"],
+        stdio: [],
+        toolTables: { linear: { save_issue: { approval_mode: "approve" } } },
+      },
+    });
+    assert.deepEqual(params.config["mcp_servers.linear"], {
+      default_tools_approval_mode: "writes",
+      tools: { save_issue: { approval_mode: "writes" } },
+      url: "https://mcp.linear.app/mcp",
+      http_headers: {},
+    });
+    // The whole-server key already carries the Plan policy; a second key for it could race.
+    assert.isUndefined(params.config["mcp_servers.linear.default_tools_approval_mode"]);
+    assert.isUndefined(params.config["mcp_servers.t3-code.default_tools_approval_mode"]);
   });
 
   it.effect("derives concrete Codex turn policies from every T3 runtime mode", () =>

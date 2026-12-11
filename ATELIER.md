@@ -87,11 +87,14 @@ full Markdown and keep the selected permissions. **Plan implementations** in the
 keeps the links to threads started from earlier revisions. In each implementation thread,
 **Plan discussion** links back to the original conversation. See the [composer guide](./docs/user/composer.md#plan-mode).
 
-Plan keeps project files read-only for the agent and its research subagents, including in
-Auto and Full access. A local T3 research task inherits Plan and shares the checkout.
-The provider controls its native tools and T3 checks its own MCP calls. Claude can write
-its proposal to its own plans directory. Third-party ACP agents must honor their native
-Plan mode for operations they execute outside the ACP client.
+Plan keeps project files read-only for the agent and its research subagents, including in Auto and Full access.
+A local T3 research task inherits Plan and shares the checkout.
+The provider controls its native tools and T3 checks its own MCP calls.
+Claude and Codex also run the tools of other MCP servers, from T3 settings or the provider's own config, when the server marks them read-only (`readOnlyHint`).
+A tool without that mark counts as a write and waits for Build.
+Cursor and OpenCode leave other MCP servers for Build.
+Claude can write its proposal to its own plans directory.
+Third-party ACP agents must honor their native Plan mode for operations they execute outside the ACP client.
 
 Local tests with Codex Luna and Claude Haiku covered proposing a plan, asking for missing
 information, and answering directly in Build. The web client was tested with Codex for

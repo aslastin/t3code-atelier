@@ -4716,8 +4716,17 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     const openPlanTurn = Effect.fn("openPlanTurn")(function* (
       runtimeMode: "auto" | "full-access",
       approvalPolicy?: "never",
+      mcpServerStatus?: ClaudeAdapterV2.ClaudeAgentSdkQuerySession["mcpServerStatus"],
     ) {
-      const harness = yield* makeWakeHarness;
+      const harness = yield* mcpServerStatus === undefined
+        ? makeWakeHarness
+        : makeWakeHarnessWithOptions({
+            mcp: {
+              mcpServerStatus,
+              readMcpResource: () => Effect.die("unexpected MCP resource read"),
+              callMcpTool: () => Effect.die("unexpected MCP tool call"),
+            },
+          });
       const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
         runtimeMode,
         interactionMode: "plan",
@@ -4859,6 +4868,85 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             ),
           ),
         ),
+    );
+
+    it.effect("runs only the MCP tools their server marks read-only in Plan", () =>
+      Effect.gen(function* () {
+        const turn = yield* openPlanTurn(
+          "full-access",
+          undefined,
+          Effect.succeed([
+            {
+              name: "docs",
+              status: "connected",
+              tools: [
+                { name: "search", annotations: { readOnly: true } },
+                { name: "publish", annotations: { readOnly: false } },
+                { name: "sync" },
+              ],
+            },
+            {
+              name: "t3-code",
+              status: "connected",
+              tools: [{ name: "t3_thread_send", annotations: { readOnly: true } }],
+            },
+          ]),
+        );
+        const hook = turn.getOpenedOptions()?.hooks?.PreToolUse?.[0]?.hooks[0];
+        assert.isDefined(hook);
+        const decide = (toolName: string) =>
+          Effect.promise(() =>
+            hook!(
+              {
+                hook_event_name: "PreToolUse",
+                cwd: "/workspace",
+                session_id: "plan",
+                transcript_path: "/tmp/transcript",
+                tool_use_id: `use-${toolName}`,
+                tool_name: toolName,
+                tool_input: {},
+              },
+              `use-${toolName}`,
+              { signal: new AbortController().signal },
+            ),
+          );
+        assert.notNestedPropertyVal(
+          yield* decide("mcp__docs__search"),
+          "hookSpecificOutput.permissionDecision",
+          "deny",
+        );
+        for (const name of ["mcp__docs__publish", "mcp__docs__sync", "mcp__wiki__search"]) {
+          const result = yield* decide(name);
+          assert.nestedPropertyVal(result, "hookSpecificOutput.permissionDecision", "deny");
+          assert.include(
+            String(
+              Reflect.get(
+                Reflect.get(result, "hookSpecificOutput") ?? {},
+                "permissionDecisionReason",
+              ),
+            ),
+            "readOnlyHint",
+          );
+        }
+        // T3's own tools follow its allowlist, not their annotations.
+        const t3 = yield* decide("mcp__t3-code__t3_thread_send");
+        assert.nestedPropertyVal(t3, "hookSpecificOutput.permissionDecision", "deny");
+        const permission = yield* requestWrite(turn, "mcp__docs__sync", {});
+        assert.equal(permission.first.type, "decision");
+        if (permission.first.type === "decision") {
+          assert.equal(permission.first.result?.behavior, "deny");
+        }
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
     );
 
     it.effect("denies Plan writes without asking when approvals are never allowed", () =>

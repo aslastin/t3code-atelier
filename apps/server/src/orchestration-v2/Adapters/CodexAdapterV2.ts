@@ -625,8 +625,14 @@ export interface CodexDynamicToolProjection extends McpToolPresentation {
   readonly status: OrchestrationV2TurnItem["status"];
 }
 
+// Codex's refusal for a tool that needs approval under the `never` policy Plan runs with.
+const CODEX_MCP_APPROVAL_REFUSAL = "MCP tool call requires approval, but approval policy is never";
+const CODEX_PLAN_MCP_REFUSAL =
+  "Plan mode runs only MCP tools that their server marks read-only (readOnlyHint), and this tool is not marked.";
+
 function codexMcpToolOutput(
   item: Extract<CodexDynamicToolItem, { readonly type: "mcpToolCall" }>,
+  planning: boolean,
 ): unknown | undefined {
   const resultOutput =
     item.result === null || item.result === undefined
@@ -636,9 +642,12 @@ function codexMcpToolOutput(
   if (item.error === null || item.error === undefined) {
     return resultOutput;
   }
-  return resultOutput === undefined
-    ? { error: item.error.message }
-    : { error: item.error.message, result: resultOutput };
+  // The model still reads Codex's text; only the client's copy names the reason.
+  const error =
+    planning && item.readOnlyHint !== true && item.error.message === CODEX_MCP_APPROVAL_REFUSAL
+      ? CODEX_PLAN_MCP_REFUSAL
+      : item.error.message;
+  return resultOutput === undefined ? { error } : { error, result: resultOutput };
 }
 
 // A hung MCP resource read must not hold run ingestion open.
@@ -689,9 +698,10 @@ function codexDynamicToolOutput(
 
 const projectCodexDynamicToolItem = Effect.fn("CodexAdapterV2.projectDynamicToolItem")(function* (
   item: CodexDynamicToolItem,
+  planning = false,
 ): Effect.fn.Return<CodexDynamicToolProjection, never, Digest.Digest> {
   const output =
-    item.type === "mcpToolCall" ? codexMcpToolOutput(item) : codexDynamicToolOutput(item);
+    item.type === "mcpToolCall" ? codexMcpToolOutput(item, planning) : codexDynamicToolOutput(item);
   const toolName =
     item.type === "mcpToolCall"
       ? `${item.server}.${item.tool}`
@@ -1778,6 +1788,47 @@ const CODEX_T3_MCP_SERVERS: ReadonlySet<string> = new Set([
 ]);
 const CODEX_DIRECT_ONLY_T3_TOOLS = ["t3_thread_wait", "delegate_task"];
 
+/** Each configured server's per-tool table, which Plan rewrites so no tool keeps its own approval. */
+function codexMcpServerToolTables(
+  mcpServers: unknown,
+): Readonly<Record<string, Readonly<Record<string, Schema.Json>>>> {
+  if (mcpServers === null || typeof mcpServers !== "object") return {};
+  return Object.fromEntries(
+    Object.entries(mcpServers).flatMap(([name, server]) => {
+      const tools =
+        server !== null && typeof server === "object" ? Reflect.get(server, "tools") : undefined;
+      return tools !== null && typeof tools === "object" && !Array.isArray(tools)
+        ? [[name, tools as Record<string, Schema.Json>]]
+        : [];
+    }),
+  );
+}
+
+// Codex skips approval only for tools whose server sets `readOnlyHint`; Plan's `never` policy refuses
+// the rest before they reach the server. A tool's own approval mode would outrank the server's.
+const CODEX_PLAN_MCP_APPROVAL = "writes";
+
+function codexPlanMcpServerPolicy(tools: Readonly<Record<string, Schema.Json>> | undefined) {
+  return {
+    default_tools_approval_mode: CODEX_PLAN_MCP_APPROVAL,
+    ...(tools === undefined
+      ? {}
+      : {
+          tools: Object.fromEntries(
+            Object.entries(tools).map(([tool, config]) => [
+              tool,
+              {
+                ...(config !== null && typeof config === "object" && !Array.isArray(config)
+                  ? config
+                  : {}),
+                approval_mode: CODEX_PLAN_MCP_APPROVAL,
+              },
+            ]),
+          ),
+        }),
+  };
+}
+
 /** Names of the stdio MCP servers in a `config/read` config, the ones Codex starts per thread. */
 function codexStdioMcpServerNames(mcpServers: unknown): ReadonlyArray<string> {
   if (mcpServers === null || typeof mcpServers !== "object") return [];
@@ -1799,6 +1850,8 @@ export function codexThreadRuntimeParams(input: {
   readonly mcpConfig?: {
     readonly stdio: ReadonlyArray<string>;
     readonly configured: ReadonlyArray<string>;
+    /** Per-tool tables of configured servers, read only for Plan. */
+    readonly toolTables?: Readonly<Record<string, Readonly<Record<string, Schema.Json>>>>;
   };
   readonly modelSelection?: { readonly model: string };
   readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
@@ -1854,9 +1907,14 @@ export function codexThreadRuntimeParams(input: {
               (input.mcpConfig?.configured ?? [])
                 .filter(
                   (name) =>
-                    !t3Server || (name !== "t3-code" && name !== CODEX_T3_DIRECT_MCP_SERVER),
+                    (!t3Server || !CODEX_T3_MCP_SERVERS.has(name)) &&
+                    !tools.servers.some((server) => server.name === name),
                 )
-                .map((name) => [`mcp_servers.${name}.enabled`, false]),
+                .flatMap((name) =>
+                  Object.entries(codexPlanMcpServerPolicy(input.mcpConfig?.toolTables?.[name])).map(
+                    ([key, value]) => [`mcp_servers.${name}.${key}`, value],
+                  ),
+                ),
             ),
           }
         : {}),
@@ -1867,7 +1925,7 @@ export function codexThreadRuntimeParams(input: {
             [`shell_environment_policy.set.${PortScanner.AGENT_THREAD_ENV}`]: input.threadId,
             // Codex starts the user's stdio MCP servers per thread, outside the shell policy.
             ...Object.fromEntries(
-              (planning ? [] : (input.mcpConfig?.stdio ?? [])).map((name) => [
+              (input.mcpConfig?.stdio ?? []).map((name) => [
                 `mcp_servers.${name}.env.${PortScanner.AGENT_THREAD_ENV}`,
                 input.threadId,
               ]),
@@ -1878,8 +1936,10 @@ export function codexThreadRuntimeParams(input: {
         : {
             // Override only T3's servers so launch-argument MCP servers survive;
             // the user's servers go in the same way, one key each.
-            // Atelier fork: Plan leaves the user's servers out, like the ones Codex configures.
-            ...(planning ? {} : codexUserMcpServers(tools.servers)),
+            ...codexUserMcpServers(
+              tools.servers,
+              planning ? (input.mcpConfig?.toolTables ?? {}) : undefined,
+            ),
             [`mcp_servers.${CODEX_T3_MCP_SERVER}`]: {
               ...t3Server,
               disabled_tools: CODEX_DIRECT_ONLY_T3_TOOLS,
@@ -1908,32 +1968,43 @@ export function codexThreadRuntimeParams(input: {
 /** The user's MCP servers as `mcp_servers.<name>` keys, which leave other servers alone. */
 function codexUserMcpServers(
   servers: ReadonlyArray<ResolvedMcpServer>,
+  /** Set in Plan: the per-tool tables config.toml may hold under the same names. */
+  planToolTables?: Readonly<Record<string, Readonly<Record<string, Schema.Json>>>>,
 ): Record<string, Schema.Json> {
   return Object.fromEntries(
     servers.map((server) => [
       `mcp_servers.${server.name}`,
-      server.transport.type === "stdio"
-        ? {
-            command: server.transport.command,
-            args: [...server.transport.args],
-            env: mcpServerVariableRecord(server.transport.env),
-          }
-        : {
-            url: server.transport.url,
-            http_headers: mcpServerVariableRecord(server.transport.headers),
-            ...(server.transport.oauth === undefined
-              ? {}
-              : {
-                  oauth: {
-                    client_id: server.transport.oauth.clientId,
-                    ...(server.transport.oauth.clientSecret?.value
-                      ? { client_secret: server.transport.oauth.clientSecret.value }
-                      : {}),
-                  },
-                }),
-          },
+      {
+        ...(planToolTables === undefined
+          ? {}
+          : codexPlanMcpServerPolicy(planToolTables[server.name])),
+        ...codexUserMcpServerTransport(server),
+      },
     ]),
   );
+}
+
+function codexUserMcpServerTransport(server: ResolvedMcpServer) {
+  return server.transport.type === "stdio"
+    ? {
+        command: server.transport.command,
+        args: [...server.transport.args],
+        env: mcpServerVariableRecord(server.transport.env),
+      }
+    : {
+        url: server.transport.url,
+        http_headers: mcpServerVariableRecord(server.transport.headers),
+        ...(server.transport.oauth === undefined
+          ? {}
+          : {
+              oauth: {
+                client_id: server.transport.oauth.clientId,
+                ...(server.transport.oauth.clientSecret?.value
+                  ? { client_secret: server.transport.oauth.clientSecret.value }
+                  : {}),
+              },
+            }),
+      };
 }
 
 const decodeCodexResumeMetadata = Schema.decodeUnknownEffect(
@@ -2540,14 +2611,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               if (planning && configured.some((name) => name.includes("."))) {
                 return Effect.fail(
                   toProtocolError(
-                    "Codex cannot disable an MCP server with a dotted name for Plan mode.",
+                    "Codex cannot limit an MCP server with a dotted name to read-only tools for Plan mode.",
                   ),
                 );
               }
-              // Plan disables every server, so none gets the thread's env override or a pin.
               return Effect.succeed({
                 configured,
-                stdio: planning ? [] : codexStdioMcpServerNames(servers),
+                stdio: codexStdioMcpServerNames(servers),
+                ...(planning ? { toolTables: codexMcpServerToolTables(servers) } : {}),
               });
             }),
             Effect.catch((cause) =>
@@ -4981,9 +5052,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               nativeItemId: item.id,
             });
             const { ordinal, startedAt } = yield* resolveItemPosition(context, item.id);
-            const projection = yield* projectCodexDynamicToolItem(item).pipe(
-              Effect.provideService(Digest.Digest, digest),
-            );
+            const projection = yield* projectCodexDynamicToolItem(
+              item,
+              context.input.runtimePolicy.interactionMode === "plan",
+            ).pipe(Effect.provideService(Digest.Digest, digest));
             const node: OrchestrationV2ExecutionNode = {
               id: nodeId,
               threadId: context.projectionThreadId,
@@ -8537,15 +8609,20 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             ) {
               // Only a fresh load drops the removed server's override. Like withLoadedThread,
               // resume with the thread's saved model and cwd.
+              const planningPolicy = planningThreads.get(threadId);
+              const reloadConfig =
+                planningPolicy === undefined
+                  ? { configured: [], stdio: stdioMcpServers }
+                  : yield* readMcpConfig(planningPolicy.cwd, true);
               yield* unsubscribeNativeThread(threadId);
               pinnedStdioMcpServers.delete(threadId);
-              yield* resumeNativeThread(threadId, stdioMcpServers, {
+              yield* resumeNativeThread(threadId, reloadConfig.stdio, {
                 excludeTurns: true,
                 ...codexThreadRuntimeParams({
                   threadId: turnInput.threadId,
                   mcpSession,
-                  // A Plan thread pins no stdio servers, so this reload only reaches Build threads.
-                  mcpConfig: { configured: [], stdio: stdioMcpServers },
+                  mcpConfig: reloadConfig,
+                  ...(planningPolicy === undefined ? {} : { runtimePolicy: planningPolicy }),
                   reasoningEffort: codexReasoningEffort(models, turnInput.modelSelection),
                 }),
               }).pipe(withAppServerDeadline("thread/resume"));

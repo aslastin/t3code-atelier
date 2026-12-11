@@ -2698,6 +2698,14 @@ const CLAUDE_PLAN_READ_TOOLS = new Set([
 ]);
 const CLAUDE_PLAN_DENIAL =
   "This tool cannot run in Plan mode. Wait for the user to switch to Build.";
+const CLAUDE_PLAN_MCP_DENIAL =
+  "Plan mode runs only MCP tools that their server marks read-only (readOnlyHint), and this tool is not marked. Include it as a step for Build.";
+
+function claudePlanDenial(name: string) {
+  return name.startsWith("mcp__") && !name.startsWith(claudeMcpToolPrefix(CLAUDE_T3_MCP_SERVER))
+    ? CLAUDE_PLAN_MCP_DENIAL
+    : CLAUDE_PLAN_DENIAL;
+}
 
 function claudePlanToolAvailable(name: string, input: unknown) {
   if (
@@ -2850,7 +2858,6 @@ export function makeClaudeQueryOptions(input: {
     // T3 names threads; a supplied title skips Claude's redundant naming request.
     ...(input.title === undefined ? {} : { title: input.title }),
     tools: claudeAgentSdkQueryToolsForSdk(selectedTools),
-    ...(input.permissionMode === "plan" ? { strictMcpConfig: true } : {}),
     permissionMode:
       input.permissionMode === "plan"
         ? "plan"
@@ -6965,6 +6972,24 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             },
           });
         });
+        // Plan admits the user's MCP tools only with readOnlyHint; a missing hint counts as a write.
+        const readOnlyMcpTool = Effect.fnUntraced(function* (name: string) {
+          const liveQuery = yield* Ref.get(queryContext);
+          if (liveQuery === null) return false;
+          const statuses = yield* liveQuery.query.mcpServerStatus.pipe(
+            Effect.timeoutOrElse({
+              duration: "2 seconds",
+              orElse: () => Effect.succeed<ReadonlyArray<ClaudeMcpServerStatus>>([]),
+            }),
+            Effect.orElseSucceed((): ReadonlyArray<ClaudeMcpServerStatus> => []),
+          );
+          const match = findClaudeMcpTool(statuses, name);
+          return (
+            match !== undefined &&
+            match.server !== CLAUDE_T3_MCP_SERVER &&
+            match.tool.annotations?.readOnly === true
+          );
+        });
         // Claude populates ExitPlanMode from its Markdown file in the provider's own plans directory.
         const planDirectory = path.join(homePath, "plans");
         const allowsPlanTool = Effect.fnUntraced(function* (
@@ -6973,6 +6998,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
         ) {
           if (claudePlanToolAvailable(name, input)) return true;
+          if (name.startsWith("mcp__")) return yield* readOnlyMcpTool(name);
           if (
             (name !== "Write" && name !== "Edit") ||
             typeof input !== "object" ||
@@ -14073,7 +14099,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           ) {
             return {
               behavior: "deny",
-              message: CLAUDE_PLAN_DENIAL,
+              message: claudePlanDenial(toolName),
               toolUseID: callbackOptions.toolUseID,
             } satisfies PermissionResult;
           }
@@ -14876,7 +14902,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                             hookSpecificOutput: {
                               hookEventName: "PreToolUse" as const,
                               permissionDecision: "deny" as const,
-                              permissionDecisionReason: CLAUDE_PLAN_DENIAL,
+                              permissionDecisionReason: claudePlanDenial(event.tool_name),
                             },
                           };
                         }

@@ -18,9 +18,11 @@ environment, its T3 Code server must also support plan implementation.
 
 During planning the agent can read the project, ask questions, and revise its proposal.
 Research subagents launched through T3 inherit Plan and share the current checkout.
-Project edits, commits, and MCP actions that change the environment require a switch
-to **Build**, including with Auto or Full access. Claude can save the proposal in
-its own plans directory.
+Project edits, commits, and MCP actions that change the environment require a switch to **Build**, including with Auto or Full access.
+With Claude and Codex, the agent can still use MCP tools that their server marks read-only (`readOnlyHint`), such as searches and lookups.
+A tool without that mark waits for **Build**, and the chat shows why the call was refused.
+Cursor and OpenCode leave the tools of your MCP servers for **Build**.
+Claude can save the proposal in its own plans directory.
 
 **Implement** sends the latest plan in the current thread and switches it to Build.
 **Implement in a new thread** opens a conversation in the same checkout with the
