@@ -629,6 +629,8 @@ export interface CodexDynamicToolProjection extends McpToolPresentation {
 const CODEX_MCP_APPROVAL_REFUSAL = "MCP tool call requires approval, but approval policy is never";
 const CODEX_PLAN_MCP_REFUSAL =
   "Plan mode runs only MCP tools that their server marks read-only (readOnlyHint), and this tool is not marked.";
+const CODEX_PLAN_MCP_PROMPT_REFUSAL =
+  'Your Codex config asks before this MCP tool runs (approval_mode = "prompt"), and Plan mode cannot ask.';
 
 function codexMcpToolOutput(
   item: Extract<CodexDynamicToolItem, { readonly type: "mcpToolCall" }>,
@@ -644,8 +646,10 @@ function codexMcpToolOutput(
   }
   // The model still reads Codex's text; only the client's copy names the reason.
   const error =
-    planning && item.readOnlyHint !== true && item.error.message === CODEX_MCP_APPROVAL_REFUSAL
-      ? CODEX_PLAN_MCP_REFUSAL
+    planning && item.error.message === CODEX_MCP_APPROVAL_REFUSAL
+      ? item.readOnlyHint === true
+        ? CODEX_PLAN_MCP_PROMPT_REFUSAL
+        : CODEX_PLAN_MCP_REFUSAL
       : item.error.message;
   return resultOutput === undefined ? { error } : { error, result: resultOutput };
 }
@@ -1851,7 +1855,10 @@ function codexPlanMcpServerPolicy(approvals: CodexMcpServerApprovals | undefined
                 tool,
                 {
                   ...table,
-                  approval_mode: codexPlanApprovalMode(Reflect.get(table, "approval_mode")),
+                  // A table without its own mode inherits the server's, which the key would outrank.
+                  approval_mode: codexPlanApprovalMode(
+                    Reflect.get(table, "approval_mode") ?? approvals.defaultMode,
+                  ),
                 },
               ];
             }),
@@ -2767,8 +2774,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             nativeThreadId,
             new Set([...(pinnedStdioMcpServers.get(nativeThreadId) ?? []), ...mcpConfig.stdio]),
           );
-          if (mcpConfig.planFingerprint === undefined) planMcpFingerprints.delete(nativeThreadId);
-          else planMcpFingerprints.set(nativeThreadId, mcpConfig.planFingerprint);
+          // A resume of a loaded thread keeps its old overrides, so it keeps the old fingerprint too.
+          if (mcpConfig.planFingerprint !== undefined && !planMcpFingerprints.has(nativeThreadId)) {
+            planMcpFingerprints.set(nativeThreadId, mcpConfig.planFingerprint);
+          }
         };
         /** Codex acceptForSession covers only the exact command or patch, not future commands. */
         const sessionApprovals = new Map<
@@ -8656,15 +8665,17 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               (stdioMcpServers !== undefined &&
                 pinned !== undefined &&
                 [...pinned].some((name) => !stdioMcpServers.includes(name))) ||
+              // An unreadable config reloads too, and that load fails the turn rather than run unchecked.
               (planningPolicy !== undefined &&
-                config !== undefined &&
-                codexPlanMcpFingerprint(config.mcp_servers) !== planMcpFingerprints.get(threadId))
+                (config === undefined ||
+                  codexPlanMcpFingerprint(config.mcp_servers) !==
+                    planMcpFingerprints.get(threadId)))
             ) {
               // Only a fresh load drops the removed server's override, or restricts a server
               // config.toml changed. Like withLoadedThread, resume with the thread's saved model and cwd.
               const reloadConfig =
                 planningPolicy === undefined
-                  ? { configured: [], stdio: stdioMcpServers }
+                  ? { configured: [], stdio: stdioMcpServers ?? [] }
                   : yield* readMcpConfig(planningPolicy.cwd, true);
               yield* unsubscribeNativeThread(threadId);
               forgetLoadedMcpConfig(threadId);

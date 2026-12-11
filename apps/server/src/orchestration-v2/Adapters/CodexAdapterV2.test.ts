@@ -230,7 +230,8 @@ describe("CodexAdapterV2 runtime policy", () => {
                     },
                   },
                   // A user who asks before every call keeps asking, so Plan refuses those calls.
-                  stdio: { defaultMode: "prompt" },
+                  // A tool table without its own mode inherits that, not Plan's `writes`.
+                  stdio: { defaultMode: "prompt", tools: { lookup: { output_token_limit: 100 } } },
                 },
               }
             : {}),
@@ -254,7 +255,9 @@ describe("CodexAdapterV2 runtime policy", () => {
       "notes.create": { approval_mode: "writes" },
       secrets: { approval_mode: "prompt" },
     });
-    assert.isUndefined(plan.config["mcp_servers.stdio.tools"]);
+    assert.deepStrictEqual(plan.config["mcp_servers.stdio.tools"], {
+      lookup: { output_token_limit: 100, approval_mode: "prompt" },
+    });
     // Servers now run in Plan, so stdio ones get the thread's environment like in Build.
     assert.equal(
       plan.config[`mcp_servers.stdio.env.${PortScanner.AGENT_THREAD_ENV}`],
