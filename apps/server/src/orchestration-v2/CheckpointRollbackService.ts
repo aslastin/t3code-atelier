@@ -648,10 +648,11 @@ export const layer: Layer.Layer<
         // Atelier fork: a repository or a mount inside, which no checkpoint saved, stays set
         // aside. The walk stops at the first one, so a mount is neither read through, moved nor
         // deleted with the folder.
-        const holdsRepository = yield* holdsRepositoryBelow(fileSystem, path, asideFolder, [
+        const scan = holdsRepositoryBelow(fileSystem, path, asideFolder, [
           ".git",
           ...rootMarkers(),
         ]);
+        const holdsRepository = yield* scan;
         // The restore below resets tracked and untracked files, so ignored ones such as
         // .env.local survive as in any file rewind; a failed move keeps the set-aside copy.
         const moved =
@@ -667,10 +668,11 @@ export const layer: Layer.Layer<
             ),
           ));
         // Atelier fork: what the move left is deleted only once the whole rewind is done, so a
-        // checkpoint found unrestorable later does not cost the files left there.
+        // checkpoint found unrestorable later does not cost the files left there. Scanned again
+        // right before: a process still inside the folder can make a repository there meanwhile.
         yield* Effect.addFinalizer((exit) =>
           Effect.gen(function* () {
-            if (Exit.isSuccess(exit) && moved) {
+            if (Exit.isSuccess(exit) && moved && !(yield* scan)) {
               yield* fileSystem.remove(aside, { recursive: true, force: true });
               return;
             }

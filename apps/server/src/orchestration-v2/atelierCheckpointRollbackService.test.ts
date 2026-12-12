@@ -118,6 +118,7 @@ interface RollbackRow {
   readonly unrestorable?: boolean;
   readonly pluginCheckout?: boolean;
   readonly bareInside?: boolean;
+  readonly lateRepository?: boolean;
   readonly pluginProject?: boolean;
   readonly occupied?: boolean;
 }
@@ -144,6 +145,8 @@ it.effect.each<RollbackRow>([
   },
   // A bare repository left there outlives even a rewind that succeeds.
   { order: "cleanup-first", restoreFiles: true, leavesFolder: true, bareInside: true },
+  // So does one a process still inside the folder makes while the rewind runs, after the move.
+  { order: "cleanup-first", restoreFiles: true, leavesFolder: true, lateRepository: true },
   // A plugin refuses the folder because files appeared there since it was set aside.
   {
     order: "cleanup-first",
@@ -196,6 +199,12 @@ it.effect.each<RollbackRow>([
     const calls: string[] = [];
     const savedFirst: string[] = [];
     let cleanupEntered = false;
+    const setAsideFolder = fileSystem.readDirectory(path.dirname(worktreePath)).pipe(
+      Effect.map((names) => names.find((name) => name.startsWith(".t3-replaced-"))),
+      Effect.map((name) =>
+        name === undefined ? undefined : path.join(path.dirname(worktreePath), name, "folder"),
+      ),
+    );
     const providerThread = { id: providerThreadId, providerSessionId, providerInstanceId, driver };
     const projection = {
       thread: {
@@ -303,11 +312,14 @@ it.effect.each<RollbackRow>([
             discardRepositorySnapshots: () => Effect.void,
             restore: () =>
               Effect.gen(function* () {
-                assert.isTrue(
-                  yield* fileSystem.exists(path.join(worktreePath, ".git")).pipe(Effect.orDie),
-                );
+                assert.isTrue(yield* fileSystem.exists(path.join(worktreePath, ".git")));
+                if (row.lateRepository)
+                  yield* fileSystem.makeDirectory(
+                    path.join((yield* setAsideFolder)!, "late", ".git"),
+                    { recursive: true },
+                  );
                 calls.push("files");
-              }),
+              }).pipe(Effect.orDie),
           }),
           Layer.mock(EventSink.EventSinkV2)({
             write: () =>
@@ -446,6 +458,18 @@ it.effect.each<RollbackRow>([
           "keep",
         );
         assert.isFalse(yield* fileSystem.exists(path.join(worktreePath, "unsaved.txt")));
+        return;
+      }
+      if (row.lateRepository) {
+        yield* Fiber.join(rollback);
+        const aside = yield* setAsideFolder;
+        assert.isDefined(aside);
+        assert.isTrue(yield* fileSystem.exists(path.join(aside!, "late", ".git")));
+        // What the new checkout lacked had moved back before the repository appeared.
+        assert.equal(
+          yield* fileSystem.readFileString(path.join(worktreePath, "unsaved.txt")),
+          "keep",
+        );
         return;
       }
       if (row.unrestorable && row.pluginCheckout) {
