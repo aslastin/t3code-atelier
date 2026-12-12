@@ -1,0 +1,143 @@
+{
+  "079fb7e887ddc2e6": "Hacer checkout en un worktree separado",
+  "07eee68c70e85b36": "Usar la raíz del worktree",
+  "0ddce12c67044cf0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Quitar ", ["count"], " entrada"],
+        "other": ["Quitar ", ["count"], " entradas"]
+      }
+    ]
+  ],
+  "10ef3136ad0c799e": "Falta la carpeta",
+  "15166c1be00d83be": "No disponible",
+  "16328e32fe1e13fc": "Discusión del plan",
+  "164032c46dd779c5": "Revisa estas copias de trabajo por separado. No se puede determinar si sus carpetas están anidadas.",
+  "18744ebd6f8fdbeb": "Plugin de VCS. Sin puntos de control: los turnos en sus repositorios no se pueden comparar ni revertir.",
+  "194e0b3767edae58": "Aquí solo se buscan los archivos modificados.",
+  "1a1f6c37865a03ce": "Implementar",
+  "1aa5a1aad1c91585": "La búsqueda de archivos no está disponible en esta carpeta. Escribe al menos dos letras para encontrar hilos o modelos.",
+  "1fd58b03485adbf0": "Configuración del worktree en pausa",
+  "2021121537d174f1": "Esfuerzo de razonamiento",
+  "25f579c5af0af5fd": [
+    "No se aplica a ",
+    ["hosts"],
+    ": su plugin no indica cómo escribe el host los commits de fusión."
+  ],
+  "324f81612487393e": "Revisa las carpetas y los hilos que se van a quitar.",
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Leyó la guía de redacción del host",
+        "declined": "Se rechazó leer la guía de redacción del host",
+        "failed": "No se pudo leer la guía de redacción del host",
+        "inProgress": "Leyendo la guía de redacción del host",
+        "other": "Leyendo la guía de redacción del host",
+        "stopped": "Se dejó de leer la guía de redacción del host"
+      }
+    ]
+  ],
+  "345e7508824d7367": "Falta la carpeta del proyecto",
+  "3dc5e3e141dceb28": [
+    "Sin puntos de control en ",
+    ["projects"],
+    ": las instantáneas nativas abarcan todo el repositorio y estos proyectos son subcarpetas suyas."
+  ],
+  "4e352c9c7d313962": "Borra la búsqueda y abre las carpetas para explorar este repositorio.",
+  "54fafae149aa12fe": "No se pudo cambiar de modo.",
+  "55fdd5050fb0bf92": "Revisar entradas",
+  "5b547c9f4c0c1cd1": "Refinar",
+  "60ab1ed442c9dfef": "Actualiza este entorno para revisar y eliminar entradas de proyectos.",
+  "620b79b00ab670b3": [
+    ["plugin"],
+    " no puede crear puntos de control de los turnos en ",
+    ["project"]
+  ],
+  "709f9fbfb87c567b": "Implementar en un hilo nuevo",
+  "784c3610a57a03aa": "Elige un proveedor compatible con Plan o cambia a Build.",
+  "79942781e7b1070b": "Plugins de VCS",
+  "81cba6228da9a640": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "Este repositorio no puede hacer checkout de solicitudes de cambio en un worktree separado.",
+        "mr": "Este repositorio no puede hacer checkout de merge requests en un worktree separado.",
+        "other": "Este repositorio no puede hacer checkout de pull requests en un worktree separado."
+      }
+    ]
+  ],
+  "81d2c06155fb5f1e": "Quitar entradas de proyecto",
+  "87576830622ee833": "Quitar también los proyectos anidados",
+  "87fa641e6dc07947": "La búsqueda de archivos no está disponible aquí",
+  "889bcf5191e20391": "Al quitar estas entradas, se eliminan de forma permanente sus hilos, incluidos los archivados. Se conservan los archivos en disco y las sesiones del proveedor.",
+  "8987eb9f9e73e722": "Plugin de host. Sus pull requests se abren en el navegador.",
+  "a4dd9da84a7eb61e": "Esta carpeta ya no existe",
+  "a8ec77c4c78c5f3f": "El control de versiones de este repositorio no puede hacer esto desde T3 Code.",
+  "b35f603c01d77a51": "Actualiza el servidor de T3 Code de este entorno para implementar planes.",
+  "b62eb5c868574c4f": [
+    "Esta copia de ",
+    ["branch"],
+    " no contiene ",
+    ["folder"],
+    ". Elige otra rama base o ejecuta el script de configuración y el agente desde la raíz del worktree."
+  ],
+  "b9aec805064734b0": "Hacer checkout requiere acceso de escritura al control de versiones.",
+  "be672089e88e2f9f": "La carpeta del proyecto ha cambiado. Vuelve a revisar las entradas que vas a eliminar.",
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Intentó leer la guía de redacción del host",
+        "other": ["Intentó leer la guía de redacción del host ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "cb5738a1850c1d64": "Este grupo contiene distintas carpetas del mismo repositorio.",
+  "cd1abb3d8c14bcfb": "Quita los créditos de agentes reconocidos de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes. En un host de plugin que escribe el commit de fusión a partir de la descripción, se omiten de la descripción de los pull requests que abre T3 Code.",
+  "ce32502f815b9e51": "No se pudo implementar el plan.",
+  "d111ca45caf01732": "Elegir otra rama",
+  "d2fc7f216d9cea79": "Modo de planificación",
+  "d3443c548d11c03a": "Implementaciones del plan",
+  "d4b38f1ecfccb9c6": [
+    ["environment"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " hilo"],
+        "other": [["count"], " hilos"]
+      }
+    ]
+  ],
+  "d55bbaddb06e72cc": "La carpeta del proyecto no está en este checkout. Se usará la raíz del worktree.",
+  "d6ba3863a4422eb6": "Sus instantáneas abarcan todo el repositorio y este proyecto es una subcarpeta, así que los turnos aquí no se pueden comparar ni revertir. Añade changed-files al plugin o abre la raíz del repositorio como proyecto.",
+  "d78c25db3cb329d1": "Implementar",
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Leyó la guía de redacción del host",
+        "other": ["Leyó la guía de redacción del host ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "da14810cdb42cce6": "Volver a los modelos",
+  "db02f5642ec71566": "No se encontraron archivos modificados",
+  "dd49d48098488b1d": "Raíz del worktree",
+  "e0375d5e1ff83d70": "Predeterminado",
+  "e15062b3694483e6": ["Plugin de VCS. Puntos de control: ", ["strategies"]],
+  "e5fb4af0b410c741": "Espera a que termine la clonación del repositorio antes de eliminar este proyecto.",
+  "ec81aff695d39436": ["Plugins de VCS · ", ["environment"]],
+  "f1e1dc74eb233c16": "Planificar",
+  "f5293dc1049d47c1": "Redactor",
+  "f9e5e843410e00fb": "No se pudieron olvidar las ramas obtenidas",
+  "fd8afeef9c2d0818": "El modo del hilo ha cambiado. Revisa el modo antes de enviar este mensaje."
+}

@@ -6,6 +6,8 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
+import { withAtelierCatalogCheck } from "./atelier-i18n-catalogs.ts";
+
 const APPS = ["apps/web", "apps/mobile", "apps/desktop"];
 const root = NodePath.resolve(import.meta.dirname, "..");
 let failed = false;
@@ -25,7 +27,7 @@ if (gtReact !== gtReactNative) {
 
 for (const app of APPS) {
   // The gt CLI runs through Node because the `.bin/gt` shim is a shell script Windows cannot spawn.
-  const gt = NodeChildProcess.spawnSync(
+  const gt = withAtelierCatalogCheck(NodeChildProcess.spawnSync)(
     process.execPath,
     ["node_modules/gt/bin/main.js", "generate", "--check"],
     { cwd: NodePath.join(root, app), encoding: "utf8" },

@@ -2358,26 +2358,6 @@
       }
     ]
   ],
-  "d8408a1a5cfc66f8": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Leyó la guía de redacción del host",
-        "other": ["Leyó la guía de redacción del host ", ["count"], " veces"]
-      }
-    ]
-  ],
-  "c635d79fb4a2449d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Intentó leer la guía de redacción del host",
-        "other": ["Intentó leer la guía de redacción del host ", ["count"], " veces"]
-      }
-    ]
-  ],
   "b3ac1bafdfdf800b": [
     [
       "count",
@@ -2896,9 +2876,7 @@
   "65dacd78e64ee408": "Este navegador no puede decodificar la transmisión de este dispositivo (WebCodecs no disponible).",
   "d3136d981487784d": "Puede que tu DNS o tu firewall estén bloqueando T3 Connect. Prueba con otra red, como otra Wi-Fi o datos móviles.",
   "6fe2a1d2cdd2b639": "Puede que esté sobrecargado, en reposo o fuera de la red.",
-  "b35f603c01d77a51": "Actualiza el servidor de T3 Code de este entorno para implementar planes.",
   "94bf1f38fc8b649e": [["host"], " no confirmó el mensaje en 60 segundos."],
-  "e5fb4af0b410c741": "Espera a que termine la clonación del repositorio antes de eliminar este proyecto.",
   "43f8b64a91308514": "URL de Git",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Introduce el nombre completo propietario/repositorio.",
@@ -3335,33 +3313,36 @@
   "73697a9ce78c8797": "El entorno de origen no está conectado.",
   "a4737907fab5726a": "La carpeta de hilos sin proyecto aún no ha llegado a este dispositivo. Inténtalo de nuevo.",
   "6a34c0d17c259cc9": "Sin proyecto",
-  "889bcf5191e20391": "Al quitar estas entradas, se eliminan de forma permanente sus hilos, incluidos los archivados. Se conservan los archivos en disco y las sesiones del proveedor.",
-  "cb5738a1850c1d64": "Este grupo contiene distintas carpetas del mismo repositorio.",
-  "be672089e88e2f9f": "La carpeta del proyecto ha cambiado. Vuelve a revisar las entradas que vas a eliminar.",
-  "60ab1ed442c9dfef": "Actualiza este entorno para revisar y eliminar entradas de proyectos.",
-  "164032c46dd779c5": "Revisa estas copias de trabajo por separado. No se puede determinar si sus carpetas están anidadas.",
-  "0ddce12c67044cf0": [
+  "c4b7304c1507325a": [
     [
       "count",
       "plural",
       {
-        "one": ["Quitar ", ["count"], " entrada"],
-        "other": ["Quitar ", ["count"], " entradas"]
+        "one": ["¿Quitar el checkout \"", ["label"], "\" y eliminar su ", ["count"], " hilo?"],
+        "other": ["¿Quitar el checkout \"", ["label"], "\" y eliminar sus ", ["count"], " hilos?"]
       }
     ]
   ],
-  "d4b38f1ecfccb9c6": [
-    ["environment"],
-    " · ",
+  "0227b7751f2891ac": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " hilo"],
-        "other": [["count"], " hilos"]
+        "one": ["¿Quitar el proyecto \"", ["label"], "\" y eliminar su ", ["count"], " hilo?"],
+        "other": ["¿Quitar el proyecto \"", ["label"], "\" y eliminar sus ", ["count"], " hilos?"]
       }
     ]
   ],
+  "67addbaea3b64653": ["¿Quitar el checkout \"", ["label"], "\"?"],
+  "9779e0598b05a0ea": ["¿Quitar el proyecto \"", ["label"], "\"?"],
+  "94e485621988ab44": ["Ruta: ", ["path"]],
+  "ff56417bdb195448": ["Entorno: ", ["environment"]],
+  "d4c2ae84e841347e": ["Esto quita ", ["count"], " entradas de proyecto agrupadas."],
+  "883dcb0264d65bf1": "Esos hilos y los hilos archivados se eliminan de T3 Code. Las sesiones del proveedor se conservan.",
+  "f8991a490732b907": "Los hilos archivados se eliminan de T3 Code. Las sesiones del proveedor se conservan.",
+  "bebcd316dae945d9": "Esto solo quita las entradas del proyecto, no los archivos del disco.",
+  "35dbd4fa0d95b57e": "Las demás entradas de este proyecto agrupado no se ven afectadas.",
+  "0e54bead1984a4c7": "Esta acción no se puede deshacer.",
   "fc2ffe5f298d89fa": "Esta sesión del entorno ya no es válida (invalid_credential). Actualiza la página o cierra y vuelve a abrir T3 Code.",
   "f35ed412353e4761": "El entorno no respondió a la solicitud de la PR.",
   "fbd8f6c6e68baa18": "Se eliminó el entorno.",
@@ -4136,20 +4117,6 @@
         "inProgress": "Escribiendo guías de revisión",
         "other": "Escribiendo guías de revisión",
         "stopped": "Se dejó de escribir guías de revisión"
-      }
-    ]
-  ],
-  "327aadcfb8a6a06d": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Leyó la guía de redacción del host",
-        "declined": "Se rechazó leer la guía de redacción del host",
-        "failed": "No se pudo leer la guía de redacción del host",
-        "inProgress": "Leyendo la guía de redacción del host",
-        "other": "Leyendo la guía de redacción del host",
-        "stopped": "Se dejó de leer la guía de redacción del host"
       }
     ]
   ],
@@ -6398,7 +6365,6 @@
       }
     ]
   ],
-  "3cb76044316b3a30": ["Rama de ", ["vcs"], ": ", ["branch"]],
   "cfda2965d282afc2": ["Rama: ", ["branch"]],
   "56e37d3423dd9ed7": [
     "Crear la ref \"",
@@ -6511,7 +6477,6 @@
   "8199deb7ae65312b": "Hilo principal",
   "0e6e50ef4a7327bf": "Paso de la ejecución del flujo de trabajo",
   "dbd3febb5f3e109a": "Abrir ejecución",
-  "54fafae149aa12fe": "No se pudo cambiar de modo.",
   "687716a9a272fdbc": ["No se pudo descargar ", ["name"]],
   "42c2b330d1501e1d": "El adjunto no está disponible.",
   "e4213495c52a2956": "No se pudo interrumpir el turno actual.",
@@ -6526,14 +6491,6 @@
   "04c97ae61f290b83": "Los chats laterales empiezan después del primer mensaje.",
   "48b6684ebd5e0190": "Disponible cuando el worktree del hilo esté configurado.",
   "f8abce94738017ae": "No se pudo compactar el contexto.",
-  "7e9ea16b085c41e4": [
-    "La rama activa es ",
-    ["actual"],
-    ". Vuelve a ",
-    ["expected"],
-    " o revisa el plan en la rama actual."
-  ],
-  "ce32502f815b9e51": "No se pudo implementar el plan.",
   "a4207f6bc2774754": [
     [
       "count",
@@ -6577,10 +6534,6 @@
   "864582083b8105a8": "Buscar en el contenido del proyecto",
   "80cd3498537b75c5": "Paleta de comandos",
   "302a342c960809a4": "Esta conexión no puede explorar las carpetas del host.",
-  "4a0cd0445a0c69ac": "No se pudo importar el plugin de host",
-  "34c0d5e5dc51d473": "Plugin de VCS importado",
-  "c0aaa8d21498241a": "No se pudo importar el plugin de VCS",
-  "47946fb38aef9d4f": "Plugin de host importado",
   "49d1fea9aeb4b81f": "Carpeta local",
   "ea32f6cc2405afb2": "Explorar una carpeta del disco",
   "feb51d2aa0bc4416": "Nuevo proyecto",
@@ -6614,8 +6567,6 @@
   "d9bbb9ad8b910a4f": "Tu próximo mensaje reinicia el agente. Esta conversación se conserva.",
   "8253bf01dd74b3f5": "Ir al archivo",
   "a98430e73239726f": "Añadir proyecto",
-  "992f93b3fd82a9a0": "Importar plugin de VCS",
-  "e0a54488ce2013bd": "Importar plugin de host",
   "5e80a98bcdfca4b7": "Abrir carpeta de WSL",
   "62b66356b58cb841": "Abrir pull requests",
   "6e63446be265174c": "Abrir issues",
@@ -6651,9 +6602,7 @@
   "6e384a750c45e36f": ["Crear repositorio privado en ", ["host"]],
   "8fba2e6a4e322633": ["Tu cuenta de ", ["host"]],
   "e7bd97e7e42f893c": "Elegir una carpeta de trabajo",
-  "33013ae47163e13e": "Escribe la ruta de la carpeta del plugin (p. ej., ~/plugins/my-vcs)",
   "39db243430e8a76e": "Usar esta carpeta",
-  "fbecd088fa73cff9": "Importar",
   "afeb64b247fd2852": "Crear y clonar",
   "5af4328e261126f1": "Clonar",
   "81afb4e119ef782b": "Crear y añadir",
@@ -6667,10 +6616,7 @@
   "58dcadb35e8e5fce": "Elige una carpeta en el equipo del hilo.",
   "cf90179b9f9ca510": "No se pudo añadir el proyecto de WSL",
   "8d2f1c8737f1706f": "Inicia el backend de WSL correspondiente y vuelve a elegir la carpeta.",
-  "17b69a2adf135cab": "Elige una carpeta en el entorno al que se importa el plugin.",
   "8d74df14454ea6d5": "Elige una carpeta del entorno en el que se clona el repositorio.",
-  "9ed828d2a99dba84": "Esta conexión no puede importar plugins de host.",
-  "c2f4ba6e9a633026": "Esta conexión no puede importar plugins de VCS.",
   "19c0dd65fb15f5dc": "Creando",
   "50438f6f8c6a1bfd": "Crear",
   "034129c5fe38c1ab": ["Crear (", ["shortcut"], ")"],
@@ -6946,32 +6892,6 @@
   "b787aa9ced655c64": "Portátil",
   "1dee05196915a0c0": "Mini PC",
   "e72aa4c8d6e56a06": "Estación de trabajo",
-  "3e087edec0384974": ["No se pudieron obtener las ramas que empiezan por \"", ["prefix"], "\""],
-  "f9e5e843410e00fb": "No se pudieron olvidar las ramas obtenidas",
-  "5fac20f8b008b3bc": [
-    "Obteniendo ramas que empiezan por \"",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "\"…"
-  ],
-  "63d05fb2a335dd57": [
-    "Obtener ramas que empiezan por \"",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "\""
-  ],
-  "63610304761641ed": [
-    "No se pudo obtener «",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "»"
-  ],
   "02f954df6654aca8": "Obteniendo los últimos cambios...",
   "d200c02e56cb9211": "Iniciando la acción de control de versiones...",
   "ee305820609daa52": [
@@ -7206,7 +7126,6 @@
     "\" está configurado. Haz un commit y un push para compartir tu código."
   ],
   "5a73088ccb8d2596": ["vs. ", ["ref"]],
-  "a8ec77c4c78c5f3f": "El control de versiones de este repositorio no puede hacer esto desde T3 Code.",
   "9ca614fdc51fd59d": "Esta conexión no puede cambiar el control de versiones.",
   "dd20b2bcee55a644": "Esta acción no está disponible en este momento.",
   "b9fa6a610a905851": "Falló la acción",
@@ -7282,7 +7201,6 @@
   "59bb4331e9a8536d": "Publicar",
   "f22254f79a6d8ae3": "Publicar repositorio...",
   "895e269833827873": "Por detrás de upstream. Haz pull o rebase primero.",
-  "f7286f832c419d45": "Esta carpeta ya no existe",
   "f1f3d81d2a97f0ed": "Inicializando...",
   "463a465f7da99e88": "Inicializar Git",
   "f138b297bd462725": "Opciones de acciones de Git",
@@ -7824,7 +7742,6 @@
   "b80b9f86f2172c46": "Todos los proyectos",
   "7f1ecb85ce32596b": "No se pudo copiar la rama",
   "373e4ba119612e4e": "No se pudo copiar el ID del hilo",
-  "2ef5ddec84b1c89f": "Sin tema",
   "98fc8937fe327596": "El título del hilo no puede estar vacío",
   "44d341907571bd4f": "No se pudo cambiar el nombre del hilo",
   "19180f7cff28da58": "No se pudo resolver el hilo",
@@ -7905,7 +7822,6 @@
   "3fa8f2db539948b2": "Cargando",
   "b655b62eded46c1a": "No se pudieron cargar los hilos anteriores. Reintentar",
   "08ff4b5e32bc46b8": "No hay proyectos que coincidan.",
-  "f99d3d6582daae9b": "Mayús-clic o Mayús+Intro para seleccionar varios",
   "6392f9e0f61ae70c": "Aún no hay proyectos",
   "19df05d390e2c3ae": "Mostrar todos los proyectos",
   "84fa7d3765db7e84": "Aún no hay hilos",
@@ -8376,9 +8292,6 @@
   "cbbd08753f9cc234": ["Cerrar terminal (", ["shortcut"], ")"],
   "c058cbab7f260701": "Cerrar terminal",
   "9b1326a11cfe3308": "Aún no hay sesiones de terminal en este hilo.",
-  "03e4fbcef0214307": "Nombre del tema",
-  "c6067013fe092442": "Nuevo tema",
-  "4af1d85dae897b19": "Los temas agrupan los hilos de un proyecto en la barra lateral.",
   "f49a87f1d9610d58": "Se ejecuta cuando empieza un hilo en un worktree y cuando se restaura su carpeta",
   "98afc858aabb8604": "Se ejecuta cuando se elimina el worktree de un hilo",
   "7e8476e7306acabe": "¿Permitir que este proyecto ejecute sus comandos de worktree?",
@@ -8537,7 +8450,6 @@
   "2d1f6668f713dca9": "Añadir acción",
   "da1b3bc9635dcdc8": "Las acciones son comandos del proyecto que puedes ejecutar desde la barra superior o con atajos de teclado.",
   "4614a422f1430cd7": "Nombre",
-  "60f5cae0ff3128e7": "Crear",
   "d3502e7db0cdb998": "Atajo de teclado",
   "86f71ac04d41f95e": [
     "Pulsa un atajo. Usa ",
@@ -8734,16 +8646,6 @@
       }
     ]
   ],
-  "44338636e6ccad44": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " tema disuelto"],
-        "other": [["count"], " temas disueltos"]
-      }
-    ]
-  ],
   "0571a101175a0207": [
     [
       "count",
@@ -8791,17 +8693,6 @@
       {
         "one": ["Se recuperó ", ["count"], " borrador"],
         "other": ["Se recuperaron ", ["count"], " borradores"]
-      }
-    ]
-  ],
-  "f60847c78bc56ccd": [
-    "Disolución deshecha: ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " tema"],
-        "other": [["count"], " temas"]
       }
     ]
   ],
@@ -8895,12 +8786,6 @@
   "f61766fb193b1c87": "No se pudo deshacer el desfijado",
   "94a54b6af4ff09a7": "No se pudo deshacer la resolución",
   "d87195520fdeccd9": "¿Eliminar el hilo \"este hilo\"?",
-  "620b79b00ab670b3": [
-    ["plugin"],
-    " no puede crear puntos de control de los turnos en ",
-    ["project"]
-  ],
-  "d6ba3863a4422eb6": "Sus instantáneas abarcan todo el repositorio y este proyecto es una subcarpeta, así que los turnos aquí no se pueden comparar ni revertir. Añade changed-files al plugin o abre la raíz del repositorio como proyecto.",
   "73ea724d46b688d0": "Barra lateral visible",
   "1ed74c01ee24f8c4": "Barra lateral oculta",
   "6df8a4887307f8cb": "Demasiado grande para copiarlo.",
@@ -9051,11 +8936,6 @@
   ],
   "aab8bd5f084d7e7c": [["terminalLabel"], " línea ", ["lineStart"]],
   "962483046611ce1f": [["terminalLabel"], " líneas ", ["lineStart"], "–", ["lineEnd"]],
-  "6375b07c4be9224e": "No se pudieron mover los hilos",
-  "07378643835aa143": "No se pudo mover el tema",
-  "4e0f945d8e12bf85": "No se pudo disolver el tema",
-  "5c14fa8d1550c95e": "No se pudo deshacer la disolución",
-  "54e0f46bd479198d": "No se pudo añadir el hilo a su tema",
   "4bb4b32106c1f2a9": "Contenido registrado antes",
   "3c508acf751e65ff": "Contenido registrado después",
   "d3d4906c67de01ee": "Explorador de archivos",
@@ -9169,11 +9049,9 @@
   "e08b80d1dd34d864": "No se pudieron cargar las refs.",
   "ee22957b5fbb641a": "Esta conexión no puede buscar archivos del host.",
   "41641060bcd240e1": ["La búsqueda está limitada a ", ["count"], " caracteres."],
-  "36f4cf0ee0a2a1aa": "La búsqueda de texto no está disponible en esta carpeta.",
   "78d84dfb70888176": "Falló la solicitud al entorno.",
   "aaef714545c093db": "Inicializando el repositorio",
   "19002185afc9bed1": "Publicando el repositorio",
-  "d55bbaddb06e72cc": "La carpeta del proyecto no está en este checkout. Se usará la raíz del worktree.",
   "a77f3a8c8a54e566": "Preparando el hilo de la pull request",
   "516ba3b741c07f77": "Datos de inicio de terminal no válidos",
   "49413c094f376c9d": "Este entorno no pudo informar del uso.",
@@ -9394,7 +9272,6 @@
   "ed9c6eb7c5321dcf": "Vuelve a adjuntar el archivo interrumpido o quítalo",
   "9c1fd8d1616cfe23": "Vuelve a adjuntar los archivos interrumpidos o quítalos",
   "2221248c726b52db": "Selecciona al menos un modelo.",
-  "784c3610a57a03aa": "Elige un proveedor compatible con Plan o cambia a Build.",
   "971b21465081ce11": "Se enviará cuando esté listo",
   "80391d61ed9e0839": "Reanudar hilo",
   "c15fea239e040477": "Abrir el cuadro de mensaje para compactar y enviar",
@@ -9404,8 +9281,6 @@
   "27462e1470f4846e": "Preparando la entrada de voz",
   "3711f35d0ee40449": "Aún se está incorporando el contexto adjunto a este mensaje.",
   "1d6c2422201ab3f4": "Vuelve a enviar cuando se resuelva su chip.",
-  "d2fc7f216d9cea79": "Modo de planificación",
-  "f1e1dc74eb233c16": "Planificar",
   "62a79f2a27bb1017": ["Respondiendo a ", ["titles"]],
   "4735b9b3b4d00deb": "Respondiendo a",
   "10f20fe7ed18a8e2": "Cancelar respuesta",
@@ -9430,16 +9305,12 @@
   "c19f375703739cc3": "Comprueba que su entorno está conectado y actualizado, y vuelve a intentarlo.",
   "880f88aeff828c3d": "No se puede añadir el hilo",
   "e2255e49d1938b75": "Este servidor no admite archivos adjuntos.",
-  "5b547c9f4c0c1cd1": "Refinar",
-  "d78c25db3cb329d1": "Implementar",
-  "709f9fbfb87c567b": "Implementar en un hilo nuevo",
   "986d460ef539bde2": "Expandir el cuadro de mensaje",
   "8c0b1d41a7ce30df": "Activa un proveedor en Ajustes",
   "409d88c5c6a1eabc": "Pregunta lo que quieras...",
   "5f51a8d065816bd0": "Buscando la pull request...",
   "c1f54d3646d691c0": "Buscando skills del espacio de trabajo...",
   "162c2231ff3c1679": "Buscando archivos del espacio de trabajo...",
-  "a66de0b3490a239b": ["Esfuerzo de razonamiento de ", ["model"]],
   "e5dfaa50846e9451": ["Mensaje para ", ["title"]],
   "3cb31c997484d8aa": "Mensaje",
   "84f4cf2931251360": "Envía comentarios para rechazar esta solicitud",
@@ -9581,7 +9452,6 @@
   "cd358c393d027b01": "No se encontraron skills. Prueba con / para explorar los comandos del proveedor.",
   "9b58ae686ab3c847": "No hay archivos ni carpetas que coincidan.",
   "c073826b4a985c97": "Ningún comando coincide.",
-  "da14810cdb42cce6": "Volver a los modelos",
   "4d6e99a8f2d89906": "Abrir ajustes del proveedor",
   "4a2910e1cc245da8": "No hay ningún proveedor disponible",
   "bfe31dadc9126bc6": "La API del portapapeles no está disponible al copiar el ID del hilo de comentarios de Codex.",
@@ -9607,9 +9477,6 @@
     ]
   ],
   "1f7eedafdb6423d7": "Enviando mensaje",
-  "42faacf37a744865": "Pega o escribe un enlace",
-  "2b3a6fa38b7152bc": "URL del enlace",
-  "9eeaae73ad040c06": "Escribe una dirección web, como t3.codes o localhost:3000",
   "25c5ce0cd564a6eb": [["option"], " activado"],
   "e124560813bfaf77": [["option"], " desactivado"],
   "32cf7644d9c2ba41": "Predeterminado",
@@ -10117,8 +9984,6 @@
   "3cd02de4e4cc8443": "Añadir a favoritos",
   "5c07d8f2e865bc06": "No disponible",
   "d0caab10e0d663f5": ["Modelo ", ["label"]],
-  "cddd0cb13a1019e1": "Elegir esfuerzo de razonamiento",
-  "730a45706f65e0e6": ["Esfuerzo de razonamiento ", ["effort"], ". Cambiar"],
   "fb5da2e7b41533ea": ["Configurar ", ["provider"]],
   "b89a621d9a9fe022": "Abrir la configuración del proveedor",
   "d410bd202b803e05": "Favoritos",
@@ -10615,7 +10480,6 @@
     ")"
   ],
   "29271645ae45d161": ["Dejar de seguir #", ["number"]],
-  "86d592f24f521dbb": ["Aún no se puede fusionar: ", ["reason"]],
   "4d9d14fdf6313400": [
     "¿Fusionar la ",
     [
@@ -10761,8 +10625,6 @@
   "63cba75f47f3e20a": "Inactivo",
   "0591b6893eeba4d0": "Desconocido",
   "318dd11ac35246e4": "Abrir chat lateral",
-  "64e73bb31257a09a": "Abrir la discusión del plan",
-  "718eac4d4cd9a673": "Abrir el hilo de implementación",
   "0f8308bcf13f9677": "Abrir la transferencia de contexto en este chat",
   "f1026d907399cab9": "Abrir subagente",
   "6742274b2a6874d7": "Abrir el agente principal en este chat",
@@ -10789,8 +10651,6 @@
   "010274c4de338057": ["Linaje · ", ["runningCount"], " en ejecución"],
   "205aebd39280171b": "Linaje",
   "e9cc11706d0f04d4": "Más acciones del hilo",
-  "16328e32fe1e13fc": "Discusión del plan",
-  "d3443c548d11c03a": "Implementaciones del plan",
   "e570baebc968676c": ["Chats laterales · ", ["runningSideChats"], " en curso"],
   "f3867dc4375508d8": "Chats laterales",
   "89dbdb4e59a009c0": [
@@ -10868,30 +10728,6 @@
   "11fc20f20336b19a": "Responder a esta respuesta",
   "f6958f38dc87c712": "Bifurcar desde esta respuesta",
   "72f8e14b1246d224": "Responder a esta respuesta",
-  "2e771e6edf32653a": [
-    "Algunos cambios de este turno no se pueden mostrar ni revertir:",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "f7841ab6fa5700c7": [
-    "Los cambios de este turno no se pueden mostrar:",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "02381dbe8c2cd1c4": [
-    "Este turno no tiene punto de control, así que sus cambios no se pueden mostrar ni revertir:",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "b4d65967585aebbc": ["Ir al mensaje: ", ["text"]],
   "2e428efbedf8ca48": "Turno anterior",
   "97997b64983b4f64": "Turno siguiente",
@@ -11054,7 +10890,6 @@
     ["scriptName"],
     ". Mostrar el progreso."
   ],
-  "d61ff311ccbafdb3": "Configuración del worktree en pausa",
   "ff6edf13509031be": "Configurando el worktree…",
   "eb06160a98c4dd18": [
     "Trabajando durante ",
@@ -11228,22 +11063,11 @@
   "82be4cf064746ea6": "Falló la configuración del worktree",
   "c9be494877701d18": "Se canceló la configuración del worktree",
   "0064c9cb5e658322": "omitido",
-  "b62eb5c868574c4f": [
-    "Esta copia de ",
-    ["branch"],
-    " no contiene ",
-    ["folder"],
-    ". Elige otra rama base o ejecuta el script de configuración y el agente desde la raíz del worktree."
-  ],
-  "d111ca45caf01732": "Elegir otra rama",
   "b45e82f739d3d83f": "Configuración del worktree",
   "8747248ce40d33be": "Rama",
   "6769d95831ddd2d2": "Base",
   "8a26eab2f53bfc4e": "Ruta",
   "dc60a55261658ce6": "Configuración",
-  "345e7508824d7367": "Falta la carpeta del proyecto",
-  "dd49d48098488b1d": "Raíz del worktree",
-  "def383efd924765d": "Usar la raíz del worktree",
   "23b8c1f7de1c0d65": "Abrir terminal",
   "d493907255bf9f03": "Trabajar en local",
   "ca5397d714dca11e": [["name"], ", imagen ampliable"],
@@ -11452,9 +11276,6 @@
   "da42facd035a4101": "Falló la descarga desde el origen.",
   "0eb20c05c6f7254f": "Se alcanzó el límite de adjuntos.",
   "ee0fa654072fd5eb": "El borrador rechazó este adjunto (duplicado o límite de adjuntos alcanzado).",
-  "009a00b1e69add10": "Mostrar más archivos",
-  "1e5dc37a5e67547a": "Buscando en los archivos publicados…",
-  "dfb9efb4ee7a42b1": "Hay más archivos coincidentes. Acota la búsqueda para verlos.",
   "9b9e4718603d7ee4": "Cambiar el modelo de respuesta de este hilo",
   "7622fc5f36567f48": "Hacer una pregunta aparte en un chat lateral nuevo",
   "fc03ea4f0b8998b7": "Igual que /side",
@@ -11466,11 +11287,6 @@
   "610ce77f05bd78b8": "No se pudieron leer las pull requests de este proyecto.",
   "a43cf2a1a5360b1d": ["Ninguna pull request coincide con ", ["query"], "."],
   "44de1e00d6788061": "No se encontraron pull requests en este repositorio.",
-  "1aa5a1aad1c91585": "La búsqueda de archivos no está disponible en esta carpeta. Escribe al menos dos letras para encontrar hilos o modelos.",
-  "fa10af2a4b6a7f71": ["Primero los archivos modificados, luego los archivos en ", ["host"], "."],
-  "194e0b3767edae58": "Aquí solo se buscan los archivos modificados.",
-  "62183573e89a9b0f": ["La búsqueda en ", ["host"], " falló: ", ["detail"]],
-  "e0375d5e1ff83d70": "Predeterminado",
   "3dfea5720723bed0": "No se pudo reanudar el hilo.",
   "6d933a30db34b594": "Anotación adjuntada al borrador",
   "e6df81b10404ce9e": "El envío no está disponible ahora mismo. Termina la acción actual y luego envía.",
@@ -12372,40 +12188,6 @@
   "56d3f4a265db57b9": "Actualizando…",
   "17b6d4a362afabc4": "Actualizar archivos",
   "3e7ac644de5ef747": "Buscar archivos",
-  "7f454e9e201d3aa3": "Todavía hay otro cambio en curso",
-  "fac5d4817b072cbf": "Vuelve a intentarlo cuando termine.",
-  "c67ffaf904f32907": ["No se pudo leer la carpeta ", ["name"], "."],
-  "8e8d0a7a4ef00c31": ["«", ["name"], "» ya no existe."],
-  "94010f59ab0903b4": "No se pudo crear el archivo",
-  "2742ead8db1abc1f": "No se pudo crear la carpeta",
-  "bbf1676f2bdcc6ea": ["No se pudo crear ", ["name"]],
-  "eb79ef09e6e0de7d": ["No se pudo cambiar el nombre de ", ["name"]],
-  "5d68ada53dbbb735": "Un nombre no puede tener más de 255 caracteres.",
-  "06652d47f77acdea": "Un nombre no puede ser . ni .. ni contener / ni \\.",
-  "d93a08c9a5d1e55f": "Nombre cambiado en el disco",
-  "b05d834f36f999a7": "Tu plugin de VCS no tiene un comando para cambiar nombres, así que quizá tengas que registrar el cambio tú mismo.",
-  "601219255136c9a0": "Nombre cambiado, pero los cambios no se guardaron",
-  "7498579ca2966928": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Los cambios en ",
-          ["count"],
-          " archivo siguen abiertos, pero no se pudieron guardar."
-        ],
-        "other": [
-          "Los cambios en ",
-          ["count"],
-          " archivos siguen abiertos, pero no se pudieron guardar."
-        ]
-      }
-    ]
-  ],
-  "d4b217dffd9608c7": "No se pudo crear",
-  "28fd13c048c5b965": "No se pudo cambiar el nombre",
-  "839a31bdffa43a3b": ["«", ["name"], "» ya existe."],
   "c505637f45050dc1": "Abrir vista previa",
   "9b06e8601b5b3727": "Copiar mención",
   "b0e67819483ba238": "No se pudo copiar la mención",
@@ -12416,10 +12198,7 @@
   "2a318dcf1e4415f9": [["error"], " Haz clic para reintentarlo."],
   "2610f6db57c5e312": ["Archivos de ", ["projectName"]],
   "bb60a3700a8053c6": "Hay más coincidencias. Afina la búsqueda.",
-  "68eb09e354d987b6": "Aquí solo se buscan los archivos modificados.",
   "ffe1f2305d0a274d": "Cargando archivos…",
-  "2a26733f6e496013": "La búsqueda de archivos no está disponible en esta carpeta. Abre las carpetas para explorarla.",
-  "84aa3caef6396824": "No hay archivos modificados que coincidan. Aquí solo se buscan los archivos modificados.",
   "723d88a5fa7e2fdd": "No hay archivos que coincidan.",
   "4f35510f82831e79": "Explorador de archivos",
   "6e121d73fc197357": "Cambiar el tamaño del explorador de archivos",
@@ -12607,30 +12386,6 @@
   "2f6d3ddf55da6c24": "No se pudo cargar el decodificador de imágenes.",
   "a807787449ddd55c": "No se pudo decodificar esta imagen.",
   "59543fcececb5132": ["L", ["start"], " a L", ["end"]],
-  "091c47e8914736da": ["«", ["name"], "» no es un nombre válido."],
-  "045baca1f9d6480a": ["La carpeta «", ["name"], "» no está vacía."],
-  "61c5f8866f4ef7a5": ["«", ["name"], "» no se puede cambiar desde el panel Archivos."],
-  "06b12f9da2e84499": ["El control de versiones no pudo cambiar el nombre de «", ["name"], "»."],
-  "b1953c763fb37b7b": ["No se pudo cambiar «", ["name"], "»."],
-  "c760783df4d4d84b": [
-    "Los cambios sin guardar del archivo eliminado '",
-    ["path"],
-    "' siguen abiertos. Vuelve a crearlo para conservarlos o elige otro nombre."
-  ],
-  "daf12b62499104dd": ["¿Eliminar «", ["path"], "»?"],
-  "4ef46ed2cc2492d1": "Esta acción no se puede deshacer.",
-  "f2f874d5c11aee61": ["¿Eliminar la carpeta «", ["path"], "»?"],
-  "3548f499be8c0d65": "Su contenido se eliminará de forma permanente.",
-  "e0aa1dface187ec3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Se descartarán los cambios sin guardar en ", ["count"], " archivo abierto."],
-        "other": ["Se descartarán los cambios sin guardar en ", ["count"], " archivos abiertos."]
-      }
-    ]
-  ],
   "edd2ca03885c8c63": "La ruta es un directorio o un archivo especial, no un archivo normal.",
   "a2351e890e06560d": "El archivo es binario y no se puede mostrar como texto.",
   "2926a1b785e6fa61": "La ruta solicitada está fuera del espacio de trabajo.",
@@ -13097,7 +12852,6 @@
   "a57764994115b134": "No se pudieron cargar tus ajustes guardados.",
   "ea18b97c64846a15": "T3 Code no pudo confirmar este espacio de trabajo.",
   "cc423ba542c74378": "Recargar",
-  "c49b7faea27aa156": "Equipo que configurar",
   "d3552539c76d387a": "Se alcanzó el límite de escaneo. Puede que falten algunos proyectos o conversaciones.",
   "27e2c59b9e59f246": "Esta conexión no puede importar proyectos ni historial de hilos.",
   "5361d09fdf72c0cd": "este equipo",
@@ -15385,37 +15139,7 @@
   "a47b852425d1385a": "Fusionada",
   "1b604ba15b1939c0": "Abrir en el host",
   "90affb45e8855742": ["Abrir en ", ["host"]],
-  "df2f85d3803eb9ca": [
-    "Línea ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " tal como ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " la indexó en ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    ". El archivo puede haber cambiado desde entonces."
-  ],
-  "927e5024e9ea13af": "Abrir la versión actual",
-  "e81aaf5a1522b202": [
-    "Este archivo se abre en ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "."
-  ],
-  "daaf8282db542112": "Este archivo es grande. Solo se muestra el principio.",
   "3e8600bbd366d3b6": "Copiar enlace",
-  "079fb7e887ddc2e6": "Hacer checkout en un worktree separado",
-  "e83ce8ccaea76781": "Hacer checkout en este repositorio",
   "6a3ad942ccef649c": "No se pudo copiar el enlace",
   "aa33f1bf18961089": "Revisión solicitada",
   "01ae2533bad86ff9": "Creadas por mí",
@@ -15521,26 +15245,6 @@
   "536afa69113b3cdc": "PR que solicitan mi revisión",
   "3c0e3770fb13d6a9": "Puede que los datos de la pila estén desactualizados. No pudimos actualizarlos.",
   "3b020e1cfbe7b7de": "Actualizando la pila… Se muestran los datos guardados.",
-  "f60c8bbdb3385200": "terminan las comprobaciones",
-  "faa9acdba1dc85bb": "alguien comenta",
-  "81c2adb6e7fb1520": "la rama tiene conflictos",
-  "ce82374503ae15c8": [
-    [
-      "term",
-      "select",
-      {
-        "cr": "la solicitud de cambios se fusiona o se cierra",
-        "mr": "la merge request se fusiona o se cierra",
-        "other": "la pull request se fusiona o se cierra"
-      }
-    ]
-  ],
-  "a2f55fd6e5261285": [
-    "Siguiendo: el agente se activa cuando ",
-    ["events"],
-    ". Haz clic para dejar de seguir."
-  ],
-  "fd880ff4f0edc102": ["Siguiendo: el agente se activa cuando ", ["events"]],
   "708c65c108a697e9": "Fusión solicitada",
   "f41625bd9dbab266": "Marcada como lista para revisión",
   "86f4e5be2bc437db": "Convertida en borrador",
@@ -15591,67 +15295,6 @@
   "461ee89588d5a7df": "Coincidir palabra completa",
   "d4e4b2126eba7df0": "Usar expresión regular",
   "fdf7427f8ae3ab9f": ["Buscar en ", ["project"]],
-  "cf2b660127b64dac": [
-    ["results"],
-    " ",
-    [
-      "resultCount",
-      "plural",
-      {
-        "one": "resultado",
-        "other": "resultados"
-      }
-    ],
-    " por ahora, ",
-    ["files"],
-    " ",
-    [
-      "fileCount",
-      "plural",
-      {
-        "one": "archivo modificado",
-        "other": "archivos modificados"
-      }
-    ],
-    " aún sin leer"
-  ],
-  "c17bab118c5414a3": [
-    ["results"],
-    "+ resultados en ",
-    ["files"],
-    " ",
-    [
-      "fileCount",
-      "plural",
-      {
-        "one": "archivo modificado",
-        "other": "archivos modificados"
-      }
-    ]
-  ],
-  "6528682445ceb9df": [
-    ["results"],
-    " ",
-    [
-      "resultCount",
-      "plural",
-      {
-        "one": "resultado",
-        "other": "resultados"
-      }
-    ],
-    " en ",
-    ["files"],
-    " ",
-    [
-      "fileCount",
-      "plural",
-      {
-        "one": "archivo modificado",
-        "other": "archivos modificados"
-      }
-    ]
-  ],
   "b22081731a91c44d": [
     "Más de ",
     ["results"],
@@ -15692,44 +15335,10 @@
     ]
   ],
   "3f7cc599f76d9a2b": "Comprobando el acceso a los archivos…",
-  "38d397b646140662": [
-    "Sin resultados por ahora. ",
-    ["files"],
-    " ",
-    [
-      "fileCount",
-      "plural",
-      {
-        "one": "archivo modificado",
-        "other": "archivos modificados"
-      }
-    ],
-    " aún sin leer."
-  ],
-  "c5ba9811325b8389": "No hay resultados en los archivos modificados revisados. La búsqueda llegó a su límite.",
-  "339b4108a8081fc0": "No hay resultados en los archivos modificados. Aquí solo se buscan los archivos modificados.",
   "1dba319be363366f": "No se encontraron resultados.",
   "c1e21a2592faaa88": "Escribe para buscar en tu proyecto.",
-  "7827714f8d90cc16": ["Publicado en ", ["host"]],
-  "02041ea8d63decfd": [["host"], " no puede buscar con: ", ["options"]],
-  "079f907f073b1e8f": [["results"], "+ resultados"],
-  "734aa7bb9eba6859": [
-    ["results"],
-    " ",
-    [
-      "resultCount",
-      "plural",
-      {
-        "one": "resultado",
-        "other": "resultados"
-      }
-    ]
-  ],
-  "31993333c1aef477": "Mostrar más resultados",
-  "3e03e56b3141e088": "Hay más resultados. Acota la búsqueda para verlos.",
   "87cdf1594c1d940e": "Buscando…",
   "131f2af2717d2232": "Expresión regular no válida",
-  "5d3ba10f8a218b92": "Buscando en los archivos publicados…",
   "c9da72a875e4c67b": "La API del portapapeles no está disponible al copiar la versión.",
   "739ae9d3715dd287": "No se pudo copiar la versión al portapapeles.",
   "159a22a3fe191ef2": "No se pudo copiar la versión",
@@ -16919,11 +16528,6 @@
   "ce6972cd8f367f64": ["No se pudo enviar ", ["signal"]],
   "ffdd21efa04271ce": "El proceso ya terminó",
   "9dc8e988e685158a": "El proceso no es hijo del servidor de T3. Puede que ya haya terminado.",
-  "890f0ab5c26b55f5": [
-    "Se muestra el diagnóstico de ",
-    ["environment"],
-    ". Se usa el primer entorno conectado de esta selección, dando prioridad al entorno principal."
-  ],
   "ed33043f6024489c": "Conecta un entorno para ver el diagnóstico.",
   "09dcfad3da6317c4": "Comprobando el acceso al diagnóstico…",
   "3eb589386105b027": "Procesos activos",
@@ -17564,7 +17168,6 @@
   "cfa7556099f8be8f": "Cuadro de mensaje: espacio de trabajo",
   "2ba9d34961bf8a86": "Cuadro de mensaje: worktree anterior",
   "a4de092c36888183": "Cuadro de mensaje: rama",
-  "2e2993e2c00931d2": "Cuadro de mensaje: insertar enlace",
   "1dfac1ff9d18080f": "Chat: nuevo",
   "ea0324bb5ddefc34": "Chat: nuevo local",
   "a12ba346e38de964": "Chat: nuevo sin proyecto",
@@ -17648,7 +17251,6 @@
   "a5660eb857f3a3e2": "Cuando lo pides, los agentes te muestran un breve informe sobre T3 Code y lo envían al equipo de T3 si lo apruebas.",
   "f3bab99c3035d8e4": "Los agentes también informan por su cuenta de los problemas que encuentran en T3 Code, como una herramienta de T3 que falla.",
   "9d32746c0e493ffb": "Beta",
-  "3a894335c33d54d6": "Discute y refina un plan antes de implementarlo.",
   "305873990baf4738": "Agrupa los hilos de la barra lateral en carpetas de proyecto. Los hilos fijados quedan arriba, y Pospuestos y Resueltos quedan debajo de las carpetas.",
   "ccc1e5c173b087a2": "Barra lateral simple (agrupar por proyecto)",
   "d15c3375b72fa1de": "Muestra los hilos de las carpetas en dos líneas: el título y, debajo, los elementos que colocas en la tarjeta de hilo de la barra lateral en Apariencia.",
@@ -17989,12 +17591,7 @@
   "f3615838d74a4416": "Restablecer el pull automático predeterminado al valor predeterminado",
   "0cea10482d460bc6": "Restablecer el pull automático a desactivado",
   "4151c479194b4590": "Pull automático predeterminado",
-  "fdb6ecfc6978df4c": "Quita las líneas de crédito de agentes reconocidas de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes. En un host de plugin que escribe el commit de fusión a partir de la descripción, se omiten de la descripción de los pull requests que abre T3 Code.",
-  "25f579c5af0af5fd": [
-    "No se aplica a ",
-    ["hosts"],
-    ": su plugin no indica cómo escribe el host los commits de fusión."
-  ],
+  "afcc7d5b90debb54": "Quita las líneas de crédito de agentes reconocidas de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes.",
   "ad503706e1739f5f": "Restablecer la eliminación de créditos del agente al valor predeterminado",
   "657c5f528413deee": "Mantener créditos de agentes",
   "e2c145d54ad3df58": "Quitar créditos de agentes al fusionar",
@@ -18036,8 +17633,6 @@
   "cd2acbace965052d": "Una o dos letras o números.",
   "fc10b8da35c8560e": "O pega cualquier emoji",
   "4051af9bdf152942": "Guardar icono",
-  "35d652db0ca3d47e": "Quitar entradas de proyecto",
-  "94b9053f8b2370e6": "Quitar también los proyectos anidados",
   "b752d257b98e76e8": "Repositorio Git",
   "bf3283f05a785a2d": "Carpeta",
   "e9e59cea46148bff": "No encontrada",
@@ -18088,10 +17683,25 @@
   "40149cfc72f02040": "No se pudo archivar el proyecto",
   "1e8868890c6605c5": "Archivar",
   "49acdb7e15af8e7b": "Peligro",
-  "81d2c06155fb5f1e": "Quitar entradas de proyecto",
   "a7e28cc09bb85621": "Quitar checkout",
-  "324f81612487393e": "Revisa las carpetas y los hilos que se van a quitar.",
-  "55fdd5050fb0bf92": "Revisar entradas",
+  "728196a992e71c49": "Quitar este proyecto en todas partes",
+  "d58cd2a76b084587": "Elimina las entradas de checkout de la máquina seleccionada y sus hilos. No se tocan las demás máquinas ni los archivos en disco.",
+  "d99a4e78be52f928": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Elimina la entrada de checkout y sus hilos en todas las máquinas. No se tocan los archivos en disco.",
+        "other": [
+          "Elimina las ",
+          ["count"],
+          " entradas de checkout y sus hilos en todas las máquinas. No se tocan los archivos en disco."
+        ]
+      }
+    ]
+  ],
+  "d179fae673996bf1": "Elimina la entrada del proyecto y sus hilos. No se tocan los archivos en disco.",
+  "c10045b02d70533f": "Quitar todas las entradas",
   "49336f518559291d": "Usar el valor global predeterminado",
   "fc1af5f5b59bca35": "Este checkout ya no está disponible en el proyecto y entorno seleccionados.",
   "d2ad2df4c015f417": "La regla de agrupación decide cómo se une cada checkout a los grupos de proyectos de la barra lateral. Cambiarla puede mover un checkout a otro proyecto.",
@@ -18948,10 +18558,6 @@
   "defe064067aaf23a": "Secreto guardado; introduce un valor nuevo para reemplazarlo",
   "baae238d32303934": "Sin definir",
   "7b421fa00833aeca": "Introduce un nombre.",
-  "ec52df7d53cb74c6": ["No se pudo eliminar ", ["name"]],
-  "8e999a3e77c6d9cc": "Nuevo archivo",
-  "b746ff89419e03ef": "Nueva carpeta",
-  "1499142ea86a5946": "Eliminar…",
   "ee817488b5716bc0": "Introduce la cuenta de 1Password.",
   "75302d75e5939d6a": "Ya existe un proveedor de secretos con este nombre.",
   "96f46fc6fb6f61f4": ["Editar ", ["label"]],
@@ -20295,42 +19901,49 @@
   "c27287920a7628e6": ["Conectado · ", ["ms"], " ms"],
   "a93110dedc086b1c": ["Rechazado · HTTP ", ["status"]],
   "1471c1a627424816": "Tiempo de espera agotado",
-  "dfa2cf24e0f91f1e": "Sin destino OTLP configurado",
   "ae8232a856c7a755": "Exportación de OpenTelemetry",
-  "e17e88edd77c6bc8": "Despliega un entorno para configurar su receptor de OpenTelemetry.",
+  "56658a30ce5e5c0a": "Elige un entorno para configurar sus exportaciones de telemetría.",
+  "94c6908fba9b107a": "Guardado. Reinicia el servidor para aplicarlo.",
   "9025be40db4cc87f": [
     "Esta conexión no tiene permiso para cambiar los ajustes de ",
     ["environment"],
     "."
   ],
   "cf24fc99165c6b36": "Introduce un endpoint HTTP o HTTPS, o déjalo vacío para desactivar la exportación.",
-  "f74b07f11a25268f": ["Endpoint configurado: ", ["url"]],
-  "6e2b976790364e8b": "Envía trazas, métricas y registros a un receptor HTTP de OTLP. Las variables de entorno tienen prioridad sobre estos ajustes.",
+  "87fb0a5eaba4f3c3": ["En ejecución: ", ["url"]],
+  "e5de18ea241cee1e": "En ejecución: desactivado",
+  "6d0831556a517821": "Envía trazas, métricas y registros a un receptor OTLP HTTP. Reinicia el servidor para aplicarlo. Las variables de entorno anulan estos ajustes.",
   "f7c3ae7a79ede728": "Probar",
+  "32714b603fb8d007": [
+    "En ejecución: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " desde",
+    " ",
+    {
+      "t": "code",
+      "i": 2,
+      "c": {
+        "i": 3,
+        "v": "v"
+      }
+    }
+  ],
+  "8fb3727695864f33": [
+    "En ejecución: desactivado desde",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
   "97585565390197f6": "Descartar",
-  "da5d4992002a21f3": "Analítica de producto de T3 (PostHog)",
-  "4270fc3cd9ef2dd6": "Trazas de T3 Connect (Axiom)",
-  "30b15e03a81eedf7": "Mi receptor de OpenTelemetry",
-  "b447d6cc43e835b5": "Activado",
-  "4449b5b1ba0e0bd1": "SDK de OpenTelemetry desactivado",
-  "677cd573eb6c464e": "Bloqueado por la política de la organización",
-  "2132f2061e15bec6": "Desactivado por T3CODE_TELEMETRY_ENABLED",
-  "de49f75fe6f7590e": "Esperando los ajustes del shell",
-  "b82b421c9d4bb5df": "No disponible en esta compilación",
-  "af7051a84b6e174f": "El entorno ha desactivado todos los exportadores de señales OTLP",
-  "2889f2e0e6a4eeb8": "Servidor incompatible",
-  "829a550dd795943b": "Permiso denegado",
-  "288681fe2c7311b9": "Selección de telemetría guardada",
-  "165944acee80a26a": "Selección de telemetría sin confirmar",
-  "5eb44d71f4211ddf": "Bloqueado por la configuración de la aplicación de escritorio",
-  "d2a86a7658add30d": "Todos los canales de telemetría están bloqueados",
-  "590caa418ab2f944": "Solo mi receptor OpenTelemetry",
-  "8f22fa9d102c45bc": ["Canales activos: ", ["count"]],
-  "b0ad5413e2969273": ["Desactivado por ", ["variable"]],
-  "dcd578579bd20063": "Seleccionado · envío en pausa",
-  "55eca7057749a42a": ["Se aplica a ", ["scope"]],
-  "1e73fa71a2da0c8e": "Enviar telemetría",
-  "6fa856fb64e9f888": "Qué enviar",
   "9d751177d2dfe094": "Conectar",
   "1be0173cb31a7f78": "Usarlo",
   "55691ca2a2110600": "Títulos de hilos y otros textos generados",
@@ -20765,74 +20378,6 @@
   "d0c48c036ea14b08": [["name"], " · Deshabilitado"],
   "c792e744936dbe1b": "Añadir fuente HTTP",
   "4032a03ee5301037": "La conexión guardada y sus credenciales se eliminan de este entorno.",
-  "db5df33c636166bc": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          ["count"],
-          " proyecto es una subcarpeta de un repositorio de ",
-          ["plugin"],
-          ": ",
-          ["projects"],
-          "."
-        ],
-        "other": [
-          ["count"],
-          " proyectos son subcarpetas de un repositorio de ",
-          ["plugin"],
-          ": ",
-          ["projects"],
-          "."
-        ]
-      }
-    ],
-    " Una instantánea nativa abarca todo el repositorio, así que sus turnos no tienen puntos de control. Añade changed-files a los checkpoints del plugin."
-  ],
-  "501973843381082c": ["Volver a comprobar ", ["plugin"]],
-  "a8e7657bba2fd321": ["Usar ", ["plugin"]],
-  "759a5adbe0bd3205": "/path/to/plugin",
-  "298ff7a5cf4e2568": "No disponible",
-  "f9d3262e4af5fe37": "Manifiesto no válido",
-  "2f534072153fe558": "Desactivado",
-  "4421add30153d1af": "Plugin de host. Sus pull requests se abren en el navegador.",
-  "adf86e0284fec94f": [
-    "Plugin de VCS. Puntos de control: ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "b058b0a693959368": "Plugin de VCS. Sin puntos de control: los turnos en sus repositorios no se pueden comparar ni revertir.",
-  "605713e181f14b03": [
-    "Último error en ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ":",
-    " ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "b4510dba1d8cddc9": [
-    "Volver a comprobar ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "263396f3f6b954de": "Se elimina su copia instalada. Hasta que vuelvas a importar el plugin, los repositorios que atendía no tienen host, así que allí no se pueden crear ni encontrar pull requests, y sus enlaces se abren como cualquier otro enlace.",
-  "a731cd5884db1089": "Se elimina su copia instalada y sus repositorios dejan de detectarse hasta que vuelvas a importar el plugin. Hasta entonces son carpetas normales, así que la búsqueda de archivos y el árbol de archivos pueden leer todos sus archivos, lo que en un repositorio grande o montado puede ser lento. Desactívalo en su lugar para mantenerlo instalado y sus repositorios sin leer.",
-  "7e2f12e1289c27f4": "Importar una carpeta de plugin de VCS desde esta máquina",
-  "a64ade5445ccefde": "Importar una carpeta de plugin de host desde esta máquina",
-  "53dcde095caaa460": "Importar una carpeta de plugin de VCS del servidor",
-  "0b01f0b933bdfd48": "Importar una carpeta de plugin de host del servidor",
-  "1f190833cb8cefd1": "Elegir carpeta…",
-  "e30b840393c5dc4c": "Importar",
   "d4d5c3f7ad6081dc": "Automático",
   "48127190ce8060ad": "Toca para alternar, mantén para hablar",
   "cd68c58680f1bf16": "Mantener",
@@ -21290,7 +20835,6 @@
   "c3bdc69d53bbc007": "Política de privacidad",
   "0c46d104588a93ed": "telemetría analítica datos de uso seguimiento legal desactivar",
   "4a235d1b7925d25e": "OTel OTLP telemetría exportar endpoints registros trazas métricas Grafana",
-  "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect trazas métricas registros",
   "ed563ada609c0b4a": "registros trazas procesos historial de recursos fallos spans cpu memoria",
   "6d39b0ef101b8992": "informe error problema t3 equipo enviar comentarios agentes herramientas automático cuando lo pida",
   "5201b8c26ff58c79": "atajos de teclado teclas rápidas comandos combinaciones json",
@@ -21642,22 +21186,6 @@
       }
     ]
   ],
-  "fb2e3c35b733e308": [
-    [
-      "count",
-      "plural",
-      {
-        "=1": "Disuelto,",
-        "other": ["Disueltos ", ["count"], ","]
-      }
-    ]
-  ],
-  "8c7449feb01c7824": ", te necesita",
-  "c73e6aa23ecccfbc": ", con errores",
-  "abd047ef4673d81d": ", terminado",
-  "a8765978f0d9d507": ", en curso",
-  "41308c1371fcebf1": ["Nuevo hilo en ", ["topic"]],
-  "a10f746165723dba": "Nuevo hilo en el tema",
   "74285ef9addd8e87": ["se reinicia en ", ["seconds"], " s"],
   "c277f3ed47d88909": "reiniciando",
   "5d4ce58a69bafd3b": "descargando",
@@ -22046,15 +21574,6 @@
     ["version"],
     " desde el botón de actualizar."
   ],
-  "568cedbf0bd304e1": "No se pudo crear el tema",
-  "76878525651bfd9f": "No se pudo cambiar el nombre del tema",
-  "c29ec2de3a12ef89": "Cambiar nombre del tema",
-  "d2cc50b309f22861": "Resolver tema",
-  "14e49dd36e6716a0": "Disolver tema",
-  "4f9df4566037c288": ["Mover al tema (", ["count"], ")"],
-  "61a8cc6b589dabaf": "Mover al tema",
-  "b44d617a5c51815d": "Nuevo tema…",
-  "5c2f9e25d88bbc02": "Quitar del tema",
   "9e415f0ae5ad30e1": "Actualización del proveedor interrumpida",
   "aed147971ae54e39": "No se pudo copiar",
   "6f1987ad33d55517": ["Saturación y brillo de ", ["label"]],
@@ -22073,8 +21592,6 @@
   "c0e287e4508ed785": "Alternar barra lateral",
   "f1e337dc6545b197": "La API del portapapeles no está disponible al copiar el mensaje de error.",
   "5405ebf5286bcdb1": "No se pudo copiar el mensaje de error al portapapeles.",
-  "bcf3c948d32fd15c": "Error completo copiado",
-  "0fe448e0ac90d76c": "Copiar error completo",
   "413f7381578f8980": "Error copiado",
   "97040363f1f62ee7": "Mostrar detalles",
   "69c48a5d233ba2e0": "Notificaciones",
@@ -22331,7 +21848,6 @@
   "e3b21669ee91d865": "Las celdas mixtas mantienen la tarifa de cada entorno hasta que las edites.",
   "c85fc464592e4a64": ["No guardado · ", ["error"]],
   "a88a5f313dac798f": "Guardado",
-  "580b28ceaf4280ca": "Puedes probar los endpoints cuando la exportación OTLP esté activa.",
   "842d1da3568f931c": ["Los cambios se aplican a ", ["destination"]],
   "e9c2ea712df2dc1c": "Descartar cambios pendientes",
   "a96c8598ac960564": "Descartar cambios",

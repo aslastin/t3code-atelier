@@ -1,0 +1,524 @@
+{
+  "009a00b1e69add10": "Visa fler filer",
+  "02041ea8d63decfd": [["host"], " kan inte söka med: ", ["options"]],
+  "02381dbe8c2cd1c4": [
+    "Den här turen har ingen kontrollpunkt, så dess ändringar kan inte visas eller återställas:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "03e4fbcef0214307": "Ämnesnamn",
+  "045baca1f9d6480a": ["Mappen ”", ["name"], "” är inte tom."],
+  "06652d47f77acdea": "Ett namn kan inte vara . eller .. eller innehålla / eller \\.",
+  "06b12f9da2e84499": ["Versionshanteringen kunde inte byta namn på ”", ["name"], "”."],
+  "07378643835aa143": "Det gick inte att flytta ämnet",
+  "079f907f073b1e8f": [["results"], "+ resultat"],
+  "079fb7e887ddc2e6": "Checka ut i en separat worktree",
+  "091c47e8914736da": ["”", ["name"], "” är inte ett giltigt namn."],
+  "0b01f0b933bdfd48": "Importera en värdpluginmapp från servern",
+  "0ddce12c67044cf0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Ta bort ", ["count"], " post"],
+        "other": ["Ta bort ", ["count"], " poster"]
+      }
+    ]
+  ],
+  "0fe448e0ac90d76c": "Kopiera hela felet",
+  "1499142ea86a5946": "Ta bort…",
+  "14e49dd36e6716a0": "Upplös ämne",
+  "16328e32fe1e13fc": "Plandiskussion",
+  "164032c46dd779c5": "Granska varje utcheckning för sig. Det går inte att avgöra om någon av mapparna ligger i en annan.",
+  "165944acee80a26a": "Telemetrivalet har inte bekräftats",
+  "17b69a2adf135cab": "Välj en mapp i miljön som pluginet importeras till.",
+  "194e0b3767edae58": "Här söks bara ändrade filer.",
+  "1aa5a1aad1c91585": "Filsökning är inte tillgänglig i den här mappen. Skriv minst två bokstäver för att hitta trådar eller modeller.",
+  "1e5dc37a5e67547a": "Söker i publicerade filer…",
+  "1e73fa71a2da0c8e": "Skicka telemetri",
+  "1f190833cb8cefd1": "Välj mapp…",
+  "2132f2061e15bec6": "Avstängt via T3CODE_TELEMETRY_ENABLED",
+  "25f579c5af0af5fd": [
+    "Gäller inte ",
+    ["hosts"],
+    ": pluginet anger inte hur värden skriver merge-commits."
+  ],
+  "263396f3f6b954de": "Den installerade kopian tas bort. Tills du importerar pluginet igen har de repositoryn det betjänade ingen värd, så pull requests kan varken skapas eller hittas där, och dess länkar öppnas som vilken annan länk som helst.",
+  "2742ead8db1abc1f": "Det gick inte att skapa mappen",
+  "288681fe2c7311b9": "Telemetrivalet har sparats",
+  "2889f2e0e6a4eeb8": "Inkompatibel server",
+  "28fd13c048c5b965": "Det gick inte att byta namn",
+  "298ff7a5cf4e2568": "Inte tillgänglig",
+  "2a26733f6e496013": "Filsökning är inte tillgänglig i den här mappen. Öppna mappar för att bläddra i den.",
+  "2b3a6fa38b7152bc": "Länkens URL",
+  "2e2993e2c00931d2": "Inmatningsfält: infoga länk",
+  "2e771e6edf32653a": [
+    "Vissa av den här turens ändringar kan inte visas eller återställas:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "2ef5ddec84b1c89f": "Inget ämne",
+  "2f534072153fe558": "Avstängd",
+  "30b15e03a81eedf7": "Min OpenTelemetry-mottagare",
+  "31993333c1aef477": "Visa fler resultat",
+  "324f81612487393e": "Granska vilka mappar och trådar som ska tas bort.",
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Läste värdens skrivtips",
+        "declined": "Avböjde att läsa värdens skrivtips",
+        "failed": "Kunde inte läsa värdens skrivtips",
+        "inProgress": "Läser värdens skrivtips",
+        "other": "Läser värdens skrivtips",
+        "stopped": "Slutade läsa värdens skrivtips"
+      }
+    ]
+  ],
+  "33013ae47163e13e": "Ange sökvägen till pluginmappen (t.ex. ~/plugins/my-vcs)",
+  "339b4108a8081fc0": "Inga resultat i ändrade filer. Här söks bara ändrade filer.",
+  "345e7508824d7367": "Projektmappen saknas",
+  "34c0d5e5dc51d473": "VCS-plugin importerat",
+  "3548f499be8c0d65": "Dess innehåll tas bort permanent.",
+  "35d652db0ca3d47e": "Ta bort projektposter",
+  "36f4cf0ee0a2a1aa": "Textsökning är inte tillgänglig i den här mappen.",
+  "38d397b646140662": [
+    "Inga resultat hittills. ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "ändrad fil har inte lästs än",
+        "other": "ändrade filer har inte lästs än"
+      }
+    ],
+    "."
+  ],
+  "3a894335c33d54d6": "Diskutera och förfina en plan innan den genomförs.",
+  "3cb76044316b3a30": [["vcs"], "-gren: ", ["branch"]],
+  "3e03e56b3141e088": "Det finns fler resultat. Begränsa sökningen för att se dem.",
+  "3e087edec0384974": ["Det gick inte att hämta grenar som börjar med ”", ["prefix"], "”"],
+  "41308c1371fcebf1": ["Ny tråd i ", ["topic"]],
+  "4270fc3cd9ef2dd6": "Spårning för T3 Connect (Axiom)",
+  "42faacf37a744865": "Klistra in eller skriv en länk",
+  "4421add30153d1af": "Värdplugin. Dess pull requests öppnas i webbläsaren.",
+  "44338636e6ccad44": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ämne upplöst"],
+        "other": [["count"], " ämnen upplösta"]
+      }
+    ]
+  ],
+  "4449b5b1ba0e0bd1": "OpenTelemetry SDK är avstängt",
+  "47946fb38aef9d4f": "Värdplugin importerat",
+  "4a0cd0445a0c69ac": "Det gick inte att importera värdpluginet",
+  "4af1d85dae897b19": "Ämnen grupperar ett projekts trådar i sidofältet.",
+  "4e0f945d8e12bf85": "Det gick inte att upplösa ämnet",
+  "4ef46ed2cc2492d1": "Det går inte att ångra.",
+  "4f9df4566037c288": ["Flytta till ämne (", ["count"], ")"],
+  "501973843381082c": ["Kontrollera ", ["plugin"], " igen"],
+  "53dcde095caaa460": "Importera en VCS-pluginmapp från servern",
+  "54e0f46bd479198d": "Det gick inte att lägga till tråden i dess ämne",
+  "54fafae149aa12fe": "Det gick inte att byta läge.",
+  "55eca7057749a42a": ["Gäller ", ["scope"]],
+  "55fdd5050fb0bf92": "Granska poster",
+  "568cedbf0bd304e1": "Det gick inte att skapa ämnet",
+  "580b28ceaf4280ca": "Slutpunkter kan testas när OTLP-exporten är aktiv.",
+  "590caa418ab2f944": "Endast min OpenTelemetry-mottagare",
+  "5b547c9f4c0c1cd1": "Förfina",
+  "5c14fa8d1550c95e": "Det gick inte att ångra upplösningen",
+  "5c2f9e25d88bbc02": "Ta bort från ämne",
+  "5d3ba10f8a218b92": "Söker i publicerade filer…",
+  "5d68ada53dbbb735": "Ett namn får inte vara längre än 255 tecken.",
+  "5eb44d71f4211ddf": "Blockerat av skrivbordsappens inställningar",
+  "5fac20f8b008b3bc": [
+    "Hämtar grenar som börjar med ”",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”…"
+  ],
+  "601219255136c9a0": "Namnet ändrades, men ändringarna sparades inte",
+  "605713e181f14b03": [
+    "Senaste felet i ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ":",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "60ab1ed442c9dfef": "Uppdatera den här miljön för att granska och ta bort projektposter.",
+  "60f5cae0ff3128e7": "Skapa",
+  "61a8cc6b589dabaf": "Flytta till ämne",
+  "61c5f8866f4ef7a5": ["”", ["name"], "” kan inte ändras från panelen Filer."],
+  "620b79b00ab670b3": [["plugin"], " kan inte skapa kontrollpunkter för turer i ", ["project"]],
+  "62183573e89a9b0f": ["Sökningen på ", ["host"], " misslyckades: ", ["detail"]],
+  "63610304761641ed": [
+    "Det gick inte att hämta ”",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”"
+  ],
+  "6375b07c4be9224e": "Det gick inte att flytta trådarna",
+  "63d05fb2a335dd57": [
+    "Hämta grenar som börjar med ”",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”"
+  ],
+  "64e73bb31257a09a": "Öppna plandiskussionen",
+  "6528682445ceb9df": [
+    ["results"],
+    " resultat i ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "ändrad fil",
+        "other": "ändrade filer"
+      }
+    ]
+  ],
+  "677cd573eb6c464e": "Blockerat av organisationens policy",
+  "68eb09e354d987b6": "Här söks bara ändrade filer.",
+  "6e2b976790364e8b": "Skicka spår, mätvärden och loggar till en OTLP-mottagare över HTTP. Miljövariabler har företräde framför dessa inställningar.",
+  "6fa856fb64e9f888": "Vad ska skickas?",
+  "709f9fbfb87c567b": "Implementera i en ny tråd",
+  "718eac4d4cd9a673": "Öppna implementationstråden",
+  "730a45706f65e0e6": ["Resonemangsnivå ", ["effort"], ". Ändra"],
+  "734aa7bb9eba6859": [["results"], " resultat"],
+  "7498579ca2966928": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Ändringar i ", ["count"], " fil är kvar men kunde inte sparas."],
+        "other": ["Ändringar i ", ["count"], " filer är kvar men kunde inte sparas."]
+      }
+    ]
+  ],
+  "759a5adbe0bd3205": "/path/to/plugin",
+  "76878525651bfd9f": "Det gick inte att byta namn på ämnet",
+  "7827714f8d90cc16": ["Publicerat på ", ["host"]],
+  "784c3610a57a03aa": "Välj en leverantör som stöder Plan eller byt till Build.",
+  "7e2f12e1289c27f4": "Importera en VCS-pluginmapp från den här datorn",
+  "7e9ea16b085c41e4": [
+    "Den aktiva grenen är ",
+    ["actual"],
+    ". Byt tillbaka till ",
+    ["expected"],
+    " eller förfina planen på den aktuella grenen."
+  ],
+  "7f454e9e201d3aa3": "En annan ändring pågår fortfarande",
+  "81c2adb6e7fb1520": "grenen får konflikter",
+  "81d2c06155fb5f1e": "Ta bort projektposter",
+  "829a550dd795943b": "Behörighet saknas",
+  "839a31bdffa43a3b": ["”", ["name"], "” finns redan."],
+  "84aa3caef6396824": "Inga matchande ändrade filer. Här söks bara ändrade filer.",
+  "86d592f24f521dbb": ["Kan inte mergas än: ", ["reason"]],
+  "889bcf5191e20391": "När du tar bort dessa poster raderas deras trådar permanent, även arkiverade trådar. Filerna på disken och leverantörens sessioner finns kvar.",
+  "890f0ab5c26b55f5": [
+    "Visar diagnostik för ",
+    ["environment"],
+    ". Den första anslutna miljön i urvalet används. Den primära miljön har företräde om den ingår och är ansluten."
+  ],
+  "8c7449feb01c7824": ", behöver dig",
+  "8e8d0a7a4ef00c31": ["”", ["name"], "” finns inte längre."],
+  "8e999a3e77c6d9cc": "Ny fil",
+  "8f22fa9d102c45bc": ["Aktiva kanaler: ", ["count"]],
+  "927e5024e9ea13af": "Öppna aktuell version",
+  "94010f59ab0903b4": "Det gick inte att skapa filen",
+  "94b9053f8b2370e6": "Ta även bort underordnade projekt",
+  "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect spår mätvärden loggar",
+  "992f93b3fd82a9a0": "Importera VCS-plugin",
+  "9ed828d2a99dba84": "Den här anslutningen kan inte importera värdplugins.",
+  "9eeaae73ad040c06": "Ange en webbadress, till exempel t3.codes eller localhost:3000",
+  "a10f746165723dba": "Ny tråd i ämnet",
+  "a2f55fd6e5261285": ["Bevakar: agenten vaknar när ", ["events"], ". Klicka för att sluta."],
+  "a64ade5445ccefde": "Importera en värdpluginmapp från den här datorn",
+  "a66de0b3490a239b": ["Resonemangsnivå för ", ["model"]],
+  "a731cd5884db1089": "Den installerade kopian tas bort, och dess repositoryn identifieras inte längre förrän du importerar pluginet igen. Fram till dess är de vanliga mappar, så filsökningen och filträdet kan läsa varje fil i dem, vilket kan gå långsamt i ett stort eller monterat repository. Stäng av det i stället för att behålla det installerat och låta dess repositoryn vara olästa.",
+  "a8765978f0d9d507": ", arbetar",
+  "a8e7657bba2fd321": ["Använd ", ["plugin"]],
+  "a8ec77c4c78c5f3f": "Det här förrådets versionshantering kan inte göra detta från T3 Code.",
+  "abd047ef4673d81d": ", klar",
+  "adf86e0284fec94f": [
+    "VCS-plugin. Kontrollpunkter: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "af7051a84b6e174f": "Miljön har inaktiverat export av alla OTLP-signaler",
+  "b058b0a693959368": "VCS-plugin. Inga kontrollpunkter: turer i dess förråd kan inte jämföras eller återställas.",
+  "b05d834f36f999a7": "Ditt VCS-plugin saknar ett kommando för att byta namn, så du kan behöva registrera namnbytet själv.",
+  "b0ad5413e2969273": ["Inaktiverad av ", ["variable"]],
+  "b1953c763fb37b7b": ["Det gick inte att ändra ”", ["name"], "”."],
+  "b35f603c01d77a51": "Uppdatera miljöns T3 Code-server för att genomföra planer.",
+  "b447d6cc43e835b5": "På",
+  "b44d617a5c51815d": "Nytt ämne…",
+  "b4510dba1d8cddc9": [
+    "Kontrollera ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " igen"
+  ],
+  "b62eb5c868574c4f": [
+    "Den här utcheckningen av ",
+    ["branch"],
+    " innehåller inte ",
+    ["folder"],
+    ". Välj en annan basgren eller kör installationsskriptet och agenten från arbetsträdets rot."
+  ],
+  "b746ff89419e03ef": "Ny mapp",
+  "b82b421c9d4bb5df": "Inte tillgängligt i den här versionen",
+  "bbf1676f2bdcc6ea": ["Det gick inte att skapa ", ["name"]],
+  "bcf3c948d32fd15c": "Hela felet kopierat",
+  "be672089e88e2f9f": "Projektmappen har ändrats. Granska borttagningen igen.",
+  "c0aaa8d21498241a": "Det gick inte att importera VCS-pluginet",
+  "c17bab118c5414a3": [
+    ["results"],
+    "+ resultat i ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "ändrad fil",
+        "other": "ändrade filer"
+      }
+    ]
+  ],
+  "c29ec2de3a12ef89": "Byt namn på ämne",
+  "c2f4ba6e9a633026": "Den här anslutningen kan inte importera VCS-plugins.",
+  "c49b7faea27aa156": "Dator att konfigurera",
+  "c5ba9811325b8389": "Inga resultat i de ändrade filer som söktes igenom. Sökningen nådde sin gräns.",
+  "c6067013fe092442": "Nytt ämne",
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Försökte läsa värdens skrivtips",
+        "other": ["Försökte läsa värdens skrivtips ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "c67ffaf904f32907": ["Det gick inte att läsa mappen ", ["name"], "."],
+  "c73e6aa23ecccfbc": ", misslyckades",
+  "c760783df4d4d84b": [
+    "Osparade ändringar i den borttagna filen '",
+    ["path"],
+    "' är fortfarande öppna. Skapa den igen för att behålla dem, eller välj ett annat namn."
+  ],
+  "cb5738a1850c1d64": "Den här gruppen innehåller olika mappar i samma kodförråd.",
+  "cddd0cb13a1019e1": "Välj resonemangsnivå",
+  "ce32502f815b9e51": "Det gick inte att implementera planen.",
+  "ce82374503ae15c8": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "ändringsbegäran mergas eller stängs",
+        "mr": "merge requesten mergas eller stängs",
+        "other": "pull requesten mergas eller stängs"
+      }
+    ]
+  ],
+  "cf2b660127b64dac": [
+    ["results"],
+    " resultat hittills, ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "ändrad fil har inte lästs än",
+        "other": "ändrade filer har inte lästs än"
+      }
+    ]
+  ],
+  "d111ca45caf01732": "Välj en annan gren",
+  "d2a86a7658add30d": "Alla telemetrikanaler är blockerade",
+  "d2cc50b309f22861": "Markera ämnet som klart",
+  "d2fc7f216d9cea79": "Planeringsläge",
+  "d3443c548d11c03a": "Plangenomföranden",
+  "d4b217dffd9608c7": "Det gick inte att skapa",
+  "d4b38f1ecfccb9c6": [
+    ["environment"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tråd"],
+        "other": [["count"], " trådar"]
+      }
+    ]
+  ],
+  "d55bbaddb06e72cc": "Projektmappen saknas i denna utcheckning. Arbetskatalogens rot används.",
+  "d61ff311ccbafdb3": "Konfigurationen av arbetsträdet är pausad",
+  "d6ba3863a4422eb6": "Dess ögonblicksbilder omfattar hela repot, och det här projektet är en undermapp i det, så turer här kan varken visas som diff eller återställas. Lägg till changed-files i pluginet eller öppna repots rot som projekt.",
+  "d78c25db3cb329d1": "Implementera",
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Läste värdens skrivtips",
+        "other": ["Läste värdens skrivtips ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "d93a08c9a5d1e55f": "Namnet ändrades på disken",
+  "da14810cdb42cce6": "Tillbaka till modellerna",
+  "da5d4992002a21f3": "Produktanalys för T3 (PostHog)",
+  "daaf8282db542112": "Filen är stor. Bara början visas.",
+  "daf12b62499104dd": ["Ta bort ”", ["path"], "”?"],
+  "db5df33c636166bc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " projekt är en undermapp i ett ",
+          ["plugin"],
+          "-repo: ",
+          ["projects"],
+          "."
+        ],
+        "other": [
+          ["count"],
+          " projekt är undermappar i ett ",
+          ["plugin"],
+          "-repo: ",
+          ["projects"],
+          "."
+        ]
+      }
+    ],
+    " En inbyggd ögonblicksbild omfattar hela repot, så deras turer får inga kontrollpunkter. Lägg till changed-files i pluginets checkpoints."
+  ],
+  "dcd578579bd20063": "Vald · sändningen är pausad",
+  "dd49d48098488b1d": "Arbetsträdets rot",
+  "de49f75fe6f7590e": "Väntar på skalinställningar",
+  "def383efd924765d": "Använd arbetsträdets rot",
+  "df2f85d3803eb9ca": [
+    "Rad ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " så som ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " indexerade den på ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    ". Filen kan ha ändrats sedan dess."
+  ],
+  "dfa2cf24e0f91f1e": "Ingen OTLP-adress har angetts",
+  "dfb9efb4ee7a42b1": "Fler filer matchar. Begränsa sökningen för att se dem.",
+  "e0375d5e1ff83d70": "Standard",
+  "e0a54488ce2013bd": "Importera värdplugin",
+  "e0aa1dface187ec3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Osparade ändringar i ", ["count"], " öppen fil går förlorade."],
+        "other": ["Osparade ändringar i ", ["count"], " öppna filer går förlorade."]
+      }
+    ]
+  ],
+  "e17e88edd77c6bc8": "Fäll ut en miljö för att konfigurera dess OpenTelemetry-mottagare.",
+  "e30b840393c5dc4c": "Importera",
+  "e5fb4af0b410c741": "Vänta tills kloningen av kodförrådet är klar innan du tar bort projektet.",
+  "e81aaf5a1522b202": [
+    "Den här filen öppnas på ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "e83ce8ccaea76781": "Checka ut i det här repot",
+  "eb79ef09e6e0de7d": ["Det gick inte att byta namn på ", ["name"]],
+  "ec52df7d53cb74c6": ["Det gick inte att ta bort ", ["name"]],
+  "f1e1dc74eb233c16": "Planera",
+  "f2f874d5c11aee61": ["Ta bort mappen ”", ["path"], "”?"],
+  "f60847c78bc56ccd": [
+    "Upplösning ångrad: ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ämne"],
+        "other": [["count"], " ämnen"]
+      }
+    ]
+  ],
+  "f60c8bbdb3385200": "kontrollerna är klara",
+  "f7286f832c419d45": "Den här mappen finns inte längre",
+  "f74b07f11a25268f": ["Konfigurerad slutpunkt: ", ["url"]],
+  "f7841ab6fa5700c7": [
+    "Den här turens ändringar kan inte visas:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f99d3d6582daae9b": "Skift-klicka eller Skift+Retur för att välja flera",
+  "f9d3262e4af5fe37": "Ogiltigt manifest",
+  "f9e5e843410e00fb": "Det gick inte att ta bort hämtade grenar",
+  "fa10af2a4b6a7f71": ["Ändrade filer först, sedan filer på ", ["host"], "."],
+  "faa9acdba1dc85bb": "någon kommenterar",
+  "fac5d4817b072cbf": "Försök igen när den är klar.",
+  "fb2e3c35b733e308": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Upplöst,",
+        "other": ["Upplösta ", ["count"], ","]
+      }
+    ]
+  ],
+  "fbecd088fa73cff9": "Importera",
+  "fd880ff4f0edc102": ["Bevakar: agenten vaknar när ", ["events"]],
+  "fdb6ecfc6978df4c": "Ta bort igenkända agentrader för medförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits. Hos en pluginvärd som skriver merge-commiten utifrån beskrivningen utelämnas de från beskrivningen av pull requests som T3 Code öppnar."
+}

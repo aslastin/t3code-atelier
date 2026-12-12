@@ -293,6 +293,9 @@ each).
    its own IndexedDB `t3code-atelier:client-cache`.
 6. User-facing text the fork adds ships in every locale upstream has, including ones upstream just
    added (`vp run i18n:generate`, translate, `vp run i18n:check`).
+   Upstream's catalogs (`translations/<locale>.json`) never conflict: the fork does not edit them, so take upstream's version.
+   The fork's strings are in `translations/atelier/<locale>.json`, and `vp run i18n:generate` in `apps/web` and `apps/mobile` splits them again after the merge.
+   A locale upstream just added also needs a line in the two mobile `atelierTranslations.ts` tables.
 7. Wire-format renames need no backward compatibility: no old-version clients exist.
 8. When upstream adds a new surface where a fork feature plainly belongs (a reworked view, a new
    shared model, a new code path for the same operation), wire the feature into it if its intent

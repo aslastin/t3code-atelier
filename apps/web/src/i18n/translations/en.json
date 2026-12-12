@@ -2322,26 +2322,6 @@
       }
     ]
   ],
-  "d8408a1a5cfc66f8": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Read the host's writing hint",
-        "other": ["Read the host's writing hint ", ["count"], " times"]
-      }
-    ]
-  ],
-  "c635d79fb4a2449d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Tried to read the host's writing hint",
-        "other": ["Tried to read the host's writing hint ", ["count"], " times"]
-      }
-    ]
-  ],
   "b3ac1bafdfdf800b": [
     [
       "count",
@@ -2834,9 +2814,7 @@
   "65dacd78e64ee408": "This browser cannot decode this device's stream (WebCodecs unavailable).",
   "d3136d981487784d": "Your DNS or firewall may be blocking T3 Connect. Try another network, such as a different Wi-Fi or mobile data.",
   "6fe2a1d2cdd2b639": "It may be overloaded, asleep, or off the network.",
-  "b35f603c01d77a51": "Update this environment's T3 Code server to implement plans.",
   "94bf1f38fc8b649e": [["host"], " did not confirm the message within 60 seconds."],
-  "e5fb4af0b410c741": "Wait for the repository to finish cloning before removing this project.",
   "43f8b64a91308514": "Git URL",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Enter the full owner/repository name.",
@@ -3254,33 +3232,36 @@
   "73697a9ce78c8797": "The source environment is not connected.",
   "a4737907fab5726a": "The folder for threads without a project has not reached this device yet. Try again.",
   "6a34c0d17c259cc9": "No project",
-  "889bcf5191e20391": "Removing these entries permanently deletes their threads, including archived threads. Files on disk and provider sessions are kept.",
-  "cb5738a1850c1d64": "This group contains different folders of the same repository.",
-  "be672089e88e2f9f": "The project folder changed. Review the removal again.",
-  "60ab1ed442c9dfef": "Update this environment to review and remove project entries.",
-  "164032c46dd779c5": "Review these checkouts individually because their folder relationship is unknown.",
-  "0ddce12c67044cf0": [
+  "c4b7304c1507325a": [
     [
       "count",
       "plural",
       {
-        "one": ["Remove ", ["count"], " entry"],
-        "other": ["Remove ", ["count"], " entries"]
+        "one": ["Remove checkout \"", ["label"], "\" and delete its ", ["count"], " thread?"],
+        "other": ["Remove checkout \"", ["label"], "\" and delete its ", ["count"], " threads?"]
       }
     ]
   ],
-  "d4b38f1ecfccb9c6": [
-    ["environment"],
-    " · ",
+  "0227b7751f2891ac": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " thread"],
-        "other": [["count"], " threads"]
+        "one": ["Remove project \"", ["label"], "\" and delete its ", ["count"], " thread?"],
+        "other": ["Remove project \"", ["label"], "\" and delete its ", ["count"], " threads?"]
       }
     ]
   ],
+  "67addbaea3b64653": ["Remove checkout \"", ["label"], "\"?"],
+  "9779e0598b05a0ea": ["Remove project \"", ["label"], "\"?"],
+  "94e485621988ab44": ["Path: ", ["path"]],
+  "ff56417bdb195448": ["Environment: ", ["environment"]],
+  "d4c2ae84e841347e": ["This removes ", ["count"], " grouped project entries."],
+  "883dcb0264d65bf1": "Those threads and any archived threads are deleted from T3 Code. Provider sessions are kept.",
+  "f8991a490732b907": "Any archived threads are deleted from T3 Code. Provider sessions are kept.",
+  "bebcd316dae945d9": "This removes only the project entries, not the files on disk.",
+  "35dbd4fa0d95b57e": "Other entries in this grouped project are unaffected.",
+  "0e54bead1984a4c7": "This action cannot be undone.",
   "fc2ffe5f298d89fa": "This environment session is no longer valid (invalid_credential). Refresh the page or quit and reopen T3 Code.",
   "f35ed412353e4761": "The environment did not respond to the PR request.",
   "fbd8f6c6e68baa18": "The environment was removed.",
@@ -4037,20 +4018,6 @@
         "inProgress": "Writing review guides",
         "other": "Writing review guides",
         "stopped": "Stopped writing review guides"
-      }
-    ]
-  ],
-  "327aadcfb8a6a06d": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Read the host's writing hint",
-        "declined": "Declined to read the host's writing hint",
-        "failed": "Failed to read the host's writing hint",
-        "inProgress": "Reading the host's writing hint",
-        "other": "Reading the host's writing hint",
-        "stopped": "Stopped reading the host's writing hint"
       }
     ]
   ],
@@ -6269,7 +6236,6 @@
       }
     ]
   ],
-  "3cb76044316b3a30": [["vcs"], " branch: ", ["branch"]],
   "cfda2965d282afc2": ["Branch: ", ["branch"]],
   "56e37d3423dd9ed7": [
     "Create new ref \"",
@@ -6382,7 +6348,6 @@
   "8199deb7ae65312b": "Parent thread",
   "0e6e50ef4a7327bf": "Step of the workflow run",
   "dbd3febb5f3e109a": "Open run",
-  "54fafae149aa12fe": "Could not change mode.",
   "687716a9a272fdbc": ["Could not download ", ["name"]],
   "42c2b330d1501e1d": "The attachment is unavailable.",
   "e4213495c52a2956": "Failed to interrupt the current turn.",
@@ -6397,14 +6362,6 @@
   "04c97ae61f290b83": "Side chats start after the first message.",
   "48b6684ebd5e0190": "Available once the thread's worktree is set up.",
   "f8abce94738017ae": "Failed to compact context.",
-  "7e9ea16b085c41e4": [
-    "The checkout is on ",
-    ["actual"],
-    ". Restore ",
-    ["expected"],
-    " or refine the plan on the current branch."
-  ],
-  "ce32502f815b9e51": "Could not implement plan.",
   "a4207f6bc2774754": [
     [
       "count",
@@ -6448,10 +6405,6 @@
   "864582083b8105a8": "Search project contents",
   "80cd3498537b75c5": "Command palette",
   "302a342c960809a4": "This connection cannot browse host folders.",
-  "4a0cd0445a0c69ac": "Could not import the host plugin",
-  "34c0d5e5dc51d473": "VCS plugin imported",
-  "c0aaa8d21498241a": "Could not import the VCS plugin",
-  "47946fb38aef9d4f": "Host plugin imported",
   "49d1fea9aeb4b81f": "Local folder",
   "ea32f6cc2405afb2": "Browse a folder on disk",
   "feb51d2aa0bc4416": "New project",
@@ -6485,8 +6438,6 @@
   "d9bbb9ad8b910a4f": "Your next message restarts the agent. This conversation is kept.",
   "8253bf01dd74b3f5": "Go to file",
   "a98430e73239726f": "Add project",
-  "992f93b3fd82a9a0": "Import VCS plugin",
-  "e0a54488ce2013bd": "Import host plugin",
   "5e80a98bcdfca4b7": "Open WSL folder",
   "62b66356b58cb841": "Open pull requests",
   "6e63446be265174c": "Open issues",
@@ -6522,9 +6473,7 @@
   "6e384a750c45e36f": ["Create private repository on ", ["host"]],
   "8fba2e6a4e322633": ["Your ", ["host"], " account"],
   "e7bd97e7e42f893c": "Choose a workspace folder",
-  "33013ae47163e13e": "Enter the plugin folder's path (e.g. ~/plugins/my-vcs)",
   "39db243430e8a76e": "Use folder",
-  "fbecd088fa73cff9": "Import",
   "afeb64b247fd2852": "Create & Clone",
   "5af4328e261126f1": "Clone",
   "81afb4e119ef782b": "Create & Add",
@@ -6538,10 +6487,7 @@
   "58dcadb35e8e5fce": "Choose a folder on the thread's machine.",
   "cf90179b9f9ca510": "Could not add WSL project",
   "8d2f1c8737f1706f": "Start the matching WSL backend, then choose the folder again.",
-  "17b69a2adf135cab": "Choose a folder in the environment the plugin is imported into.",
   "8d74df14454ea6d5": "Choose a folder in the environment the repository is cloned into.",
-  "9ed828d2a99dba84": "This connection cannot import host plugins.",
-  "c2f4ba6e9a633026": "This connection cannot import VCS plugins.",
   "19c0dd65fb15f5dc": "Creating",
   "50438f6f8c6a1bfd": "Create",
   "034129c5fe38c1ab": ["Create (", ["shortcut"], ")"],
@@ -6812,32 +6758,6 @@
   "b787aa9ced655c64": "Laptop",
   "1dee05196915a0c0": "Mini PC",
   "e72aa4c8d6e56a06": "Workstation",
-  "3e087edec0384974": ["Could not fetch branches starting with \"", ["prefix"], "\""],
-  "f9e5e843410e00fb": "Could not forget fetched branches",
-  "5fac20f8b008b3bc": [
-    "Fetching branches starting with \"",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "\"…"
-  ],
-  "63d05fb2a335dd57": [
-    "Fetch branches starting with \"",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "\""
-  ],
-  "63610304761641ed": [
-    "Failed to fetch \"",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "\""
-  ],
   "02f954df6654aca8": "Pulling latest changes...",
   "d200c02e56cb9211": "Starting source control action...",
   "ee305820609daa52": [
@@ -7072,7 +6992,6 @@
     "\" is set up. Make a commit and push it to share your code."
   ],
   "5a73088ccb8d2596": ["vs ", ["ref"]],
-  "a8ec77c4c78c5f3f": "This repository's version control cannot do this from T3 Code.",
   "9ca614fdc51fd59d": "This connection cannot change source control.",
   "dd20b2bcee55a644": "This action is currently unavailable.",
   "b9fa6a610a905851": "Action failed",
@@ -7148,7 +7067,6 @@
   "59bb4331e9a8536d": "Publish",
   "f22254f79a6d8ae3": "Publish repository...",
   "895e269833827873": "Behind upstream. Pull/rebase first.",
-  "f7286f832c419d45": "This folder no longer exists",
   "f1f3d81d2a97f0ed": "Initializing...",
   "463a465f7da99e88": "Initialize Git",
   "f138b297bd462725": "Git action options",
@@ -7685,7 +7603,6 @@
   "b80b9f86f2172c46": "All projects",
   "7f1ecb85ce32596b": "Failed to copy branch",
   "373e4ba119612e4e": "Failed to copy thread ID",
-  "2ef5ddec84b1c89f": "No topic",
   "98fc8937fe327596": "Thread title cannot be empty",
   "44d341907571bd4f": "Failed to rename thread",
   "19180f7cff28da58": "Failed to settle thread",
@@ -7766,7 +7683,6 @@
   "3fa8f2db539948b2": "Loading",
   "b655b62eded46c1a": "Could not load older threads. Retry",
   "08ff4b5e32bc46b8": "No matching projects.",
-  "f99d3d6582daae9b": "Shift-click or Shift+Enter to select several",
   "6392f9e0f61ae70c": "No projects yet",
   "19df05d390e2c3ae": "Show all projects",
   "84fa7d3765db7e84": "No threads yet",
@@ -8237,9 +8153,6 @@
   "cbbd08753f9cc234": ["Close Terminal (", ["shortcut"], ")"],
   "c058cbab7f260701": "Close Terminal",
   "9b1326a11cfe3308": "No terminal sessions for this thread yet.",
-  "03e4fbcef0214307": "Topic name",
-  "c6067013fe092442": "New topic",
-  "4af1d85dae897b19": "Topics group a project's threads in the sidebar.",
   "f49a87f1d9610d58": "Runs when a worktree thread starts, and when its folder is restored",
   "98afc858aabb8604": "Runs when a thread's worktree is removed",
   "7e8476e7306acabe": "Let this project run its worktree commands?",
@@ -8387,7 +8300,6 @@
   "2d1f6668f713dca9": "Add Action",
   "da1b3bc9635dcdc8": "Actions are project-scoped commands you can run from the top bar or keybindings.",
   "4614a422f1430cd7": "Name",
-  "60f5cae0ff3128e7": "Create",
   "d3502e7db0cdb998": "Keybinding",
   "86f71ac04d41f95e": [
     "Press a shortcut. Use ",
@@ -8589,17 +8501,6 @@
       }
     ]
   ],
-  "44338636e6ccad44": [
-    "Disbanded ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " topic"],
-        "other": [["count"], " topics"]
-      }
-    ]
-  ],
   "0571a101175a0207": [
     "Undid settle of ",
     [
@@ -8652,17 +8553,6 @@
       {
         "one": [["count"], " draft"],
         "other": [["count"], " drafts"]
-      }
-    ]
-  ],
-  "f60847c78bc56ccd": [
-    "Undid disband of ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " topic"],
-        "other": [["count"], " topics"]
       }
     ]
   ],
@@ -8750,8 +8640,6 @@
   "f61766fb193b1c87": "Failed to undo unpin",
   "94a54b6af4ff09a7": "Failed to undo settle",
   "d87195520fdeccd9": "Delete thread \"this thread\"?",
-  "620b79b00ab670b3": [["plugin"], " cannot checkpoint turns in ", ["project"]],
-  "d6ba3863a4422eb6": "Its snapshots cover the whole repository, and this project is a subfolder of it, so turns here cannot be diffed or rolled back. Add changed-files to the plugin, or open the repository root as the project.",
   "73ea724d46b688d0": "Sidebar shown",
   "1ed74c01ee24f8c4": "Sidebar hidden",
   "6df8a4887307f8cb": "Too large to copy.",
@@ -8905,11 +8793,6 @@
   ],
   "aab8bd5f084d7e7c": [["terminalLabel"], " line ", ["lineStart"]],
   "962483046611ce1f": [["terminalLabel"], " lines ", ["lineStart"], "-", ["lineEnd"]],
-  "6375b07c4be9224e": "Could not move threads",
-  "07378643835aa143": "Could not move topic",
-  "4e0f945d8e12bf85": "Could not disband topic",
-  "5c14fa8d1550c95e": "Failed to undo disband",
-  "54e0f46bd479198d": "Could not add the thread to its topic",
   "4bb4b32106c1f2a9": "Recorded content before",
   "3c508acf751e65ff": "Recorded content after",
   "d3d4906c67de01ee": "File Explorer",
@@ -9023,11 +8906,9 @@
   "e08b80d1dd34d864": "Failed to load refs.",
   "ee22957b5fbb641a": "This connection cannot search host files.",
   "41641060bcd240e1": ["Search is limited to ", ["count"], " characters."],
-  "36f4cf0ee0a2a1aa": "Text search isn't available in this folder.",
   "78d84dfb70888176": "The environment request failed.",
   "aaef714545c093db": "Initializing repository",
   "19002185afc9bed1": "Publishing repository",
-  "d55bbaddb06e72cc": "Project folder is missing in this checkout. Using the worktree root.",
   "a77f3a8c8a54e566": "Preparing pull request thread",
   "516ba3b741c07f77": "Invalid terminal launch input",
   "49413c094f376c9d": "This environment could not report usage.",
@@ -9248,7 +9129,6 @@
   "ed9c6eb7c5321dcf": "Attach the interrupted file again or remove it",
   "9c1fd8d1616cfe23": "Attach the interrupted files again or remove them",
   "2221248c726b52db": "Select at least one model.",
-  "784c3610a57a03aa": "Choose a provider that supports Plan or switch to Build.",
   "971b21465081ce11": "Sending when ready",
   "80391d61ed9e0839": "Resume thread",
   "c15fea239e040477": "Open composer to compact and send",
@@ -9258,8 +9138,6 @@
   "27462e1470f4846e": "Preparing voice input",
   "3711f35d0ee40449": "Still bringing attached context into this message.",
   "1d6c2422201ab3f4": "Send again once its chip resolves.",
-  "d2fc7f216d9cea79": "Plan mode",
-  "f1e1dc74eb233c16": "Plan",
   "62a79f2a27bb1017": ["Replying to ", ["titles"]],
   "4735b9b3b4d00deb": "Replying to",
   "10f20fe7ed18a8e2": "Cancel reply",
@@ -9284,16 +9162,12 @@
   "c19f375703739cc3": "Check that its environment is connected and up to date, then try again.",
   "880f88aeff828c3d": "Unable to add thread",
   "e2255e49d1938b75": "This server does not support file attachments.",
-  "5b547c9f4c0c1cd1": "Refine",
-  "d78c25db3cb329d1": "Implement",
-  "709f9fbfb87c567b": "Implement in a new thread",
   "986d460ef539bde2": "Expand composer",
   "8c0b1d41a7ce30df": "Enable a provider in Settings",
   "409d88c5c6a1eabc": "Ask anything...",
   "5f51a8d065816bd0": "Finding pull request...",
   "c1f54d3646d691c0": "Searching workspace skills...",
   "162c2231ff3c1679": "Searching workspace files...",
-  "a66de0b3490a239b": ["Reasoning effort for ", ["model"]],
   "e5dfaa50846e9451": ["Message ", ["title"]],
   "3cb31c997484d8aa": "Message",
   "84f4cf2931251360": "Send feedback to decline this request",
@@ -9435,7 +9309,6 @@
   "cd358c393d027b01": "No skills found. Try / to browse provider commands.",
   "9b58ae686ab3c847": "No matching files or folders.",
   "c073826b4a985c97": "No matching command.",
-  "da14810cdb42cce6": "Back to models",
   "4d6e99a8f2d89906": "Open provider settings",
   "4a2910e1cc245da8": "No provider available",
   "bfe31dadc9126bc6": "Clipboard API is unavailable while copying Codex feedback thread ID.",
@@ -9461,9 +9334,6 @@
     ]
   ],
   "1f7eedafdb6423d7": "Sending message",
-  "42faacf37a744865": "Paste or type a link",
-  "2b3a6fa38b7152bc": "Link URL",
-  "9eeaae73ad040c06": "Enter a web address, like t3.codes or localhost:3000",
   "25c5ce0cd564a6eb": [["option"], " On"],
   "e124560813bfaf77": [["option"], " Off"],
   "32cf7644d9c2ba41": "Default",
@@ -9961,8 +9831,6 @@
   "3cd02de4e4cc8443": "Add to favorites",
   "5c07d8f2e865bc06": "Unavailable",
   "d0caab10e0d663f5": ["Model ", ["label"]],
-  "cddd0cb13a1019e1": "Choose reasoning effort",
-  "730a45706f65e0e6": ["Reasoning effort ", ["effort"], ". Change"],
   "fb5da2e7b41533ea": ["Set up ", ["provider"]],
   "b89a621d9a9fe022": "Open provider setup",
   "d410bd202b803e05": "Favorites",
@@ -10455,7 +10323,6 @@
     ")"
   ],
   "29271645ae45d161": ["Stop watching #", ["number"]],
-  "86d592f24f521dbb": ["Cannot be merged yet: ", ["reason"]],
   "4d9d14fdf6313400": [
     "Merge ",
     [
@@ -10601,8 +10468,6 @@
   "63cba75f47f3e20a": "Idle",
   "0591b6893eeba4d0": "Unknown",
   "318dd11ac35246e4": "Open side chat",
-  "64e73bb31257a09a": "Open plan discussion",
-  "718eac4d4cd9a673": "Open implementation thread",
   "0f8308bcf13f9677": "Open context transfer in this chat",
   "f1026d907399cab9": "Open subagent",
   "6742274b2a6874d7": "Open parent agent in this chat",
@@ -10629,8 +10494,6 @@
   "010274c4de338057": ["Lineage · ", ["runningCount"], " running"],
   "205aebd39280171b": "Lineage",
   "e9cc11706d0f04d4": "More thread actions",
-  "16328e32fe1e13fc": "Plan discussion",
-  "d3443c548d11c03a": "Plan implementations",
   "e570baebc968676c": ["Side chats · ", ["runningSideChats"], " running"],
   "f3867dc4375508d8": "Side chats",
   "89dbdb4e59a009c0": [
@@ -10708,30 +10571,6 @@
   "11fc20f20336b19a": "Reply to this response",
   "f6958f38dc87c712": "Fork from this response",
   "72f8e14b1246d224": "Reply to this response",
-  "2e771e6edf32653a": [
-    "Some of this turn's changes cannot be shown or rolled back:",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "f7841ab6fa5700c7": [
-    "This turn's changes cannot be shown:",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "02381dbe8c2cd1c4": [
-    "No checkpoint for this turn, so its changes cannot be shown or rolled back:",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "b4d65967585aebbc": ["Jump to message: ", ["text"]],
   "2e428efbedf8ca48": "Previous turn",
   "97997b64983b4f64": "Next turn",
@@ -10890,7 +10729,6 @@
     ["scriptName"],
     ". Show setup progress."
   ],
-  "d61ff311ccbafdb3": "Worktree setup paused",
   "ff6edf13509031be": "Setting up worktree…",
   "eb06160a98c4dd18": [
     "Working for ",
@@ -11064,22 +10902,11 @@
   "82be4cf064746ea6": "Worktree setup failed",
   "c9be494877701d18": "Worktree setup cancelled",
   "0064c9cb5e658322": "skipped",
-  "b62eb5c868574c4f": [
-    "This checkout of ",
-    ["branch"],
-    " does not contain ",
-    ["folder"],
-    ". Choose another base branch, or run the setup script and agent from the worktree root."
-  ],
-  "d111ca45caf01732": "Choose another branch",
   "b45e82f739d3d83f": "Worktree setup",
   "8747248ce40d33be": "Branch",
   "6769d95831ddd2d2": "Base",
   "8a26eab2f53bfc4e": "Path",
   "dc60a55261658ce6": "Setup",
-  "345e7508824d7367": "Project folder missing",
-  "dd49d48098488b1d": "Worktree root",
-  "def383efd924765d": "Use worktree root",
   "23b8c1f7de1c0d65": "Open terminal",
   "d493907255bf9f03": "Work locally",
   "ca5397d714dca11e": [["name"], ", zoomable image"],
@@ -11278,9 +11105,6 @@
   "da42facd035a4101": "Downloading it from the source failed.",
   "0eb20c05c6f7254f": "The attachment limit has been reached.",
   "ee0fa654072fd5eb": "The draft rejected this attachment (duplicate or attachment limit reached).",
-  "009a00b1e69add10": "Show more files",
-  "1e5dc37a5e67547a": "Searching published files…",
-  "dfb9efb4ee7a42b1": "More files match. Narrow the search to see them.",
   "9b9e4718603d7ee4": "Switch response model for this thread",
   "7622fc5f36567f48": "Ask a side question in a new side chat",
   "fc03ea4f0b8998b7": "Same as /side",
@@ -11292,11 +11116,6 @@
   "610ce77f05bd78b8": "Pull requests could not be read for this project.",
   "a43cf2a1a5360b1d": ["No pull request matches ", ["query"], "."],
   "44de1e00d6788061": "No pull requests found in this repository.",
-  "1aa5a1aad1c91585": "File search isn't available in this folder. Type two or more letters to find threads or models.",
-  "fa10af2a4b6a7f71": ["Changed files first, then files on ", ["host"], "."],
-  "194e0b3767edae58": "Only changed files are searched here.",
-  "62183573e89a9b0f": [["host"], " search failed: ", ["detail"]],
-  "e0375d5e1ff83d70": "Default",
   "3dfea5720723bed0": "Could not resume thread.",
   "6d933a30db34b594": "Annotation attached to draft",
   "e6df81b10404ce9e": "Sending is unavailable right now. Finish the current action, then send.",
@@ -12176,32 +11995,6 @@
   "56d3f4a265db57b9": "Refreshing…",
   "17b6d4a362afabc4": "Refresh files",
   "3e7ac644de5ef747": "Search files",
-  "7f454e9e201d3aa3": "Another change is still running",
-  "fac5d4817b072cbf": "Try again when it finishes.",
-  "c67ffaf904f32907": ["Couldn't read the folder ", ["name"], "."],
-  "8e8d0a7a4ef00c31": ["'", ["name"], "' no longer exists."],
-  "94010f59ab0903b4": "Couldn't create a file",
-  "2742ead8db1abc1f": "Couldn't create a folder",
-  "bbf1676f2bdcc6ea": ["Couldn't create ", ["name"]],
-  "eb79ef09e6e0de7d": ["Couldn't rename ", ["name"]],
-  "5d68ada53dbbb735": "A name can't be longer than 255 characters.",
-  "06652d47f77acdea": "A name can't be . or .. or contain / or \\.",
-  "d93a08c9a5d1e55f": "Renamed on disk",
-  "b05d834f36f999a7": "Your VCS plugin has no rename command, so you may need to record the rename yourself.",
-  "601219255136c9a0": "Renamed, but edits weren't saved",
-  "7498579ca2966928": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Edits to ", ["count"], " file are kept open but could not be saved."],
-        "other": ["Edits to ", ["count"], " files are kept open but could not be saved."]
-      }
-    ]
-  ],
-  "d4b217dffd9608c7": "Couldn't create",
-  "28fd13c048c5b965": "Couldn't rename",
-  "839a31bdffa43a3b": ["'", ["name"], "' already exists."],
   "c505637f45050dc1": "Open preview",
   "9b06e8601b5b3727": "Copy mention",
   "b0e67819483ba238": "Failed to copy mention",
@@ -12212,10 +12005,7 @@
   "2a318dcf1e4415f9": [["error"], " Click to retry."],
   "2610f6db57c5e312": [["projectName"], " files"],
   "bb60a3700a8053c6": "More matches available. Refine your search.",
-  "68eb09e354d987b6": "Only changed files are searched here.",
   "ffe1f2305d0a274d": "Loading files…",
-  "2a26733f6e496013": "File search isn't available in this folder. Open folders to browse it.",
-  "84aa3caef6396824": "No matching changed files. Only changed files are searched here.",
   "723d88a5fa7e2fdd": "No matching files.",
   "4f35510f82831e79": "File explorer",
   "6e121d73fc197357": "Resize file explorer",
@@ -12403,30 +12193,6 @@
   "2f6d3ddf55da6c24": "Could not load the image decoder.",
   "a807787449ddd55c": "Could not decode this image.",
   "59543fcececb5132": ["L", ["start"], " to L", ["end"]],
-  "091c47e8914736da": ["'", ["name"], "' is not a valid name."],
-  "045baca1f9d6480a": ["The folder '", ["name"], "' is not empty."],
-  "61c5f8866f4ef7a5": ["'", ["name"], "' cannot be changed from the Files panel."],
-  "06b12f9da2e84499": ["Version control could not rename '", ["name"], "'."],
-  "b1953c763fb37b7b": ["'", ["name"], "' could not be changed."],
-  "c760783df4d4d84b": [
-    "Unsaved edits of the removed file '",
-    ["path"],
-    "' are still open. Create it again to keep them, or choose another name."
-  ],
-  "daf12b62499104dd": ["Delete '", ["path"], "'?"],
-  "4ef46ed2cc2492d1": "This can't be undone.",
-  "f2f874d5c11aee61": ["Delete the folder '", ["path"], "'?"],
-  "3548f499be8c0d65": "Its contents will be permanently deleted.",
-  "e0aa1dface187ec3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Unsaved edits in ", ["count"], " open file will be discarded."],
-        "other": ["Unsaved edits in ", ["count"], " open files will be discarded."]
-      }
-    ]
-  ],
   "edd2ca03885c8c63": "The path is a directory or special file, not a regular file.",
   "a2351e890e06560d": "The file is binary and cannot be displayed as text.",
   "2926a1b785e6fa61": "The requested path is outside the workspace.",
@@ -12882,7 +12648,6 @@
   "a57764994115b134": "Your saved settings could not be loaded.",
   "ea18b97c64846a15": "T3 Code could not confirm this workspace.",
   "cc423ba542c74378": "Reload",
-  "c49b7faea27aa156": "Computer to set up",
   "d3552539c76d387a": "Scan limit reached. Some projects or conversations may be missing.",
   "27e2c59b9e59f246": "This connection cannot import projects or thread history.",
   "5361d09fdf72c0cd": "this computer",
@@ -15189,38 +14954,7 @@
   "a47b852425d1385a": "Merged",
   "1b604ba15b1939c0": "Open on host",
   "90affb45e8855742": ["Open on ", ["host"]],
-  "df2f85d3803eb9ca": [
-    "Line ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " as ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " indexed it on",
-    " ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    ". The file may have changed since."
-  ],
-  "927e5024e9ea13af": "Open current version",
-  "e81aaf5a1522b202": [
-    "This file opens on ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "."
-  ],
-  "daaf8282db542112": "This file is large. Only its beginning is shown.",
   "3e8600bbd366d3b6": "Copy link",
-  "079fb7e887ddc2e6": "Check out in a separate worktree",
-  "e83ce8ccaea76781": "Check out in this repository",
   "6a3ad942ccef649c": "Could not copy the link",
   "aa33f1bf18961089": "Review requested",
   "01ae2533bad86ff9": "Authored",
@@ -15326,22 +15060,6 @@
   "536afa69113b3cdc": "PRs Requesting My Review",
   "3c0e3770fb13d6a9": "Stack data may be stale. We couldn’t refresh it.",
   "3b020e1cfbe7b7de": "Refreshing stack… Showing saved data.",
-  "f60c8bbdb3385200": "checks finish",
-  "faa9acdba1dc85bb": "someone comments",
-  "81c2adb6e7fb1520": "the branch conflicts",
-  "ce82374503ae15c8": [
-    [
-      "term",
-      "select",
-      {
-        "cr": "the change request is merged or closed",
-        "mr": "the merge request is merged or closed",
-        "other": "the pull request is merged or closed"
-      }
-    ]
-  ],
-  "a2f55fd6e5261285": ["Watching: the agent wakes when ", ["events"], ". Click to stop."],
-  "fd880ff4f0edc102": ["Watching: the agent wakes when ", ["events"]],
   "708c65c108a697e9": "Merge requested",
   "f41625bd9dbab266": "Marked ready for review",
   "86f4e5be2bc437db": "Converted to draft",
@@ -15392,67 +15110,6 @@
   "461ee89588d5a7df": "Match whole word",
   "d4e4b2126eba7df0": "Use regular expression",
   "fdf7427f8ae3ab9f": ["Search in ", ["project"]],
-  "cf2b660127b64dac": [
-    ["results"],
-    " ",
-    [
-      "resultCount",
-      "plural",
-      {
-        "one": "result",
-        "other": "results"
-      }
-    ],
-    " so far, ",
-    ["files"],
-    " changed ",
-    [
-      "fileCount",
-      "plural",
-      {
-        "one": "file",
-        "other": "files"
-      }
-    ],
-    " not read yet"
-  ],
-  "c17bab118c5414a3": [
-    ["results"],
-    "+ results in ",
-    ["files"],
-    " changed ",
-    [
-      "fileCount",
-      "plural",
-      {
-        "one": "file",
-        "other": "files"
-      }
-    ]
-  ],
-  "6528682445ceb9df": [
-    ["results"],
-    " ",
-    [
-      "resultCount",
-      "plural",
-      {
-        "one": "result",
-        "other": "results"
-      }
-    ],
-    " in ",
-    ["files"],
-    " changed ",
-    [
-      "fileCount",
-      "plural",
-      {
-        "one": "file",
-        "other": "files"
-      }
-    ]
-  ],
   "b22081731a91c44d": [
     ["results"],
     "+ results in ",
@@ -15491,44 +15148,10 @@
     ]
   ],
   "3f7cc599f76d9a2b": "Checking file access…",
-  "38d397b646140662": [
-    "No results so far. ",
-    ["files"],
-    " changed ",
-    [
-      "fileCount",
-      "plural",
-      {
-        "one": "file",
-        "other": "files"
-      }
-    ],
-    " not read yet."
-  ],
-  "c5ba9811325b8389": "No results in the changed files searched. The search stopped at its limit.",
-  "339b4108a8081fc0": "No results in changed files. Only changed files are searched here.",
   "1dba319be363366f": "No results found.",
   "c1e21a2592faaa88": "Type to search across your project.",
-  "7827714f8d90cc16": ["Published on ", ["host"]],
-  "02041ea8d63decfd": [["host"], " cannot search with: ", ["options"]],
-  "079f907f073b1e8f": [["results"], "+ results"],
-  "734aa7bb9eba6859": [
-    ["results"],
-    " ",
-    [
-      "resultCount",
-      "plural",
-      {
-        "one": "result",
-        "other": "results"
-      }
-    ]
-  ],
-  "31993333c1aef477": "Show more results",
-  "3e03e56b3141e088": "More results match. Narrow the search to see them.",
   "87cdf1594c1d940e": "Searching…",
   "131f2af2717d2232": "Invalid regular expression",
-  "5d3ba10f8a218b92": "Searching published files…",
   "c9da72a875e4c67b": "Clipboard API is unavailable while copying version.",
   "739ae9d3715dd287": "Failed to copy version to the clipboard.",
   "159a22a3fe191ef2": "Could not copy version",
@@ -16712,11 +16335,6 @@
   "ce6972cd8f367f64": ["Could not send ", ["signal"]],
   "ffdd21efa04271ce": "Process already exited",
   "9dc8e988e685158a": "The process is not a child of the T3 Server. It might already have exited.",
-  "890f0ab5c26b55f5": [
-    "Showing diagnostics for ",
-    ["environment"],
-    ". The first connected environment in this selection is used, with priority given to the primary environment."
-  ],
   "ed33043f6024489c": "Connect an environment to see diagnostics.",
   "09dcfad3da6317c4": "Checking diagnostics access…",
   "3eb589386105b027": "Live Processes",
@@ -17354,7 +16972,6 @@
   "cfa7556099f8be8f": "Composer: Workspace",
   "2ba9d34961bf8a86": "Composer: Previous Worktree",
   "a4de092c36888183": "Composer: Branch",
-  "2e2993e2c00931d2": "Composer: Insert Link",
   "1dfac1ff9d18080f": "Chat: New",
   "ea0324bb5ddefc34": "Chat: New Local",
   "a12ba346e38de964": "Chat: New Without Project",
@@ -17438,7 +17055,6 @@
   "a5660eb857f3a3e2": "When you ask, agents show you a short report about T3 Code and send it to the T3 team if you approve.",
   "f3bab99c3035d8e4": "Agents also report T3 Code problems they hit on their own, such as a T3 tool that failed.",
   "9d32746c0e493ffb": "Beta",
-  "3a894335c33d54d6": "Discuss and refine a plan before implementing it.",
   "305873990baf4738": "Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.",
   "ccc1e5c173b087a2": "Boring sidebar (group by project)",
   "d15c3375b72fa1de": "Show folder threads on two lines: the title, then the items you place on the sidebar thread card in Appearance.",
@@ -17763,12 +17379,7 @@
   "f3615838d74a4416": "Reset default automatic pull to default",
   "0cea10482d460bc6": "Reset automatic pull to off",
   "4151c479194b4590": "Default automatic pull",
-  "fdb6ecfc6978df4c": "Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits. On a plugin host that writes the merge commit from the description, they are left out of the description of pull requests T3 Code opens.",
-  "25f579c5af0af5fd": [
-    "Does not apply to ",
-    ["hosts"],
-    ": its plugin does not say how the host writes merge commits."
-  ],
+  "afcc7d5b90debb54": "Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.",
   "ad503706e1739f5f": "Reset agent credit removal to default",
   "657c5f528413deee": "Keep agent credits",
   "e2c145d54ad3df58": "Remove agent credits when merging",
@@ -17810,8 +17421,6 @@
   "cd2acbace965052d": "One or two letters or numbers.",
   "fc10b8da35c8560e": "Or paste any emoji",
   "4051af9bdf152942": "Save icon",
-  "35d652db0ca3d47e": "Remove project entries",
-  "94b9053f8b2370e6": "Also remove nested projects",
   "b752d257b98e76e8": "Git repository",
   "bf3283f05a785a2d": "Folder",
   "e9e59cea46148bff": "Missing",
@@ -17862,10 +17471,24 @@
   "40149cfc72f02040": "Failed to archive project",
   "1e8868890c6605c5": "Archive",
   "49acdb7e15af8e7b": "Danger",
-  "81d2c06155fb5f1e": "Remove project entries",
   "a7e28cc09bb85621": "Remove checkout",
-  "324f81612487393e": "Review the folders and threads to remove.",
-  "55fdd5050fb0bf92": "Review entries",
+  "728196a992e71c49": "Remove this project everywhere",
+  "d58cd2a76b084587": "Deletes the selected machine's checkout entries and their threads. Other machines and files on disk are not touched.",
+  "d99a4e78be52f928": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [
+          "Deletes all ",
+          ["count"],
+          " checkout entries and their threads on every machine. Files on disk are not touched."
+        ]
+      }
+    ]
+  ],
+  "d179fae673996bf1": "Deletes the project entry and its threads. Files on disk are not touched.",
+  "c10045b02d70533f": "Remove all entries",
   "49336f518559291d": "Use global default",
   "fc1af5f5b59bca35": "This checkout is no longer available in the selected project and environment.",
   "d2ad2df4c015f417": "Grouping rule decides how each checkout joins project groups in the sidebar. Changing it can move a checkout to a different project.",
@@ -18715,10 +18338,6 @@
   "defe064067aaf23a": "Stored secret, enter a new value to replace",
   "baae238d32303934": "Not set",
   "7b421fa00833aeca": "Enter a name.",
-  "ec52df7d53cb74c6": ["Couldn't delete ", ["name"]],
-  "8e999a3e77c6d9cc": "New file",
-  "b746ff89419e03ef": "New folder",
-  "1499142ea86a5946": "Delete…",
   "ee817488b5716bc0": "Enter the 1Password account.",
   "75302d75e5939d6a": "A secret provider with this name exists.",
   "96f46fc6fb6f61f4": ["Edit ", ["label"]],
@@ -20058,42 +19677,49 @@
   "c27287920a7628e6": ["Connected · ", ["ms"], " ms"],
   "a93110dedc086b1c": ["Rejected · HTTP ", ["status"]],
   "1471c1a627424816": "Timed out",
-  "dfa2cf24e0f91f1e": "No OTLP endpoint configured",
   "ae8232a856c7a755": "OpenTelemetry export",
-  "e17e88edd77c6bc8": "Expand an environment to configure its OpenTelemetry receiver.",
+  "56658a30ce5e5c0a": "Choose one environment to configure its telemetry exports.",
+  "94c6908fba9b107a": "Saved. Restart the server to apply.",
   "9025be40db4cc87f": [
     "This connection lacks permission to change settings on ",
     ["environment"],
     "."
   ],
   "cf24fc99165c6b36": "Enter an HTTP or HTTPS endpoint, or leave empty to disable export.",
-  "f74b07f11a25268f": ["Configured endpoint: ", ["url"]],
-  "6e2b976790364e8b": "Send traces, metrics, and logs to an OTLP HTTP receiver. Environment variables override these settings.",
+  "87fb0a5eaba4f3c3": ["Running: ", ["url"]],
+  "e5de18ea241cee1e": "Running: Disabled",
+  "6d0831556a517821": "Send traces, metrics, and logs to an OTLP HTTP receiver. Restart the server to apply. Environment variables override these settings.",
   "f7c3ae7a79ede728": "Test",
+  "32714b603fb8d007": [
+    "Running: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " from",
+    " ",
+    {
+      "t": "code",
+      "i": 2,
+      "c": {
+        "i": 3,
+        "v": "v"
+      }
+    }
+  ],
+  "8fb3727695864f33": [
+    "Running: Disabled from",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
   "97585565390197f6": "Discard",
-  "da5d4992002a21f3": "T3 product analytics (PostHog)",
-  "4270fc3cd9ef2dd6": "T3 Connect tracing (Axiom)",
-  "30b15e03a81eedf7": "My OpenTelemetry receiver",
-  "b447d6cc43e835b5": "On",
-  "4449b5b1ba0e0bd1": "OpenTelemetry SDK disabled",
-  "677cd573eb6c464e": "Blocked by managed policy",
-  "2132f2061e15bec6": "Disabled by T3CODE_TELEMETRY_ENABLED",
-  "de49f75fe6f7590e": "Waiting for shell settings",
-  "b82b421c9d4bb5df": "Unavailable in this build",
-  "af7051a84b6e174f": "All OTLP signal exporters are disabled by the environment",
-  "2889f2e0e6a4eeb8": "Incompatible server",
-  "829a550dd795943b": "Permission denied",
-  "288681fe2c7311b9": "Telemetry choice saved",
-  "165944acee80a26a": "Telemetry choice not confirmed",
-  "5eb44d71f4211ddf": "Blocked by desktop settings",
-  "d2a86a7658add30d": "All telemetry channels are blocked",
-  "590caa418ab2f944": "Only my OpenTelemetry receiver",
-  "8f22fa9d102c45bc": ["Active channels: ", ["count"]],
-  "b0ad5413e2969273": ["Disabled by ", ["variable"]],
-  "dcd578579bd20063": "Selected · sending paused",
-  "55eca7057749a42a": ["Applies to ", ["scope"]],
-  "1e73fa71a2da0c8e": "Send telemetry",
-  "6fa856fb64e9f888": "What to send",
   "9d751177d2dfe094": "Connect",
   "1be0173cb31a7f78": "Use it",
   "55691ca2a2110600": "Thread titles and other generated text",
@@ -20516,75 +20142,6 @@
   "d0c48c036ea14b08": [["name"], " · Disabled"],
   "c792e744936dbe1b": "Add HTTP source",
   "4032a03ee5301037": "The saved connection and its credentials are removed from this environment.",
-  "db5df33c636166bc": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          ["count"],
-          " project is a subfolder of a ",
-          ["plugin"],
-          " repository: ",
-          ["projects"],
-          "."
-        ],
-        "other": [
-          ["count"],
-          " projects are subfolders of a ",
-          ["plugin"],
-          " repository: ",
-          ["projects"],
-          "."
-        ]
-      }
-    ],
-    " A native snapshot covers the whole repository, so their turns get no checkpoints. Add changed-files to the plugin's checkpoints."
-  ],
-  "501973843381082c": ["Re-check ", ["plugin"]],
-  "a8e7657bba2fd321": ["Use ", ["plugin"]],
-  "759a5adbe0bd3205": "/path/to/plugin",
-  "298ff7a5cf4e2568": "Unavailable",
-  "f9d3262e4af5fe37": "Invalid manifest",
-  "2f534072153fe558": "Turned off",
-  "4421add30153d1af": "Host plugin. Its pull requests open in the browser.",
-  "adf86e0284fec94f": [
-    "VCS plugin. Checkpoints: ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "b058b0a693959368": "VCS plugin. No checkpoints: turns in its repositories cannot be diffed or rolled back.",
-  "605713e181f14b03": [
-    "Last error in ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ":",
-    " ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "b4510dba1d8cddc9": [
-    "Check ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " again"
-  ],
-  "263396f3f6b954de": "Its installed copy is deleted. Until you import the plugin again, the repositories it served have no host, so pull requests cannot be created or found there, and its links open like any other link.",
-  "a731cd5884db1089": "Its installed copy is deleted, and its repositories are no longer detected until you import the plugin again. Until then they are plain folders, so file search and the file tree may read every file in them, which on a large or mounted repository can be slow. Turn it off instead to keep it installed and its repositories unread.",
-  "7e2f12e1289c27f4": "Import a VCS plugin folder from this machine",
-  "a64ade5445ccefde": "Import a host plugin folder from this machine",
-  "53dcde095caaa460": "Import a VCS plugin folder from the server",
-  "0b01f0b933bdfd48": "Import a host plugin folder from the server",
-  "1f190833cb8cefd1": "Choose folder…",
-  "e30b840393c5dc4c": "Import",
   "d4d5c3f7ad6081dc": "Auto",
   "48127190ce8060ad": "Tap to toggle, hold to talk",
   "cd68c58680f1bf16": "Hold",
@@ -21032,7 +20589,6 @@
   "c3bdc69d53bbc007": "Privacy policy",
   "0c46d104588a93ed": "telemetry analytics usage data tracking legal opt out",
   "4a235d1b7925d25e": "OTel OTLP telemetry export endpoints logs traces metrics Grafana",
-  "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect traces metrics logs",
   "ed563ada609c0b4a": "logs traces processes resource history failures spans cpu memory",
   "6d39b0ef101b8992": "report bug problem t3 team send feedback agents tools automatic when i ask",
   "5201b8c26ff58c79": "keyboard shortcuts hotkeys commands bindings json",
@@ -21369,22 +20925,6 @@
       }
     ]
   ],
-  "fb2e3c35b733e308": [
-    [
-      "count",
-      "plural",
-      {
-        "=1": "Disbanded,",
-        "other": ["Disbanded ", ["count"], ","]
-      }
-    ]
-  ],
-  "8c7449feb01c7824": ", needs you",
-  "c73e6aa23ecccfbc": ", failed",
-  "abd047ef4673d81d": ", done",
-  "a8765978f0d9d507": ", working",
-  "41308c1371fcebf1": ["New thread in ", ["topic"]],
-  "a10f746165723dba": "New thread in topic",
   "74285ef9addd8e87": ["restarts in ", ["seconds"], "s"],
   "c277f3ed47d88909": "restarting",
   "5d4ce58a69bafd3b": "downloading",
@@ -21767,15 +21307,6 @@
     ["version"],
     " again from the update button."
   ],
-  "568cedbf0bd304e1": "Could not create topic",
-  "76878525651bfd9f": "Could not rename topic",
-  "c29ec2de3a12ef89": "Rename topic",
-  "d2cc50b309f22861": "Settle topic",
-  "14e49dd36e6716a0": "Disband topic",
-  "4f9df4566037c288": ["Move to topic (", ["count"], ")"],
-  "61a8cc6b589dabaf": "Move to topic",
-  "b44d617a5c51815d": "New topic…",
-  "5c2f9e25d88bbc02": "Remove from topic",
   "9e415f0ae5ad30e1": "Provider update interrupted",
   "aed147971ae54e39": "Failed to copy",
   "6f1987ad33d55517": [["label"], " saturation and brightness"],
@@ -21794,8 +21325,6 @@
   "c0e287e4508ed785": "Toggle Sidebar",
   "f1e337dc6545b197": "Clipboard API is unavailable while copying error-message.",
   "5405ebf5286bcdb1": "Failed to copy error-message to the clipboard.",
-  "bcf3c948d32fd15c": "Copied full error",
-  "0fe448e0ac90d76c": "Copy full error",
   "413f7381578f8980": "Copied error",
   "97040363f1f62ee7": "Show details",
   "69c48a5d233ba2e0": "Notifications",
@@ -22046,7 +21575,6 @@
   "e3b21669ee91d865": "Mixed cells keep each environment’s rate until you edit them.",
   "c85fc464592e4a64": ["Not saved · ", ["error"]],
   "a88a5f313dac798f": "Saved",
-  "580b28ceaf4280ca": "Endpoint tests are available when OTLP export is active.",
   "842d1da3568f931c": ["Changes apply to ", ["destination"]],
   "e9c2ea712df2dc1c": "Discard pending changes",
   "a96c8598ac960564": "Discard changes",

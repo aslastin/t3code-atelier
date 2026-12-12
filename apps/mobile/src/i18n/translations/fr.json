@@ -3304,36 +3304,6 @@
   "eb98e651a49c646d": "bundled native library",
   "ef54905141390481": "bundled on Android",
   "6ab64ac5ef3524e8": "Le code QR scanné ne contenait pas d’URL d’appairage.",
-  "c4b7304c1507325a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Retirer le checkout « ", ["label"], " » et supprimer son fil (", ["count"], ") ?"],
-        "other": ["Retirer le checkout « ", ["label"], " » et supprimer ses ", ["count"], " fils ?"]
-      }
-    ]
-  ],
-  "0227b7751f2891ac": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Retirer le projet « ", ["label"], " » et supprimer son fil (", ["count"], ") ?"],
-        "other": ["Retirer le projet « ", ["label"], " » et supprimer ses ", ["count"], " fils ?"]
-      }
-    ]
-  ],
-  "67addbaea3b64653": ["Retirer le checkout « ", ["label"], " » ?"],
-  "9779e0598b05a0ea": ["Retirer le projet « ", ["label"], " » ?"],
-  "94e485621988ab44": ["Chemin : ", ["path"]],
-  "ff56417bdb195448": ["Environnement : ", ["environment"]],
-  "d4c2ae84e841347e": ["Cela retire ", ["count"], " entrées de projet regroupées."],
-  "883dcb0264d65bf1": "Ces fils et tous les fils archivés sont supprimés de T3 Code. Les sessions du fournisseur sont conservées.",
-  "f8991a490732b907": "Tous les fils archivés sont supprimés de T3 Code. Les sessions du fournisseur sont conservées.",
-  "bebcd316dae945d9": "Cela retire uniquement les entrées de projet, pas les fichiers sur le disque.",
-  "35dbd4fa0d95b57e": "Les autres entrées de ce projet regroupé ne sont pas affectées.",
-  "0e54bead1984a4c7": "Cette action est irréversible.",
   "7437bb452487e077": [["branch"], " · from origin"],
   "dacb40d170b2af7d": "Tous les jours",
   "d1a4bc08377537c4": "En semaine",
@@ -6891,26 +6861,6 @@
       }
     ]
   ],
-  "d8408a1a5cfc66f8": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Consignes de rédaction de l’hébergeur lues",
-        "other": ["Consignes de rédaction de l’hébergeur lues ", ["count"], " fois"]
-      }
-    ]
-  ],
-  "c635d79fb4a2449d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Tentative de lecture des consignes de rédaction de l’hébergeur",
-        "other": [["count"], " tentatives de lecture des consignes de rédaction de l’hébergeur"]
-      }
-    ]
-  ],
   "b3ac1bafdfdf800b": [
     [
       "count",
@@ -7426,9 +7376,7 @@
   "65dacd78e64ee408": "Ce navigateur ne peut pas décoder le flux de cet appareil (WebCodecs indisponible).",
   "d3136d981487784d": "Votre DNS ou votre pare-feu bloque peut-être T3 Connect. Essayez un autre réseau, comme un autre Wi-Fi ou les données mobiles.",
   "6fe2a1d2cdd2b639": "Il est peut-être surchargé, en veille ou hors réseau.",
-  "b35f603c01d77a51": "Mettez à jour le serveur T3 Code de cet environnement pour mettre en œuvre des plans.",
   "94bf1f38fc8b649e": [["host"], " n’a pas confirmé le message dans les 60 secondes."],
-  "e5fb4af0b410c741": "Attendez la fin du clonage du dépôt avant de supprimer ce projet.",
   "43f8b64a91308514": "URL Git",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Saisissez le nom complet propriétaire/dépôt.",
@@ -7877,33 +7825,36 @@
   "16fdda75ed209332": "L’environnement n’a pas de session.",
   "73697a9ce78c8797": "L’environnement source n’est pas connecté.",
   "a4737907fab5726a": "Le dossier des fils sans projet n’est pas encore arrivé sur cet appareil. Réessayez.",
-  "889bcf5191e20391": "La suppression de ces entrées efface définitivement leurs fils de discussion, y compris les fils archivés. Les fichiers sur le disque et les sessions du fournisseur sont conservés.",
-  "cb5738a1850c1d64": "Ce groupe contient différents dossiers du même dépôt.",
-  "be672089e88e2f9f": "Le dossier du projet a changé. Vérifiez de nouveau les entrées à supprimer.",
-  "60ab1ed442c9dfef": "Mettez cet environnement à jour pour vérifier et supprimer les entrées de projet.",
-  "164032c46dd779c5": "Examinez ces copies de travail séparément. Il est impossible de déterminer si leurs dossiers sont imbriqués.",
-  "0ddce12c67044cf0": [
+  "c4b7304c1507325a": [
     [
       "count",
       "plural",
       {
-        "one": ["Supprimer ", ["count"], " entrée"],
-        "other": ["Supprimer ", ["count"], " entrées"]
+        "one": ["Retirer le checkout « ", ["label"], " » et supprimer son fil (", ["count"], ") ?"],
+        "other": ["Retirer le checkout « ", ["label"], " » et supprimer ses ", ["count"], " fils ?"]
       }
     ]
   ],
-  "d4b38f1ecfccb9c6": [
-    ["environment"],
-    " · ",
+  "0227b7751f2891ac": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " fil"],
-        "other": [["count"], " fils"]
+        "one": ["Retirer le projet « ", ["label"], " » et supprimer son fil (", ["count"], ") ?"],
+        "other": ["Retirer le projet « ", ["label"], " » et supprimer ses ", ["count"], " fils ?"]
       }
     ]
   ],
+  "67addbaea3b64653": ["Retirer le checkout « ", ["label"], " » ?"],
+  "9779e0598b05a0ea": ["Retirer le projet « ", ["label"], " » ?"],
+  "94e485621988ab44": ["Chemin : ", ["path"]],
+  "ff56417bdb195448": ["Environnement : ", ["environment"]],
+  "d4c2ae84e841347e": ["Cela retire ", ["count"], " entrées de projet regroupées."],
+  "883dcb0264d65bf1": "Ces fils et tous les fils archivés sont supprimés de T3 Code. Les sessions du fournisseur sont conservées.",
+  "f8991a490732b907": "Tous les fils archivés sont supprimés de T3 Code. Les sessions du fournisseur sont conservées.",
+  "bebcd316dae945d9": "Cela retire uniquement les entrées de projet, pas les fichiers sur le disque.",
+  "35dbd4fa0d95b57e": "Les autres entrées de ce projet regroupé ne sont pas affectées.",
+  "0e54bead1984a4c7": "Cette action est irréversible.",
   "fc2ffe5f298d89fa": "Cette session d’environnement n’est plus valide (invalid_credential). Actualisez la page ou quittez et rouvrez T3 Code.",
   "f35ed412353e4761": "L’environnement n’a pas répondu à la requête de PR.",
   "fbd8f6c6e68baa18": "L’environnement a été supprimé.",
@@ -8648,20 +8599,6 @@
         "inProgress": "Rédaction des guides de revue",
         "other": "Rédaction des guides de revue",
         "stopped": "Arrêt de la rédaction des guides de revue"
-      }
-    ]
-  ],
-  "327aadcfb8a6a06d": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Consignes de rédaction de l’hébergeur lues",
-        "declined": "Refus de lire les consignes de rédaction de l’hébergeur",
-        "failed": "Impossible de lire les consignes de rédaction de l’hébergeur",
-        "inProgress": "Lecture des consignes de rédaction de l’hébergeur",
-        "other": "Lecture des consignes de rédaction de l’hébergeur",
-        "stopped": "Arrêt de la lecture des consignes de rédaction de l’hébergeur"
       }
     ]
   ],
@@ -11008,7 +10945,6 @@
   ],
   "4cbc877d12a5a1c1": "Le message non envoyé n’a pas pu être restauré.",
   "ef1c884368ed50a4": "Le message n’a pas pu être envoyé.",
-  "fd8afeef9c2d0818": "Le mode du fil a changé. Vérifiez le mode avant d’envoyer ce message.",
   "c47a7c5b9dbf582f": "Une pièce jointe n’a pas pu être envoyée.",
   "a4ef3b14c4cb1d21": [
     [
@@ -11021,7 +10957,6 @@
       }
     ]
   ],
-  "d55bbaddb06e72cc": "Le dossier du projet est absent de cette copie de travail. La racine du worktree sera utilisée.",
   "758c8f730c4e347f": "Les fils archivés ne peuvent pas recevoir de messages. Désarchivez le fil pour envoyer ceci.",
   "464f5bbba5191b93": "Certains messages en file d’attente n’ont pas pu être chargés",
   "b46a3ef705cfc770": "Les enregistrements illisibles et les fichiers joints sont toujours sauvegardés. Les autres messages peuvent encore être envoyés.",
@@ -11338,14 +11273,10 @@
   "393214c42bc1b7a0": "Cet audio n’a pas pu être lu. Réessayez ou enregistrez-le pour l’ouvrir dans une autre app.",
   "21737fd15a710fa9": "Ouvrir le fichier",
   "e659068c7ee0070c": ["Chargement de ", ["name"]],
-  "4e352c9c7d313962": "Effacez la recherche et ouvrez les dossiers pour parcourir ce dépôt.",
-  "194e0b3767edae58": "Seuls les fichiers modifiés sont recherchés ici.",
   "d7d246c541306dd2": "Essayez une autre recherche.",
   "542dfedb71a8bb8d": "L’espace de travail est vide.",
   "b8006d44bea13e81": "D’autres résultats sont disponibles. Affinez votre recherche pour les voir.",
   "d7cc941298fa5884": "Fichiers indisponibles",
-  "87fa641e6dc07947": "Recherche de fichiers non disponible ici",
-  "db02f5642ec71566": "Aucun fichier modifié trouvé",
   "4d8592f80d61f581": "Aucun fichier trouvé",
   "bbb646ab4aec078f": "Sélectionner du texte",
   "0894d32c42fe7e31": "Texte brut",
@@ -11492,12 +11423,6 @@
   "d80ba0b64baf79e6": "Rétrécir le volet",
   "8451b629b604f32b": [["width"], " points de large"],
   "f5e7433b460e2114": "Projet non ajouté",
-  "620b79b00ab670b3": [
-    ["plugin"],
-    " ne peut pas créer de points de contrôle des tours dans ",
-    ["project"]
-  ],
-  "d6ba3863a4422eb6": "Ses instantanés couvrent tout le dépôt et ce projet en est un sous-dossier : les tours ici ne peuvent être ni comparés ni annulés. Ajoutez changed-files au plugin, ou ouvrez la racine du dépôt comme projet.",
   "3b89afbe41e33667": "Chemin du dossier",
   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
   "a648ff3ea5ccb1f3": "Copie impossible",
@@ -11962,19 +11887,6 @@
   "f3174755b76d201b": ["Clos : ", ["title"]],
   "bffbde386696893e": "Impossible d’enregistrer la description",
   "f8b4193df470d2e8": "Impossible de mettre à jour les fichiers consultés.",
-  "b9aec805064734b0": "La récupération nécessite un accès en écriture au contrôle de version.",
-  "81cba6228da9a640": [
-    [
-      "term",
-      "select",
-      {
-        "cr": "Ce dépôt ne peut pas récupérer les demandes de modification dans un worktree séparé.",
-        "mr": "Ce dépôt ne peut pas récupérer les merge requests dans un worktree séparé.",
-        "other": "Ce dépôt ne peut pas récupérer les pull requests dans un worktree séparé."
-      }
-    ]
-  ],
-  "079fb7e887ddc2e6": "Récupérer dans un worktree séparé",
   "67f3bf55b1e3c2b9": "Impossible de restaurer les brouillons de revue. Rouvrez cet écran pour réessayer.",
   "c0b63ef11f7acaf9": ["Poser une question sur #", ["number"]],
   "875071cd22e01c61": "Impossible de coller l’image",
@@ -12144,10 +12056,23 @@
   "631cdfb02e12bd33": "Désarchiver le projet",
   "ae211d5b43d0bd29": "Masque le projet dans les sélecteurs de projet. Les fils et les fichiers sont conservés.",
   "fbc4eeaff3065c7c": "Zone dangereuse",
-  "55fdd5050fb0bf92": "Vérifier les entrées",
-  "324f81612487393e": "Vérifiez les dossiers et les fils de discussion à supprimer.",
-  "81d2c06155fb5f1e": "Supprimer les entrées de projet",
-  "87576830622ee833": "Supprimer aussi les projets imbriqués",
+  "728196a992e71c49": "Supprimer ce projet partout",
+  "d58cd2a76b084587": "Supprime les entrées de checkout de la machine sélectionnée et leurs fils. Les autres machines et les fichiers sur le disque ne sont pas touchés.",
+  "d99a4e78be52f928": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Supprime l’entrée de checkout et ses fils sur chaque machine. Les fichiers sur le disque ne sont pas touchés.",
+        "other": [
+          "Supprime les ",
+          ["count"],
+          " entrées de checkout et leurs fils sur chaque machine. Les fichiers sur le disque ne sont pas touchés."
+        ]
+      }
+    ]
+  ],
+  "d179fae673996bf1": "Supprime l’entrée du projet et ses fils. Les fichiers sur le disque ne sont pas touchés.",
   "f6847180c0cc3391": ["Supprimer le checkout ", ["path"]],
   "82c158f932fbb0db": "Choisissez un projet avec le filtre ci-dessus pour gérer son nom, ses checkouts et sa suppression.",
   "fa38c677c3af4f00": "Ce projet n’a aucun checkout dans les environnements connectés sélectionnés. Modifiez le filtre ci-dessus.",
@@ -12224,12 +12149,6 @@
   ],
   "9a37cdfacc43fef7": [["subtitle"], " ", ["reason"]],
   "3df28e6504fad0c4": "Utilisez le filtre ci-dessus pour sélectionner un environnement connecté.",
-  "25f579c5af0af5fd": [
-    "Ne s’applique pas à ",
-    ["hosts"],
-    " : son plugin n’indique pas comment l’hébergeur écrit les commits de fusion."
-  ],
-  "cd1abb3d8c14bcfb": "Retire les crédits d’agent reconnus des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants. Sur un hébergeur de plugin qui rédige le commit de fusion à partir de la description, ils sont omis de la description des pull requests ouvertes par T3 Code.",
   "5debd2174f396089": "Les checkouts de projet sélectionnés utilisent des valeurs différentes",
   "2e07ac73a545eb58": "Les environnements sélectionnés utilisent des valeurs différentes",
   "3c65f5fcf5915911": "Mixte",
@@ -12278,8 +12197,6 @@
   "1c86fec6cd534e04": ["Déplacer ", ["item"], " plus tard"],
   "7a9aecbb0df4bf6b": ["Déplacer ", ["item"], " vers ", ["line"]],
   "2c1b72057929c0eb": ["Retirer ", ["item"]],
-  "f5293dc1049d47c1": "Zone de saisie",
-  "d2fc7f216d9cea79": "Mode planification",
   "c8c52fccfab3ed12": "Jours d’inactivité",
   "bd1801b4c1402c9f": "Les valeurs par défaut de clôture automatique diffèrent",
   "a39859173ceced06": "Regroupe les fils en cours et en surveillance dans une section En cours. Ils reviennent en haut de la liste quand ils ont besoin de vous. Tant que l’option est activée, les fils actifs sont triés par date et ne peuvent pas être déplacés.",
@@ -12423,8 +12340,6 @@
   "9202658afc17a39b": "Aucun skill trouvé.",
   "4381c94345c4140e": "Aucune commande correspondante.",
   "3a850760ba5ca0fb": "Aucun résultat.",
-  "da14810cdb42cce6": "Retour aux modèles",
-  "2021121537d174f1": "Effort de raisonnement",
   "eb14f029220a1981": "Ignorer l’erreur",
   "faa445c38ffaeb3f": "Ignorer l’avis de commentaires",
   "916d94493a523a44": "Annuler la modification du message en file d’attente",
@@ -12601,7 +12516,6 @@
   "19074843c7d134dc": "Pas encore de transcription.",
   "49c9b8a07b7e7cf2": ["Masquer les détails de connexion de ", ["title"]],
   "c13537d20c3ff6a9": ["Afficher les détails de connexion de ", ["title"]],
-  "f9e5e843410e00fb": "Impossible d’oublier les branches récupérées",
   "dd4665158847ac53": "Effacer la recherche de branches",
   "7428cee66ea1309a": [
     "Prochaine reconnexion à ",
@@ -12769,16 +12683,10 @@
   "c3ae82e703d6e80b": "Rien ne s’exécute en arrière-plan.",
   "67fcf7c0cfe9aba4": "Limites d’utilisation indisponibles",
   "a4e5eb542d6e1711": "Ajout du texte collé",
-  "784c3610a57a03aa": "Choisissez un fournisseur compatible avec Plan ou passez en mode Build.",
   "84f52e0e6608a31c": ["Le prochain envoi conserve les ", ["tokens"], " tokens d’historique"],
   "1c9e3260a1638d53": ["Le prochain envoi compacte d’abord ", ["tokens"], " tokens d’historique"],
   "efecdbff3e0124d7": "Compacte d’abord",
   "7ad36fe589384935": "Conserve tout l’historique",
-  "f1e1dc74eb233c16": "Planifier",
-  "1a1f6c37865a03ce": "Réaliser",
-  "5b547c9f4c0c1cd1": "Affiner",
-  "d78c25db3cb329d1": "Mettre en œuvre",
-  "709f9fbfb87c567b": "Mettre en œuvre dans un nouveau fil",
   "7761fa9716fb211b": "Le texte collé est trop long pour ce message",
   "9b670a4e1fb62e4a": "Retirez du texte ou une pièce jointe, puis collez à nouveau.",
   "3731005840e1f431": "Arrêter l’agent",
@@ -12860,11 +12768,8 @@
   "ded43a280aed9f20": "Ouvrir le fil",
   "5097fdc4275cdf52": "Automatisation",
   "7635dd64bbbe10ec": "Ouvrir l’automatisation",
-  "10ef3136ad0c799e": "Dossier introuvable",
   "36e611becc48c0fc": "Aucun script de projet",
   "e4cc0c9d2dab4b7a": "Ce projet n’a pas encore de script enregistré",
-  "a4dd9da84a7eb61e": "Ce dossier n’existe plus",
-  "a8ec77c4c78c5f3f": "Le contrôle de version de ce dépôt ne peut pas faire cela depuis T3 Code.",
   "ff14af278ec777a8": ["Ignorer le message de ", ["guestName"]],
   "8f08cbfce09b2162": ["Envoyer le message de ", ["guestName"]],
   "fc276e57fc0e5c99": "Impossible de partager le lien",
@@ -12910,12 +12815,8 @@
   "4f612bf1873cfdc6": "Nouvelle tentative…",
   "4e7c2a355bae7758": ["Sous-agent de ", ["title"]],
   "6dc6e15aee107fc5": ["Depuis ", ["origin"]],
-  "ce32502f815b9e51": "Impossible de lancer la mise en œuvre du plan.",
   "41205c2f80ac7c09": "Impossible de reprendre le fil",
   "d775066d1e25943a": "Impossible de restaurer le brouillon",
-  "d3443c548d11c03a": "Mises en œuvre du plan",
-  "16328e32fe1e13fc": "Discussion du plan",
-  "54fafae149aa12fe": "Impossible de changer de mode.",
   "d034ec1ac1e1d7ae": "Masqué",
   "d4c37d2d4ca7393d": "Indisponible",
   "ec8d146a2c411dc1": ["Afficher le modèle : ", ["provider"], ", ", ["model"]],
@@ -13184,8 +13085,6 @@
   "c28d4acb59f3bc45": "messages en file d’attente d’envoi",
   "c222cb94d9e147e5": "régénération du titre",
   "2dc9aa6d357cd5bd": "Retirer le message de la file d’attente",
-  "e0375d5e1ff83d70": "Par défaut",
-  "1aa5a1aad1c91585": "La recherche de fichiers n’est pas disponible dans ce dossier. Saisissez au moins deux lettres pour trouver des fils ou des modèles.",
   "8354df41546ca2a0": [
     [
       "term",
@@ -13213,16 +13112,6 @@
   "f79d0bbc0cdc88f6": "Réorientation",
   "ad7ed8b0d622f0f2": "A réorienté le tour actif",
   "90005ecaf617a07c": "Initialement en file d’attente, puis promu pour réorienter le tour actif",
-  "b62eb5c868574c4f": [
-    "Cette copie de ",
-    ["branch"],
-    " ne contient pas ",
-    ["folder"],
-    ". Choisissez une autre branche de base ou lancez le script de configuration et l’agent depuis la racine du worktree."
-  ],
-  "d111ca45caf01732": "Choisir une autre branche",
-  "07eee68c70e85b36": "Utiliser la racine du worktree",
-  "1fd58b03485adbf0": "Configuration du worktree en pause",
   "94e2249f07c5618b": "Détails de la configuration du worktree",
   "f4863adc6ba72b82": "Script de configuration",
   "573cc24c455d486e": [
@@ -13234,8 +13123,6 @@
   "daa8d4e15cd5e730": "Annuler la configuration du worktree",
   "7df53f0457a7d8fa": [["label"], ", ", ["status"]],
   "dccefaab6417df17": "Sortie du script de configuration",
-  "345e7508824d7367": "Dossier du projet introuvable",
-  "dd49d48098488b1d": "Racine du worktree",
   "b90e87f4b7125237": "Détails",
   "6f4b0e797341e214": "Configuration en arrière-plan",
   "96e3b0357ff09b65": ["Tapez plutôt ", ["command"], "."],
@@ -13600,17 +13487,6 @@
     ["provider"],
     " lors de l’ajout ou de la publication d’un projet"
   ],
-  "8987eb9f9e73e722": "Plugin d’hôte. Ses pull requests s’ouvrent dans le navigateur.",
-  "e15062b3694483e6": ["Plugin VCS. Points de contrôle : ", ["strategies"]],
-  "18744ebd6f8fdbeb": "Plugin VCS. Aucun point de contrôle : les tours dans ses dépôts ne peuvent être ni comparés ni annulés.",
-  "15166c1be00d83be": "Indisponible",
-  "3dc5e3e141dceb28": [
-    "Aucun point de contrôle dans ",
-    ["projects"],
-    " : les instantanés natifs couvrent tout le dépôt, et ces projets en sont des sous-dossiers."
-  ],
-  "ec81aff695d39436": ["Plugins VCS · ", ["environment"]],
-  "79942781e7b1070b": "Plugins VCS",
   "7b43c9e41d7bb5eb": "Nom de la nouvelle branche",
   "795d309da3ee9571": "Branche de base du worktree",
   "f85f86d550f7586e": "Nom de branche du worktree",

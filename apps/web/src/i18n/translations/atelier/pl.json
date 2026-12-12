@@ -1,0 +1,529 @@
+{
+  "009a00b1e69add10": "Pokaż więcej plików",
+  "02041ea8d63decfd": [["host"], " nie obsługuje wyszukiwania z opcjami: ", ["options"]],
+  "02381dbe8c2cd1c4": [
+    "Ta tura nie ma checkpointu, więc jej zmian nie można pokazać ani cofnąć:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "03e4fbcef0214307": "Nazwa tematu",
+  "045baca1f9d6480a": ["Folder „", ["name"], "” nie jest pusty."],
+  "06652d47f77acdea": "Nazwa nie może być . ani .. ani zawierać / lub \\.",
+  "06b12f9da2e84499": ["System kontroli wersji nie mógł zmienić nazwy „", ["name"], "”."],
+  "07378643835aa143": "Nie udało się przenieść tematu",
+  "079f907f073b1e8f": ["Wyników: ", ["results"], "+"],
+  "079fb7e887ddc2e6": "Checkout w osobnym worktree",
+  "091c47e8914736da": ["„", ["name"], "” nie jest prawidłową nazwą."],
+  "0b01f0b933bdfd48": "Zaimportuj folder wtyczki hosta z serwera",
+  "0ddce12c67044cf0": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Usuń ", ["count"], " wpisy"],
+        "many": ["Usuń ", ["count"], " wpisów"],
+        "one": ["Usuń ", ["count"], " wpis"],
+        "other": ["Usuń ", ["count"], " wpisów"]
+      }
+    ]
+  ],
+  "0fe448e0ac90d76c": "Kopiuj pełny błąd",
+  "1499142ea86a5946": "Usuń…",
+  "14e49dd36e6716a0": "Rozwiąż temat",
+  "16328e32fe1e13fc": "Dyskusja o planie",
+  "164032c46dd779c5": "Przejrzyj te checkouty pojedynczo, ponieważ relacja między ich folderami jest nieznana.",
+  "165944acee80a26a": "Nie potwierdzono wyboru telemetrii",
+  "17b69a2adf135cab": "Wybierz folder w środowisku, do którego importowana jest wtyczka.",
+  "194e0b3767edae58": "Przeszukiwane są tu tylko zmienione pliki.",
+  "1aa5a1aad1c91585": "Wyszukiwanie plików nie jest dostępne w tym folderze. Wpisz co najmniej dwie litery, aby znaleźć wątki lub modele.",
+  "1e5dc37a5e67547a": "Wyszukiwanie w opublikowanych plikach…",
+  "1e73fa71a2da0c8e": "Wysyłaj telemetrię",
+  "1f190833cb8cefd1": "Wybierz folder…",
+  "2132f2061e15bec6": "Wyłączone przez T3CODE_TELEMETRY_ENABLED",
+  "25f579c5af0af5fd": [
+    "Nie dotyczy ",
+    ["hosts"],
+    ": wtyczka nie podaje, jak host tworzy commity scalenia."
+  ],
+  "263396f3f6b954de": "Zainstalowana kopia zostanie usunięta. Dopóki nie zaimportujesz wtyczki ponownie, obsługiwane przez nią repozytoria nie mają hosta, więc nie można tam tworzyć ani znajdować pull requestów, a jej linki otwierają się jak każdy inny link.",
+  "2742ead8db1abc1f": "Nie udało się utworzyć folderu",
+  "288681fe2c7311b9": "Zapisano wybór telemetrii",
+  "2889f2e0e6a4eeb8": "Niekompatybilny serwer",
+  "28fd13c048c5b965": "Nie udało się zmienić nazwy",
+  "298ff7a5cf4e2568": "Niedostępna",
+  "2a26733f6e496013": "Wyszukiwanie plików nie jest dostępne w tym folderze. Otwieraj foldery, aby je przeglądać.",
+  "2b3a6fa38b7152bc": "Adres URL linku",
+  "2e2993e2c00931d2": "Composer: Wstaw link",
+  "2e771e6edf32653a": [
+    "Części zmian z tej tury nie można pokazać ani cofnąć:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "2ef5ddec84b1c89f": "Bez tematu",
+  "2f534072153fe558": "Wyłączona",
+  "30b15e03a81eedf7": "Mój odbiornik OpenTelemetry",
+  "31993333c1aef477": "Pokaż więcej wyników",
+  "324f81612487393e": "Przejrzyj foldery i wątki do usunięcia.",
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Przeczytano wskazówki hosta dotyczące pisania",
+        "declined": "Odrzucono czytanie wskazówek hosta dotyczących pisania",
+        "failed": "Nie udało się przeczytać wskazówek hosta dotyczących pisania",
+        "inProgress": "Czytanie wskazówek hosta dotyczących pisania",
+        "other": "Czytanie wskazówek hosta dotyczących pisania",
+        "stopped": "Zatrzymano czytanie wskazówek hosta dotyczących pisania"
+      }
+    ]
+  ],
+  "33013ae47163e13e": "Wpisz ścieżkę do folderu wtyczki (np. ~/plugins/my-vcs)",
+  "339b4108a8081fc0": "Brak wyników w zmienionych plikach. Przeszukiwane są tu tylko zmienione pliki.",
+  "345e7508824d7367": "Brak folderu projektu",
+  "34c0d5e5dc51d473": "Zaimportowano wtyczkę VCS",
+  "3548f499be8c0d65": "Jego zawartość zostanie trwale usunięta.",
+  "35d652db0ca3d47e": "Usuń wpisy projektu",
+  "36f4cf0ee0a2a1aa": "Wyszukiwanie tekstu nie jest dostępne w tym folderze.",
+  "38d397b646140662": [
+    "Na razie brak wyników. Nieprzeczytanych zmienionych plików: ",
+    ["files"],
+    "."
+  ],
+  "3a894335c33d54d6": "Omów i dopracuj plan przed jego wdrożeniem.",
+  "3cb76044316b3a30": ["Gałąź ", ["vcs"], ": ", ["branch"]],
+  "3e03e56b3141e088": "Pasuje więcej wyników. Zawęź wyszukiwanie, aby je zobaczyć.",
+  "3e087edec0384974": ["Nie udało się pobrać gałęzi zaczynających się od „", ["prefix"], "”"],
+  "41308c1371fcebf1": ["Nowy wątek w ", ["topic"]],
+  "4270fc3cd9ef2dd6": "Śledzenie T3 Connect (Axiom)",
+  "42faacf37a744865": "Wklej lub wpisz link",
+  "4421add30153d1af": "Wtyczka hosta. Jej pull requesty otwierają się w przeglądarce.",
+  "44338636e6ccad44": [
+    "Rozwiązano ",
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " tematy"],
+        "many": [["count"], " tematów"],
+        "one": [["count"], " temat"],
+        "other": [["count"], " tematów"]
+      }
+    ]
+  ],
+  "4449b5b1ba0e0bd1": "SDK OpenTelemetry wyłączone",
+  "47946fb38aef9d4f": "Zaimportowano wtyczkę hosta",
+  "4a0cd0445a0c69ac": "Nie udało się zaimportować wtyczki hosta",
+  "4af1d85dae897b19": "Tematy grupują wątki projektu w panelu bocznym.",
+  "4e0f945d8e12bf85": "Nie udało się rozwiązać tematu",
+  "4ef46ed2cc2492d1": "Tej operacji nie można cofnąć.",
+  "4f9df4566037c288": ["Przenieś do tematu (", ["count"], ")"],
+  "501973843381082c": ["Sprawdź ponownie ", ["plugin"]],
+  "53dcde095caaa460": "Zaimportuj folder wtyczki VCS z serwera",
+  "54e0f46bd479198d": "Nie udało się dodać wątku do jego tematu",
+  "54fafae149aa12fe": "Nie udało się zmienić trybu.",
+  "55eca7057749a42a": ["Dotyczy: ", ["scope"]],
+  "55fdd5050fb0bf92": "Przejrzyj wpisy",
+  "568cedbf0bd304e1": "Nie udało się utworzyć tematu",
+  "580b28ceaf4280ca": "Testy punktów końcowych są dostępne, gdy eksport OTLP jest aktywny.",
+  "590caa418ab2f944": "Tylko mój odbiornik OpenTelemetry",
+  "5b547c9f4c0c1cd1": "Dopracuj",
+  "5c14fa8d1550c95e": "Nie udało się cofnąć rozwiązania",
+  "5c2f9e25d88bbc02": "Usuń z tematu",
+  "5d3ba10f8a218b92": "Wyszukiwanie w opublikowanych plikach…",
+  "5d68ada53dbbb735": "Nazwa nie może być dłuższa niż 255 znaków.",
+  "5eb44d71f4211ddf": "Zablokowane przez ustawienia desktopa",
+  "5fac20f8b008b3bc": [
+    "Pobieranie gałęzi zaczynających się od „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”…"
+  ],
+  "601219255136c9a0": "Zmieniono nazwę, ale zmian nie zapisano",
+  "605713e181f14b03": [
+    "Ostatni błąd w ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ":",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "60ab1ed442c9dfef": "Zaktualizuj to środowisko, aby przeglądać i usuwać wpisy projektów.",
+  "60f5cae0ff3128e7": "Utwórz",
+  "61a8cc6b589dabaf": "Przenieś do tematu",
+  "61c5f8866f4ef7a5": ["„", ["name"], "” nie można zmienić z panelu Pliki."],
+  "620b79b00ab670b3": [["plugin"], " nie może tworzyć checkpointów tur w projekcie ", ["project"]],
+  "62183573e89a9b0f": ["Wyszukiwanie na ", ["host"], " nie powiodło się: ", ["detail"]],
+  "63610304761641ed": [
+    "Nie udało się pobrać „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”"
+  ],
+  "6375b07c4be9224e": "Nie udało się przenieść wątków",
+  "63d05fb2a335dd57": [
+    "Pobierz gałęzie zaczynające się od „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”"
+  ],
+  "64e73bb31257a09a": "Otwórz dyskusję o planie",
+  "6528682445ceb9df": ["Wyników: ", ["results"], ", zmienionych plików: ", ["files"]],
+  "677cd573eb6c464e": "Zablokowane przez zarządzaną politykę",
+  "68eb09e354d987b6": "Przeszukiwane są tu tylko zmienione pliki.",
+  "6e2b976790364e8b": "Wysyłaj trace'y, metryki i logi do odbiornika OTLP HTTP. Zmienne środowiskowe mają pierwszeństwo przed tymi ustawieniami.",
+  "6fa856fb64e9f888": "Co wysyłać",
+  "709f9fbfb87c567b": "Wdróż w nowym wątku",
+  "718eac4d4cd9a673": "Otwórz wątek wdrożenia",
+  "730a45706f65e0e6": ["Wysiłek rozumowania ", ["effort"], ". Zmień"],
+  "734aa7bb9eba6859": ["Wyników: ", ["results"]],
+  "7498579ca2966928": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [
+          "Zmiany w ",
+          ["count"],
+          " plikach pozostają otwarte, ale nie udało się ich zapisać."
+        ],
+        "many": [
+          "Zmiany w ",
+          ["count"],
+          " plikach pozostają otwarte, ale nie udało się ich zapisać."
+        ],
+        "one": ["Zmiany w ", ["count"], " pliku pozostają otwarte, ale nie udało się ich zapisać."],
+        "other": [
+          "Zmiany w ",
+          ["count"],
+          " pliku pozostają otwarte, ale nie udało się ich zapisać."
+        ]
+      }
+    ]
+  ],
+  "759a5adbe0bd3205": "/ścieżka/do/wtyczki",
+  "76878525651bfd9f": "Nie udało się zmienić nazwy tematu",
+  "7827714f8d90cc16": ["Opublikowane na ", ["host"]],
+  "784c3610a57a03aa": "Wybierz dostawcę, który obsługuje tryb Plan, albo przełącz na Buduj.",
+  "7e2f12e1289c27f4": "Zaimportuj folder wtyczki VCS z tego komputera",
+  "7e9ea16b085c41e4": [
+    "Checkout jest na gałęzi ",
+    ["actual"],
+    ". Przywróć ",
+    ["expected"],
+    " albo dopracuj plan na bieżącej gałęzi."
+  ],
+  "7f454e9e201d3aa3": "Inna zmiana jest jeszcze w toku",
+  "81c2adb6e7fb1520": "gałąź wejdzie w konflikt",
+  "81d2c06155fb5f1e": "Usuń wpisy projektu",
+  "829a550dd795943b": "Brak uprawnień",
+  "839a31bdffa43a3b": ["„", ["name"], "” już istnieje."],
+  "84aa3caef6396824": "Brak pasujących zmienionych plików. Przeszukiwane są tu tylko zmienione pliki.",
+  "86d592f24f521dbb": ["Nie można jeszcze scalić: ", ["reason"]],
+  "889bcf5191e20391": "Usunięcie tych wpisów trwale usuwa ich wątki, w tym zarchiwizowane. Pliki na dysku i sesje dostawców zostają zachowane.",
+  "890f0ab5c26b55f5": [
+    "Diagnostyka dla ",
+    ["environment"],
+    ". Używane jest pierwsze połączone środowisko z tego wyboru, z pierwszeństwem dla środowiska głównego."
+  ],
+  "8c7449feb01c7824": ", potrzebuje Ciebie",
+  "8e8d0a7a4ef00c31": ["„", ["name"], "” już nie istnieje."],
+  "8e999a3e77c6d9cc": "Nowy plik",
+  "8f22fa9d102c45bc": ["Aktywne kanały: ", ["count"]],
+  "927e5024e9ea13af": "Otwórz bieżącą wersję",
+  "94010f59ab0903b4": "Nie udało się utworzyć pliku",
+  "94b9053f8b2370e6": "Usuń także projekty zagnieżdżone",
+  "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect trace'y metryki logi",
+  "992f93b3fd82a9a0": "Importuj wtyczkę VCS",
+  "9ed828d2a99dba84": "To połączenie nie może importować wtyczek hosta.",
+  "9eeaae73ad040c06": "Wpisz adres internetowy, na przykład t3.codes lub localhost:3000",
+  "a10f746165723dba": "Nowy wątek w temacie",
+  "a2f55fd6e5261285": [
+    "Obserwacja: agent budzi się, gdy ",
+    ["events"],
+    ". Kliknij, aby zatrzymać."
+  ],
+  "a64ade5445ccefde": "Zaimportuj folder wtyczki hosta z tego komputera",
+  "a66de0b3490a239b": ["Wysiłek rozumowania dla ", ["model"]],
+  "a731cd5884db1089": "Zainstalowana kopia zostanie usunięta, a jej repozytoria przestaną być wykrywane, dopóki nie zaimportujesz wtyczki ponownie. Do tego czasu są zwykłymi folderami, więc wyszukiwanie plików i drzewo plików mogą odczytać każdy plik w nich, co w dużym lub zamontowanym repozytorium bywa powolne. Zamiast tego wyłącz ją, aby pozostała zainstalowana, a jej repozytoria nie były odczytywane.",
+  "a8765978f0d9d507": ", pracuje",
+  "a8e7657bba2fd321": ["Używaj ", ["plugin"]],
+  "a8ec77c4c78c5f3f": "System kontroli wersji tego repozytorium nie pozwala zrobić tego z T3 Code.",
+  "abd047ef4673d81d": ", gotowe",
+  "adf86e0284fec94f": [
+    "Wtyczka VCS. Checkpointy: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "af7051a84b6e174f": "Wszystkie eksportery sygnałów OTLP są wyłączone przez środowisko",
+  "b058b0a693959368": "Wtyczka VCS. Brak checkpointów: dla tur w jej repozytoriach nie można pokazać diff ani ich cofnąć.",
+  "b05d834f36f999a7": "Twoja wtyczka VCS nie ma polecenia zmiany nazwy, więc być może trzeba zapisać tę zmianę samodzielnie.",
+  "b0ad5413e2969273": ["Wyłączone przez ", ["variable"]],
+  "b1953c763fb37b7b": ["Nie udało się zmienić „", ["name"], "”."],
+  "b35f603c01d77a51": "Zaktualizuj serwer T3 Code tego środowiska, aby wdrażać plany.",
+  "b447d6cc43e835b5": "Włączone",
+  "b44d617a5c51815d": "Nowy temat…",
+  "b4510dba1d8cddc9": [
+    "Sprawdź ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ponownie"
+  ],
+  "b62eb5c868574c4f": [
+    "Ten checkout gałęzi ",
+    ["branch"],
+    " nie zawiera folderu ",
+    ["folder"],
+    ". Wybierz inną gałąź bazową albo uruchom skrypt konfiguracji i agenta z katalogu głównego worktree."
+  ],
+  "b746ff89419e03ef": "Nowy folder",
+  "b82b421c9d4bb5df": "Niedostępne w tej kompilacji",
+  "bbf1676f2bdcc6ea": ["Nie udało się utworzyć ", ["name"]],
+  "bcf3c948d32fd15c": "Skopiowano pełny błąd",
+  "be672089e88e2f9f": "Folder projektu się zmienił. Przejrzyj usuwanie ponownie.",
+  "c0aaa8d21498241a": "Nie udało się zaimportować wtyczki VCS",
+  "c17bab118c5414a3": ["Wyników: ", ["results"], "+, zmienionych plików: ", ["files"]],
+  "c29ec2de3a12ef89": "Zmień nazwę tematu",
+  "c2f4ba6e9a633026": "To połączenie nie może importować wtyczek VCS.",
+  "c49b7faea27aa156": "Komputer do skonfigurowania",
+  "c5ba9811325b8389": "Brak wyników w przeszukanych zmienionych plikach. Wyszukiwanie zatrzymało się na limicie.",
+  "c6067013fe092442": "Nowy temat",
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Podjęto ", ["count"], " próby przeczytania wskazówek hosta dotyczących pisania"],
+        "one": "Podjęto próbę przeczytania wskazówek hosta dotyczących pisania",
+        "other": ["Podjęto ", ["count"], " prób przeczytania wskazówek hosta dotyczących pisania"]
+      }
+    ]
+  ],
+  "c67ffaf904f32907": ["Nie udało się odczytać folderu ", ["name"], "."],
+  "c73e6aa23ecccfbc": ", niepowodzenie",
+  "c760783df4d4d84b": [
+    "Niezapisane zmiany usuniętego pliku „",
+    ["path"],
+    "” są nadal otwarte. Utwórz go ponownie, aby je zachować, albo wybierz inną nazwę."
+  ],
+  "cb5738a1850c1d64": "Ta grupa zawiera różne foldery tego samego repozytorium.",
+  "cddd0cb13a1019e1": "Wybierz wysiłek rozumowania",
+  "ce32502f815b9e51": "Nie udało się wdrożyć planu.",
+  "ce82374503ae15c8": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "zgłoszenie zmian zostanie scalone lub zamknięte",
+        "mr": "merge request zostanie scalony lub zamknięty",
+        "other": "pull request zostanie scalony lub zamknięty"
+      }
+    ]
+  ],
+  "cf2b660127b64dac": [
+    "Wyników do tej pory: ",
+    ["results"],
+    ", nieprzeczytanych zmienionych plików: ",
+    ["files"]
+  ],
+  "d111ca45caf01732": "Wybierz inną gałąź",
+  "d2a86a7658add30d": "Wszystkie kanały telemetrii są zablokowane",
+  "d2cc50b309f22861": "Dokończ temat",
+  "d2fc7f216d9cea79": "Tryb planowania",
+  "d3443c548d11c03a": "Wdrożenia planu",
+  "d4b217dffd9608c7": "Nie udało się utworzyć",
+  "d4b38f1ecfccb9c6": [
+    ["environment"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " wątki"],
+        "many": [["count"], " wątków"],
+        "one": [["count"], " wątek"],
+        "other": [["count"], " wątków"]
+      }
+    ]
+  ],
+  "d55bbaddb06e72cc": "W tym checkoucie brakuje folderu projektu. Używany jest katalog główny worktree.",
+  "d61ff311ccbafdb3": "Konfiguracja worktree wstrzymana",
+  "d6ba3863a4422eb6": "Jej migawki obejmują całe repozytorium, a ten projekt jest jego podfolderem, więc dla tur tutaj nie można pokazać diff ani ich cofnąć. Dodaj changed-files do wtyczki albo otwórz jako projekt katalog główny repozytorium.",
+  "d78c25db3cb329d1": "Wdróż",
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Przeczytano wskazówki hosta dotyczące pisania",
+        "other": ["Przeczytano wskazówki hosta dotyczące pisania ", ["count"], " razy"]
+      }
+    ]
+  ],
+  "d93a08c9a5d1e55f": "Zmieniono nazwę na dysku",
+  "da14810cdb42cce6": "Powrót do modeli",
+  "da5d4992002a21f3": "Analityka produktu T3 (PostHog)",
+  "daaf8282db542112": "Ten plik jest duży. Pokazano tylko jego początek.",
+  "daf12b62499104dd": ["Usunąć „", ["path"], "”?"],
+  "db5df33c636166bc": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [
+          ["count"],
+          " projekty są podfolderami repozytorium ",
+          ["plugin"],
+          ": ",
+          ["projects"],
+          "."
+        ],
+        "many": [
+          ["count"],
+          " projektów jest podfolderami repozytorium ",
+          ["plugin"],
+          ": ",
+          ["projects"],
+          "."
+        ],
+        "one": [
+          ["count"],
+          " projekt jest podfolderem repozytorium ",
+          ["plugin"],
+          ": ",
+          ["projects"],
+          "."
+        ],
+        "other": [
+          ["count"],
+          " projektu jest podfolderami repozytorium ",
+          ["plugin"],
+          ": ",
+          ["projects"],
+          "."
+        ]
+      }
+    ],
+    " Natywna migawka obejmuje całe repozytorium, więc ich tury nie dostają checkpointów. Dodaj changed-files do checkpointów wtyczki."
+  ],
+  "dcd578579bd20063": "Wybrane · wysyłanie wstrzymane",
+  "dd49d48098488b1d": "Katalog główny worktree",
+  "de49f75fe6f7590e": "Oczekiwanie na ustawienia powłoki",
+  "def383efd924765d": "Użyj katalogu głównego worktree",
+  "df2f85d3803eb9ca": [
+    "Wiersz ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", tak jak zindeksował go ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " w ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    ". Plik mógł się od tego czasu zmienić."
+  ],
+  "dfa2cf24e0f91f1e": "Nie skonfigurowano punktu końcowego OTLP",
+  "dfb9efb4ee7a42b1": "Pasuje więcej plików. Zawęź wyszukiwanie, aby je zobaczyć.",
+  "e0375d5e1ff83d70": "Domyślny",
+  "e0a54488ce2013bd": "Importuj wtyczkę hosta",
+  "e0aa1dface187ec3": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Niezapisane zmiany w ", ["count"], " otwartych plikach zostaną odrzucone."],
+        "many": ["Niezapisane zmiany w ", ["count"], " otwartych plikach zostaną odrzucone."],
+        "one": ["Niezapisane zmiany w ", ["count"], " otwartym pliku zostaną odrzucone."],
+        "other": ["Niezapisane zmiany w ", ["count"], " otwartego pliku zostaną odrzucone."]
+      }
+    ]
+  ],
+  "e17e88edd77c6bc8": "Rozwiń środowisko, aby skonfigurować jego odbiornik OpenTelemetry.",
+  "e30b840393c5dc4c": "Importuj",
+  "e5fb4af0b410c741": "Poczekaj na zakończenie klonowania repozytorium, zanim usuniesz ten projekt.",
+  "e81aaf5a1522b202": [
+    "Ten plik otwiera się na ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "e83ce8ccaea76781": "Checkout w tym repozytorium",
+  "eb79ef09e6e0de7d": ["Nie udało się zmienić nazwy ", ["name"]],
+  "ec52df7d53cb74c6": ["Nie udało się usunąć ", ["name"]],
+  "f1e1dc74eb233c16": "Plan",
+  "f2f874d5c11aee61": ["Usunąć folder „", ["path"], "”?"],
+  "f60847c78bc56ccd": [
+    "Cofnięto rozwiązanie ",
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " tematów"],
+        "many": [["count"], " tematów"],
+        "one": [["count"], " tematu"],
+        "other": [["count"], " tematów"]
+      }
+    ]
+  ],
+  "f60c8bbdb3385200": "zakończą się sprawdzenia",
+  "f7286f832c419d45": "Ten folder już nie istnieje",
+  "f74b07f11a25268f": ["Skonfigurowany punkt końcowy: ", ["url"]],
+  "f7841ab6fa5700c7": [
+    "Zmian z tej tury nie można pokazać:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f99d3d6582daae9b": "Shift+klik lub Shift+Enter, aby zaznaczyć kilka",
+  "f9d3262e4af5fe37": "Nieprawidłowy manifest",
+  "f9e5e843410e00fb": "Nie udało się zapomnieć pobranych gałęzi",
+  "fa10af2a4b6a7f71": ["Najpierw zmienione pliki, potem pliki na ", ["host"], "."],
+  "faa9acdba1dc85bb": "ktoś doda komentarz",
+  "fac5d4817b072cbf": "Spróbuj ponownie, gdy się zakończy.",
+  "fb2e3c35b733e308": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Rozwiązany,",
+        "few": ["Rozwiązane ", ["count"], ","],
+        "many": ["Rozwiązane ", ["count"], ","],
+        "other": ["Rozwiązane ", ["count"], ","]
+      }
+    ]
+  ],
+  "fbecd088fa73cff9": "Importuj",
+  "fd880ff4f0edc102": ["Obserwowanie: agent budzi się, gdy ", ["events"]],
+  "fdb6ecfc6978df4c": "Usuwa rozpoznane linie wkładu agenta z wiadomości merge i squash na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje auto-merge. Nie obejmuje kolejek merge, stack merge ani istniejących commitów. Na hoście wtyczki, który tworzy commit scalenia z opisu, są pomijane w opisie pull requestów otwieranych przez T3 Code."
+}

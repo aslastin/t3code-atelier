@@ -1,0 +1,139 @@
+{
+  "079fb7e887ddc2e6": "Checka ut i en separat worktree",
+  "07eee68c70e85b36": "Använd arbetsträdets rot",
+  "0ddce12c67044cf0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Ta bort ", ["count"], " post"],
+        "other": ["Ta bort ", ["count"], " poster"]
+      }
+    ]
+  ],
+  "10ef3136ad0c799e": "Mappen saknas",
+  "15166c1be00d83be": "Inte tillgänglig",
+  "16328e32fe1e13fc": "Plandiskussion",
+  "164032c46dd779c5": "Granska varje utcheckning för sig. Det går inte att avgöra om någon av mapparna ligger i en annan.",
+  "18744ebd6f8fdbeb": "VCS-plugin. Inga kontrollpunkter: turer i dess förråd kan inte jämföras eller återställas.",
+  "194e0b3767edae58": "Här söks bara ändrade filer.",
+  "1a1f6c37865a03ce": "Bygg",
+  "1aa5a1aad1c91585": "Filsökning är inte tillgänglig i den här mappen. Skriv minst två bokstäver för att hitta trådar eller modeller.",
+  "1fd58b03485adbf0": "Konfigurationen av arbetsträdet är pausad",
+  "2021121537d174f1": "Resonemangsnivå",
+  "25f579c5af0af5fd": [
+    "Gäller inte ",
+    ["hosts"],
+    ": pluginet anger inte hur värden skriver merge-commits."
+  ],
+  "324f81612487393e": "Granska vilka mappar och trådar som ska tas bort.",
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Läste värdens skrivtips",
+        "declined": "Avböjde att läsa värdens skrivtips",
+        "failed": "Kunde inte läsa värdens skrivtips",
+        "inProgress": "Läser värdens skrivtips",
+        "other": "Läser värdens skrivtips",
+        "stopped": "Slutade läsa värdens skrivtips"
+      }
+    ]
+  ],
+  "345e7508824d7367": "Projektmappen saknas",
+  "3dc5e3e141dceb28": [
+    "Inga kontrollpunkter i ",
+    ["projects"],
+    ": inbyggda ögonblicksbilder omfattar hela repot, och de här projekten är undermappar i det."
+  ],
+  "4e352c9c7d313962": "Rensa sökningen och öppna mappar för att bläddra i det här repot.",
+  "54fafae149aa12fe": "Det gick inte att byta läge.",
+  "55fdd5050fb0bf92": "Granska poster",
+  "5b547c9f4c0c1cd1": "Förfina",
+  "60ab1ed442c9dfef": "Uppdatera den här miljön för att granska och ta bort projektposter.",
+  "620b79b00ab670b3": [["plugin"], " kan inte skapa kontrollpunkter för turer i ", ["project"]],
+  "709f9fbfb87c567b": "Implementera i en ny tråd",
+  "784c3610a57a03aa": "Välj en leverantör som stöder Plan eller byt till Build.",
+  "79942781e7b1070b": "VCS-plugin",
+  "81cba6228da9a640": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "Det här repot kan inte checka ut ändringsförfrågningar i en separat worktree.",
+        "mr": "Det här repot kan inte checka ut merge requests i en separat worktree.",
+        "other": "Det här repot kan inte checka ut pull requests i en separat worktree."
+      }
+    ]
+  ],
+  "81d2c06155fb5f1e": "Ta bort projektposter",
+  "87576830622ee833": "Ta även bort underordnade projekt",
+  "87fa641e6dc07947": "Filsökning är inte tillgänglig här",
+  "889bcf5191e20391": "När du tar bort dessa poster raderas deras trådar permanent, även arkiverade trådar. Filerna på disken och leverantörens sessioner finns kvar.",
+  "8987eb9f9e73e722": "Värdplugin. Dess pull requests öppnas i webbläsaren.",
+  "a4dd9da84a7eb61e": "Den här mappen finns inte längre",
+  "a8ec77c4c78c5f3f": "Det här förrådets versionshantering kan inte göra detta från T3 Code.",
+  "b35f603c01d77a51": "Uppdatera miljöns T3 Code-server för att genomföra planer.",
+  "b62eb5c868574c4f": [
+    "Den här utcheckningen av ",
+    ["branch"],
+    " innehåller inte ",
+    ["folder"],
+    ". Välj en annan basgren eller kör installationsskriptet och agenten från arbetsträdets rot."
+  ],
+  "b9aec805064734b0": "Utcheckning kräver skrivåtkomst till versionshanteringen.",
+  "be672089e88e2f9f": "Projektmappen har ändrats. Granska borttagningen igen.",
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Försökte läsa värdens skrivtips",
+        "other": ["Försökte läsa värdens skrivtips ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "cb5738a1850c1d64": "Den här gruppen innehåller olika mappar i samma kodförråd.",
+  "cd1abb3d8c14bcfb": "Ta bort igenkända agentmedförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits. Hos en pluginvärd som skriver merge-commiten utifrån beskrivningen utelämnas de från beskrivningen av pull requests som T3 Code öppnar.",
+  "ce32502f815b9e51": "Det gick inte att implementera planen.",
+  "d111ca45caf01732": "Välj en annan gren",
+  "d2fc7f216d9cea79": "Planeringsläge",
+  "d3443c548d11c03a": "Plangenomföranden",
+  "d4b38f1ecfccb9c6": [
+    ["environment"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tråd"],
+        "other": [["count"], " trådar"]
+      }
+    ]
+  ],
+  "d55bbaddb06e72cc": "Projektmappen saknas i denna utcheckning. Arbetskatalogens rot används.",
+  "d6ba3863a4422eb6": "Dess ögonblicksbilder omfattar hela repot, och det här projektet är en undermapp i det, så turer här kan varken visas som diff eller återställas. Lägg till changed-files i pluginet eller öppna repots rot som projekt.",
+  "d78c25db3cb329d1": "Implementera",
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Läste värdens skrivtips",
+        "other": ["Läste värdens skrivtips ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "da14810cdb42cce6": "Tillbaka till modellerna",
+  "db02f5642ec71566": "Inga ändrade filer hittades",
+  "dd49d48098488b1d": "Arbetsträdets rot",
+  "e0375d5e1ff83d70": "Standard",
+  "e15062b3694483e6": ["VCS-plugin. Kontrollpunkter: ", ["strategies"]],
+  "e5fb4af0b410c741": "Vänta tills kloningen av kodförrådet är klar innan du tar bort projektet.",
+  "ec81aff695d39436": ["VCS-plugin · ", ["environment"]],
+  "f1e1dc74eb233c16": "Planera",
+  "f5293dc1049d47c1": "Meddelandefält",
+  "f9e5e843410e00fb": "Det gick inte att ta bort hämtade grenar",
+  "fd8afeef9c2d0818": "Trådens läge har ändrats. Kontrollera läget innan du skickar meddelandet."
+}

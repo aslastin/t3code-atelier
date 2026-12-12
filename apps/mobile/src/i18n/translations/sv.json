@@ -3257,36 +3257,6 @@
   "eb98e651a49c646d": "bundled native library",
   "ef54905141390481": "bundled on Android",
   "6ab64ac5ef3524e8": "Den skannade QR-koden innehöll ingen parkopplings-URL.",
-  "c4b7304c1507325a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Ta bort utcheckningen ”", ["label"], "” och radera dess ", ["count"], " tråd?"],
-        "other": ["Ta bort utcheckningen ”", ["label"], "” och radera dess ", ["count"], " trådar?"]
-      }
-    ]
-  ],
-  "0227b7751f2891ac": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Ta bort projektet ”", ["label"], "” och radera dess ", ["count"], " tråd?"],
-        "other": ["Ta bort projektet ”", ["label"], "” och radera dess ", ["count"], " trådar?"]
-      }
-    ]
-  ],
-  "67addbaea3b64653": ["Ta bort utcheckningen ”", ["label"], "”?"],
-  "9779e0598b05a0ea": ["Ta bort projektet ”", ["label"], "”?"],
-  "94e485621988ab44": ["Sökväg: ", ["path"]],
-  "ff56417bdb195448": ["Miljö: ", ["environment"]],
-  "d4c2ae84e841347e": ["Det här tar bort ", ["count"], " grupperade projektposter."],
-  "883dcb0264d65bf1": "De trådarna och eventuella arkiverade trådar tas bort från T3 Code. Leverantörssessioner behålls.",
-  "f8991a490732b907": "Eventuella arkiverade trådar tas bort från T3 Code. Leverantörssessioner behålls.",
-  "bebcd316dae945d9": "Det här tar bara bort projektposterna, inte filerna på disken.",
-  "35dbd4fa0d95b57e": "Andra poster i det här grupperade projektet påverkas inte.",
-  "0e54bead1984a4c7": "Den här åtgärden kan inte ångras.",
   "7437bb452487e077": [["branch"], " · from origin"],
   "dacb40d170b2af7d": "Varje dag",
   "d1a4bc08377537c4": "Vardagar",
@@ -6829,26 +6799,6 @@
       }
     ]
   ],
-  "d8408a1a5cfc66f8": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Läste värdens skrivtips",
-        "other": ["Läste värdens skrivtips ", ["count"], " gånger"]
-      }
-    ]
-  ],
-  "c635d79fb4a2449d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Försökte läsa värdens skrivtips",
-        "other": ["Försökte läsa värdens skrivtips ", ["count"], " gånger"]
-      }
-    ]
-  ],
   "b3ac1bafdfdf800b": [
     [
       "count",
@@ -7352,9 +7302,7 @@
   "65dacd78e64ee408": "Den här webbläsaren kan inte avkoda enhetens ström (WebCodecs är inte tillgängligt).",
   "d3136d981487784d": "Din DNS eller brandvägg kanske blockerar T3 Connect. Prova ett annat nätverk, till exempel ett annat wifi eller mobildata.",
   "6fe2a1d2cdd2b639": "Den kan vara överbelastad, i viloläge eller utanför nätverket.",
-  "b35f603c01d77a51": "Uppdatera miljöns T3 Code-server för att genomföra planer.",
   "94bf1f38fc8b649e": [["host"], " bekräftade inte meddelandet inom 60 sekunder."],
-  "e5fb4af0b410c741": "Vänta tills kloningen av kodförrådet är klar innan du tar bort projektet.",
   "43f8b64a91308514": "Git-URL",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Ange hela namnet ägare/repo.",
@@ -7769,33 +7717,36 @@
   "16fdda75ed209332": "Miljön har ingen session.",
   "73697a9ce78c8797": "Källmiljön är inte ansluten.",
   "a4737907fab5726a": "Mappen för trådar utan projekt har inte nått den här enheten än. Försök igen.",
-  "889bcf5191e20391": "När du tar bort dessa poster raderas deras trådar permanent, även arkiverade trådar. Filerna på disken och leverantörens sessioner finns kvar.",
-  "cb5738a1850c1d64": "Den här gruppen innehåller olika mappar i samma kodförråd.",
-  "be672089e88e2f9f": "Projektmappen har ändrats. Granska borttagningen igen.",
-  "60ab1ed442c9dfef": "Uppdatera den här miljön för att granska och ta bort projektposter.",
-  "164032c46dd779c5": "Granska varje utcheckning för sig. Det går inte att avgöra om någon av mapparna ligger i en annan.",
-  "0ddce12c67044cf0": [
+  "c4b7304c1507325a": [
     [
       "count",
       "plural",
       {
-        "one": ["Ta bort ", ["count"], " post"],
-        "other": ["Ta bort ", ["count"], " poster"]
+        "one": ["Ta bort utcheckningen ”", ["label"], "” och radera dess ", ["count"], " tråd?"],
+        "other": ["Ta bort utcheckningen ”", ["label"], "” och radera dess ", ["count"], " trådar?"]
       }
     ]
   ],
-  "d4b38f1ecfccb9c6": [
-    ["environment"],
-    " · ",
+  "0227b7751f2891ac": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " tråd"],
-        "other": [["count"], " trådar"]
+        "one": ["Ta bort projektet ”", ["label"], "” och radera dess ", ["count"], " tråd?"],
+        "other": ["Ta bort projektet ”", ["label"], "” och radera dess ", ["count"], " trådar?"]
       }
     ]
   ],
+  "67addbaea3b64653": ["Ta bort utcheckningen ”", ["label"], "”?"],
+  "9779e0598b05a0ea": ["Ta bort projektet ”", ["label"], "”?"],
+  "94e485621988ab44": ["Sökväg: ", ["path"]],
+  "ff56417bdb195448": ["Miljö: ", ["environment"]],
+  "d4c2ae84e841347e": ["Det här tar bort ", ["count"], " grupperade projektposter."],
+  "883dcb0264d65bf1": "De trådarna och eventuella arkiverade trådar tas bort från T3 Code. Leverantörssessioner behålls.",
+  "f8991a490732b907": "Eventuella arkiverade trådar tas bort från T3 Code. Leverantörssessioner behålls.",
+  "bebcd316dae945d9": "Det här tar bara bort projektposterna, inte filerna på disken.",
+  "35dbd4fa0d95b57e": "Andra poster i det här grupperade projektet påverkas inte.",
+  "0e54bead1984a4c7": "Den här åtgärden kan inte ångras.",
   "fc2ffe5f298d89fa": "Den här miljösessionen är inte längre giltig (invalid_credential). Uppdatera sidan eller avsluta och öppna T3 Code igen.",
   "f35ed412353e4761": "Miljön svarade inte på PR-begäran.",
   "fbd8f6c6e68baa18": "Miljön togs bort.",
@@ -8536,20 +8487,6 @@
         "inProgress": "Skriver granskningsguider",
         "other": "Skriver granskningsguider",
         "stopped": "Slutade skriva granskningsguider"
-      }
-    ]
-  ],
-  "327aadcfb8a6a06d": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Läste värdens skrivtips",
-        "declined": "Avböjde att läsa värdens skrivtips",
-        "failed": "Kunde inte läsa värdens skrivtips",
-        "inProgress": "Läser värdens skrivtips",
-        "other": "Läser värdens skrivtips",
-        "stopped": "Slutade läsa värdens skrivtips"
       }
     ]
   ],
@@ -10876,7 +10813,6 @@
   ],
   "4cbc877d12a5a1c1": "Det ej skickade meddelandet kunde inte återställas.",
   "ef1c884368ed50a4": "Meddelandet kunde inte skickas.",
-  "fd8afeef9c2d0818": "Trådens läge har ändrats. Kontrollera läget innan du skickar meddelandet.",
   "c47a7c5b9dbf582f": "En bilaga kunde inte laddas upp.",
   "a4ef3b14c4cb1d21": [
     [
@@ -10889,7 +10825,6 @@
       }
     ]
   ],
-  "d55bbaddb06e72cc": "Projektmappen saknas i denna utcheckning. Arbetskatalogens rot används.",
   "758c8f730c4e347f": "Arkiverade trådar kan inte ta emot meddelanden. Avarkivera tråden för att skicka detta.",
   "464f5bbba5191b93": "Vissa köade meddelanden kunde inte läsas in",
   "b46a3ef705cfc770": "Oläsbara poster och bilagefiler är fortfarande sparade. Andra meddelanden kan fortfarande skickas.",
@@ -11203,14 +11138,10 @@
   "393214c42bc1b7a0": "Ljudet kunde inte spelas upp. Försök igen eller spara det för att öppna i en annan app.",
   "21737fd15a710fa9": "Öppna fil",
   "e659068c7ee0070c": ["Läser in ", ["name"]],
-  "4e352c9c7d313962": "Rensa sökningen och öppna mappar för att bläddra i det här repot.",
-  "194e0b3767edae58": "Här söks bara ändrade filer.",
   "d7d246c541306dd2": "Prova en annan sökning.",
   "542dfedb71a8bb8d": "Arbetsytan är tom.",
   "b8006d44bea13e81": "Fler sökresultat finns. Förfina sökningen för att se dem.",
   "d7cc941298fa5884": "Filerna är inte tillgängliga",
-  "87fa641e6dc07947": "Filsökning är inte tillgänglig här",
-  "db02f5642ec71566": "Inga ändrade filer hittades",
   "4d8592f80d61f581": "Inga filer hittades",
   "bbb646ab4aec078f": "Markera text",
   "0894d32c42fe7e31": "Oformaterad text",
@@ -11361,8 +11292,6 @@
   "d80ba0b64baf79e6": "Gör panelen smalare",
   "8451b629b604f32b": [["width"], " punkter bred"],
   "f5e7433b460e2114": "Projektet lades inte till",
-  "620b79b00ab670b3": [["plugin"], " kan inte skapa kontrollpunkter för turer i ", ["project"]],
-  "d6ba3863a4422eb6": "Dess ögonblicksbilder omfattar hela repot, och det här projektet är en undermapp i det, så turer här kan varken visas som diff eller återställas. Lägg till changed-files i pluginet eller öppna repots rot som projekt.",
   "3b89afbe41e33667": "Sökväg till mappen",
   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
   "a648ff3ea5ccb1f3": "Kunde inte kopiera",
@@ -11808,19 +11737,6 @@
   "f3174755b76d201b": ["Klar: ", ["title"]],
   "bffbde386696893e": "Kunde inte spara beskrivningen",
   "f8b4193df470d2e8": "Kunde inte uppdatera visade filer.",
-  "b9aec805064734b0": "Utcheckning kräver skrivåtkomst till versionshanteringen.",
-  "81cba6228da9a640": [
-    [
-      "term",
-      "select",
-      {
-        "cr": "Det här repot kan inte checka ut ändringsförfrågningar i en separat worktree.",
-        "mr": "Det här repot kan inte checka ut merge requests i en separat worktree.",
-        "other": "Det här repot kan inte checka ut pull requests i en separat worktree."
-      }
-    ]
-  ],
-  "079fb7e887ddc2e6": "Checka ut i en separat worktree",
   "67f3bf55b1e3c2b9": "Kunde inte återställa granskningsutkast. Öppna skärmen igen för att försöka på nytt.",
   "c0b63ef11f7acaf9": ["Fråga om #", ["number"]],
   "875071cd22e01c61": "Kunde inte klistra in bilden",
@@ -11986,10 +11902,27 @@
   "631cdfb02e12bd33": "Avarkivera projekt",
   "ae211d5b43d0bd29": "Döljer projektet i projektväljare. Trådar och filer behålls.",
   "fbc4eeaff3065c7c": "Fara",
-  "55fdd5050fb0bf92": "Granska poster",
-  "324f81612487393e": "Granska vilka mappar och trådar som ska tas bort.",
-  "81d2c06155fb5f1e": "Ta bort projektposter",
-  "87576830622ee833": "Ta även bort underordnade projekt",
+  "728196a992e71c49": "Ta bort projektet överallt",
+  "d58cd2a76b084587": "Tar bort den valda datorns utcheckningsposter och deras trådar. Andra datorer och filer på disken berörs inte.",
+  "d99a4e78be52f928": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tar bort ",
+          ["count"],
+          " utcheckningspost och dess trådar på alla datorer. Filer på disken berörs inte."
+        ],
+        "other": [
+          "Tar bort alla ",
+          ["count"],
+          " utcheckningsposter och deras trådar på alla datorer. Filer på disken berörs inte."
+        ]
+      }
+    ]
+  ],
+  "d179fae673996bf1": "Tar bort projektposten och dess trådar. Filer på disken berörs inte.",
   "f6847180c0cc3391": ["Ta bort utcheckningen ", ["path"]],
   "82c158f932fbb0db": "Välj ett projekt med filtret ovan för att hantera dess namn, utcheckningar och borttagning.",
   "fa38c677c3af4f00": "Projektet har ingen utcheckning i de valda anslutna miljöerna. Ändra filtret ovan.",
@@ -12066,12 +11999,6 @@
   ],
   "9a37cdfacc43fef7": [["subtitle"], " ", ["reason"]],
   "3df28e6504fad0c4": "Använd filtret ovan för att välja en ansluten miljö.",
-  "25f579c5af0af5fd": [
-    "Gäller inte ",
-    ["hosts"],
-    ": pluginet anger inte hur värden skriver merge-commits."
-  ],
-  "cd1abb3d8c14bcfb": "Ta bort igenkända agentmedförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits. Hos en pluginvärd som skriver merge-commiten utifrån beskrivningen utelämnas de från beskrivningen av pull requests som T3 Code öppnar.",
   "5debd2174f396089": "Valda projektutcheckningar använder olika värden",
   "2e07ac73a545eb58": "Valda miljöer använder olika värden",
   "3c65f5fcf5915911": "Blandat",
@@ -12120,8 +12047,6 @@
   "1c86fec6cd534e04": ["Flytta ", ["item"], " senare"],
   "7a9aecbb0df4bf6b": ["Flytta ", ["item"], " till ", ["line"]],
   "2c1b72057929c0eb": ["Ta bort ", ["item"]],
-  "f5293dc1049d47c1": "Meddelandefält",
-  "d2fc7f216d9cea79": "Planeringsläge",
   "c8c52fccfab3ed12": "Inaktiva dagar",
   "bd1801b4c1402c9f": "Standardvärdena för automatisk markering som klar skiljer sig åt",
   "a39859173ceced06": "Fäll in arbetande och övervakande trådar i avsnittet Arbetar. De återvänder överst i listan när de behöver dig. När detta är på sorteras aktiva trådar efter tid och kan inte flyttas.",
@@ -12265,8 +12190,6 @@
   "9202658afc17a39b": "Inga färdigheter hittades.",
   "4381c94345c4140e": "Inga matchande kommandon.",
   "3a850760ba5ca0fb": "Inga resultat.",
-  "da14810cdb42cce6": "Tillbaka till modellerna",
-  "2021121537d174f1": "Resonemangsnivå",
   "eb14f029220a1981": "Stäng fel",
   "faa445c38ffaeb3f": "Stäng feedbackmeddelandet",
   "916d94493a523a44": "Avbryt redigering av köat meddelande",
@@ -12443,7 +12366,6 @@
   "19074843c7d134dc": "Ingen transkription än.",
   "49c9b8a07b7e7cf2": ["Dölj anslutningsdetaljer för ", ["title"]],
   "c13537d20c3ff6a9": ["Visa anslutningsdetaljer för ", ["title"]],
-  "f9e5e843410e00fb": "Det gick inte att ta bort hämtade grenar",
   "dd4665158847ac53": "Rensa grensökningen",
   "7428cee66ea1309a": [
     "Nästa återanslutning kl. ",
@@ -12611,16 +12533,10 @@
   "c3ae82e703d6e80b": "Inget körs i bakgrunden.",
   "67fcf7c0cfe9aba4": "Användningsgränser är inte tillgängliga",
   "a4e5eb542d6e1711": "Bifogar inklistrad text",
-  "784c3610a57a03aa": "Välj en leverantör som stöder Plan eller byt till Build.",
   "84f52e0e6608a31c": ["Nästa sändning behåller alla ", ["tokens"], " token historik"],
   "1c9e3260a1638d53": ["Nästa sändning komprimerar först ", ["tokens"], " token historik"],
   "efecdbff3e0124d7": "Komprimerar först",
   "7ad36fe589384935": "Behåller hela historiken",
-  "f1e1dc74eb233c16": "Planera",
-  "1a1f6c37865a03ce": "Bygg",
-  "5b547c9f4c0c1cd1": "Förfina",
-  "d78c25db3cb329d1": "Implementera",
-  "709f9fbfb87c567b": "Implementera i en ny tråd",
   "7761fa9716fb211b": "Den inklistrade texten är för stor för det här meddelandet",
   "9b670a4e1fb62e4a": "Ta bort lite text eller en bilaga och klistra sedan in igen.",
   "3731005840e1f431": "Stoppa agenten",
@@ -12702,11 +12618,8 @@
   "ded43a280aed9f20": "Öppna tråd",
   "5097fdc4275cdf52": "Automatisering",
   "7635dd64bbbe10ec": "Öppna automatisering",
-  "10ef3136ad0c799e": "Mappen saknas",
   "36e611becc48c0fc": "Inga projektskript",
   "e4cc0c9d2dab4b7a": "Projektet har inga sparade skript än",
-  "a4dd9da84a7eb61e": "Den här mappen finns inte längre",
-  "a8ec77c4c78c5f3f": "Det här förrådets versionshantering kan inte göra detta från T3 Code.",
   "ff14af278ec777a8": ["Avvisa meddelande från ", ["guestName"]],
   "8f08cbfce09b2162": ["Skicka meddelande från ", ["guestName"]],
   "fc276e57fc0e5c99": "Kunde inte dela länken",
@@ -12752,12 +12665,8 @@
   "4f612bf1873cfdc6": "Försöker igen…",
   "4e7c2a355bae7758": ["Subagent till ", ["title"]],
   "6dc6e15aee107fc5": ["Från ", ["origin"]],
-  "ce32502f815b9e51": "Det gick inte att implementera planen.",
   "41205c2f80ac7c09": "Kunde inte återuppta tråden",
   "d775066d1e25943a": "Kunde inte återställa utkastet",
-  "d3443c548d11c03a": "Plangenomföranden",
-  "16328e32fe1e13fc": "Plandiskussion",
-  "54fafae149aa12fe": "Det gick inte att byta läge.",
   "d034ec1ac1e1d7ae": "Dold",
   "d4c37d2d4ca7393d": "Inte tillgänglig",
   "ec8d146a2c411dc1": ["Visa modell: ", ["provider"], ", ", ["model"]],
@@ -13018,8 +12927,6 @@
   "c28d4acb59f3bc45": "meddelanden köade för att skickas",
   "c222cb94d9e147e5": "genererar om titeln",
   "2dc9aa6d357cd5bd": "Ta bort köat meddelande",
-  "e0375d5e1ff83d70": "Standard",
-  "1aa5a1aad1c91585": "Filsökning är inte tillgänglig i den här mappen. Skriv minst två bokstäver för att hitta trådar eller modeller.",
   "8354df41546ca2a0": [
     [
       "term",
@@ -13047,16 +12954,6 @@
   "f79d0bbc0cdc88f6": "Styr om",
   "ad7ed8b0d622f0f2": "Styrde om den aktiva omgången",
   "90005ecaf617a07c": "Köades först och flyttades sedan upp för att styra om den aktiva omgången",
-  "b62eb5c868574c4f": [
-    "Den här utcheckningen av ",
-    ["branch"],
-    " innehåller inte ",
-    ["folder"],
-    ". Välj en annan basgren eller kör installationsskriptet och agenten från arbetsträdets rot."
-  ],
-  "d111ca45caf01732": "Välj en annan gren",
-  "07eee68c70e85b36": "Använd arbetsträdets rot",
-  "1fd58b03485adbf0": "Konfigurationen av arbetsträdet är pausad",
   "94e2249f07c5618b": "Detaljer om konfiguration av worktree",
   "f4863adc6ba72b82": "Konfigurationsskript",
   "573cc24c455d486e": [
@@ -13068,8 +12965,6 @@
   "daa8d4e15cd5e730": "Avbryt konfigurationen av worktree",
   "7df53f0457a7d8fa": [["label"], ", ", ["status"]],
   "dccefaab6417df17": "Utdata från konfigurationsskriptet",
-  "345e7508824d7367": "Projektmappen saknas",
-  "dd49d48098488b1d": "Arbetsträdets rot",
   "b90e87f4b7125237": "Detaljer",
   "6f4b0e797341e214": "Konfiguration i bakgrunden",
   "96e3b0357ff09b65": ["Skriv ", ["command"], " i stället."],
@@ -13405,17 +13300,6 @@
   "0c6a492b49c4667c": ["Hantera ", ["provider"]],
   "bd8c6798c25a4b73": ["Leverantörer för versionshantering · ", ["environment"]],
   "c73b6841a79e2e6d": ["Erbjud ", ["provider"], " när ett projekt läggs till eller publiceras"],
-  "8987eb9f9e73e722": "Värdplugin. Dess pull requests öppnas i webbläsaren.",
-  "e15062b3694483e6": ["VCS-plugin. Kontrollpunkter: ", ["strategies"]],
-  "18744ebd6f8fdbeb": "VCS-plugin. Inga kontrollpunkter: turer i dess förråd kan inte jämföras eller återställas.",
-  "15166c1be00d83be": "Inte tillgänglig",
-  "3dc5e3e141dceb28": [
-    "Inga kontrollpunkter i ",
-    ["projects"],
-    ": inbyggda ögonblicksbilder omfattar hela repot, och de här projekten är undermappar i det."
-  ],
-  "ec81aff695d39436": ["VCS-plugin · ", ["environment"]],
-  "79942781e7b1070b": "VCS-plugin",
   "7b43c9e41d7bb5eb": "Namn på ny gren",
   "795d309da3ee9571": "Basgren för worktree",
   "f85f86d550f7586e": "Grennamn för worktree",

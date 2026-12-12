@@ -1,0 +1,139 @@
+{
+  "079fb7e887ddc2e6": "Fazer checkout em um worktree separado",
+  "07eee68c70e85b36": "Usar a raiz do worktree",
+  "0ddce12c67044cf0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Remover ", ["count"], " entrada"],
+        "other": ["Remover ", ["count"], " entradas"]
+      }
+    ]
+  ],
+  "10ef3136ad0c799e": "Pasta ausente",
+  "15166c1be00d83be": "Indisponível",
+  "16328e32fe1e13fc": "Discussão do plano",
+  "164032c46dd779c5": "Revise estas cópias de trabalho individualmente. Não foi possível determinar se uma pasta está dentro da outra.",
+  "18744ebd6f8fdbeb": "Plugin de VCS. Sem checkpoints: os turnos em seus repositórios não podem ser comparados nem revertidos.",
+  "194e0b3767edae58": "Aqui, apenas os arquivos alterados são pesquisados.",
+  "1a1f6c37865a03ce": "Implementar",
+  "1aa5a1aad1c91585": "A busca de arquivos não está disponível nesta pasta. Digite pelo menos duas letras para encontrar threads ou modelos.",
+  "1fd58b03485adbf0": "Configuração do worktree pausada",
+  "2021121537d174f1": "Esforço de raciocínio",
+  "25f579c5af0af5fd": [
+    "Não se aplica a ",
+    ["hosts"],
+    ": o plugin não informa como o host escreve os commits de merge."
+  ],
+  "324f81612487393e": "Confira as pastas e as threads que serão removidas.",
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Leu a orientação de escrita do host",
+        "declined": "Recusou-se a ler a orientação de escrita do host",
+        "failed": "Falha ao ler a orientação de escrita do host",
+        "inProgress": "Lendo a orientação de escrita do host",
+        "other": "Lendo a orientação de escrita do host",
+        "stopped": "Parou de ler a orientação de escrita do host"
+      }
+    ]
+  ],
+  "345e7508824d7367": "Pasta do projeto ausente",
+  "3dc5e3e141dceb28": [
+    "Sem checkpoints em ",
+    ["projects"],
+    ": snapshots nativos abrangem o repositório inteiro, e esses projetos são subpastas dele."
+  ],
+  "4e352c9c7d313962": "Limpe a busca e abra as pastas para navegar por este repositório.",
+  "54fafae149aa12fe": "Não foi possível alterar o modo.",
+  "55fdd5050fb0bf92": "Revisar entradas",
+  "5b547c9f4c0c1cd1": "Refinar",
+  "60ab1ed442c9dfef": "Atualize este ambiente para revisar e remover entradas de projetos.",
+  "620b79b00ab670b3": [["plugin"], " não consegue criar checkpoints dos turnos em ", ["project"]],
+  "709f9fbfb87c567b": "Implementar em uma nova conversa",
+  "784c3610a57a03aa": "Escolha um provedor compatível com Plan ou mude para Build.",
+  "79942781e7b1070b": "Plugins de VCS",
+  "81cba6228da9a640": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "Este repositório não consegue fazer checkout de solicitações de alteração em um worktree separado.",
+        "mr": "Este repositório não consegue fazer checkout de merge requests em um worktree separado.",
+        "other": "Este repositório não consegue fazer checkout de pull requests em um worktree separado."
+      }
+    ]
+  ],
+  "81d2c06155fb5f1e": "Remover entradas de projeto",
+  "87576830622ee833": "Remover também os projetos aninhados",
+  "87fa641e6dc07947": "A busca de arquivos não está disponível aqui",
+  "889bcf5191e20391": "A remoção dessas entradas exclui permanentemente as threads associadas, inclusive as arquivadas. Os arquivos no disco e as sessões do provedor são preservados.",
+  "8987eb9f9e73e722": "Plugin de host. Os pull requests dele abrem no navegador.",
+  "a4dd9da84a7eb61e": "Esta pasta não existe mais",
+  "a8ec77c4c78c5f3f": "O controle de versão deste repositório não consegue fazer isso pelo T3 Code.",
+  "b35f603c01d77a51": "Atualize o servidor T3 Code deste ambiente para implementar planos.",
+  "b62eb5c868574c4f": [
+    "Esta cópia de ",
+    ["branch"],
+    " não contém ",
+    ["folder"],
+    ". Escolha outra branch base ou execute o script de configuração e o agente a partir da raiz do worktree."
+  ],
+  "b9aec805064734b0": "Fazer checkout exige acesso de escrita ao controle de versão.",
+  "be672089e88e2f9f": "A pasta do projeto mudou. Revise novamente as entradas que serão removidas.",
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Tentou ler a orientação de escrita do host",
+        "other": ["Tentou ler a orientação de escrita do host ", ["count"], " vezes"]
+      }
+    ]
+  ],
+  "cb5738a1850c1d64": "Este grupo contém pastas diferentes do mesmo repositório.",
+  "cd1abb3d8c14bcfb": "Remove os créditos de agentes reconhecidos das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes. Em um host de plugin que escreve o commit de merge a partir da descrição, eles ficam de fora da descrição dos pull requests que o T3 Code abre.",
+  "ce32502f815b9e51": "Não foi possível implementar o plano.",
+  "d111ca45caf01732": "Escolher outra branch",
+  "d2fc7f216d9cea79": "Modo de planejamento",
+  "d3443c548d11c03a": "Implementações do plano",
+  "d4b38f1ecfccb9c6": [
+    ["environment"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " thread"],
+        "other": [["count"], " threads"]
+      }
+    ]
+  ],
+  "d55bbaddb06e72cc": "A pasta do projeto não está neste checkout. Será usada a raiz do worktree.",
+  "d6ba3863a4422eb6": "Os snapshots dele abrangem o repositório inteiro, e este projeto é uma subpasta dele, então os turnos aqui não podem ser comparados nem revertidos. Adicione changed-files ao plugin ou abra a raiz do repositório como projeto.",
+  "d78c25db3cb329d1": "Implementar",
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Leu a orientação de escrita do host",
+        "other": ["Leu a orientação de escrita do host ", ["count"], " vezes"]
+      }
+    ]
+  ],
+  "da14810cdb42cce6": "Voltar aos modelos",
+  "db02f5642ec71566": "Nenhum arquivo alterado encontrado",
+  "dd49d48098488b1d": "Raiz do worktree",
+  "e0375d5e1ff83d70": "Padrão",
+  "e15062b3694483e6": ["Plugin de VCS. Checkpoints: ", ["strategies"]],
+  "e5fb4af0b410c741": "Aguarde a conclusão da clonagem do repositório antes de remover este projeto.",
+  "ec81aff695d39436": ["Plugins de VCS · ", ["environment"]],
+  "f1e1dc74eb233c16": "Planejar",
+  "f5293dc1049d47c1": "Campo de mensagem",
+  "f9e5e843410e00fb": "Não foi possível esquecer as branches buscadas",
+  "fd8afeef9c2d0818": "O modo da conversa mudou. Confira o modo antes de enviar esta mensagem."
+}

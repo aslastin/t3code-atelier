@@ -1,0 +1,556 @@
+{
+  "009a00b1e69add10": "Show more files",
+  "02041ea8d63decfd": [["host"], " cannot search with: ", ["options"]],
+  "02381dbe8c2cd1c4": [
+    "No checkpoint for this turn, so its changes cannot be shown or rolled back:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "03e4fbcef0214307": "Topic name",
+  "045baca1f9d6480a": ["The folder '", ["name"], "' is not empty."],
+  "06652d47f77acdea": "A name can't be . or .. or contain / or \\.",
+  "06b12f9da2e84499": ["Version control could not rename '", ["name"], "'."],
+  "07378643835aa143": "Could not move topic",
+  "079f907f073b1e8f": [["results"], "+ results"],
+  "079fb7e887ddc2e6": "Check out in a separate worktree",
+  "091c47e8914736da": ["'", ["name"], "' is not a valid name."],
+  "0b01f0b933bdfd48": "Import a host plugin folder from the server",
+  "0ddce12c67044cf0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Remove ", ["count"], " entry"],
+        "other": ["Remove ", ["count"], " entries"]
+      }
+    ]
+  ],
+  "0fe448e0ac90d76c": "Copy full error",
+  "1499142ea86a5946": "Delete…",
+  "14e49dd36e6716a0": "Disband topic",
+  "16328e32fe1e13fc": "Plan discussion",
+  "164032c46dd779c5": "Review these checkouts individually because their folder relationship is unknown.",
+  "165944acee80a26a": "Telemetry choice not confirmed",
+  "17b69a2adf135cab": "Choose a folder in the environment the plugin is imported into.",
+  "194e0b3767edae58": "Only changed files are searched here.",
+  "1aa5a1aad1c91585": "File search isn't available in this folder. Type two or more letters to find threads or models.",
+  "1e5dc37a5e67547a": "Searching published files…",
+  "1e73fa71a2da0c8e": "Send telemetry",
+  "1f190833cb8cefd1": "Choose folder…",
+  "2132f2061e15bec6": "Disabled by T3CODE_TELEMETRY_ENABLED",
+  "25f579c5af0af5fd": [
+    "Does not apply to ",
+    ["hosts"],
+    ": its plugin does not say how the host writes merge commits."
+  ],
+  "263396f3f6b954de": "Its installed copy is deleted. Until you import the plugin again, the repositories it served have no host, so pull requests cannot be created or found there, and its links open like any other link.",
+  "2742ead8db1abc1f": "Couldn't create a folder",
+  "288681fe2c7311b9": "Telemetry choice saved",
+  "2889f2e0e6a4eeb8": "Incompatible server",
+  "28fd13c048c5b965": "Couldn't rename",
+  "298ff7a5cf4e2568": "Unavailable",
+  "2a26733f6e496013": "File search isn't available in this folder. Open folders to browse it.",
+  "2b3a6fa38b7152bc": "Link URL",
+  "2e2993e2c00931d2": "Composer: Insert Link",
+  "2e771e6edf32653a": [
+    "Some of this turn's changes cannot be shown or rolled back:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "2ef5ddec84b1c89f": "No topic",
+  "2f534072153fe558": "Turned off",
+  "30b15e03a81eedf7": "My OpenTelemetry receiver",
+  "31993333c1aef477": "Show more results",
+  "324f81612487393e": "Review the folders and threads to remove.",
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Read the host's writing hint",
+        "declined": "Declined to read the host's writing hint",
+        "failed": "Failed to read the host's writing hint",
+        "inProgress": "Reading the host's writing hint",
+        "other": "Reading the host's writing hint",
+        "stopped": "Stopped reading the host's writing hint"
+      }
+    ]
+  ],
+  "33013ae47163e13e": "Enter the plugin folder's path (e.g. ~/plugins/my-vcs)",
+  "339b4108a8081fc0": "No results in changed files. Only changed files are searched here.",
+  "345e7508824d7367": "Project folder missing",
+  "34c0d5e5dc51d473": "VCS plugin imported",
+  "3548f499be8c0d65": "Its contents will be permanently deleted.",
+  "35d652db0ca3d47e": "Remove project entries",
+  "36f4cf0ee0a2a1aa": "Text search isn't available in this folder.",
+  "38d397b646140662": [
+    "No results so far. ",
+    ["files"],
+    " changed ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "file",
+        "other": "files"
+      }
+    ],
+    " not read yet."
+  ],
+  "3a894335c33d54d6": "Discuss and refine a plan before implementing it.",
+  "3cb76044316b3a30": [["vcs"], " branch: ", ["branch"]],
+  "3e03e56b3141e088": "More results match. Narrow the search to see them.",
+  "3e087edec0384974": ["Could not fetch branches starting with \"", ["prefix"], "\""],
+  "41308c1371fcebf1": ["New thread in ", ["topic"]],
+  "4270fc3cd9ef2dd6": "T3 Connect tracing (Axiom)",
+  "42faacf37a744865": "Paste or type a link",
+  "4421add30153d1af": "Host plugin. Its pull requests open in the browser.",
+  "44338636e6ccad44": [
+    "Disbanded ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " topic"],
+        "other": [["count"], " topics"]
+      }
+    ]
+  ],
+  "4449b5b1ba0e0bd1": "OpenTelemetry SDK disabled",
+  "47946fb38aef9d4f": "Host plugin imported",
+  "4a0cd0445a0c69ac": "Could not import the host plugin",
+  "4af1d85dae897b19": "Topics group a project's threads in the sidebar.",
+  "4e0f945d8e12bf85": "Could not disband topic",
+  "4ef46ed2cc2492d1": "This can't be undone.",
+  "4f9df4566037c288": ["Move to topic (", ["count"], ")"],
+  "501973843381082c": ["Re-check ", ["plugin"]],
+  "53dcde095caaa460": "Import a VCS plugin folder from the server",
+  "54e0f46bd479198d": "Could not add the thread to its topic",
+  "54fafae149aa12fe": "Could not change mode.",
+  "55eca7057749a42a": ["Applies to ", ["scope"]],
+  "55fdd5050fb0bf92": "Review entries",
+  "568cedbf0bd304e1": "Could not create topic",
+  "580b28ceaf4280ca": "Endpoint tests are available when OTLP export is active.",
+  "590caa418ab2f944": "Only my OpenTelemetry receiver",
+  "5b547c9f4c0c1cd1": "Refine",
+  "5c14fa8d1550c95e": "Failed to undo disband",
+  "5c2f9e25d88bbc02": "Remove from topic",
+  "5d3ba10f8a218b92": "Searching published files…",
+  "5d68ada53dbbb735": "A name can't be longer than 255 characters.",
+  "5eb44d71f4211ddf": "Blocked by desktop settings",
+  "5fac20f8b008b3bc": [
+    "Fetching branches starting with \"",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "\"…"
+  ],
+  "601219255136c9a0": "Renamed, but edits weren't saved",
+  "605713e181f14b03": [
+    "Last error in ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ":",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "60ab1ed442c9dfef": "Update this environment to review and remove project entries.",
+  "60f5cae0ff3128e7": "Create",
+  "61a8cc6b589dabaf": "Move to topic",
+  "61c5f8866f4ef7a5": ["'", ["name"], "' cannot be changed from the Files panel."],
+  "620b79b00ab670b3": [["plugin"], " cannot checkpoint turns in ", ["project"]],
+  "62183573e89a9b0f": [["host"], " search failed: ", ["detail"]],
+  "63610304761641ed": [
+    "Failed to fetch \"",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "\""
+  ],
+  "6375b07c4be9224e": "Could not move threads",
+  "63d05fb2a335dd57": [
+    "Fetch branches starting with \"",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "\""
+  ],
+  "64e73bb31257a09a": "Open plan discussion",
+  "6528682445ceb9df": [
+    ["results"],
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "result",
+        "other": "results"
+      }
+    ],
+    " in ",
+    ["files"],
+    " changed ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "file",
+        "other": "files"
+      }
+    ]
+  ],
+  "677cd573eb6c464e": "Blocked by managed policy",
+  "68eb09e354d987b6": "Only changed files are searched here.",
+  "6e2b976790364e8b": "Send traces, metrics, and logs to an OTLP HTTP receiver. Environment variables override these settings.",
+  "6fa856fb64e9f888": "What to send",
+  "709f9fbfb87c567b": "Implement in a new thread",
+  "718eac4d4cd9a673": "Open implementation thread",
+  "730a45706f65e0e6": ["Reasoning effort ", ["effort"], ". Change"],
+  "734aa7bb9eba6859": [
+    ["results"],
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "result",
+        "other": "results"
+      }
+    ]
+  ],
+  "7498579ca2966928": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Edits to ", ["count"], " file are kept open but could not be saved."],
+        "other": ["Edits to ", ["count"], " files are kept open but could not be saved."]
+      }
+    ]
+  ],
+  "759a5adbe0bd3205": "/path/to/plugin",
+  "76878525651bfd9f": "Could not rename topic",
+  "7827714f8d90cc16": ["Published on ", ["host"]],
+  "784c3610a57a03aa": "Choose a provider that supports Plan or switch to Build.",
+  "7e2f12e1289c27f4": "Import a VCS plugin folder from this machine",
+  "7e9ea16b085c41e4": [
+    "The checkout is on ",
+    ["actual"],
+    ". Restore ",
+    ["expected"],
+    " or refine the plan on the current branch."
+  ],
+  "7f454e9e201d3aa3": "Another change is still running",
+  "81c2adb6e7fb1520": "the branch conflicts",
+  "81d2c06155fb5f1e": "Remove project entries",
+  "829a550dd795943b": "Permission denied",
+  "839a31bdffa43a3b": ["'", ["name"], "' already exists."],
+  "84aa3caef6396824": "No matching changed files. Only changed files are searched here.",
+  "86d592f24f521dbb": ["Cannot be merged yet: ", ["reason"]],
+  "889bcf5191e20391": "Removing these entries permanently deletes their threads, including archived threads. Files on disk and provider sessions are kept.",
+  "890f0ab5c26b55f5": [
+    "Showing diagnostics for ",
+    ["environment"],
+    ". The first connected environment in this selection is used, with priority given to the primary environment."
+  ],
+  "8c7449feb01c7824": ", needs you",
+  "8e8d0a7a4ef00c31": ["'", ["name"], "' no longer exists."],
+  "8e999a3e77c6d9cc": "New file",
+  "8f22fa9d102c45bc": ["Active channels: ", ["count"]],
+  "927e5024e9ea13af": "Open current version",
+  "94010f59ab0903b4": "Couldn't create a file",
+  "94b9053f8b2370e6": "Also remove nested projects",
+  "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect traces metrics logs",
+  "992f93b3fd82a9a0": "Import VCS plugin",
+  "9ed828d2a99dba84": "This connection cannot import host plugins.",
+  "9eeaae73ad040c06": "Enter a web address, like t3.codes or localhost:3000",
+  "a10f746165723dba": "New thread in topic",
+  "a2f55fd6e5261285": ["Watching: the agent wakes when ", ["events"], ". Click to stop."],
+  "a64ade5445ccefde": "Import a host plugin folder from this machine",
+  "a66de0b3490a239b": ["Reasoning effort for ", ["model"]],
+  "a731cd5884db1089": "Its installed copy is deleted, and its repositories are no longer detected until you import the plugin again. Until then they are plain folders, so file search and the file tree may read every file in them, which on a large or mounted repository can be slow. Turn it off instead to keep it installed and its repositories unread.",
+  "a8765978f0d9d507": ", working",
+  "a8e7657bba2fd321": ["Use ", ["plugin"]],
+  "a8ec77c4c78c5f3f": "This repository's version control cannot do this from T3 Code.",
+  "abd047ef4673d81d": ", done",
+  "adf86e0284fec94f": [
+    "VCS plugin. Checkpoints: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "af7051a84b6e174f": "All OTLP signal exporters are disabled by the environment",
+  "b058b0a693959368": "VCS plugin. No checkpoints: turns in its repositories cannot be diffed or rolled back.",
+  "b05d834f36f999a7": "Your VCS plugin has no rename command, so you may need to record the rename yourself.",
+  "b0ad5413e2969273": ["Disabled by ", ["variable"]],
+  "b1953c763fb37b7b": ["'", ["name"], "' could not be changed."],
+  "b35f603c01d77a51": "Update this environment's T3 Code server to implement plans.",
+  "b447d6cc43e835b5": "On",
+  "b44d617a5c51815d": "New topic…",
+  "b4510dba1d8cddc9": [
+    "Check ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " again"
+  ],
+  "b62eb5c868574c4f": [
+    "This checkout of ",
+    ["branch"],
+    " does not contain ",
+    ["folder"],
+    ". Choose another base branch, or run the setup script and agent from the worktree root."
+  ],
+  "b746ff89419e03ef": "New folder",
+  "b82b421c9d4bb5df": "Unavailable in this build",
+  "bbf1676f2bdcc6ea": ["Couldn't create ", ["name"]],
+  "bcf3c948d32fd15c": "Copied full error",
+  "be672089e88e2f9f": "The project folder changed. Review the removal again.",
+  "c0aaa8d21498241a": "Could not import the VCS plugin",
+  "c17bab118c5414a3": [
+    ["results"],
+    "+ results in ",
+    ["files"],
+    " changed ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "file",
+        "other": "files"
+      }
+    ]
+  ],
+  "c29ec2de3a12ef89": "Rename topic",
+  "c2f4ba6e9a633026": "This connection cannot import VCS plugins.",
+  "c49b7faea27aa156": "Computer to set up",
+  "c5ba9811325b8389": "No results in the changed files searched. The search stopped at its limit.",
+  "c6067013fe092442": "New topic",
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Tried to read the host's writing hint",
+        "other": ["Tried to read the host's writing hint ", ["count"], " times"]
+      }
+    ]
+  ],
+  "c67ffaf904f32907": ["Couldn't read the folder ", ["name"], "."],
+  "c73e6aa23ecccfbc": ", failed",
+  "c760783df4d4d84b": [
+    "Unsaved edits of the removed file '",
+    ["path"],
+    "' are still open. Create it again to keep them, or choose another name."
+  ],
+  "cb5738a1850c1d64": "This group contains different folders of the same repository.",
+  "cddd0cb13a1019e1": "Choose reasoning effort",
+  "ce32502f815b9e51": "Could not implement plan.",
+  "ce82374503ae15c8": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "the change request is merged or closed",
+        "mr": "the merge request is merged or closed",
+        "other": "the pull request is merged or closed"
+      }
+    ]
+  ],
+  "cf2b660127b64dac": [
+    ["results"],
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "result",
+        "other": "results"
+      }
+    ],
+    " so far, ",
+    ["files"],
+    " changed ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "file",
+        "other": "files"
+      }
+    ],
+    " not read yet"
+  ],
+  "d111ca45caf01732": "Choose another branch",
+  "d2a86a7658add30d": "All telemetry channels are blocked",
+  "d2cc50b309f22861": "Settle topic",
+  "d2fc7f216d9cea79": "Plan mode",
+  "d3443c548d11c03a": "Plan implementations",
+  "d4b217dffd9608c7": "Couldn't create",
+  "d4b38f1ecfccb9c6": [
+    ["environment"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " thread"],
+        "other": [["count"], " threads"]
+      }
+    ]
+  ],
+  "d55bbaddb06e72cc": "Project folder is missing in this checkout. Using the worktree root.",
+  "d61ff311ccbafdb3": "Worktree setup paused",
+  "d6ba3863a4422eb6": "Its snapshots cover the whole repository, and this project is a subfolder of it, so turns here cannot be diffed or rolled back. Add changed-files to the plugin, or open the repository root as the project.",
+  "d78c25db3cb329d1": "Implement",
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Read the host's writing hint",
+        "other": ["Read the host's writing hint ", ["count"], " times"]
+      }
+    ]
+  ],
+  "d93a08c9a5d1e55f": "Renamed on disk",
+  "da14810cdb42cce6": "Back to models",
+  "da5d4992002a21f3": "T3 product analytics (PostHog)",
+  "daaf8282db542112": "This file is large. Only its beginning is shown.",
+  "daf12b62499104dd": ["Delete '", ["path"], "'?"],
+  "db5df33c636166bc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " project is a subfolder of a ",
+          ["plugin"],
+          " repository: ",
+          ["projects"],
+          "."
+        ],
+        "other": [
+          ["count"],
+          " projects are subfolders of a ",
+          ["plugin"],
+          " repository: ",
+          ["projects"],
+          "."
+        ]
+      }
+    ],
+    " A native snapshot covers the whole repository, so their turns get no checkpoints. Add changed-files to the plugin's checkpoints."
+  ],
+  "dcd578579bd20063": "Selected · sending paused",
+  "dd49d48098488b1d": "Worktree root",
+  "de49f75fe6f7590e": "Waiting for shell settings",
+  "def383efd924765d": "Use worktree root",
+  "df2f85d3803eb9ca": [
+    "Line ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " as ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " indexed it on",
+    " ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    ". The file may have changed since."
+  ],
+  "dfa2cf24e0f91f1e": "No OTLP endpoint configured",
+  "dfb9efb4ee7a42b1": "More files match. Narrow the search to see them.",
+  "e0375d5e1ff83d70": "Default",
+  "e0a54488ce2013bd": "Import host plugin",
+  "e0aa1dface187ec3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Unsaved edits in ", ["count"], " open file will be discarded."],
+        "other": ["Unsaved edits in ", ["count"], " open files will be discarded."]
+      }
+    ]
+  ],
+  "e17e88edd77c6bc8": "Expand an environment to configure its OpenTelemetry receiver.",
+  "e30b840393c5dc4c": "Import",
+  "e5fb4af0b410c741": "Wait for the repository to finish cloning before removing this project.",
+  "e81aaf5a1522b202": [
+    "This file opens on ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "e83ce8ccaea76781": "Check out in this repository",
+  "eb79ef09e6e0de7d": ["Couldn't rename ", ["name"]],
+  "ec52df7d53cb74c6": ["Couldn't delete ", ["name"]],
+  "f1e1dc74eb233c16": "Plan",
+  "f2f874d5c11aee61": ["Delete the folder '", ["path"], "'?"],
+  "f60847c78bc56ccd": [
+    "Undid disband of ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " topic"],
+        "other": [["count"], " topics"]
+      }
+    ]
+  ],
+  "f60c8bbdb3385200": "checks finish",
+  "f7286f832c419d45": "This folder no longer exists",
+  "f74b07f11a25268f": ["Configured endpoint: ", ["url"]],
+  "f7841ab6fa5700c7": [
+    "This turn's changes cannot be shown:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f99d3d6582daae9b": "Shift-click or Shift+Enter to select several",
+  "f9d3262e4af5fe37": "Invalid manifest",
+  "f9e5e843410e00fb": "Could not forget fetched branches",
+  "fa10af2a4b6a7f71": ["Changed files first, then files on ", ["host"], "."],
+  "faa9acdba1dc85bb": "someone comments",
+  "fac5d4817b072cbf": "Try again when it finishes.",
+  "fb2e3c35b733e308": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Disbanded,",
+        "other": ["Disbanded ", ["count"], ","]
+      }
+    ]
+  ],
+  "fbecd088fa73cff9": "Import",
+  "fd880ff4f0edc102": ["Watching: the agent wakes when ", ["events"]],
+  "fdb6ecfc6978df4c": "Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits. On a plugin host that writes the merge commit from the description, they are left out of the description of pull requests T3 Code opens."
+}

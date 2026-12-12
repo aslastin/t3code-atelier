@@ -1,0 +1,143 @@
+{
+  "079fb7e887ddc2e6": "Récupérer dans un worktree séparé",
+  "07eee68c70e85b36": "Utiliser la racine du worktree",
+  "0ddce12c67044cf0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Supprimer ", ["count"], " entrée"],
+        "other": ["Supprimer ", ["count"], " entrées"]
+      }
+    ]
+  ],
+  "10ef3136ad0c799e": "Dossier introuvable",
+  "15166c1be00d83be": "Indisponible",
+  "16328e32fe1e13fc": "Discussion du plan",
+  "164032c46dd779c5": "Examinez ces copies de travail séparément. Il est impossible de déterminer si leurs dossiers sont imbriqués.",
+  "18744ebd6f8fdbeb": "Plugin VCS. Aucun point de contrôle : les tours dans ses dépôts ne peuvent être ni comparés ni annulés.",
+  "194e0b3767edae58": "Seuls les fichiers modifiés sont recherchés ici.",
+  "1a1f6c37865a03ce": "Réaliser",
+  "1aa5a1aad1c91585": "La recherche de fichiers n’est pas disponible dans ce dossier. Saisissez au moins deux lettres pour trouver des fils ou des modèles.",
+  "1fd58b03485adbf0": "Configuration du worktree en pause",
+  "2021121537d174f1": "Effort de raisonnement",
+  "25f579c5af0af5fd": [
+    "Ne s’applique pas à ",
+    ["hosts"],
+    " : son plugin n’indique pas comment l’hébergeur écrit les commits de fusion."
+  ],
+  "324f81612487393e": "Vérifiez les dossiers et les fils de discussion à supprimer.",
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Consignes de rédaction de l’hébergeur lues",
+        "declined": "Refus de lire les consignes de rédaction de l’hébergeur",
+        "failed": "Impossible de lire les consignes de rédaction de l’hébergeur",
+        "inProgress": "Lecture des consignes de rédaction de l’hébergeur",
+        "other": "Lecture des consignes de rédaction de l’hébergeur",
+        "stopped": "Arrêt de la lecture des consignes de rédaction de l’hébergeur"
+      }
+    ]
+  ],
+  "345e7508824d7367": "Dossier du projet introuvable",
+  "3dc5e3e141dceb28": [
+    "Aucun point de contrôle dans ",
+    ["projects"],
+    " : les instantanés natifs couvrent tout le dépôt, et ces projets en sont des sous-dossiers."
+  ],
+  "4e352c9c7d313962": "Effacez la recherche et ouvrez les dossiers pour parcourir ce dépôt.",
+  "54fafae149aa12fe": "Impossible de changer de mode.",
+  "55fdd5050fb0bf92": "Vérifier les entrées",
+  "5b547c9f4c0c1cd1": "Affiner",
+  "60ab1ed442c9dfef": "Mettez cet environnement à jour pour vérifier et supprimer les entrées de projet.",
+  "620b79b00ab670b3": [
+    ["plugin"],
+    " ne peut pas créer de points de contrôle des tours dans ",
+    ["project"]
+  ],
+  "709f9fbfb87c567b": "Mettre en œuvre dans un nouveau fil",
+  "784c3610a57a03aa": "Choisissez un fournisseur compatible avec Plan ou passez en mode Build.",
+  "79942781e7b1070b": "Plugins VCS",
+  "81cba6228da9a640": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "Ce dépôt ne peut pas récupérer les demandes de modification dans un worktree séparé.",
+        "mr": "Ce dépôt ne peut pas récupérer les merge requests dans un worktree séparé.",
+        "other": "Ce dépôt ne peut pas récupérer les pull requests dans un worktree séparé."
+      }
+    ]
+  ],
+  "81d2c06155fb5f1e": "Supprimer les entrées de projet",
+  "87576830622ee833": "Supprimer aussi les projets imbriqués",
+  "87fa641e6dc07947": "Recherche de fichiers non disponible ici",
+  "889bcf5191e20391": "La suppression de ces entrées efface définitivement leurs fils de discussion, y compris les fils archivés. Les fichiers sur le disque et les sessions du fournisseur sont conservés.",
+  "8987eb9f9e73e722": "Plugin d’hôte. Ses pull requests s’ouvrent dans le navigateur.",
+  "a4dd9da84a7eb61e": "Ce dossier n’existe plus",
+  "a8ec77c4c78c5f3f": "Le contrôle de version de ce dépôt ne peut pas faire cela depuis T3 Code.",
+  "b35f603c01d77a51": "Mettez à jour le serveur T3 Code de cet environnement pour mettre en œuvre des plans.",
+  "b62eb5c868574c4f": [
+    "Cette copie de ",
+    ["branch"],
+    " ne contient pas ",
+    ["folder"],
+    ". Choisissez une autre branche de base ou lancez le script de configuration et l’agent depuis la racine du worktree."
+  ],
+  "b9aec805064734b0": "La récupération nécessite un accès en écriture au contrôle de version.",
+  "be672089e88e2f9f": "Le dossier du projet a changé. Vérifiez de nouveau les entrées à supprimer.",
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Tentative de lecture des consignes de rédaction de l’hébergeur",
+        "other": [["count"], " tentatives de lecture des consignes de rédaction de l’hébergeur"]
+      }
+    ]
+  ],
+  "cb5738a1850c1d64": "Ce groupe contient différents dossiers du même dépôt.",
+  "cd1abb3d8c14bcfb": "Retire les crédits d’agent reconnus des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants. Sur un hébergeur de plugin qui rédige le commit de fusion à partir de la description, ils sont omis de la description des pull requests ouvertes par T3 Code.",
+  "ce32502f815b9e51": "Impossible de lancer la mise en œuvre du plan.",
+  "d111ca45caf01732": "Choisir une autre branche",
+  "d2fc7f216d9cea79": "Mode planification",
+  "d3443c548d11c03a": "Mises en œuvre du plan",
+  "d4b38f1ecfccb9c6": [
+    ["environment"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fil"],
+        "other": [["count"], " fils"]
+      }
+    ]
+  ],
+  "d55bbaddb06e72cc": "Le dossier du projet est absent de cette copie de travail. La racine du worktree sera utilisée.",
+  "d6ba3863a4422eb6": "Ses instantanés couvrent tout le dépôt et ce projet en est un sous-dossier : les tours ici ne peuvent être ni comparés ni annulés. Ajoutez changed-files au plugin, ou ouvrez la racine du dépôt comme projet.",
+  "d78c25db3cb329d1": "Mettre en œuvre",
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Consignes de rédaction de l’hébergeur lues",
+        "other": ["Consignes de rédaction de l’hébergeur lues ", ["count"], " fois"]
+      }
+    ]
+  ],
+  "da14810cdb42cce6": "Retour aux modèles",
+  "db02f5642ec71566": "Aucun fichier modifié trouvé",
+  "dd49d48098488b1d": "Racine du worktree",
+  "e0375d5e1ff83d70": "Par défaut",
+  "e15062b3694483e6": ["Plugin VCS. Points de contrôle : ", ["strategies"]],
+  "e5fb4af0b410c741": "Attendez la fin du clonage du dépôt avant de supprimer ce projet.",
+  "ec81aff695d39436": ["Plugins VCS · ", ["environment"]],
+  "f1e1dc74eb233c16": "Planifier",
+  "f5293dc1049d47c1": "Zone de saisie",
+  "f9e5e843410e00fb": "Impossible d’oublier les branches récupérées",
+  "fd8afeef9c2d0818": "Le mode du fil a changé. Vérifiez le mode avant d’envoyer ce message."
+}
