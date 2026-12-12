@@ -432,7 +432,8 @@ function CommandPaletteDialog(props: {
       className={
         props.mode === "content"
           ? // Atelier fork: unclipped, so the resize handles can sit outside the border.
-            "h-(--command-dialog-height) max-h-none max-w-(--command-dialog-width)"
+            // Below sm there are no handles, so a saved size does not apply there.
+            "h-105 sm:h-(--command-dialog-height) sm:max-h-none sm:max-w-(--command-dialog-width)"
           : "overflow-hidden"
       }
       data-command-palette="true"

@@ -105,6 +105,9 @@ it("resizes the content search around its center, remembers the size, and resets
     await drag(handle("se"), 0, 20);
     await vi.waitFor(() => expect(box()).toMatchObject({ width: 868, height: 460 }));
     expect(JSON.parse(stored()!)).toEqual({ width: 1248, height: 460 });
+    // Below sm there are no handles to reset it, so the saved size does not apply.
+    await page.viewport(600, 800);
+    await vi.waitFor(() => expect(box().height).toBe(420));
     await page.viewport(1280, 800);
     await vi.waitFor(() => expect(box()).toMatchObject({ width: 1248, height: 460 }));
 
