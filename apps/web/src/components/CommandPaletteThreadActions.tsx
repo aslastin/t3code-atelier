@@ -1,6 +1,7 @@
-import type { ContextMenuItem, KeybindingCommand, ScopedThreadRef } from "@t3tools/contracts";
+import type { ContextMenuItem, ScopedThreadRef } from "@t3tools/contracts";
 import {
   ArchiveIcon,
+  CheckIcon,
   CircleCheckIcon,
   ClockIcon,
   CopyIcon,
@@ -9,6 +10,8 @@ import {
   GitBranchIcon,
   HashIcon,
   type LucideIcon,
+  ListTreeIcon,
+  UngroupIcon,
   MailOpenIcon,
   MessageSquareIcon,
   MessageSquarePlusIcon,
@@ -16,6 +19,8 @@ import {
   PinIcon,
   PinOffIcon,
   RefreshCwIcon,
+  SquareArrowDownLeftIcon,
+  SquareArrowOutUpRightIcon,
   TimerIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -27,8 +32,12 @@ import {
   type CommandPaletteActionItem,
   type CommandPaletteSubmenuItem,
 } from "./CommandPalette.logic";
+import { isTopicMenuId } from "../hooks/useThreadTopicMenu";
+import { THREAD_ACTION_SHORTCUTS } from "./threadActionMenu.logic";
 
 const ICONS: Record<string, LucideIcon> = {
+  "list-tree": ListTreeIcon,
+  ungroup: UngroupIcon,
   archive: ArchiveIcon,
   "circle-check": CircleCheckIcon,
   clock: ClockIcon,
@@ -44,6 +53,8 @@ const ICONS: Record<string, LucideIcon> = {
   pin: PinIcon,
   "pin-off": PinOffIcon,
   "refresh-cw": RefreshCwIcon,
+  "square-arrow-down-left": SquareArrowDownLeftIcon,
+  "square-arrow-out-up-right": SquareArrowOutUpRightIcon,
   timer: TimerIcon,
   trash: Trash2Icon,
 };
@@ -51,12 +62,8 @@ const ICONS: Record<string, LucideIcon> = {
 // The palette has its own rows for these, and no inline title editor for rename.
 const SKIPPED: ReadonlySet<ThreadMenuId> = new Set(["rename", "project-settings"]);
 
-const SHORTCUTS: Partial<Record<ThreadMenuId, KeybindingCommand>> = {
-  settle: "thread.settle",
-  unsettle: "thread.settle",
-  pin: "thread.pin",
-  unpin: "thread.pin",
-  "regenerate-title": "thread.regenerateTitle",
+const SEARCH_TERMS: Partial<Record<ThreadMenuId, ReadonlyArray<string>>> = {
+  popout: ["popout", "pop out", "detach", "window", "new window", "main window"],
 };
 
 /** The open thread's menu actions (settle, pin, snooze, archive...) as palette rows. */
@@ -75,7 +82,7 @@ export function useCommandPaletteThreadActions(input: {
     const Icon = item.icon ? ICONS[item.icon] : undefined;
     const shared = {
       value: `thread-action:${item.id}`,
-      searchTerms: [],
+      searchTerms: [...(SEARCH_TERMS[item.id] ?? [])],
       title: item.label,
       icon: Icon ? <Icon className={ITEM_ICON_CLASS} /> : null,
       ...(item.detail ? { description: item.detail } : {}),
@@ -94,12 +101,20 @@ export function useCommandPaletteThreadActions(input: {
         groups: [{ value: shared.value, label: item.label, items: children }],
       };
     }
-    const shortcutCommand = SHORTCUTS[item.id];
+    // Atelier fork: a topic item has no shortcut of its own.
+    const shortcutCommand = isTopicMenuId(item.id) ? undefined : THREAD_ACTION_SHORTCUTS[item.id];
     return {
       ...shared,
       kind: "action",
       ...(shortcutCommand ? { shortcutCommand } : {}),
       ...(item.checked !== undefined ? { checked: item.checked } : {}),
+      ...(item.checked
+        ? {
+            titleTrailingContent: (
+              <CheckIcon className="ms-auto size-4 shrink-0 text-muted-foreground/70" />
+            ),
+          }
+        : {}),
       run: () => menu.run(item.id),
     };
   };

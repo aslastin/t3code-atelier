@@ -88,7 +88,7 @@ export function remapFileCommentAnnotations(
 /**
  * Adds the comments the composer still holds on this file to the placed annotations, for a view
  * that opens after they were added. A comment whose lines no longer read as recorded is left
- * out, as in the paged viewer.
+ * out, as in the paged viewer, and so is a quote: a record without text has no comment to show.
  */
 export function withPromptCommentAnnotations(
   placed: FileCommentLineAnnotation[],
@@ -101,6 +101,7 @@ export function withPromptCommentAnnotations(
   const missing = promptComments.filter(
     (comment) =>
       !placedIds.has(comment.id) &&
+      comment.text.trim().length > 0 &&
       comment.filePath === file.filePath &&
       (comment.sectionId === `file:${comment.filePath}` ||
         comment.sectionId.startsWith("file-sha256:")),

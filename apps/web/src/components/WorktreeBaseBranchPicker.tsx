@@ -74,13 +74,16 @@ export function WorktreeBaseBranchPicker({
   const branches = usePaginatedBranches(
     {
       environmentId,
-      cwd,
+      cwd: open ? cwd : null,
       query: sanitizeNewRefName(query),
     },
     messages,
   );
+  const listedSelectedRef = value
+    ? branches.refs.find((branch) => branch.name === value)
+    : undefined;
   const selectedRefQuery = useEnvironmentQuery(
-    cwd && value
+    cwd && value && startFromOrigin && listedSelectedRef === undefined
       ? vcsEnvironment.listRefs({
           environmentId,
           input: { cwd, query: value, limit: 10 },
@@ -102,8 +105,7 @@ export function WorktreeBaseBranchPicker({
   const fetchRefsItemValue = fetchRefsByPrefix.itemValue;
   const canStartFromRemote = vcsAllows(statusQuery.data, "startFromRemote");
   const selectedRef =
-    branches.refs.find((branch) => branch.name === value) ??
-    selectedRefQuery.data?.refs.find((branch) => branch.name === value);
+    listedSelectedRef ?? selectedRefQuery.data?.refs.find((branch) => branch.name === value);
   const label = resolveBranchTriggerLabel(
     {
       activeWorktreePath: null,

@@ -67,7 +67,7 @@ import { sourceControlDefinitions } from "../sourceControl/sourceControlDefiniti
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { makeListWorktrees } from "../vcs/listWorktrees.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
-import { withWorkspaceLease } from "../workspace/workspaceLease.ts";
+import { withGitCheckoutLease } from "../workspace/workspaceLease.ts";
 import { relativeProjectFolder, worktreeProjectFolder } from "../workspace/worktreeProjectPath.ts";
 
 export class GitWorkflowService extends Context.Service<
@@ -135,6 +135,13 @@ export class GitWorkflowService extends Context.Service<
     readonly pullCurrentBranch: (
       cwd: string,
     ) => Effect.Effect<VcsPullResult, VcsWorkflowCommandError>;
+    readonly autoPullDefaultBranch: (
+      cwd: string,
+      expectedBranch: string,
+    ) => Effect.Effect<
+      VcsPullResult | "checkout-changed" | "not-on-default-branch" | "working-tree-changes",
+      VcsWorkflowCommandError
+    >;
     readonly runStackedAction: (
       input: GitRunStackedActionInput,
       options?: GitManager.GitRunStackedActionOptions,
@@ -682,11 +689,30 @@ const runDriverAction = Effect.fn("GitWorkflowService.runDriverAction")(function
   return result;
 });
 
-/** @public */
-export const make = Effect.gen(function* () {
+type GitWorkflowManager = Pick<
+  GitManager.GitManager["Service"],
+  | "status"
+  | "localStatus"
+  | "remoteStatus"
+  | "invalidateLocalStatus"
+  | "invalidateRemoteStatus"
+  | "invalidateStatus"
+  | "resolvePullRequest"
+  | "preparePullRequestThread"
+  | "runStackedAction"
+  | "createWorktree"
+  | "updateWorktreeSubmodules"
+  // Atelier fork: a VCS plugin's stacked action writes its texts with the same generator.
+  | "writeCommitMessage"
+  | "writePullRequestContent"
+  | "notePullRequestState"
+>;
+
+const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(function* (
+  gitManager: GitWorkflowManager,
+) {
   const registry = yield* VcsDriverRegistry.VcsDriverRegistry;
   const git = yield* GitVcsDriver.GitVcsDriver;
-  const gitManager = yield* GitManager.GitManager;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   // Atelier fork: a VCS plugin's repository gets its host and change request from a host plugin.
@@ -1005,7 +1031,7 @@ export const make = Effect.gen(function* () {
   const withCheckoutLease = <A, E, R>(rootPath: string, effect: Effect.Effect<A, E, R>) =>
     fileSystem.realPath(rootPath).pipe(
       Effect.orElseSucceed(() => rootPath),
-      Effect.flatMap((cwd) => withWorkspaceLease(cwd, effect)),
+      Effect.flatMap((cwd) => withGitCheckoutLease(cwd, effect)),
     );
 
   const resolveWorkflow = Effect.fn("GitWorkflowService.resolveWorkflow")(function* (
@@ -1065,6 +1091,16 @@ export const make = Effect.gen(function* () {
       ),
     );
   });
+
+  // Atelier fork: the checkout's own VCS pulls, Git or a plugin's, under the same lease.
+  const withPullCheckoutLease = <A, E>(
+    operation: string,
+    cwd: string,
+    pull: (handle: DriverHandle) => Effect.Effect<A, E>,
+  ) =>
+    resolveCommand(operation, cwd).pipe(
+      Effect.flatMap((handle) => withCheckoutLease(handle.repository.rootPath, pull(handle))),
+    );
 
   const detectCommand = Effect.fn("GitWorkflowService.detectCommand")(function* (
     operation: string,
@@ -1443,13 +1479,57 @@ export const make = Effect.gen(function* () {
         );
     }),
     pullCurrentBranch: Effect.fn("GitWorkflowService.pullCurrentBranch")(function (cwd) {
-      return routeCommand(
-        "GitWorkflowService.pullCurrentBranch",
-        cwd,
-        () => git.pullCurrentBranch(cwd),
-        (ops) => ops.pull?.({ cwd }),
+      const operation = "GitWorkflowService.pullCurrentBranch";
+      return withPullCheckoutLease(operation, cwd, (handle) =>
+        route(
+          handle,
+          operation,
+          () => git.pullCurrentBranch(cwd),
+          (ops) => ops.pull?.({ cwd }),
+        ),
       );
     }),
+    autoPullDefaultBranch: Effect.fn("GitWorkflowService.autoPullDefaultBranch")(
+      function (cwd, expectedBranch) {
+        const operation = "GitWorkflowService.autoPullDefaultBranch";
+        return withPullCheckoutLease(operation, cwd, (handle) =>
+          handle.kind === GIT_VCS_KIND
+            ? Effect.gen(function* () {
+                const local = yield* git.statusDetailsLocal(cwd);
+                if (
+                  !local.isRepo ||
+                  local.branch !== expectedBranch ||
+                  !local.hasUpstream ||
+                  local.aheadCount > 0 ||
+                  local.behindCount <= 0
+                )
+                  return "checkout-changed" as const;
+                if (!local.isDefaultBranch) return "not-on-default-branch" as const;
+                if (local.hasWorkingTreeChanges) return "working-tree-changes" as const;
+                return yield* git.pullCurrentBranch(cwd);
+              })
+            : // Atelier fork: a VCS plugin's checkout answers the same questions from its own
+              // status, read afresh under the lease, and pulls with its own command.
+              Effect.gen(function* () {
+                const status = yield* sharedStatus(handle, { cwd });
+                if (
+                  !status.isRepo ||
+                  status.refName !== expectedBranch ||
+                  !status.hasUpstream ||
+                  status.aheadCount > 0 ||
+                  status.behindCount <= 0
+                )
+                  return "checkout-changed" as const;
+                if (!status.isDefaultRef) return "not-on-default-branch" as const;
+                if (status.hasWorkingTreeChanges) return "working-tree-changes" as const;
+                return yield* (
+                  handle.driver.workflow?.pull?.({ cwd }) ??
+                  Effect.fail(unsupported(handle, operation))
+                );
+              }),
+        );
+      },
+    ),
     runStackedAction: Effect.fn("GitWorkflowService.runStackedAction")(function* (input, options) {
       const handle = yield* resolveWorkflow("GitWorkflowService.runStackedAction", input.cwd);
       return yield* withCheckoutLease(
@@ -1799,4 +1879,38 @@ export const make = Effect.gen(function* () {
   });
 });
 
+/** @public */
+export const make = Effect.gen(function* () {
+  const gitManager = yield* GitManager.GitManager;
+  return yield* makeWithGitManager(gitManager);
+});
+
 export const layer = Layer.effect(GitWorkflowService, make);
+
+/**
+ * Git-only workflow layer backed directly by `GitVcsDriver` without requiring `GitManager`
+ * (pull-request / stacked-action operations fail if called).
+ */
+export const layerGitOnly = Layer.effect(
+  GitWorkflowService,
+  Effect.gen(function* () {
+    const git = yield* GitVcsDriver.GitVcsDriver;
+    const unsupported = (op: string) => Effect.die(`GitWorkflowService.layerGitOnly: ${op}`);
+    return yield* makeWithGitManager({
+      status: () => unsupported("status"),
+      localStatus: () => unsupported("localStatus"),
+      remoteStatus: () => unsupported("remoteStatus"),
+      invalidateLocalStatus: () => Effect.void,
+      invalidateRemoteStatus: () => Effect.void,
+      invalidateStatus: () => Effect.void,
+      resolvePullRequest: () => unsupported("resolvePullRequest"),
+      preparePullRequestThread: () => unsupported("preparePullRequestThread"),
+      runStackedAction: () => unsupported("runStackedAction"),
+      createWorktree: (input, options) => git.createWorktree(input, options),
+      updateWorktreeSubmodules: (input) => git.updateWorktreeSubmodules(input.worktreePath),
+      writeCommitMessage: () => unsupported("writeCommitMessage"),
+      writePullRequestContent: () => unsupported("writePullRequestContent"),
+      notePullRequestState: () => Effect.void,
+    });
+  }),
+);

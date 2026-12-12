@@ -1,3 +1,4 @@
+import { backgroundCompactionDescription } from "@t3tools/client-runtime/contract-labels";
 import { T, useGT, msg, useMessages } from "gt-react-native";
 import { Button } from "../../components/ui/Button";
 import {
@@ -35,10 +36,13 @@ import {
 } from "./settings-scoped-server";
 
 export function SettingsLabsRouteScreen() {
+  const m = useMessages();
   const gt = useGT();
   const insets = useSafeAreaInsets();
+  const savePreferences = useAtomCommand(saveMobilePreferences);
   const preferences = useAtomValue(mobilePreferencesAtom);
-  const save = useAtomCommand(saveMobilePreferences);
+  const boringSidebarEnabled =
+    AsyncResult.isSuccess(preferences) && preferences.value.boringSidebarEnabled === true;
 
   return (
     <SettingsScreen title={gt`Labs`}>
@@ -53,15 +57,30 @@ export function SettingsLabsRouteScreen() {
           <SettingsSwitchRow
             label={gt`Plan mode`}
             value={AsyncResult.isSuccess(preferences) && preferences.value.planModeEnabled === true}
-            onValueChange={(planModeEnabled) => void save({ planModeEnabled })}
+            onValueChange={(planModeEnabled) => void savePreferences({ planModeEnabled })}
           />
         </SettingsSection>
+        <View className="gap-3">
+          <SettingsSection title={gt`Sidebar`}>
+            <SettingsSwitchRow
+              icon="folder"
+              label={gt`Boring sidebar (group by project)`}
+              value={boringSidebarEnabled}
+              onValueChange={(value) => {
+                void savePreferences({ boringSidebarEnabled: value });
+              }}
+            />
+          </SettingsSection>
+          <Text className="px-2 text-sm text-foreground-muted">
+            {gt`Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.`}
+          </Text>
+        </View>
         <MachineBetaSection
-          title={gt`Linked environments`}
-          icon="link"
-          capability="peerLinks"
-          setting="linkedEnvironmentsEnabled"
-          description={gt`Let agents on a machine work on your other machines, and theirs on it. Turn it on for each machine. While off, nothing new starts over a link; running tasks finish.`}
+          title={gt`Thread groups`}
+          icon="square.grid.2x2"
+          capability="threadGroups"
+          setting="threadGroupsEnabled"
+          description={gt`Keep a machine's related threads together in the thread list, with threads from other projects and machines. Its agents can read and change groups. Turn it on for each machine. Create and edit groups on web or desktop.`}
         />
         <MachineBetaSection
           title={gt`Fast worktree checkout`}
@@ -69,6 +88,12 @@ export function SettingsLabsRouteScreen() {
           capability="fastWorktreeCheckout"
           setting="fastWorktreeCheckout"
           description={gt`On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.`}
+        />
+        <MachineBetaSection
+          title={gt`Background compaction`}
+          icon="arrow.down.right.and.arrow.up.left"
+          setting="backgroundCompactionEnabled"
+          description={m(backgroundCompactionDescription)}
         />
         <AgentFeedbackSection />
       </ScrollView>
@@ -265,7 +290,10 @@ export function NewThreadSettingsSection() {
   );
 }
 
-type MachineBetaSetting = "linkedEnvironmentsEnabled" | "fastWorktreeCheckout";
+type MachineBetaSetting =
+  | "fastWorktreeCheckout"
+  | "threadGroupsEnabled"
+  | "backgroundCompactionEnabled";
 
 const AGENT_FEEDBACK_CHOICES: ReadonlyArray<{
   readonly mode: AgentFeedbackMode;
@@ -359,7 +387,7 @@ function MachineBetaSection({
 }: {
   readonly title: string;
   readonly icon: ComponentProps<typeof SettingsSwitchRow>["icon"];
-  readonly capability: "peerLinks" | "fastWorktreeCheckout";
+  readonly capability?: "fastWorktreeCheckout" | "threadGroups";
   readonly setting: MachineBetaSetting;
   readonly description: string;
 }) {
@@ -368,7 +396,9 @@ function MachineBetaSection({
   const supported = environments.filter(
     (environment) =>
       environment.connection.phase === "connected" &&
-      environment.serverConfig?.environment.capabilities[capability] === true,
+      environment.serverConfig != null &&
+      (capability === undefined ||
+        environment.serverConfig.environment.capabilities[capability] === true),
   );
   const writable = useEnvironmentsWithScope(supported, AuthSettingsWriteScope);
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
@@ -398,10 +428,7 @@ function MachineBetaSection({
                 void updateSettings({
                   environmentId: environment.environmentId,
                   input: {
-                    patch:
-                      setting === "linkedEnvironmentsEnabled"
-                        ? { linkedEnvironmentsEnabled: value }
-                        : { fastWorktreeCheckout: value },
+                    patch: { [setting]: value },
                   },
                 })
               }

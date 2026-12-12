@@ -1,3 +1,4 @@
+// oxlint-disable t3code/no-mock-soup-in-tests -- Atelier fork: the socket is the only fake, as in upstream's AppRoot browser tests on the legacy allowlist.
 import { createMemoryHistory } from "@tanstack/react-router";
 import { ThreadTopicId } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
@@ -153,4 +154,61 @@ it("moves the open thread to a topic from the chat header menu in the ungrouped 
       { type: "topic.assign", threadIds: [thread.id], topicId: ThreadTopicId.make("topic-auth") },
     ]);
   });
+});
+
+it("finds a topic in the project filter and shows only its threads until No topic joins it", async () => {
+  await page.viewport(1400, 900);
+  const [member, loose] = [threadWithHistory("member", 1), threadWithHistory("loose", 1)];
+  using _environment = installFakeEnvironment([member, loose], {
+    capabilities: { threadTopics: true },
+  });
+  using topics = answerThreadTopics();
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    boringSidebarEnabled: false,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${member.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const row = (thread: typeof member) =>
+    document.querySelector(`[data-sidebar-row="${ENVIRONMENT_ID}:${thread.id}"]`);
+  await vi.waitFor(() => expect(row(loose)).not.toBeNull());
+  await topics.emit({
+    topics: [
+      {
+        id: ThreadTopicId.make("topic-auth"),
+        projectId: PROJECT_ID,
+        title: "Auth",
+        orderKey: "n",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+    ],
+    memberships: [{ threadId: member.id, topicId: ThreadTopicId.make("topic-auth") }],
+  });
+
+  await userEvent.click(page.getByRole("combobox", { name: "Projects", exact: true }));
+  await userEvent.type(page.getByPlaceholder("Search projects..."), "Auth");
+  await userEvent.click(page.getByRole("option", { name: /^Auth/ }));
+  const filter = page.getByRole("combobox", { name: /^Projects: .+ \/ Auth$/ });
+  await expect.element(filter).toBeVisible();
+  await vi.waitFor(() => expect(row(loose)).toBeNull());
+  expect(row(member)).not.toBeNull();
+
+  // The narrowed project now lists its topics without a search.
+  await userEvent.click(filter);
+  await expect
+    .element(page.getByRole("option", { name: "Auth", exact: true }))
+    .toHaveAttribute("aria-selected", "true");
+  await userEvent.click(page.getByRole("option", { name: "No topic", exact: true }), {
+    modifiers: ["Shift"],
+  });
+  await vi.waitFor(() => expect(row(loose)).not.toBeNull());
+  expect(row(member)).not.toBeNull();
 });

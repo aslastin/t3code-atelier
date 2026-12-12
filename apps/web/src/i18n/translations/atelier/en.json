@@ -214,6 +214,7 @@
     ]
   ],
   "677cd573eb6c464e": "Blocked by managed policy",
+  "67e4f470a455ad23": ["Filter by ", ["project"]],
   "68eb09e354d987b6": "Only changed files are searched here.",
   "6e2b976790364e8b": "Send traces, metrics, and logs to an OTLP HTTP receiver. Environment variables override these settings.",
   "6fa856fb64e9f888": "What to send",
@@ -260,6 +261,19 @@
   "829a550dd795943b": "Permission denied",
   "839a31bdffa43a3b": ["'", ["name"], "' already exists."],
   "84aa3caef6396824": "No matching changed files. Only changed files are searched here.",
+  "85e54785ad23f0a9": [
+    "Setting up",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "."
+  ],
   "86d592f24f521dbb": ["Cannot be merged yet: ", ["reason"]],
   "889bcf5191e20391": "Removing these entries permanently deletes their threads, including archived threads. Files on disk and provider sessions are kept.",
   "890f0ab5c26b55f5": [
@@ -339,6 +353,7 @@
   ],
   "c29ec2de3a12ef89": "Rename topic",
   "c2f4ba6e9a633026": "This connection cannot import VCS plugins.",
+  "c3f232dde5df8094": "Show all projects",
   "c49b7faea27aa156": "Computer to set up",
   "c5ba9811325b8389": "No results in the changed files searched. The search stopped at its limit.",
   "c6067013fe092442": "New topic",

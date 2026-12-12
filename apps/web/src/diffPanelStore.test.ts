@@ -1,20 +1,25 @@
 import { EnvironmentId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   resolveOfferedDiffSelection,
   resolveToolCallDiffTarget,
+  selectThreadDiffPanelSelection,
   selectThreadGitRepositoryPath,
   useDiffPanelSessionStore,
   useDiffPanelStore,
 } from "./diffPanelStore";
 
 describe("diffPanelStore", () => {
+  const previousTurnId = RunId.make("previous");
+  const latestTurnId = RunId.make("latest");
+
   beforeEach(() => {
     useDiffPanelStore.setState({
       byThreadKey: {},
+      defaultScope: "branch",
       branchBaseRefByThreadKey: {},
       gitRepositoryPathByThreadKey: {},
     });
@@ -43,6 +48,25 @@ describe("diffPanelStore", () => {
       kind: "branch",
       baseRef: null,
     });
+  });
+
+  it("persists only when reconciliation replaces a missing turn", () => {
+    const ref = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("thread") };
+    const store = useDiffPanelStore.getState();
+    store.selectTurn(ref, previousTurnId, "src/app.ts");
+    const { storage } = useDiffPanelStore.persist.getOptions();
+    using persistWrite = vi.spyOn(storage!, "setItem");
+
+    store.reconcileTurnSelection(ref, [latestTurnId, previousTurnId]);
+    expect(persistWrite).not.toHaveBeenCalled();
+
+    store.reconcileTurnSelection(ref, [latestTurnId]);
+    expect(useDiffPanelStore.getState().byThreadKey[scopedThreadKey(ref)]).toMatchObject({
+      kind: "turn",
+      turnId: latestTurnId,
+      filePath: "src/app.ts",
+    });
+    expect(persistWrite).toHaveBeenCalledOnce();
   });
 
   it("refreshes a live tool-call target when its source item completes", () => {
@@ -148,6 +172,31 @@ describe("diffPanelStore", () => {
     expect(repository(other)).toBeNull();
   });
 
+  it("opens threads on the scope picked last and keeps a thread's base ref", () => {
+    const ref = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("thread") };
+    const other = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("other") };
+    const selection = (threadRef: typeof ref) =>
+      selectThreadDiffPanelSelection(useDiffPanelStore.getState(), threadRef);
+    const store = useDiffPanelStore.getState();
+    expect(selection(other)).toEqual({ kind: "branch", baseRef: null });
+
+    store.selectBranchBaseRef(ref, "origin/dev");
+    store.setDefaultScope("latest-turn");
+    expect(selection(other)).toEqual({ kind: "latest-turn" });
+    store.selectDefaultScope(ref);
+    expect(selection(ref)).toEqual({ kind: "latest-turn" });
+
+    store.setDefaultScope("unstaged");
+    store.selectGitScope(other, "branch");
+    expect(selection(other)).toEqual({ kind: "branch", baseRef: null });
+    store.selectDefaultScope(other);
+    expect(selection(other)).toEqual({ kind: "unstaged" });
+
+    store.setDefaultScope("branch");
+    store.selectDefaultScope(ref);
+    expect(selection(ref)).toEqual({ kind: "branch", baseRef: "origin/dev" });
+  });
+
   it("shows a view the repository's VCS offers in place of one it does not", () => {
     const turnId = RunId.make("run-1");
     const all = { branch: true, unstaged: true, commit: true };
@@ -156,10 +205,12 @@ describe("diffPanelStore", () => {
       stored: Parameters<typeof resolveOfferedDiffSelection>[0],
       offers: Partial<typeof all>,
       turnDiffsOnly = false,
+      latestTurnId: RunId | null = turnId,
     ) =>
       resolveOfferedDiffSelection(stored, {
         turnDiffsOnly,
-        latestTurnId: turnId,
+        latestTurnId,
+        rememberedBaseRef: "origin/dev",
         offers: { branch: false, unstaged: false, commit: false, ...offers },
       });
     expect(resolve(commit, all)).toBe(commit);
@@ -170,5 +221,15 @@ describe("diffPanelStore", () => {
     const latest = { kind: "turn", turnId, filePath: null, revealRequestId: 0 };
     expect(resolve({ kind: "unstaged" }, { commit: true })).toEqual(latest);
     expect(resolve({ kind: "branch", baseRef: null }, all, true)).toEqual(latest);
+
+    // Following the newest turn: that turn, or with none yet the branch or a view the VCS offers.
+    expect(resolve({ kind: "latest-turn" }, {})).toEqual(latest);
+    expect(resolve({ kind: "latest-turn" }, all, false, null)).toEqual({
+      kind: "branch",
+      baseRef: "origin/dev",
+    });
+    expect(resolve({ kind: "latest-turn" }, { unstaged: true }, false, null)).toEqual({
+      kind: "unstaged",
+    });
   });
 });

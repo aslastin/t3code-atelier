@@ -1,4 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { type FileTabMode, useRightPanelStore } from "~/rightPanelStore";
 import { DownloadIcon, CopyIcon, CheckIcon, Code2Icon, EyeIcon, Table2Icon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { m, type MessageResolver } from "~/i18n/messages";
@@ -85,7 +86,8 @@ import { isHostPath, isWindowsAbsolutePath } from "@t3tools/shared/path";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
-import type { DraftId } from "~/composerDraftStore";
+import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
+import { buildFileReviewComment } from "~/reviewCommentContext";
 import { assetEnvironment } from "~/state/assets";
 import { useFileDownload } from "./useFileDownload";
 import { usePreviewAvailable } from "~/browser/previewRuntime";
@@ -110,9 +112,9 @@ import { breadcrumbPathOf, joinHostPath, retainedBreadcrumbTrail, trailChildOf }
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
 import { createPositionMemory, PreviewPositionKey, previewPositionKey } from "./previewPosition";
 import { splitMarkdown } from "@t3tools/shared/markdownChunks";
-import type { FileCommentAnnotationGroup } from "./fileCommentAnnotations";
+import { type FileCommentAnnotationGroup, nextFileCommentId } from "./fileCommentAnnotations";
 import { useFileComments, type FileCommentTarget } from "./useFileComments";
-import { installFileEditorDismissal } from "./fileEditorDismissal";
+import { clearFileEditorNativeSelection, installFileEditorDismissal } from "./fileEditorDismissal";
 import {
   FILE_LINK_REVEAL_ATTRIBUTE,
   FILE_LINK_REVEAL_UNSAFE_CSS,
@@ -121,7 +123,16 @@ import {
   FileSurfaceFailure,
   FileSurfaceLoading,
 } from "./fileSurfaceChrome";
-import SourceFilePreview from "./ReadOnlySourcePreview";
+import SourceFilePreview, { type ReadOnlySourceQuoteSelection } from "./ReadOnlySourcePreview";
+import {
+  type FileLineSelectionRange,
+  FileSelectionToolbar,
+  hasNonCollapsedEditorSelection,
+  type ResolvedFileSelection,
+  resolveEditorSelectedLineRange,
+  resolveMountedLineSelectionPlacement,
+  resolveVisibleSelectionPlacement,
+} from "./FileSelectionToolbar";
 import LargeFilePreview from "./LargeFilePreview";
 import { FULL_TEXT_MAX_BYTES } from "./largeTextProtocol";
 import { resolveCenteredFileLineScrollTop } from "./fileLineReveal";
@@ -161,7 +172,7 @@ interface FilePreviewPanelProps {
   openInShortcutEnabled: boolean;
   revealLine: number | null;
   revealRequestId: number;
-  onOpenFile: (relativePath: string) => void;
+  onOpenFile: (relativePath: string, tabMode?: FileTabMode) => void;
   onNavigateFolder: (relativePath: string, folderTrail: string, keepSource: boolean) => void;
   /** Retained descendant breadcrumb path after navigating up; see navigateFolder. */
   folderTrail: string | undefined;
@@ -192,30 +203,40 @@ function WorkspaceImagePreview(props: {
   readonly workspaceRoot: string;
   readonly alt: string;
   readonly workspaceMutationId: string | null;
+  readonly refreshRevision: number;
 }) {
   const isLocalFile = useAtomValue(clientHostEnvironmentAtom(props.environmentId));
-  const resource = workspaceAssetResource({
-    kind:
-      mediaFileReference(props.absolutePath, props.workspaceRoot).relativePath !== undefined
-        ? "workspace-file"
-        : "media-file",
+  const reference = mediaFileReference(props.absolutePath, props.workspaceRoot);
+  const media = workspaceAssetResource({
+    kind: "media-file",
     threadRef: props.threadRef,
     draft: props.draft,
     workspaceRoot: props.workspaceRoot,
     absolutePath: props.absolutePath,
   });
-  // A linked image outside the root gets a grant pinned to its inode, so a replacement needs a new one.
-  const assetUrl = useAssetUrlState(props.environmentId, resource, props.workspaceMutationId);
+  // A missing workspace image must not fall back to the same path on the client.
+  const resource =
+    media._tag === "media-file" && reference.relativePath !== undefined
+      ? { ...media, hostOnly: true as const }
+      : media;
+  const assetRevision = withRefreshRevision(props.workspaceMutationId, props.refreshRevision);
+  const assetUrl = useAssetUrlState(props.environmentId, resource, assetRevision);
+  const fileRevision = assetUrl._tag === "Success" ? assetUrl.fileRevision : undefined;
+  // An explicit refresh must retry a failed image even when the file hasn't changed.
+  const revision = withRefreshRevision(
+    fileRevision ?? props.workspaceMutationId,
+    props.refreshRevision,
+  );
   const revisionSuffix =
-    props.workspaceMutationId === null
+    revision === null
       ? ""
-      : `${assetUrl._tag === "Success" && assetUrl.url.includes("?") ? "&" : "?"}workspace-revision=${encodeURIComponent(props.workspaceMutationId)}`;
+      : `${assetUrl._tag === "Success" && assetUrl.url.includes("?") ? "&" : "?"}${fileRevision !== undefined ? "file" : "workspace"}-revision=${encodeURIComponent(revision)}`;
   const imageUrl = assetUrl._tag === "Success" ? `${assetUrl.url}${revisionSuffix}` : null;
   const actionsSource: MediaActionSource = {
     kind: "image",
     name: props.alt,
     src: imageUrl,
-    reference: mediaFileReference(props.absolutePath, props.workspaceRoot),
+    reference,
     asset: { environmentId: props.environmentId, resource },
   };
 
@@ -796,6 +817,7 @@ export function useFileLineReveal(
     const guardScrollTarget = (line: number) => {
       let framesLeft = REVEAL_GUARD_FRAMES;
       let guardFrameId: number | null = null;
+      const view = scrollContainer.ownerDocument.defaultView ?? window;
       const cancelGuard = () => {
         if (guardFrameId !== null) {
           cancelAnimationFrame(guardFrameId);
@@ -804,7 +826,7 @@ export function useFileLineReveal(
         scrollContainer.removeEventListener("wheel", cancelGuard);
         scrollContainer.removeEventListener("touchstart", cancelGuard);
         scrollContainer.removeEventListener("pointerdown", cancelGuard, true);
-        window.removeEventListener("keydown", cancelGuard, true);
+        view.removeEventListener("keydown", cancelGuard, true);
         if (state.cancelGuard === cancelGuard) state.cancelGuard = null;
       };
       scrollContainer.addEventListener("wheel", cancelGuard, { passive: true });
@@ -815,7 +837,7 @@ export function useFileLineReveal(
         passive: true,
         capture: true,
       });
-      window.addEventListener("keydown", cancelGuard, true);
+      view.addEventListener("keydown", cancelGuard, true);
       const holdTarget = () => {
         guardFrameId = null;
         framesLeft -= 1;
@@ -934,6 +956,7 @@ function ReadOnlyFileSurface(
     wordWrap: boolean;
     revealRequestId: number;
     onPostRender: FilePostRender;
+    onQuoteSelection: (selection: ReadOnlySourceQuoteSelection) => void;
   },
 ) {
   // Keep the selected version visible until the user submits or cancels the draft.
@@ -954,6 +977,7 @@ function ReadOnlyFileSurface(
       wordWrap={props.wordWrap}
       onPostRender={props.onPostRender}
       annotations={fileProps}
+      onQuoteSelection={props.onQuoteSelection}
     />
   );
 }
@@ -973,7 +997,15 @@ function EditableFileSurface({
   onEditorChange,
 }: EditableFileSurfaceProps) {
   const diffThemeName = useDiffThemeName(resolvedTheme);
-  const surfaceRef = useRef<HTMLDivElement>(null);
+  const addReviewComment = useComposerDraftStore((store) => store.addReviewComment);
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
+  const toolbarElementRef = useRef<HTMLDivElement | null>(null);
+  const [selectionDismissRevision, setSelectionDismissRevision] = useState(0);
+  const [scrollContainer, setScrollContainer] = useState<HTMLElement | null>(null);
+  const setSurfaceElement = (node: HTMLDivElement | null) => {
+    surfaceRef.current = node;
+    setScrollContainer(node?.querySelector<HTMLElement>(".file-preview-virtualizer") ?? null);
+  };
   const selectionFrameRef = useRef<number | null>(null);
   const saveTarget = { environmentId, cwd, relativePath };
   useFileSaveSession(saveTarget, onPendingChange);
@@ -982,25 +1014,35 @@ function EditableFileSurface({
     editableFileContents(environmentId, cwd, relativePath, contents),
   );
   const [editedContents, setEditedContents] = useState<string | null>(null);
-  if (contents !== (editedContents ?? externalFile.contents)) {
+  const reloaded = contents !== (editedContents ?? externalFile.contents);
+  if (reloaded) {
     setExternalFile(editableFileContents(environmentId, cwd, relativePath, contents));
     setEditedContents(null);
   }
   const { ready: editable, onPostRender: onEditablePostRender } =
     useEditableAfterHighlight(externalFile);
   const editorRef = useRef<FileEditor | null>(null);
-  const { fileProps, hasOpenCommentForm, setSelectedRange, remapAfterEdit } = useFileComments({
-    environmentId,
-    projectId,
-    composerDraftTarget,
-    filePath: relativePath,
-    contents,
-    revealRequestId,
-    onBeginComment: () => {
-      editorRef.current?.setSelections([]);
-      editorRef.current?.blur();
-    },
-  });
+  const currentContents = () =>
+    editorRef.current?.getText() ?? editedContents ?? externalFile.contents;
+  const { fileProps, hasOpenCommentForm, setSelectedRange, remapAfterEdit, dropDraftsBeyond } =
+    useFileComments({
+      environmentId,
+      projectId,
+      composerDraftTarget,
+      filePath: relativePath,
+      contents,
+      readContents: currentContents,
+      revealRequestId,
+      onBeginComment: () => {
+        editorRef.current?.setSelections([]);
+        editorRef.current?.blur();
+        clearFileEditorNativeSelection(surfaceRef.current);
+      },
+    });
+  // A reload from disk can remove the line a comment draft sits on; the draft would stay
+  // hidden yet keep line selection and the comment button off for the whole file.
+  // Lone CR breaks lines too, as the editor and resolveRevealLine count them.
+  if (reloaded) dropDraftsBeyond(contents.split(/\r\n|\r|\n/).length);
   const editorOptions: EditorOptions<"file", FileCommentAnnotationGroup, undefined> = {
     onAttach: (editor) => {
       editorRef.current = editor;
@@ -1041,9 +1083,58 @@ function EditableFileSurface({
       root,
       editor: { setSelections: (selections) => editorRef.current?.setSelections(selections) },
       isBlocked: () => hasOpenCommentForm,
-      onDismiss: () => setSelectedRange(null),
+      isIgnoredTarget: (event) =>
+        toolbarElementRef.current !== null &&
+        event.composedPath().includes(toolbarElementRef.current),
+      onDismiss: () => {
+        setSelectedRange(null);
+        if (
+          toolbarElementRef.current !== null ||
+          hasNonCollapsedEditorSelection(editorRef.current?.getViewState().selections)
+        ) {
+          setSelectionDismissRevision((value) => value + 1);
+        }
+      },
     });
   }, [hasOpenCommentForm, setSelectedRange]);
+  const resolveEditorSelection = (): ResolvedFileSelection | null => {
+    const editor = editorRef.current;
+    if (!editor || !scrollContainer) return null;
+    const selections = editor.getViewState().selections;
+    if (!hasNonCollapsedEditorSelection(selections)) return null;
+    const text = currentContents();
+    const lineCount = text.split(/\r\n|\r|\n/).length;
+    const range = resolveEditorSelectedLineRange(selections, lineCount);
+    if (!range) return null;
+    const shadowRoot = scrollContainer.querySelector("diffs-container")?.shadowRoot;
+    if (!shadowRoot) return null;
+    const bounds = scrollContainer.getBoundingClientRect();
+    const overlayRects = Array.from(
+      shadowRoot.querySelectorAll<HTMLElement>("[data-selection-range]"),
+    ).map((element) => element.getBoundingClientRect());
+    const placement =
+      resolveVisibleSelectionPlacement(bounds, overlayRects) ??
+      resolveMountedLineSelectionPlacement(shadowRoot, bounds, range);
+    return placement ? { range, placement } : null;
+  };
+  const quoteSelectedRange = ({ startLine, endLine }: FileLineSelectionRange) => {
+    addReviewComment(
+      composerDraftTarget,
+      buildFileReviewComment({
+        id: nextFileCommentId(),
+        filePath: relativePath,
+        startLine,
+        endLine,
+        text: "",
+        contents: currentContents(),
+      }),
+    );
+    editorRef.current?.setSelections([]);
+    surfaceRef.current?.ownerDocument.defaultView?.getSelection()?.removeAllRanges();
+  };
+  const commentSelectedRange = ({ startLine, endLine }: FileLineSelectionRange) => {
+    fileProps.options.onLineSelectionEnd({ start: startLine, end: endLine });
+  };
   const handlePostRender: FilePostRender = (fileContainer, instance, phase) => {
     onPostRender(fileContainer, instance, phase);
     onEditablePostRender(instance.file, phase);
@@ -1063,7 +1154,7 @@ function EditableFileSurface({
 
   return (
     <EditProvider createEditor={createFileEditor}>
-      <div ref={surfaceRef} className="flex min-h-0 flex-1">
+      <div ref={setSurfaceElement} className="flex min-h-0 flex-1">
         <Virtualizer
           className="file-preview-virtualizer min-h-0 flex-1 overflow-auto"
           config={{
@@ -1090,6 +1181,16 @@ function EditableFileSurface({
             className="min-h-full"
           />
         </Virtualizer>
+        <FileSelectionToolbar
+          container={scrollContainer}
+          disabled={hasOpenCommentForm}
+          resetKey={`${externalFile.cacheKey}:${selectionDismissRevision}`}
+          watchKeyboard
+          toolbarElementRef={toolbarElementRef}
+          resolveSelection={resolveEditorSelection}
+          onQuote={quoteSelectedRange}
+          onComment={commentSelectedRange}
+        />
       </div>
     </EditProvider>
   );
@@ -1134,7 +1235,7 @@ function RenderedMarkdownSurface({
 
   return (
     <ChunkedMarkdown
-      {...splitMarkdown(contents, undefined, { math })}
+      {...splitMarkdown(contents, undefined, { math, mathHtmlBlocks: true })}
       cwd={cwd}
       relativePath={relativePath}
       threadRef={threadRef}
@@ -1204,9 +1305,27 @@ function FilePreviewPanelContent({
   selectedFilePending,
   workspaceMutationId,
 }: FilePreviewPanelProps) {
+  const handlePendingChange = useStableCallback((path: string, pending: boolean) => {
+    if (pending) useRightPanelStore.getState().keepFile(threadRef, path);
+    onPendingChange(path, pending);
+  });
   const relativePath =
     attachment === undefined ? resolveFilePreviewPath(requestedPath, cwd) : requestedPath;
   const draft = typeof composerDraftTarget === "string";
+  const addReviewComment = useComposerDraftStore((store) => store.addReviewComment);
+  const quoteReadOnlySelection = (filePath: string, selection: ReadOnlySourceQuoteSelection) => {
+    addReviewComment(
+      composerDraftTarget,
+      buildFileReviewComment({
+        id: nextFileCommentId(),
+        filePath,
+        startLine: selection.startLine,
+        endLine: selection.endLine,
+        text: "",
+        contents: selection.contents,
+      }),
+    );
+  };
   const gt = useGT();
   const sizeFormat = new Intl.NumberFormat(useFormattingLocale());
   const m = useMessages();
@@ -1413,7 +1532,8 @@ function FilePreviewPanelContent({
   const fileEditorRef = useRef<FileEditor | null>(null);
   const focusEditorFromContent = () => {
     const editor = fileEditorRef.current;
-    if (!editor || document.activeElement !== contentFocusRef.current) return;
+    const content = contentFocusRef.current;
+    if (!editor || content === null || content.ownerDocument.activeElement !== content) return;
     // Without a caret the editor focuses with no selection, so no caret shows and typing
     // lands on whatever the browser selection held.
     const hasCaret = Boolean(editor.getViewState().selections?.length);
@@ -1444,7 +1564,10 @@ function FilePreviewPanelContent({
       );
     const path = row?.getAttribute("data-item-path");
     if (!path || path.endsWith("/")) return;
-    requestWorkspaceFocus({ area: "panel", selector: "[data-file-content-focus]" });
+    requestWorkspaceFocus(
+      { area: "panel", selector: "[data-file-content-focus]" },
+      row?.ownerDocument,
+    );
   };
   const rendered = isMermaid
     ? renderMermaid
@@ -1819,7 +1942,8 @@ function FilePreviewPanelContent({
               absolutePath={absolutePath}
               workspaceRoot={cwd}
               alt={relativePath}
-              workspaceMutationId={withRefreshRevision(workspaceMutationId, fileRefreshRevision)}
+              workspaceMutationId={workspaceMutationId}
+              refreshRevision={fileRefreshRevision}
             />
           ) : relativePath && renderBrowserFile && absolutePath ? (
             <WorkspaceBrowserPreview
@@ -1863,6 +1987,9 @@ function FilePreviewPanelContent({
               revealLine={revealLine}
               revealRequestId={revealRequestId}
               wordWrap={wordWrap}
+              onQuoteSelection={(selection) =>
+                quoteReadOnlySelection(pagedFile.filePath ?? pagedFile.relativePath, selection)
+              }
             />
           ) : relativePath &&
             absolutePath &&
@@ -1936,7 +2063,7 @@ function FilePreviewPanelContent({
                 readOnly={
                   file.data.truncated || file.data.readOnly === true || isHostFile || !canWriteFiles
                 }
-                onPendingChange={onPendingChange}
+                onPendingChange={handlePendingChange}
               />
             ) : tableDelimiter && renderTable ? (
               <DelimitedTablePreview
@@ -1963,6 +2090,7 @@ function FilePreviewPanelContent({
                   cacheKey={projectFileCacheKey(cwd, relativePath, file.data.contents)}
                   onPostRender={fileLineReveal("codeView")}
                   wordWrap={wordWrap}
+                  onQuoteSelection={(selection) => quoteReadOnlySelection(commentPath, selection)}
                 />
               ) : (
                 <WorkspaceSourcePreview
@@ -1972,6 +2100,7 @@ function FilePreviewPanelContent({
                   text={file.data.contents}
                   onPostRender={fileLineReveal("codeView")}
                   wordWrap={wordWrap}
+                  onQuoteSelection={(selection) => quoteReadOnlySelection(relativePath, selection)}
                 />
               )
             ) : (
@@ -1988,7 +2117,7 @@ function FilePreviewPanelContent({
                   revealRequestId={revealRequestId}
                   wordWrap={wordWrap}
                   onPostRender={fileLineReveal("virtualizer")}
-                  onPendingChange={onPendingChange}
+                  onPendingChange={handlePendingChange}
                   onEditorChange={handleEditorChangeStable}
                 />
               </DiffWorkerPoolProvider>
@@ -2159,6 +2288,7 @@ export function WorkspaceLargeTextPreview(props: {
   revealLine: number | null;
   revealRequestId: number;
   wordWrap: boolean;
+  onQuoteSelection?: (selection: ReadOnlySourceQuoteSelection) => void;
 }) {
   const isLocalFile = useAtomValue(clientHostEnvironmentAtom(props.environmentId));
   const resource = largeFileResource(props.threadRef, props.absolutePath, props.draftCwd);
@@ -2240,6 +2370,7 @@ export function WorkspaceLargeTextPreview(props: {
       revealLine={props.revealLine}
       revealRequestId={props.revealRequestId}
       wordWrap={props.wordWrap}
+      {...(props.onQuoteSelection ? { onQuoteSelection: props.onQuoteSelection } : {})}
     />
   );
 }

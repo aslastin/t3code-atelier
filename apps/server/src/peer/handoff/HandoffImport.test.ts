@@ -1,4 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { ProjectId } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -21,9 +22,11 @@ it.effect("checks bundle ownership before looking up the upload", () =>
 
     const failure = yield* handoffs
       .applyBundle({
+        projectId: ProjectId.make("project-1"),
         repoRoot: "/unused",
         handoffId: "handoff",
         uploadOwner: "client:other",
+        fenced: false,
         bundle: { attachmentId, branch: null, tip: "", snapshot: "" },
       })
       .pipe(Effect.flip);
@@ -74,9 +77,11 @@ it.effect.each([
     yield* owners.record(attachmentId, "client:sender");
 
     const imported = yield* handoffs.applyBundle({
+      projectId: ProjectId.make("project-1"),
       repoRoot: project,
       handoffId: hasFolder ? "handoff-with-folder" : "handoff-without-folder",
       uploadOwner: "client:sender",
+      fenced: false,
       bundle: { attachmentId, branch: "feature", tip: "", snapshot: "" },
     });
 
@@ -90,6 +95,7 @@ it.effect.each([
             HandoffGit.HandoffGit,
             Effect.map(FileSystem.FileSystem, (fileSystem) =>
               HandoffGit.HandoffGit.of({
+                canPack: () => Effect.die("unused"),
                 pack: () => Effect.die("unused"),
                 apply: (input) =>
                   fileSystem

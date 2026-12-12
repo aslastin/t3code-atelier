@@ -12,6 +12,7 @@ import { ChangeBreakdownGrid } from "../pullRequest/ChangeBreakdownGrid";
 import { PullRequestChangeBreakdownRows } from "../pullRequest/PullRequestChangeBreakdownStat";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { CheckoutBranchIcon } from "../VcsKindIcon";
+import { preloadPullRequestDetailPanel } from "./rightPanelSurfacePreload";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { HostPluginChangeRequestMark, useChangeRequestMarkHost } from "../HostPluginIcon";
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
@@ -88,6 +89,7 @@ import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { textDirection } from "~/textDirection";
 import {
   THREAD_DETAILS_PANEL_ICON_CLASS,
   THREAD_DETAILS_PANEL_LABEL_CLASS,
@@ -393,7 +395,10 @@ export function ThreadDetailsPrRow({
             <div className="flex min-w-0 max-w-80 flex-col gap-2 px-1 py-2">
               <div className="flex min-w-0 items-baseline gap-1.5 text-xs leading-none">
                 {/* The row shows two lines of the title; here it is whole. */}
-                <span className="min-w-0 font-medium leading-4 text-foreground wrap-break-word">
+                <span
+                  className="min-w-0 font-medium leading-4 text-foreground wrap-break-word"
+                  dir={textDirection(pluginCard.title)}
+                >
                   {pluginCard.title}
                 </span>
                 <span className="shrink-0 text-muted-foreground">#{number}</span>
@@ -470,7 +475,10 @@ export function ThreadDetailsPrRow({
             label: (
               <div className="flex min-w-0 max-w-80 flex-col gap-2 px-1 py-2">
                 <div className="flex min-w-0 items-baseline gap-1.5 text-xs leading-none">
-                  <span className="min-w-0 truncate font-medium text-foreground">
+                  <span
+                    className="min-w-0 truncate font-medium text-foreground"
+                    dir={textDirection(detail.title)}
+                  >
                     {detail.title}
                   </span>
                   <span className="shrink-0 text-muted-foreground">#{detail.number}</span>
@@ -686,6 +694,8 @@ export function ThreadDetailsPrRow({
           part={wrap ? "title" : part}
           aria-label={openAriaLabel}
           aria-describedby={markHost ? markId : undefined}
+          onPointerEnter={opensInBrowser ? undefined : preloadPullRequestDetailPanel}
+          onFocus={opensInBrowser ? undefined : preloadPullRequestDetailPanel}
           onClick={onOpen}
           onAuxClick={onOpen}
         />

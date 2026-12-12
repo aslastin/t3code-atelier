@@ -245,10 +245,11 @@ export function usePullRequestListActions(
         ? undefined
         : await refreshStatus({
             environmentId: entry.environmentId,
-            input: { cwd },
+            input: { cwd, omitResult: false },
           });
     if (
       status?._tag === "Success" &&
+      !("omitted" in status.value) &&
       !vcsChangeRequestCheckoutModes(status.value).includes("worktree")
     ) {
       Dialog.alert(

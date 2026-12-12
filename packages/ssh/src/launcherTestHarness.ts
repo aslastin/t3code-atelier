@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Executes the generated remote launcher in an isolated shell with fake commands and clock.
+// oxlint-disable effecttsgo/node-builtin-import -- Executes the generated remote launcher in an isolated shell with fake commands and clock.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
@@ -99,6 +99,14 @@ export function runLauncher(
     readonly allowFailure?: boolean;
     // The desktop publishes runtime and removes the marker right after the first runtime read.
     readonly publishAfterFirstRuntimeRead?: boolean;
+    // Writing a lock owner fails after the file is created (a full disk) until this clock time.
+    readonly lockWritesFailUntil?: number;
+    // Pre-existing launch locks to test recovery lock handling.
+    readonly launchLocks?: {
+      readonly lock?: string;
+      readonly breakLock?: string;
+      readonly releaseAt?: number;
+    };
     // The launch session's forwarded agent. The agent link is skipped past the sun_path
     // limit, so this launch runs in a short home.
     readonly agentSocket?: string;
@@ -183,6 +191,10 @@ fi
 if [ -n "$TEST_CLOCK_JUMP" ] && [ ! -e "$HOME/jumped" ]; then
   printf '%s' "$TEST_CLOCK_JUMP" > "$HOME/clock"
   touch "$HOME/jumped"
+fi
+if [ -n "$TEST_RELEASE_LOCKS_AT" ] && [ ! -e "$HOME/released-locks" ] && [ "$(cat "$HOME/clock")" -ge "$TEST_RELEASE_LOCKS_AT" ]; then
+  rm -f "$HOME/.t3-atelier/ssh-launch/.launch.lock" "$HOME/.t3-atelier/ssh-launch/.launch.lock.break"
+  touch "$HOME/released-locks"
 fi`,
     );
     executable(
@@ -209,6 +221,17 @@ if [ -n "$TEST_SERVER_UID$TEST_SERVER_RUID" ] && [ "$*" = "-o ruid= -o uid= -p $
 fi
 PATH=/usr/bin:/bin exec ps "$@"`,
     );
+    const sshLaunchDir = NodePath.join(home, ".t3-atelier/ssh-launch");
+    if (options.launchLocks) {
+      NodeFS.mkdirSync(sshLaunchDir, { recursive: true });
+      if (options.launchLocks.lock !== undefined)
+        NodeFS.writeFileSync(NodePath.join(sshLaunchDir, ".launch.lock"), options.launchLocks.lock);
+      if (options.launchLocks.breakLock !== undefined)
+        NodeFS.writeFileSync(
+          NodePath.join(sshLaunchDir, ".launch.lock.break"),
+          options.launchLocks.breakLock,
+        );
+    }
     if (options.recordedKind) {
       const state = NodePath.join(home, ".t3-atelier/ssh-launch/test-target");
       NodeFS.mkdirSync(state, { recursive: true });
@@ -260,6 +283,12 @@ esac
     return 1
   fi
 }
+printf() {
+  if [ "$#" -eq 2 ] && [ "$1" = '%s\\n' ] && [ "$2" = "$$" ] && [ "$(cat "$HOME/clock")" -lt "$TEST_LOCK_WRITES_FAIL_UNTIL" ]; then
+    return 1
+  fi
+  command printf "$@"
+}
 ${script}`,
       encoding: "utf8",
       timeout: 30_000,
@@ -280,6 +309,9 @@ ${script}`,
         TEST_SERVER_RUID:
           options.recordedServer?.ruid === undefined ? "" : String(options.recordedServer.ruid),
         TEST_PUBLISH_AFTER_FIRST_READ: options.publishAfterFirstRuntimeRead ? "1" : "0",
+        TEST_LOCK_WRITES_FAIL_UNTIL: String(options.lockWritesFailUntil ?? 0),
+        TEST_RELEASE_LOCKS_AT:
+          options.launchLocks?.releaseAt === undefined ? "" : String(options.launchLocks.releaseAt),
         SSH_AUTH_SOCK: options.agentSocket,
       },
     });
@@ -294,6 +326,7 @@ ${script}`,
       events: NodeFS.readFileSync(NodePath.join(home, "events"), "utf8").trim().split("\n"),
       now: Number(NodeFS.readFileSync(NodePath.join(home, "clock"), "utf8")),
       markerExists: NodeFS.existsSync(markerPath),
+      breakLockExists: NodeFS.existsSync(NodePath.join(sshLaunchDir, ".launch.lock.break")),
       serverAgentSocket: NodeFS.existsSync(NodePath.join(home, "server-agent"))
         ? NodeFS.readFileSync(NodePath.join(home, "server-agent"), "utf8")
         : null,

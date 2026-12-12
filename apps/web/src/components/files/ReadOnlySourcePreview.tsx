@@ -9,7 +9,20 @@ import { useDiffThemeName } from "~/lib/diffRendering";
 import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 
 import { FILE_LINK_REVEAL_UNSAFE_CSS, isScopedSelectAllEvent } from "./fileSurfaceChrome";
+import {
+  type FileSelectionPlacement,
+  FileSelectionToolbar,
+  type ResolvedFileSelection,
+  resolveMountedLineSelectionPlacement,
+  resolveVisibleSelectionPlacement,
+} from "./FileSelectionToolbar";
 import { SourceSelection } from "./sourceSelection";
+
+export interface ReadOnlySourceQuoteSelection {
+  readonly startLine: number;
+  readonly endLine: number;
+  readonly contents: string;
+}
 
 function isEditableElement(node: EventTarget) {
   return (
@@ -54,14 +67,16 @@ export default function ReadOnlySourcePreview<Annotation = unknown>(props: {
   readonly wordWrap?: boolean;
   /** Files with more lines than this render without highlighting; omitted keeps Pierre's limit. */
   readonly tokenizeMaxLength?: number;
+  readonly onQuoteSelection?: (selection: ReadOnlySourceQuoteSelection) => void;
 }) {
   const resolvedTheme = useRenderedAppearance();
   const diffThemeName = useDiffThemeName(resolvedTheme);
   const defaultWordWrap = useClientSettings((settings) => settings.wordWrap);
   const wordWrap = props.wordWrap ?? defaultWordWrap;
-  const { text, onPostRender, annotations } = props;
+  const { text, onPostRender, annotations, onQuoteSelection } = props;
   const lineAnnotations = annotations?.lineAnnotations;
   const wrapper = useRef<HTMLDivElement>(null);
+  const [scrollContainer, setScrollContainer] = useState<HTMLElement | null>(null);
   const [selection] = useState(() => new SourceSelection());
   // CodeView only re-renders a reused item when its version changes; bump it as streaming or
   // refreshed files update text without remounting and losing scroll position, and as line
@@ -96,13 +111,16 @@ export default function ReadOnlySourcePreview<Annotation = unknown>(props: {
       const shadowRoot = root();
       if (shadowRoot) selection.release(shadowRoot, text);
     };
-    document.addEventListener("selectionchange", sync);
-    window.addEventListener("pointerup", release, true);
-    window.addEventListener("pointercancel", release, true);
+    // The preview's own document: a thread pop-out is another one.
+    const doc = wrapper.current?.ownerDocument ?? document;
+    const view = doc.defaultView ?? window;
+    doc.addEventListener("selectionchange", sync);
+    view.addEventListener("pointerup", release, true);
+    view.addEventListener("pointercancel", release, true);
     return () => {
-      document.removeEventListener("selectionchange", sync);
-      window.removeEventListener("pointerup", release, true);
-      window.removeEventListener("pointercancel", release, true);
+      doc.removeEventListener("selectionchange", sync);
+      view.removeEventListener("pointerup", release, true);
+      view.removeEventListener("pointercancel", release, true);
     };
   }, [selection, text]);
   const copySelection = (event: ClipboardEvent<HTMLDivElement>) => {
@@ -148,10 +166,49 @@ export default function ReadOnlySourcePreview<Annotation = unknown>(props: {
   ];
   const renderAnnotation = annotations?.renderAnnotation;
   const commentOptions = annotations?.options;
+  const beginComment = commentOptions?.onLineSelectionEnd;
+  const clearQuoteSelection = () => {
+    selection.clear();
+    scrollContainer?.ownerDocument.defaultView?.getSelection()?.removeAllRanges();
+  };
+  const resolveQuoteSelection = (): ResolvedFileSelection | null => {
+    if (!scrollContainer) return null;
+    const shadowRoot = scrollContainer.querySelector("diffs-container")?.shadowRoot;
+    if (!shadowRoot) return null;
+    const range = selection.selectedLineRange(shadowRoot, text);
+    if (!range) return null;
+    const bounds = scrollContainer.getBoundingClientRect();
+    let placement: FileSelectionPlacement | null = null;
+    const browserSelection = scrollContainer.ownerDocument.defaultView?.getSelection();
+    let composedRange: StaticRange | undefined;
+    try {
+      composedRange = browserSelection?.getComposedRanges({ shadowRoots: [shadowRoot] })[0];
+    } catch {
+      composedRange = undefined;
+    }
+    if (
+      composedRange &&
+      shadowRoot.contains(composedRange.startContainer) &&
+      shadowRoot.contains(composedRange.endContainer)
+    ) {
+      const domRange = scrollContainer.ownerDocument.createRange();
+      try {
+        domRange.setStart(composedRange.startContainer, composedRange.startOffset);
+        domRange.setEnd(composedRange.endContainer, composedRange.endOffset);
+        placement = resolveVisibleSelectionPlacement(bounds, Array.from(domRange.getClientRects()));
+      } catch {
+        placement = null;
+      }
+    }
+    const resolvedPlacement =
+      placement ?? resolveMountedLineSelectionPlacement(shadowRoot, bounds, range);
+    return resolvedPlacement ? { range, placement: resolvedPlacement } : null;
+  };
   return (
     <div
       ref={wrapper}
       className="contents"
+      aria-keyshortcuts="Space Shift+Space"
       onCopy={copySelection}
       onKeyDown={selectAllSource}
       onPointerDown={(event) => {
@@ -164,51 +221,78 @@ export default function ReadOnlySourcePreview<Annotation = unknown>(props: {
         if (root) selection.sync(root, text);
       }}
     >
-      <StyledDiffCodeView<Annotation>
+      <div
         // Not keyed on the text: a file that grows or finishes downloading keeps its scroll position.
         key={`${props.name}:${resolvedTheme}`}
-        className="file-preview-virtualizer min-h-0 flex-1 overflow-auto"
-        items={items}
-        unsafeCSSExtra={READ_ONLY_SOURCE_UNSAFE_CSS}
-        {...(annotations
-          ? {
-              selectedLines: annotations.selectedLines
-                ? { id: SOURCE_ITEM_ID, range: annotations.selectedLines }
-                : null,
-              onSelectedLinesChange: (selection) =>
-                commentOptions?.onLineSelectionChange?.(selection?.range ?? null),
-            }
-          : {})}
-        {...(renderAnnotation
-          ? {
-              renderAnnotation: (...[annotation, file]) =>
-                "contents" in file ? renderAnnotation(annotation, file) : null,
-            }
-          : {})}
-        options={{
-          ...(commentOptions
+        className="contents"
+      >
+        <StyledDiffCodeView<Annotation>
+          // Mounts after the diff worker pool is ready, which can be after this component commits.
+          containerRef={setScrollContainer}
+          className="file-preview-virtualizer min-h-0 flex-1 overflow-auto"
+          items={items}
+          unsafeCSSExtra={READ_ONLY_SOURCE_UNSAFE_CSS}
+          {...(annotations
             ? {
-                enableGutterUtility: commentOptions.enableGutterUtility === true,
-                enableLineSelection: commentOptions.enableLineSelection === true,
-                ...(commentOptions.onGutterUtilityClick
-                  ? { onGutterUtilityClick: commentOptions.onGutterUtilityClick }
-                  : {}),
-                ...(commentOptions.onLineSelectionEnd
-                  ? { onLineSelectionEnd: commentOptions.onLineSelectionEnd }
-                  : {}),
+                selectedLines: annotations.selectedLines
+                  ? { id: SOURCE_ITEM_ID, range: annotations.selectedLines }
+                  : null,
+                onSelectedLinesChange: (selection) =>
+                  commentOptions?.onLineSelectionChange?.(selection?.range ?? null),
               }
-            : {}),
-          disableFileHeader: true,
-          overflow: wordWrap ? "wrap" : "scroll",
-          theme: diffThemeName,
-          preferredHighlighter: PREFERRED_HIGHLIGHTER,
-          ...(props.tokenizeMaxLength === undefined
-            ? {}
-            : { tokenizeMaxLength: props.tokenizeMaxLength }),
-          themeType: resolvedTheme,
-          onPostRender: drawSelection,
-        }}
-      />
+            : {})}
+          {...(renderAnnotation
+            ? {
+                renderAnnotation: (...[annotation, file]) =>
+                  "contents" in file ? renderAnnotation(annotation, file) : null,
+              }
+            : {})}
+          options={{
+            ...(commentOptions
+              ? {
+                  enableGutterUtility: commentOptions.enableGutterUtility === true,
+                  enableLineSelection: commentOptions.enableLineSelection === true,
+                  ...(commentOptions.onGutterUtilityClick
+                    ? { onGutterUtilityClick: commentOptions.onGutterUtilityClick }
+                    : {}),
+                  ...(commentOptions.onLineSelectionEnd
+                    ? { onLineSelectionEnd: commentOptions.onLineSelectionEnd }
+                    : {}),
+                }
+              : {}),
+            disableFileHeader: true,
+            overflow: wordWrap ? "wrap" : "scroll",
+            theme: diffThemeName,
+            preferredHighlighter: PREFERRED_HIGHLIGHTER,
+            ...(props.tokenizeMaxLength === undefined
+              ? {}
+              : { tokenizeMaxLength: props.tokenizeMaxLength }),
+            themeType: resolvedTheme,
+            onPostRender: drawSelection,
+          }}
+        />
+      </div>
+      {onQuoteSelection ? (
+        <FileSelectionToolbar
+          container={scrollContainer}
+          // Atelier fork: an open comment form owns the selection, as in the editable view.
+          disabled={commentOptions !== undefined && commentOptions.enableLineSelection !== true}
+          resetKey={`${props.name}:${resolvedTheme}:${sourceRevision.version}`}
+          resolveSelection={resolveQuoteSelection}
+          onQuote={(range) => {
+            onQuoteSelection({ ...range, contents: text });
+            clearQuoteSelection();
+          }}
+          {...(beginComment
+            ? {
+                onComment: (range) => {
+                  clearQuoteSelection();
+                  beginComment({ start: range.startLine, end: range.endLine });
+                },
+              }
+            : {})}
+        />
+      ) : null}
     </div>
   );
 }

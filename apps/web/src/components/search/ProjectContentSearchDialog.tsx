@@ -31,6 +31,9 @@ const VISIBLE_MATCH_WINDOW = 100;
 /** Atelier fork: lines asked of a host's index; the changed files' matches come first. */
 const HOST_MATCH_LIMIT = 100;
 const HOST_MATCH_MAX_LIMIT = 500;
+// Forced colors drop the accent background, so the selected row gets an outline there.
+const SELECTED_ROW_CLASS =
+  "bg-accent text-accent-foreground forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2";
 
 interface MatchGroup {
   readonly path: string;
@@ -199,10 +202,18 @@ function OpenContentSearchDialog(props: {
   }
   const visibleMatches = matches.slice(0, visibleCount);
   const groups = groupMatches(visibleMatches);
+  const matchCounts = new Map<string, number>();
+  for (const { path } of matches) {
+    matchCounts.set(path, (matchCounts.get(path) ?? 0) + 1);
+  }
   const hostGroups = groupMatches(
     hosted.matches.slice(0, Math.max(0, visibleCount - matches.length)),
     matches.length,
   );
+  const hostMatchCounts = new Map<string, number>();
+  for (const { path } of hosted.matches) {
+    hostMatchCounts.set(path, (hostMatchCounts.get(path) ?? 0) + 1);
+  }
   const hostLabel = hosted.host?.label;
   // Still asking counts only where the local search says the host has something to add.
   const showsHost = hostLabel !== undefined || (hosted.isPending && search.localChangesOnly);
@@ -269,7 +280,7 @@ function OpenContentSearchDialog(props: {
             <span className="min-w-0 truncate text-muted-foreground">{path.directory}</span>
           ) : null}
           <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 tabular-nums text-3xs text-muted-foreground">
-            {group.matches.length}
+            {(open === openMatch ? matchCounts : hostMatchCounts).get(group.path)}
           </span>
         </div>
         {group.matches.map((match) => (
@@ -283,7 +294,7 @@ function OpenContentSearchDialog(props: {
             }
             className={cn(
               "flex min-h-7 w-full min-w-0 scroll-mt-2 items-start gap-3 px-3 py-1.5 text-left font-mono text-xs hover:bg-accent/60 disabled:pointer-events-none",
-              match.resultIndex === selectedIndex && "bg-accent text-accent-foreground",
+              match.resultIndex === selectedIndex && SELECTED_ROW_CLASS,
             )}
             disabled={open === openMatch ? !canOpenMatches : !hostRowsCurrent}
             onMouseEnter={() => {
@@ -304,7 +315,7 @@ function OpenContentSearchDialog(props: {
       </section>
     );
   };
-  const fileCount = new Set(matches.map((match) => match.path)).size;
+  const fileCount = matchCounts.size;
   const showSearchStatus =
     search.canReadFiles &&
     (search.hasQuery || search.isPending || search.error !== null || search.invalidRegex);
@@ -481,7 +492,7 @@ function OpenContentSearchDialog(props: {
                 className={cn(
                   "flex min-h-7 w-full scroll-mt-2 items-center py-1.5 ps-16 pe-3 text-left text-xs hover:bg-accent/60 disabled:pointer-events-none",
                   hosted.more !== "ask" && "text-muted-foreground",
-                  selectedIndex === moreIndex && "bg-accent text-accent-foreground",
+                  selectedIndex === moreIndex && SELECTED_ROW_CLASS,
                 )}
                 disabled={hosted.more !== "ask" || !hostRowsCurrent}
                 onMouseEnter={() => {

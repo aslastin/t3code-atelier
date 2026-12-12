@@ -1,5 +1,9 @@
-import type { WorktreeCleanupRules } from "@t3tools/contracts";
+import type { GitCommandError, WorktreeCleanupRules } from "@t3tools/contracts";
+import { unquoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
 import type { PlatformError } from "effect/PlatformError";
@@ -126,6 +130,8 @@ export function worktreeRemovalChecks(
   const localChangesReason = Effect.fn("StorageCleanup.localChangesReason")(function* (
     cwd: string,
     rules: FileRetention,
+    /** Paths of checkouts inspected on their own; a gitlink there may differ only on disk. */
+    nestedCheckouts: ReadonlySet<string> = new Set(),
   ) {
     const status = yield* execute({
       operation: "StorageCleanup.localChanges",
@@ -137,7 +143,7 @@ export function worktreeRemovalChecks(
         "--ignore-submodules=none",
         rules.worktreeKeepWhen === "tracked-changes"
           ? "--untracked-files=no"
-          : "--untracked-files=all",
+          : "--untracked-files=normal",
       ],
       maxOutputBytes: 64 * 1024,
       appendTruncationMarker: true,
@@ -146,30 +152,57 @@ export function worktreeRemovalChecks(
     const records = status.stdout.split("\0").filter(Boolean);
     let count = 0;
     for (let i = 0; i < records.length; i++) {
+      const record = records[i]!;
+      if (record[0] === " " && nestedCheckouts.has(record.slice(3))) continue;
       count++;
-      if (/^[RC]|^.[RC]/.test(records[i]!)) i++;
+      if (/^[RC]|^.[RC]/.test(record)) i++;
     }
     if (count > 0) return `has uncommitted changes (${count} ${count === 1 ? "file" : "files"})`;
     const hidden = yield* hiddenTrackedChange(cwd);
     if (hidden !== null) return hidden;
     if (rules.worktreeKeepWhen !== "any-local-files" && rules.worktreeKeepWhen !== "all-files")
       return null;
-    const ignored = yield* execute({
-      operation: "StorageCleanup.ignoredFiles",
-      cwd,
-      args: ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"],
-      maxOutputBytes: 64 * 1024,
-      appendTruncationMarker: true,
-    });
-    if (ignored.stdoutTruncated) return "ignored files exceed the inspection limit";
-    const file = ignored.stdout
-      .split("\0")
-      .find(
-        (entry) =>
-          entry !== "" &&
-          (rules.worktreeKeepWhen === "all-files" || !/(^|\/)node_modules\/$/.test(entry)),
-      );
-    return file === undefined ? null : `has ignored files (${file})`;
+    const file = yield* Effect.scoped(
+      Effect.gen(function* () {
+        const found = yield* Deferred.make<string | null, GitCommandError>();
+        const fiber = yield* execute({
+          operation: "StorageCleanup.ignoredFiles",
+          cwd,
+          args: [
+            "-c",
+            "core.quotePath=false",
+            "ls-files",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "--directory",
+          ],
+          maxOutputBytes: 64 * 1024,
+          appendTruncationMarker: true,
+          keepLineCallbacksAfterTruncation: true,
+          progress: {
+            onStdoutLine: (line) => {
+              const entry = line.startsWith('"') ? unquoteGitPatchPath(line) : line;
+              return entry === "" ||
+                (rules.worktreeKeepWhen !== "all-files" && /(^|\/)node_modules\/$/.test(entry))
+                ? Effect.void
+                : Deferred.succeed(found, entry).pipe(Effect.asVoid);
+            },
+          },
+        }).pipe(
+          Effect.onExit((exit) =>
+            Exit.isSuccess(exit)
+              ? Deferred.succeed(found, null)
+              : Deferred.failCause(found, exit.cause),
+          ),
+          Effect.forkScoped,
+        );
+        const firstIgnored = yield* Deferred.await(found);
+        yield* Fiber.interrupt(fiber);
+        return firstIgnored;
+      }),
+    );
+    return file === null ? null : `has ignored files (${file})`;
   });
 
   const submoduleRemoval = Effect.fn("StorageCleanup.submoduleRemoval")(
@@ -180,6 +213,7 @@ export function worktreeRemovalChecks(
           cwd,
           args,
           maxOutputBytes,
+          appendTruncationMarker: true,
         });
       const admin = yield* inspect(["rev-parse", "--absolute-git-dir"]);
       if (admin.stdoutTruncated || admin.stderrTruncated)

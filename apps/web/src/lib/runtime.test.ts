@@ -85,6 +85,9 @@ describe("web runtime relay telemetry policy", () => {
       vi.stubEnv("VITE_HOSTED_APP_URL", "https://app.example.test");
       vi.stubGlobal("window", {
         location: new URL("http://localhost/"),
+        // The local trace exporter watches the page hide; this page never does.
+        addEventListener: () => {},
+        removeEventListener: () => {},
         desktopBridge: desktopBridge && {
           ...desktopBridge,
           waitForRelayTelemetryEnabled: () => shell.promise,
@@ -102,7 +105,10 @@ describe("web runtime relay telemetry policy", () => {
       const userSpans: Array<string> = [];
 
       try {
-        const { configureClientTracing } = await import("../observability/clientTracing");
+        const { configureClientTracing, setBrowserTraceUploadPolicy } =
+          await import("../observability/clientTracing");
+        // The local exporter uploads only once the app shell reports a connected environment.
+        setBrowserTraceUploadPolicy({ gzip: false, sampleRoutineSpans: false });
         configureClientTracing(
           preAuth
             ? undefined

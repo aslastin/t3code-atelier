@@ -10,7 +10,7 @@ import { FileSurfaceLoading } from "./fileSurfaceChrome";
 import { countLineBreaks, useFullFileMarkdown, useFullFileText } from "./fullFileText";
 import { nextCommentedSource } from "./LargeFilePreview.logic";
 import { FULL_TEXT_MAX_BYTES } from "./largeTextProtocol";
-import SourceFilePreview from "./ReadOnlySourcePreview";
+import SourceFilePreview, { type ReadOnlySourceQuoteSelection } from "./ReadOnlySourcePreview";
 import { useFileComments, type FileCommentTarget } from "./useFileComments";
 
 const LargeTextViewer = lazy(() => import("./LargeTextViewer"));
@@ -41,6 +41,7 @@ export default function LargeFilePreview(props: {
   readonly revealLine: number | null;
   readonly revealRequestId: number;
   readonly wordWrap: boolean;
+  readonly onQuoteSelection?: (selection: ReadOnlySourceQuoteSelection) => void;
 }) {
   const plain = props.delimiter !== null || props.sizeBytes > FULL_TEXT_MAX_BYTES;
   return plain ? <PlainViewer {...props} /> : <FullTextPreview {...props} />;
@@ -88,6 +89,7 @@ function FullTextPreview(props: Parameters<typeof LargeFilePreview>[0]) {
           onPostRender={props.onPostRender}
           wordWrap={props.wordWrap}
           tokenizeMaxLength={highlight ? Number.POSITIVE_INFINITY : 0}
+          onQuoteSelection={props.onQuoteSelection}
         />
       ) : available === null ? null : (
         <SourceFilePreview
@@ -96,6 +98,7 @@ function FullTextPreview(props: Parameters<typeof LargeFilePreview>[0]) {
           onPostRender={props.onPostRender?.(available.done)}
           wordWrap={props.wordWrap}
           tokenizeMaxLength={highlight ? Number.POSITIVE_INFINITY : 0}
+          {...(props.onQuoteSelection ? { onQuoteSelection: props.onQuoteSelection } : {})}
         />
       )}
     </>
@@ -113,6 +116,7 @@ function CommentedSource(props: {
   readonly onPostRender: Parameters<typeof LargeFilePreview>[0]["onPostRender"];
   readonly wordWrap: boolean;
   readonly tokenizeMaxLength: number;
+  readonly onQuoteSelection: Parameters<typeof LargeFilePreview>[0]["onQuoteSelection"];
 }) {
   // Keep the commented version visible until the user submits or cancels the draft.
   const [source, setSource] = useState({ text: "", done: false, ...props.file, src: props.src });
@@ -145,6 +149,7 @@ function CommentedSource(props: {
       wordWrap={props.wordWrap}
       tokenizeMaxLength={props.tokenizeMaxLength}
       annotations={{ ...fileProps, lineAnnotations }}
+      {...(props.onQuoteSelection ? { onQuoteSelection: props.onQuoteSelection } : {})}
     />
   );
 }

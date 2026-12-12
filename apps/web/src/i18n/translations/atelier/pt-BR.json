@@ -213,6 +213,7 @@
     ]
   ],
   "677cd573eb6c464e": "Bloqueado pela política da organização",
+  "67e4f470a455ad23": ["Filtrar por ", ["project"]],
   "68eb09e354d987b6": "Aqui, apenas os arquivos alterados são pesquisados.",
   "6e2b976790364e8b": "Envie rastros, métricas e logs para um receptor HTTP OTLP. As variáveis de ambiente têm prioridade sobre essas configurações.",
   "6fa856fb64e9f888": "O que enviar",
@@ -267,6 +268,19 @@
   "829a550dd795943b": "Permissão negada",
   "839a31bdffa43a3b": ["“", ["name"], "” já existe."],
   "84aa3caef6396824": "Nenhum arquivo alterado correspondente. Aqui, apenas os arquivos alterados são pesquisados.",
+  "85e54785ad23f0a9": [
+    "Configurando",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "."
+  ],
   "86d592f24f521dbb": ["Ainda não pode ser mesclado: ", ["reason"]],
   "889bcf5191e20391": "A remoção dessas entradas exclui permanentemente as threads associadas, inclusive as arquivadas. Os arquivos no disco e as sessões do provedor são preservados.",
   "890f0ab5c26b55f5": [
@@ -350,6 +364,7 @@
   ],
   "c29ec2de3a12ef89": "Renomear tópico",
   "c2f4ba6e9a633026": "Esta conexão não pode importar plugins de VCS.",
+  "c3f232dde5df8094": "Mostrar todos os projetos",
   "c49b7faea27aa156": "Computador a configurar",
   "c5ba9811325b8389": "Nenhum resultado nos arquivos alterados pesquisados. A pesquisa atingiu o limite.",
   "c6067013fe092442": "Novo tópico",

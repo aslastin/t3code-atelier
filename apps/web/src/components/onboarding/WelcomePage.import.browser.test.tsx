@@ -390,6 +390,7 @@ function setup() {
 it("reads no agent history until Find my projects is pressed, which can also allow usage stats", async () => {
   using _now = setup();
   appAtomRegistry.set(state.config as Atom.Writable<unknown>, {
+    environment: { platform: { os: "darwin" } },
     settings: { providerInstances: {} },
   });
   {
@@ -513,8 +514,10 @@ it("checks an agent again once its install command finishes in the setup termina
     { ...readyClaude, installed: false, status: "error", auth: { status: "unknown" } },
   ]);
   await using screen = await mountWelcome({ closable: true });
-  await vi.waitFor(() => button("Install"));
-  await click("Install");
+  // An older server cannot install Claude Code itself, so its install step opens the terminal.
+  await vi.waitFor(() => button("Set up"));
+  await click("Set up");
+  await click("Open terminal");
   await vi.waitFor(() => expect(state.writeTerminal).toHaveBeenCalledOnce());
   const terminalViewport = await vi.waitFor(() => {
     const element = screen.container.querySelector<HTMLElement>(

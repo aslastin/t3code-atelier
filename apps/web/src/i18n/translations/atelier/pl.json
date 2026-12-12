@@ -187,6 +187,7 @@
   "64e73bb31257a09a": "Otwórz dyskusję o planie",
   "6528682445ceb9df": ["Wyników: ", ["results"], ", zmienionych plików: ", ["files"]],
   "677cd573eb6c464e": "Zablokowane przez zarządzaną politykę",
+  "67e4f470a455ad23": ["Filtruj według ", ["project"]],
   "68eb09e354d987b6": "Przeszukiwane są tu tylko zmienione pliki.",
   "6e2b976790364e8b": "Wysyłaj trace'y, metryki i logi do odbiornika OTLP HTTP. Zmienne środowiskowe mają pierwszeństwo przed tymi ustawieniami.",
   "6fa856fb64e9f888": "Co wysyłać",
@@ -236,6 +237,19 @@
   "829a550dd795943b": "Brak uprawnień",
   "839a31bdffa43a3b": ["„", ["name"], "” już istnieje."],
   "84aa3caef6396824": "Brak pasujących zmienionych plików. Przeszukiwane są tu tylko zmienione pliki.",
+  "85e54785ad23f0a9": [
+    "Konfigurowanie",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "."
+  ],
   "86d592f24f521dbb": ["Nie można jeszcze scalić: ", ["reason"]],
   "889bcf5191e20391": "Usunięcie tych wpisów trwale usuwa ich wątki, w tym zarchiwizowane. Pliki na dysku i sesje dostawców zostają zachowane.",
   "890f0ab5c26b55f5": [
@@ -306,6 +320,7 @@
   "c17bab118c5414a3": ["Wyników: ", ["results"], "+, zmienionych plików: ", ["files"]],
   "c29ec2de3a12ef89": "Zmień nazwę tematu",
   "c2f4ba6e9a633026": "To połączenie nie może importować wtyczek VCS.",
+  "c3f232dde5df8094": "Pokaż wszystkie projekty",
   "c49b7faea27aa156": "Komputer do skonfigurowania",
   "c5ba9811325b8389": "Brak wyników w przeszukanych zmienionych plikach. Wyszukiwanie zatrzymało się na limicie.",
   "c6067013fe092442": "Nowy temat",

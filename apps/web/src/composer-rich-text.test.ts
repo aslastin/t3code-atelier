@@ -18,6 +18,35 @@ describe("composer rich text markdown", () => {
     }
   });
 
+  it.each(["The key sk-****abcd stopped working", "x~~~~y", "~~~a~~~", "~~a~~~", "~~~a~~"])(
+    "keeps an unpaired delimiter run literal in %j",
+    (text) => {
+      expect(parseInlineMarkdown(text)).toEqual([{ text, marks: [] }]);
+    },
+  );
+
+  it.each(["x = 2*(a+b)*c", 'say*"hi"*', "signal = (7 * 2**3 * 5)**4"])(
+    "keeps a delimiter run between a letter and punctuation literal in %j",
+    (text) => {
+      expect(parseInlineMarkdown(text)).toEqual([{ text, marks: [] }]);
+    },
+  );
+
+  it("styles emphasis beside CJK punctuation and emoji as the renderer does", () => {
+    expect(parseInlineMarkdown("**重要。**请阅读。")).toEqual([
+      { text: "重要。", marks: ["bold"] },
+      { text: "请阅读。", marks: [] },
+    ]);
+    expect(parseInlineMarkdown("*hi!*😀")).toEqual([
+      { text: "hi!", marks: ["italic"] },
+      { text: "😀", marks: [] },
+    ]);
+    expect(parseInlineMarkdown("😀*(a)*")).toEqual([
+      { text: "😀", marks: [] },
+      { text: "(a)", marks: ["italic"] },
+    ]);
+  });
+
   it("renders triple markers and nested styles", () => {
     expect(parseInlineMarkdown("***both***")).toEqual([
       { text: "both", marks: ["bold", "italic"] },
@@ -105,6 +134,10 @@ describe("composer rich text markdown", () => {
     expect(parseInlineMarkdown("`**not bold**`")).toEqual([
       { text: "**not bold**", marks: ["code"] },
     ]);
+    expect(parseInlineMarkdown("``a ` **b** `` **c**")).toEqual([
+      { text: "``a ` **b** `` ", marks: [] },
+      { text: "c", marks: ["bold"] },
+    ]);
   });
 
   it("parses web links, with styles inside their labels", () => {
@@ -142,6 +175,15 @@ describe("composer rich text markdown", () => {
       { text: "a", marks: ["link"], href },
     ]);
     expect(parseInlineMarkdown(`[ a ](${href})`)).toEqual([{ text: " a ", marks: ["link"], href }]);
+    // Delimiter runs with nothing between them are text, so they label a link like any text.
+    expect(parseInlineMarkdown(`before [****](${href}) after`)).toEqual([
+      { text: "before ", marks: [] },
+      { text: "****", marks: ["link"], href },
+      { text: " after", marks: [] },
+    ]);
+    expect(parseInlineMarkdown(`[~~~~](${href})`)).toEqual([
+      { text: "~~~~", marks: ["link"], href },
+    ]);
     expect(parseInlineMarkdown(`[a \`b](${href}) c\``)).toEqual([
       { text: "a `b", marks: ["link"], href },
       { text: " c`", marks: [] },
@@ -162,8 +204,6 @@ describe("composer rich text markdown", () => {
     "[label] (https://t3.codes)",
     "`[code](https://t3.codes)`",
     "[   ](https://t3.codes)",
-    "before [****](https://one.dev) after",
-    "[~~~~](https://one.dev)",
     "[x](https://t3.codes/?tag=foo\\))",
     "[x](https://t3.codes/?src=\uFFFC)",
   ])("keeps %s literal", (text) => {

@@ -217,6 +217,7 @@
     ]
   ],
   "677cd573eb6c464e": "Bloqueado por la política de la organización",
+  "67e4f470a455ad23": ["Filtrar por ", ["project"]],
   "68eb09e354d987b6": "Aquí solo se buscan los archivos modificados.",
   "6e2b976790364e8b": "Envía trazas, métricas y registros a un receptor HTTP de OTLP. Las variables de entorno tienen prioridad sobre estos ajustes.",
   "6fa856fb64e9f888": "Qué enviar",
@@ -271,6 +272,19 @@
   "829a550dd795943b": "Permiso denegado",
   "839a31bdffa43a3b": ["«", ["name"], "» ya existe."],
   "84aa3caef6396824": "No hay archivos modificados que coincidan. Aquí solo se buscan los archivos modificados.",
+  "85e54785ad23f0a9": [
+    "Configurando",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "."
+  ],
   "86d592f24f521dbb": ["Aún no se puede fusionar: ", ["reason"]],
   "889bcf5191e20391": "Al quitar estas entradas, se eliminan de forma permanente sus hilos, incluidos los archivados. Se conservan los archivos en disco y las sesiones del proveedor.",
   "890f0ab5c26b55f5": [
@@ -353,6 +367,7 @@
   ],
   "c29ec2de3a12ef89": "Cambiar nombre del tema",
   "c2f4ba6e9a633026": "Esta conexión no puede importar plugins de VCS.",
+  "c3f232dde5df8094": "Mostrar todos los proyectos",
   "c49b7faea27aa156": "Equipo que configurar",
   "c5ba9811325b8389": "No hay resultados en los archivos modificados revisados. La búsqueda llegó a su límite.",
   "c6067013fe092442": "Nuevo tema",

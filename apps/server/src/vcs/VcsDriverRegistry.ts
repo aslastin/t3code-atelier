@@ -21,7 +21,7 @@ import * as VcsProjectConfig from "./VcsProjectConfig.ts";
 import * as VcsDriver from "./VcsDriver.ts";
 
 const DETECTION_CACHE_CAPACITY = 2_048;
-// Detection costs three git processes per cwd; cached hits still stat disk, so TTL bounds only undetectable changes.
+// Cached hits still stat disk, so the TTL bounds only undetectable changes.
 const DETECTION_CACHE_TTL = Duration.minutes(5);
 
 export interface VcsDriverResolveInput {

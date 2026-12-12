@@ -117,19 +117,22 @@ export function revisionedQuery<A>(
  */
 export const workingTreeStatusRevision = (status: VcsStatusResult | null | undefined) => {
   if (!status) return undefined;
-  const files = status.workingTree.files.map(
+  const { workingTree } = status;
+  if (workingTree.filesOmitted === true)
+    return JSON.stringify([
+      status.refName,
+      workingTree.insertions,
+      workingTree.deletions,
+      workingTree.filesDigest ?? workingTree.fileCount ?? 0,
+    ]);
+  const files = workingTree.files.map(
     (file) => [file.path, file.insertions, file.deletions] as const,
   );
   // Atelier fork: a VCS plugin may list the same files in any order, so its list is sorted.
   // Git's keeps the order Git gave it.
   if (status.capabilities !== undefined && status.capabilities.kind !== GIT_VCS_KIND)
     files.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-  return JSON.stringify([
-    status.refName,
-    status.workingTree.insertions,
-    status.workingTree.deletions,
-    files,
-  ]);
+  return JSON.stringify([status.refName, workingTree.insertions, workingTree.deletions, files]);
 };
 
 /**

@@ -80,9 +80,10 @@ import { loadFileAncestors } from "./loadFileAncestors";
 import { useDirectoryEntries } from "./useDirectoryEntries";
 import { useFileDownload } from "./useFileDownload";
 import { useProjectPathSearch } from "~/state/queries";
-import { useRightPanelStore } from "~/rightPanelStore";
+import { type FileTabMode, useRightPanelStore } from "~/rightPanelStore";
 import { projectEnvironment } from "~/state/projects";
 import { isMacPlatform } from "~/lib/utils";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { type PreviewAction, subscribePreviewAction } from "../preview/previewActionBus";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 
@@ -92,7 +93,7 @@ interface FileBrowserPanelProps {
   projectName: string;
   selectedPath: string | null;
   selectedPathRevealId: number;
-  onOpenFile: (relativePath: string) => void;
+  onOpenFile: (relativePath: string, tabMode?: FileTabMode) => void;
   onOpenFilePreview?: (relativePath: string) => void;
   /** Host-folder entries use absolute paths. Avoid full traversal: disable expand-all and search only
    * loaded folders. */
@@ -277,9 +278,10 @@ export default function FileBrowserPanel({
     searchScope,
   } = useDirectoryEntries(environmentId, cwd);
   const [query, setQuery] = useState("");
+  const rebuildingTreeRef = useRef(false);
   const [expandAll, setExpandAll] = useState(false);
   const pathSearch = useProjectPathSearch(
-    { environmentId, cwd: hostFolder ? null : cwd, query: query.slice(0, 256) },
+    { environmentId, cwd: hostFolder ? null : cwd, query: query.trim().slice(0, 256) },
     200,
     undefined,
     messages,
@@ -807,7 +809,7 @@ export default function FileBrowserPanel({
       const selectedPath = selectedPaths.at(-1)?.replace(/\/$/, "");
       if (selectedPath && entryKindsRef.current.get(selectedPath) === "file") {
         treeSelectionPathRef.current = selectedPath;
-        onOpenFile(panelPath(selectedPath));
+        onOpenFile(panelPath(selectedPath), "preview");
       }
     },
     paths: [],
@@ -826,7 +828,10 @@ export default function FileBrowserPanel({
         : null;
     },
     search: false,
-    onSearchChange: (value) => setQuery(value ?? ""),
+    // Pierre reports a trimmed, lowercased query; only its close (Escape in the tree) changes the field.
+    onSearchChange: (value) => {
+      if (value === null && !rebuildingTreeRef.current) setQuery("");
+    },
     unsafeCSS: PIERRE_TREE_UNSAFE_CSS,
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- makes the Pierre tree model re-render row decorations when loading directories change
@@ -845,8 +850,9 @@ export default function FileBrowserPanel({
   const allDirectoriesExpanded = useFileTreeSelector(model, (currentModel) =>
     areAllDirectoriesExpanded(currentModel, expandableDirectoryPaths),
   );
+  const collapsesAll = expandAll || allDirectoriesExpanded;
   const toggleAllDirectories = () => {
-    const expanded = !(expandAll || allDirectoriesExpanded);
+    const expanded = !collapsesAll;
     setExpandAll(expanded);
     setAllDirectoriesExpanded(
       model,
@@ -863,6 +869,7 @@ export default function FileBrowserPanel({
     searchInputRef.current?.focus();
     searchInputRef.current?.select();
   };
+  const view = useOwnerWindow();
   const onPanelAction = useEffectEvent((action: PreviewAction) => {
     // Hidden panel tabs stay mounted; only the visible Files tab answers.
     if (action === "find" && searchInputRef.current?.getClientRects().length) focusSearch();
@@ -870,8 +877,8 @@ export default function FileBrowserPanel({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the panel find command, which fires while focus is anywhere in the right panel
   useEffect(() => {
     if (!answersPanelFind) return;
-    return subscribePreviewAction(onPanelAction);
-  }, [answersPanelFind]);
+    return subscribePreviewAction(onPanelAction, view);
+  }, [answersPanelFind, view]);
   const expandedPathsRef = useRef(new Set<string>());
   const expansionRoot = `${environmentId}:${cwd}`;
   // Folders expanded when the panel last unmounted; each reopens once lazy loading lists it.
@@ -1000,12 +1007,9 @@ export default function FileBrowserPanel({
     followedRevealRef.current = null;
   };
   const handleSearchValueChange = (value: string) => {
+    if (value.trim().length === 0) search.close();
+    else search.setValue(value);
     setQuery(value);
-    if (value.trim().length === 0) {
-      search.close();
-      return;
-    }
-    search.setValue(value);
   };
   const refreshDirectories = () => {
     refresh();
@@ -1042,9 +1046,11 @@ export default function FileBrowserPanel({
     if (shouldRebuildFileTree(previousTreePaths, treePaths, updates)) {
       // A reset keeps old search matches, so search closes first and recomputes afterwards.
       const activeSearch = model.isSearchOpen() ? model.getSearchValue() : null;
+      rebuildingTreeRef.current = true;
       if (activeSearch !== null) model.closeSearch();
       model.resetPaths(treePaths, { initialExpandedPaths: [...expandedPathsRef.current] });
       if (activeSearch !== null) model.setSearch(activeSearch);
+      rebuildingTreeRef.current = false;
     } else if (updates.length > 0) {
       model.batch(updates);
     } else {
@@ -1195,7 +1201,7 @@ export default function FileBrowserPanel({
           ref={searchInputRef}
           name="project-files-search"
           ariaLabel={gt`Search ${{ projectName }} files`}
-          value={search.value}
+          value={query}
           onValueChange={handleSearchValueChange}
           onClose={closeSearch}
         />
@@ -1206,21 +1212,13 @@ export default function FileBrowserPanel({
                 type="button"
                 size="icon-xs"
                 variant="ghost"
-                aria-label={
-                  expandAll || allDirectoriesExpanded
-                    ? gt`Collapse all folders`
-                    : gt`Expand all folders`
-                }
+                aria-label={collapsesAll ? gt`Collapse all folders` : gt`Expand all folders`}
                 onClick={toggleAllDirectories}
               />
             }
-            label={
-              expandAll || allDirectoriesExpanded
-                ? gt`Collapse all folders`
-                : gt`Expand all folders`
-            }
+            label={collapsesAll ? gt`Collapse all folders` : gt`Expand all folders`}
           >
-            {allDirectoriesExpanded ? (
+            {collapsesAll ? (
               <ChevronsDownUpIcon className="size-3.5" />
             ) : (
               <ChevronsUpDownIcon className="size-3.5" />
@@ -1305,7 +1303,7 @@ export default function FileBrowserPanel({
               );
             if (!clickedSelectedRow) return;
             treeSelectionPathRef.current = path;
-            onOpenFile(panelPath(path));
+            onOpenFile(panelPath(path), event.detail >= 2 ? "kept" : "preview");
           }}
           style={pierreTreeStyle(resolvedTheme)}
           onPointerOver={titleClippedPierreTreeRow}

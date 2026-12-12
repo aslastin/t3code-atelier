@@ -14,8 +14,8 @@ import { SourceControlProviderRegistry } from "../sourceControl/SourceControlPro
 export class PullRequestProviderRegistry extends Context.Service<
   PullRequestProviderRegistry,
   {
-    readonly get: (kind: SourceControlProviderKind) => PullRequestProviderApi | null;
-    readonly kinds: ReadonlyArray<SourceControlProviderKind>;
+    readonly get: (kind: SourceControlProviderKind) => Effect.Effect<PullRequestProviderApi | null>;
+    readonly loaded: () => ReadonlyArray<PullRequestProviderApi>;
     /**
      * Atelier fork: whether the host plugin of that kind opens change requests, and gives a hint
      * for writing their bodies. Undefined for a host T3 Code ships.
@@ -34,15 +34,20 @@ export function fromProviders(
 ): PullRequestProviderRegistry["Service"] {
   const byKind = new Map(providers.map((provider) => [provider.kind, provider]));
   return {
-    get: (kind) => byKind.get(kind) ?? null,
-    kinds: providers.map((provider) => provider.kind),
+    get: (kind) => Effect.succeed(byKind.get(kind) ?? null),
+    loaded: () => providers,
   };
 }
 
 /** @public */
 export const make = Effect.gen(function* () {
   const drivers = yield* BuiltInDrivers.SourceControlDrivers;
-  const builtIn = fromProviders(drivers.flatMap(({ instance }) => instance.pullRequests ?? []));
+  const builtIn = PullRequestProviderRegistry.of({
+    get: Effect.fn("PullRequestProviderRegistry.get")((kind) =>
+      drivers.get(kind).pipe(Effect.map((instance) => instance?.pullRequests ?? null)),
+    ),
+    loaded: () => drivers.loaded().flatMap((instance) => instance.pullRequests ?? []),
+  });
   const hostPlugins = Option.getOrUndefined(yield* Effect.serviceOption(HostPluginDrivers));
   const sourceControl = Option.getOrUndefined(
     yield* Effect.serviceOption(SourceControlProviderRegistry),
@@ -83,16 +88,26 @@ export const make = Effect.gen(function* () {
     built.set(instance, provider);
     return provider;
   };
-  return {
-    get: (kind) => builtIn.get(kind) ?? pluginProvider(kind),
-    kinds: builtIn.kinds,
+  return PullRequestProviderRegistry.of({
+    get: Effect.fn("PullRequestProviderRegistry.get")((kind) =>
+      drivers
+        .get(kind)
+        .pipe(Effect.map((instance) => instance?.pullRequests ?? pluginProvider(kind))),
+    ),
+    // The plugin providers asked for so far follow the built-in ones.
+    loaded: () => [
+      ...builtIn.loaded(),
+      ...hostPlugins
+        .entries()
+        .flatMap((entry) => (entry.instance === null ? [] : (built.get(entry.instance) ?? []))),
+    ],
     hostPluginCreates: (kind) => {
       const entry = hostPlugins.entries().find((candidate) => candidate.kind === kind);
       if (entry === undefined) return undefined;
       const creates = entry.instance !== null && entry.commands.includes("createChangeRequest");
       return { creates, authoringHint: creates && entry.authoringHint !== null };
     },
-  } satisfies PullRequestProviderRegistry["Service"];
+  });
 });
 
 export const layer = Layer.effect(PullRequestProviderRegistry, make).pipe(

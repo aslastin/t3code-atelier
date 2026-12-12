@@ -204,6 +204,7 @@
     ]
   ],
   "677cd573eb6c464e": "Blockerat av organisationens policy",
+  "67e4f470a455ad23": ["Filtrera efter ", ["project"]],
   "68eb09e354d987b6": "Här söks bara ändrade filer.",
   "6e2b976790364e8b": "Skicka spår, mätvärden och loggar till en OTLP-mottagare över HTTP. Miljövariabler har företräde framför dessa inställningar.",
   "6fa856fb64e9f888": "Vad ska skickas?",
@@ -239,6 +240,19 @@
   "829a550dd795943b": "Behörighet saknas",
   "839a31bdffa43a3b": ["”", ["name"], "” finns redan."],
   "84aa3caef6396824": "Inga matchande ändrade filer. Här söks bara ändrade filer.",
+  "85e54785ad23f0a9": [
+    "Konfigurerar",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "."
+  ],
   "86d592f24f521dbb": ["Kan inte mergas än: ", ["reason"]],
   "889bcf5191e20391": "När du tar bort dessa poster raderas deras trådar permanent, även arkiverade trådar. Filerna på disken och leverantörens sessioner finns kvar.",
   "890f0ab5c26b55f5": [
@@ -318,6 +332,7 @@
   ],
   "c29ec2de3a12ef89": "Byt namn på ämne",
   "c2f4ba6e9a633026": "Den här anslutningen kan inte importera VCS-plugins.",
+  "c3f232dde5df8094": "Visa alla projekt",
   "c49b7faea27aa156": "Dator att konfigurera",
   "c5ba9811325b8389": "Inga resultat i de ändrade filer som söktes igenom. Sökningen nådde sin gräns.",
   "c6067013fe092442": "Nytt ämne",

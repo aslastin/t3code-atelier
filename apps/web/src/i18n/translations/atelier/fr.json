@@ -217,6 +217,7 @@
     ]
   ],
   "677cd573eb6c464e": "Bloqué par la politique de l’organisation",
+  "67e4f470a455ad23": ["Filtrer par ", ["project"]],
   "68eb09e354d987b6": "Seuls les fichiers modifiés sont recherchés ici.",
   "6e2b976790364e8b": "Envoyez les traces, les métriques et les journaux vers un récepteur HTTP OTLP. Les variables d’environnement ont priorité sur ces paramètres.",
   "6fa856fb64e9f888": "Données à envoyer",
@@ -271,6 +272,19 @@
   "829a550dd795943b": "Autorisation refusée",
   "839a31bdffa43a3b": ["« ", ["name"], " » existe déjà."],
   "84aa3caef6396824": "Aucun fichier modifié correspondant. Seuls les fichiers modifiés sont recherchés ici.",
+  "85e54785ad23f0a9": [
+    "Configuration de",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "."
+  ],
   "86d592f24f521dbb": ["Ne peut pas encore être fusionnée : ", ["reason"]],
   "889bcf5191e20391": "La suppression de ces entrées efface définitivement leurs fils de discussion, y compris les fils archivés. Les fichiers sur le disque et les sessions du fournisseur sont conservés.",
   "890f0ab5c26b55f5": [
@@ -353,6 +367,7 @@
   ],
   "c29ec2de3a12ef89": "Renommer le sujet",
   "c2f4ba6e9a633026": "Cette connexion ne peut pas importer de plugins de VCS.",
+  "c3f232dde5df8094": "Afficher tous les projets",
   "c49b7faea27aa156": "Ordinateur à configurer",
   "c5ba9811325b8389": "Aucun résultat dans les fichiers modifiés parcourus. La recherche a atteint sa limite.",
   "c6067013fe092442": "Nouveau sujet",

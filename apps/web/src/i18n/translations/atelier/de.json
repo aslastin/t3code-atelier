@@ -218,6 +218,7 @@
     ]
   ],
   "677cd573eb6c464e": "Durch Organisationsrichtlinie gesperrt",
+  "67e4f470a455ad23": ["Nach ", ["project"], " filtern"],
   "68eb09e354d987b6": "Hier werden nur geänderte Dateien durchsucht.",
   "6e2b976790364e8b": "Traces, Metriken und Logs an einen OTLP-HTTP-Empfänger senden. Umgebungsvariablen haben Vorrang vor diesen Einstellungen.",
   "6fa856fb64e9f888": "Welche Daten senden?",
@@ -272,6 +273,17 @@
   "829a550dd795943b": "Berechtigung verweigert",
   "839a31bdffa43a3b": ["„", ["name"], "“ existiert bereits."],
   "84aa3caef6396824": "Keine passenden geänderten Dateien. Hier werden nur geänderte Dateien durchsucht.",
+  "85e54785ad23f0a9": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " wird eingerichtet."
+  ],
   "86d592f24f521dbb": ["Kann noch nicht zusammengeführt werden: ", ["reason"]],
   "889bcf5191e20391": "Beim Entfernen dieser Einträge werden ihre Threads einschließlich der archivierten Threads endgültig gelöscht. Dateien auf dem Datenträger und Sitzungen beim Anbieter bleiben erhalten.",
   "890f0ab5c26b55f5": [
@@ -354,6 +366,7 @@
   ],
   "c29ec2de3a12ef89": "Thema umbenennen",
   "c2f4ba6e9a633026": "Diese Verbindung kann keine VCS-Plugins importieren.",
+  "c3f232dde5df8094": "Alle Projekte anzeigen",
   "c49b7faea27aa156": "Einzurichtender Computer",
   "c5ba9811325b8389": "Keine Ergebnisse in den durchsuchten geänderten Dateien. Die Suche hat ihr Limit erreicht.",
   "c6067013fe092442": "Neues Thema",

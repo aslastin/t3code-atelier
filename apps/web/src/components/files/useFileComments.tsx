@@ -1,6 +1,7 @@
 import type { SelectedLineRange } from "@pierre/diffs";
 import type { EnvironmentId, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
-import { useMessages } from "gt-react";
+import { useGT, useMessages } from "gt-react";
+import { QuoteIcon } from "lucide-react";
 import { useState } from "react";
 import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import {
@@ -37,16 +38,20 @@ export function useFileComments({
   composerDraftTarget,
   filePath,
   contents,
+  readContents,
   revealRequestId,
   onBeginComment,
   onDraftChange,
   anchorAtPointer,
 }: FileCommentTarget & {
   contents: string | FileReviewExcerpt;
+  /** The text an added comment quotes, where an editor holds newer text than `contents`. */
+  readContents?: () => string;
   revealRequestId: number;
   onBeginComment?: () => void;
   anchorAtPointer?: boolean;
 }) {
+  const gt = useGT();
   const messages = useMessages();
   const addReviewComment = useComposerDraftStore((store) => store.addReviewComment);
   const removeReviewComment = useComposerDraftStore((store) => store.removeReviewComment);
@@ -106,7 +111,7 @@ export function useFileComments({
         startLine: entry.startLine,
         endLine: entry.endLine,
         text,
-        contents,
+        contents: readContents?.() ?? contents,
       }),
     );
     setLineAnnotations((current) =>
@@ -120,6 +125,35 @@ export function useFileComments({
           ),
         },
       })),
+    );
+  };
+
+  // A draft without text quotes its lines: the composer holds the record, and no annotation stays.
+  const quoteAnnotationEntry = (entry: FileCommentAnnotationEntry, text: string) => {
+    if (text.trim().length > 0) {
+      submitAnnotationEntry(entry, text);
+      return;
+    }
+    onDraftChange?.(false);
+    setSelectedRange(null);
+    addReviewComment(
+      composerDraftTarget,
+      buildFileReviewComment({
+        id: entry.id,
+        filePath,
+        startLine: entry.startLine,
+        endLine: entry.endLine,
+        text: "",
+        contents: readContents?.() ?? contents,
+      }),
+    );
+    setLineAnnotations((current) =>
+      current.flatMap((annotation) => {
+        const entries = annotation.metadata.entries.filter(
+          (annotationEntry) => annotationEntry.id !== entry.id,
+        );
+        return entries.length > 0 ? [{ ...annotation, metadata: { entries } }] : [];
+      }),
     );
   };
 
@@ -190,6 +224,18 @@ export function useFileComments({
             onDelete={() => removeAnnotationEntry(entry)}
             onEdit={(text) => editAnnotationEntry(entry, text)}
             {...edits.for(entry.id)}
+            {...(entry.kind === "draft"
+              ? {
+                  secondaryAction: {
+                    label: gt({
+                      context: "verb, quotes selected code into the prompt",
+                    })`Quote`,
+                    icon: <QuoteIcon className="size-3" aria-hidden="true" />,
+                    allowEmpty: true,
+                    onAction: (text: string) => quoteAnnotationEntry(entry, text),
+                  },
+                }
+              : {})}
           />
         ))}
       </div>
@@ -229,5 +275,19 @@ export function useFileComments({
       );
     },
     remapAfterEdit,
+    /**
+     * Drops a draft on a line a reload from disk removed: hidden, it would keep line selection
+     * and the comment button off for the whole file.
+     */
+    dropDraftsBeyond: (lineCount: number) => {
+      if (!lineAnnotations.some((annotation) => annotation.lineNumber > lineCount)) return;
+      setLineAnnotations(
+        lineAnnotations.flatMap((annotation) => {
+          if (annotation.lineNumber <= lineCount) return [annotation];
+          const entries = annotation.metadata.entries.filter((entry) => entry.kind !== "draft");
+          return entries.length > 0 ? [{ ...annotation, metadata: { entries } }] : [];
+        }),
+      );
+    },
   };
 }

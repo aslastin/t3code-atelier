@@ -10,7 +10,8 @@ import {
 import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
 import { AsyncResult, type Atom } from "effect/reactivity";
-import { Alert } from "react-native";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { threadOutboxRetryDelayMs, type QueuedThreadMessage } from "./thread-outbox-model";
 
@@ -28,6 +29,8 @@ const state = vi.hoisted(() => ({
   deliveredItem: null as { type: string; messageId: string } | null,
   prepare: vi.fn(),
   checkout: vi.fn(),
+  removeStoredMessage: vi.fn(async () => {}),
+  pendingTaskConfirm: vi.fn<(request: { onConfirm: () => void }) => void>(),
   // Delivery runs commands as Effects; tests steer them with the settled results the mocks return.
   command: (Effect: typeof import("effect/Effect"), settle: (input: unknown) => unknown) => ({
     label: "command",
@@ -64,6 +67,8 @@ const state = vi.hoisted(() => ({
   },
 }));
 vi.mock("react-native", () => ({ Alert: { alert: vi.fn() } }));
+vi.mock("../components/ui/Dialog", () => ({ alert: vi.fn(), confirm: state.pendingTaskConfirm }));
+vi.mock("./shell", () => ({ environmentShell: {} }));
 vi.mock("./session", async () => {
   const { Atom } = await import("effect/reactivity");
   const { appAtomRegistry } = await import("./atom-registry");
@@ -138,7 +143,7 @@ vi.mock("./thread-outbox", async () => {
     storage: {
       load: async () => ({ messages: [], errors: [] }),
       write: async () => {},
-      remove: async () => {},
+      remove: state.removeStoredMessage,
     },
   });
   return {
@@ -150,18 +155,10 @@ vi.mock("./thread-outbox", async () => {
       state.manager.update(message, revision),
   };
 });
-vi.mock("./thread-outbox-removal", () => ({
-  removeThreadOutboxMessage: (message: QueuedThreadMessage, revision?: number) =>
-    state.manager.remove(message, revision),
-}));
-vi.mock("./use-thread-outbox", async () => {
+vi.mock("./use-thread-outbox", async (importOriginal) => {
   const { Atom } = await import("effect/reactivity");
   return {
-    editingQueuedMessageIdsAtom: Atom.make({}).pipe(Atom.keepAlive),
-    dispatchingQueuedMessageIdsAtom: Atom.make<Readonly<Record<MessageId, true>>>({}).pipe(
-      Atom.keepAlive,
-    ),
-    retryingQueuedMessageIdsAtom: Atom.make({}).pipe(Atom.keepAlive),
+    ...(await importOriginal<typeof import("./use-thread-outbox")>()),
     threadOutboxShellStatusesAtom: Atom.make(new Map([["secondary", "live"]])),
   };
 });
@@ -171,12 +168,15 @@ vi.mock("./use-composer-drafts", async () => {
     composerDraftsAtom: Atom.make({}),
     removeDeliveredCloudQueuedMessage: async () => {},
     appendComposerDraftAttachments: vi.fn(),
+    clearComposerDraft: vi.fn(),
+    clearComposerDraftContent: vi.fn(),
     flushComposerDrafts: vi.fn(async () => {}),
     getComposerDraftSnapshot: vi.fn(() => ({ text: state.draftText, attachments: [] })),
     mergeComposerDraftContent: vi.fn(async (_key: string, input: { text: string }) => {
       state.draftText += `\n${input.text}`;
     }),
     replaceComposerDraftAttachments: vi.fn(),
+    scheduleUnusedComposerAttachmentCleanup: vi.fn(),
     setFreshSessionPending: vi.fn(),
     undoComposerDraftMerge: vi.fn(),
     updateComposerDraftSettings: vi.fn(),
@@ -184,7 +184,11 @@ vi.mock("./use-composer-drafts", async () => {
   };
 });
 
+import * as Dialog from "../components/ui/Dialog";
+import { usePendingTaskListActions } from "../features/home/usePendingTaskListActions";
 import { appAtomRegistry } from "./atom-registry";
+import { buildPendingNewTasks } from "./pending-new-tasks-model";
+import { pendingThreadCreationOutcomesAtom } from "./pending-thread-creation";
 import { environmentSession } from "./session";
 import { dispatchingQueuedMessageIdsAtom, editingQueuedMessageIdsAtom } from "./use-thread-outbox";
 
@@ -204,6 +208,33 @@ const message = (overrides: Partial<QueuedThreadMessage> = {}): QueuedThreadMess
 });
 const remaining = () =>
   Object.values(appAtomRegistry.get(state.manager.queuedMessagesByThreadKeyAtom)).flat();
+const environments = workspaceConnections.environmentsAtom as unknown as Atom.Writable<
+  ReadonlyArray<{ environmentId: string; connectionState: string }>
+>;
+
+/** Opens a queued task's Delete confirmation from the pending task list and returns its Delete action. */
+function openDeleteConfirmation(queued: QueuedThreadMessage): () => void {
+  const [task] = buildPendingNewTasks({
+    queuedMessages: [queued],
+    drafts: {},
+    sendGate: {
+      connectedEnvironmentIds: new Set(),
+      operableEnvironmentIds: new Set(),
+      shellStatuses: new Map(),
+      retryingMessageIds: {},
+      heldMessageIds: {},
+    },
+  });
+  if (!task) throw new Error("Missing pending task");
+  function PendingTaskActions() {
+    usePendingTaskListActions(() => {}).confirmDeletePendingTask(task!);
+    return null;
+  }
+  renderToStaticMarkup(createElement(PendingTaskActions));
+  const confirmDeletion = state.pendingTaskConfirm.mock.lastCall?.[0].onConfirm;
+  if (!confirmDeletion) throw new Error("Missing confirmation action");
+  return confirmDeletion;
+}
 
 function setOperateGrant(environmentId: string, granted: boolean): void {
   // The mocked session atom holds the grant itself (see the ./session mock).
@@ -246,6 +277,7 @@ beforeEach(() => {
   appAtomRegistry.set(state.manager.queuedMessagesByThreadKeyAtom, {});
   appAtomRegistry.set(dispatchingQueuedMessageIdsAtom, {});
   appAtomRegistry.set(editingQueuedMessageIdsAtom, {});
+  appAtomRegistry.set(pendingThreadCreationOutcomesAtom, {});
   for (const command of [
     state.start,
     state.metadata,
@@ -281,7 +313,6 @@ describe("queued PR checkout", () => {
       },
     });
   const preparedCheckout = {
-    projectFolderMissing: true,
     branch: "pr-123",
     worktreePath: "/repo/.t3/worktrees/pr-123",
     isOnPullRequestHead: true,
@@ -306,10 +337,6 @@ describe("queued PR checkout", () => {
     });
     checkout.resolve(AsyncResult.success(preparedCheckout));
     await drained;
-    expect(Alert.alert).toHaveBeenCalledWith(
-      expect.stringContaining("worktree root"),
-      preparedCheckout.worktreePath,
-    );
     expect(state.start).toHaveBeenCalledOnce();
     const bootstrap = state.start.mock.calls[0]?.[0].input.bootstrap;
     expect(bootstrap.createThread).toMatchObject({
@@ -330,6 +357,64 @@ describe("queued PR checkout", () => {
     await runDrain();
     expect(state.start).not.toHaveBeenCalled();
     expect(remaining()).toEqual([queued]);
+  });
+
+  it("says when the checkout has no project folder, then launches in the worktree", async () => {
+    setOperateGrant("secondary", true);
+    await state.manager.enqueue(queuedPullRequest());
+    state.checkout.mockResolvedValueOnce(
+      AsyncResult.success({ ...preparedCheckout, projectFolderMissing: true }),
+    );
+    await runDrain();
+    expect(Dialog.alert).toHaveBeenCalledWith(
+      expect.stringContaining("worktree root"),
+      preparedCheckout.worktreePath,
+    );
+    expect(state.start).toHaveBeenCalledOnce();
+    expect(remaining()).toEqual([]);
+  });
+
+  it("does not deliver a pending PR task deleted while checkout is running", async () => {
+    const queued = queuedPullRequest();
+    const connected = [{ environmentId: "secondary", connectionState: "connected" }];
+    appAtomRegistry.set(environments, [
+      { environmentId: "secondary", connectionState: "disconnected" },
+    ]);
+    state.cleanups.push(() => appAtomRegistry.set(environments, connected));
+    setOperateGrant("secondary", true);
+    await state.manager.enqueue(queued);
+    const checkoutStarted = Promise.withResolvers<void>();
+    const checkout =
+      Promise.withResolvers<AsyncResult.AsyncResult<typeof preparedCheckout, Error>>();
+    state.checkout.mockImplementationOnce(() => {
+      checkoutStarted.resolve();
+      return checkout.promise;
+    });
+    const removalStarted = Promise.withResolvers<void>();
+    const removal = Promise.withResolvers<void>();
+    state.removeStoredMessage.mockImplementationOnce(() => {
+      removalStarted.resolve();
+      return removal.promise;
+    });
+    const drained = runDrain();
+    appAtomRegistry.set(environments, connected);
+    await checkoutStarted.promise;
+    openDeleteConfirmation(queued)();
+    const removed = Promise.withResolvers<void>();
+    const unsubscribe = appAtomRegistry.subscribe(editingQueuedMessageIdsAtom, (ids) => {
+      if (!ids[queued.messageId]) removed.resolve();
+    });
+    await removalStarted.promise;
+    checkout.resolve(AsyncResult.success(preparedCheckout));
+    await drained;
+    removal.resolve();
+    await removed.promise.finally(unsubscribe);
+
+    expect(remaining()).toEqual([]);
+    const outcomes = appAtomRegistry.get(pendingThreadCreationOutcomesAtom);
+    expect(
+      Object.values(outcomes).find(({ message }) => message.messageId === queued.messageId)?.kind,
+    ).toBeUndefined();
   });
 });
 afterEach(() => {
@@ -379,7 +464,7 @@ describe("queued task operation access", () => {
   });
 });
 
-describe("queued task whose launch reply is lost", () => {
+describe("queued task launches", () => {
   const queuedTask = (creation: Partial<NonNullable<QueuedThreadMessage["creation"]>> = {}) =>
     message({
       threadId: ThreadId.make("new-thread"),
@@ -394,6 +479,46 @@ describe("queued task whose launch reply is lost", () => {
         ...creation,
       },
     });
+
+  it("deletes an unsent task when the host reconnects while confirmation is open", async () => {
+    const queued = queuedTask();
+    const environment = {
+      environmentId: queued.environmentId,
+      connectionState: "connected",
+    } as const;
+    appAtomRegistry.set(environments, [{ ...environment, connectionState: "reconnecting" }]);
+    state.cleanups.push(() => appAtomRegistry.set(environments, [environment]));
+    setOperateGrant("secondary", true);
+    await state.manager.enqueue(queued);
+    const confirm = openDeleteConfirmation(queued);
+
+    // A second queued message lets us wait for the real delivery drain even if the task is held.
+    await state.manager.enqueue(
+      message({
+        messageId: MessageId.make("control"),
+        commandId: CommandId.make("control"),
+      }),
+    );
+    startDelivery();
+    const drained = runDrain();
+    appAtomRegistry.set(environments, [environment]);
+    await drained;
+
+    const deleted = Promise.withResolvers<void>();
+    const unsubscribe = appAtomRegistry.subscribe(
+      state.manager.queuedMessagesByThreadKeyAtom,
+      () => {
+        if (!remaining().includes(queued)) deleted.resolve();
+      },
+      { immediate: true },
+    );
+    confirm();
+    await deleted.promise.finally(unsubscribe);
+
+    expect(
+      appAtomRegistry.get(pendingThreadCreationOutcomesAtom)["secondary:new-thread"]?.kind,
+    ).toBeUndefined();
+  });
 
   /** The server creates the thread, but the launch reply is lost; the thread then shows up. */
   async function loseLaunchReply(queued: QueuedThreadMessage, edit?: string): Promise<void> {
@@ -428,6 +553,7 @@ describe("queued task whose launch reply is lost", () => {
     expect(remaining()).toEqual([]);
     expect(state.draftText).toBe("Keep this draft separate");
   });
+
   async function fireRetry(): Promise<void> {
     const settled = Promise.withResolvers<void>();
     const release = appAtomRegistry.subscribe(dispatchingQueuedMessageIdsAtom, (ids) => {
@@ -586,9 +712,6 @@ describe("queued delivery timing", () => {
     setOperateGrant("secondary", true);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     state.cleanups.push(() => vi.useRealTimers());
-    const environments = workspaceConnections.environmentsAtom as unknown as Atom.Writable<
-      ReadonlyArray<{ environmentId: string; connectionState: string }>
-    >;
     const connected = [{ environmentId: "secondary", connectionState: "connected" }];
     state.cleanups.push(() => appAtomRegistry.set(environments, connected));
     await state.manager.enqueue(message());

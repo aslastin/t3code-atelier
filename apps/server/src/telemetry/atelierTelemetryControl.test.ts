@@ -37,9 +37,16 @@ it.effect("names what blocks T3 telemetry and keeps endpoint credentials from cl
     assert.deepEqual(status(), ["environment", "T3CODE_TELEMETRY_ENABLED", false]);
 
     assert.equal(telemetry.describe().otlpTracesUrl, tracesUrl);
-    const shown = JSON.stringify(telemetry.describeForClient());
+    const shown = JSON.stringify(telemetry.describeForClient(true));
     assert.notInclude(shown, "otlp-password");
     assert.notInclude(shown, "otlp-key");
+
+    // A collector needs every span; without one the browser samples as the server does.
+    const upload = () => telemetry.describeForClient(true).browserTraceUpload;
+    assert.deepEqual(upload(), { gzip: true, sampleRoutineSpans: false });
+    telemetry.update({ telemetry: { enabled: true, analytics: true, connect: true, otlp: true } });
+    assert.deepEqual(upload(), { gzip: true, sampleRoutineSpans: true });
+    assert.isFalse(telemetry.describeForClient(false).browserTraceUpload.sampleRoutineSpans);
   }).pipe(
     Effect.provide(
       ServerConfig.layerTest(process.cwd(), { prefix: "t3-telemetry-control-" }).pipe(

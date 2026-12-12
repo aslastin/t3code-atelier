@@ -7,11 +7,12 @@ import {
   subscribeRelayTelemetryEnabled,
 } from "../cloud/publicConfig";
 import * as Layer from "effect/Layer";
-import { HttpClient } from "effect/http";
-import { OtlpExporter, OtlpSerialization, OtlpTracer } from "effect/observability";
+import { HttpClient, HttpClientRequest } from "effect/http";
+import { OtlpExporter, OtlpSerialization } from "effect/observability";
 
 import { resolvePrimaryEnvironmentHttpUrl } from "../environments/primary";
 import { releaseChannelOf, releaseResourceAttributes } from "@t3tools/shared/releaseResource";
+import { makeBrowserTraceExporter } from "./browserTraceExporter";
 import * as ClientTracer from "./clientTracer";
 import * as PrimaryEnvironmentHttpLayer from "../environments/primary/httpLayer";
 import { isElectron } from "../env";
@@ -75,6 +76,19 @@ const traces = new ExportChannel();
 export const connect = new ExportChannel();
 let stopWaitingForDesktop: (() => void) | undefined;
 
+type BrowserTraceUploadPolicy = NonNullable<ServerObservability["browserTraceUpload"]>;
+
+// The policy's atoms import the connection runtime, which builds this module's layer, so the
+// app shell hands the policy over instead of this module reading it.
+let uploadPolicy: BrowserTraceUploadPolicy | null = null;
+const uploadPolicyListeners = new Set<(policy: BrowserTraceUploadPolicy | null) => void>();
+
+/** How the browser may upload its traces; null holds them back. */
+export function setBrowserTraceUploadPolicy(policy: BrowserTraceUploadPolicy | null) {
+  uploadPolicy = policy;
+  for (const notify of uploadPolicyListeners) notify(policy);
+}
+
 export function configureClientTracing(state?: ServerObservability) {
   stopWaitingForDesktop?.();
   stopWaitingForDesktop = undefined;
@@ -100,14 +114,44 @@ export function configureClientTracing(state?: ServerObservability) {
   stopWaitingForDesktop = subscribeRelayTelemetryEnabled(refreshConnect);
 }
 
+// Uploads a hidden page stored are sent by the next page load. They stay with the consent
+// period that recorded them: a later period would forward them under its own revision.
+const periodStorage = (period: string): Pick<Storage, "getItem" | "setItem" | "removeItem"> => ({
+  getItem: (key) => window.sessionStorage.getItem(`${key}:${period}`),
+  setItem: (key, value) => window.sessionStorage.setItem(`${key}:${period}`, value),
+  removeItem: (key) => window.sessionStorage.removeItem(`${key}:${period}`),
+});
+
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
     const read = yield* bindExporter(traces, (url, revision) =>
-      OtlpTracer.make({
-        url,
-        headers: { "x-t3-telemetry-revision": revision === undefined ? "local" : String(revision) },
-        exportInterval: `${DEFAULT_EXPORT_INTERVAL_MS} millis`,
-        resource: CLIENT_TRACING_RESOURCE,
+      Effect.gen(function* () {
+        const period = revision === undefined ? "local" : String(revision);
+        // The server forwards only the spans that name its current consent revision.
+        const client = (yield* HttpClient.HttpClient).pipe(
+          HttpClient.mapRequest(HttpClientRequest.setHeader("x-t3-telemetry-revision", period)),
+        );
+        return yield* makeBrowserTraceExporter({
+          url,
+          exportIntervalMs: DEFAULT_EXPORT_INTERVAL_MS,
+          subscribe: (update) => {
+            update(uploadPolicy);
+            uploadPolicyListeners.add(update);
+            return () => uploadPolicyListeners.delete(update);
+          },
+          subscribePageHidden: (update) => {
+            const hide = () => update(true);
+            const show = () => update(false);
+            window.addEventListener("pagehide", hide);
+            window.addEventListener("pageshow", show);
+            return () => {
+              window.removeEventListener("pagehide", hide);
+              window.removeEventListener("pageshow", show);
+            };
+          },
+          storage: periodStorage(period),
+          resource: CLIENT_TRACING_RESOURCE,
+        }).pipe(Effect.provideService(HttpClient.HttpClient, client));
       }),
     );
     ClientTracer.setDelegate(switchingTracer(read));

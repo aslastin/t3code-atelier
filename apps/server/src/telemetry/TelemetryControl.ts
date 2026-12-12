@@ -128,8 +128,12 @@ export class TelemetryControl {
     } satisfies ServerObservability;
   }
 
-  /** What clients are sent: a configured URL can carry a collector key, so it goes out redacted. */
-  describeForClient() {
+  /**
+   * What clients are sent: a configured URL can carry a collector key, so it goes out redacted.
+   * A browser drops routine spans before upload as the server does (`sampleRoutineSpans`), but
+   * only while no traces collector is configured: a collector needs every span.
+   */
+  describeForClient(sampleRoutineSpans: boolean) {
     const state = this.describe();
     const redact = (url: string | undefined) =>
       url === undefined ? undefined : redactConfiguredUrl(url);
@@ -138,6 +142,10 @@ export class TelemetryControl {
       otlpTracesUrl: redact(state.otlpTracesUrl),
       otlpMetricsUrl: redact(state.otlpMetricsUrl),
       otlpLogsUrl: redact(state.otlpLogsUrl),
+      browserTraceUpload: {
+        gzip: true,
+        sampleRoutineSpans: state.otlpTracesUrl === undefined && sampleRoutineSpans,
+      },
     } satisfies ServerObservability;
   }
 

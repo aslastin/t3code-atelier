@@ -10,8 +10,9 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 export const ORCHESTRATION_CACHE_SCHEMA_VERSION = 3 as const;
-// Earlier snapshots can omit implementation links outside the timeline window.
-export const ORCHESTRATION_THREAD_CACHE_SCHEMA_VERSION = 10 as const;
+// Atelier fork: snapshots before 10 can omit implementation links outside the timeline window.
+// 12 can hold deferred-turn folds, which a client that reads only 10 would open as work-only folds.
+export const ORCHESTRATION_THREAD_CACHE_SCHEMA_VERSION = 12 as const;
 
 /**
  * The server snapshot the cached rows descend from. Written only for rows that have one, so a
@@ -35,7 +36,8 @@ export const StoredOrchestrationShellSnapshot = Schema.Struct({
 });
 
 export const StoredOrchestrationThreadSnapshot = Schema.Struct({
-  schemaVersion: Schema.Literal(ORCHESTRATION_THREAD_CACHE_SCHEMA_VERSION),
+  // 10 predates deferred-turn folds, so it still reads.
+  schemaVersion: Schema.Literals([10, ORCHESTRATION_THREAD_CACHE_SCHEMA_VERSION]),
   environmentId: EnvironmentId,
   threadId: ThreadId,
   snapshot: OrchestrationV2ThreadDetailSnapshot.mapFields((fields) => ({

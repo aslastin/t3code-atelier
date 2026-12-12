@@ -31,6 +31,8 @@ import { isPasteTransaction } from "~/composer-undo-grouping";
 // clear redo after undo or redo, so until the next edit see `normalizeDetached`.
 
 const STYLE_MARKS: RichTextMark[] = ["bold", "italic", "strike", "code", "link"];
+// A link label can hold a space at its edge, so a link is not in this list.
+const NON_CODE_STYLE_MARKS: Exclude<RichTextMark, "code" | "link">[] = ["bold", "italic", "strike"];
 const PREVIEW_TAGS: Record<Exclude<RichTextMark, "code" | "link">, string> = {
   bold: "strong",
   italic: "em",
@@ -366,6 +368,56 @@ function mapRange(mapping: Mapping, { from, to }: TextRange): TextRange {
   return { from: mapping.map(from, 1), to: mapping.map(to, -1) };
 }
 
+function stripAdjacentStyledWhitespace(tr: Transaction, from: number, to: number): void {
+  const { schema } = tr.doc.type;
+  const startOfBlock = tr.doc.resolve(from).start();
+  let leadingFrom = from;
+  while (leadingFrom > startOfBlock) {
+    const node = tr.doc.resolve(leadingFrom).nodeBefore;
+    if (!node?.isText) break;
+    const hasNonCode = NON_CODE_STYLE_MARKS.some((name) =>
+      node.marks.some((mark) => mark.type.name === name),
+    );
+    const hasCode = node.marks.some((mark) => mark.type.name === "code");
+    if (!hasNonCode || hasCode) break;
+    const text = node.text!;
+    let ws = 0;
+    while (ws < text.length && /\s/.test(text[text.length - 1 - ws]!)) ws += 1;
+    if (ws === 0) break;
+    leadingFrom -= ws;
+    if (ws < text.length) break;
+  }
+  if (leadingFrom < from) {
+    for (const name of NON_CODE_STYLE_MARKS) {
+      const markType = schema.marks[name];
+      if (markType) tr.removeMark(leadingFrom, from, markType);
+    }
+  }
+  const endOfBlock = tr.doc.resolve(to).end();
+  let trailingTo = to;
+  while (trailingTo < endOfBlock) {
+    const node = tr.doc.resolve(trailingTo).nodeAfter;
+    if (!node?.isText) break;
+    const hasNonCode = NON_CODE_STYLE_MARKS.some((name) =>
+      node.marks.some((mark) => mark.type.name === name),
+    );
+    const hasCode = node.marks.some((mark) => mark.type.name === "code");
+    if (!hasNonCode || hasCode) break;
+    const text = node.text!;
+    let ws = 0;
+    while (ws < text.length && /\s/.test(text[ws]!)) ws += 1;
+    if (ws === 0) break;
+    trailingTo += ws;
+    if (ws < text.length) break;
+  }
+  if (trailingTo > to) {
+    for (const name of NON_CODE_STYLE_MARKS) {
+      const markType = schema.marks[name];
+      if (markType) tr.removeMark(to, trailingTo, markType);
+    }
+  }
+}
+
 /** Shows styled text the selection touches as Markdown, returning the source it added. */
 function revealStyledText(tr: Transaction, type: MarkType, typed: boolean, takesBefore: boolean) {
   const { schema } = tr.doc.type;
@@ -381,6 +433,7 @@ function revealStyledText(tr: Transaction, type: MarkType, typed: boolean, takes
       const markType = schema.marks[name];
       if (markType) tr.removeMark(range.from, range.to, markType);
     }
+    stripAdjacentStyledWhitespace(tr, range.from, range.to);
     let length = 0;
     // Inserting from the end keeps earlier positions valid; at a shared
     // position the opening marker goes in first so the closing one ends up before it.
@@ -670,6 +723,12 @@ function markdownSourcePlugin(type: MarkType): Plugin<MarkdownSourceState> {
       return tr;
     },
   });
+}
+
+export function collapseDetachedMarkdownSource(state: EditorState): EditorState {
+  const revealed = markdownSourceKey.getState(state)?.revealed ?? [];
+  if (revealed.length === 0) return state;
+  return state.apply(collapseRevealed(state, revealed));
 }
 
 /** Keeps source `normalizeDetached` revealed out of what undo, redo and edits see. */

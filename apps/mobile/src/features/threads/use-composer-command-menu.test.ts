@@ -108,6 +108,7 @@ describe("mobile model mentions", () => {
     const [instanceId = "", model = ""] = key.split(":");
     return {
       key,
+      slug: model,
       label: "GPT-6.1",
       subtitle: "",
       providerKey: instanceId,
@@ -141,6 +142,18 @@ describe("mobile model mentions", () => {
       ["model:opencode:traex/gpt-6.1", "OpenCode · Traex"],
       ["model:traex:gpt-6.1", "Traex"],
     ]);
+  });
+
+  it("finds a catalog slug even when the saved selection uses its default alias", () => {
+    const instanceId = ProviderInstanceId.make("opencode");
+    const slug = "moonshotai/kimi-k2.5";
+    const saved = option(`opencode:${slug}`, {
+      label: "Kimi K2.5",
+      selection: { instanceId, model: "default" },
+    });
+    const items = buildComposerModelItems([saved], slug, [provider(instanceId)]);
+
+    expect(items.map((item) => item.id)).toEqual([`model:${saved.key}`]);
   });
 
   it("offers a model's effort levels after Default, then rewrites or undoes the inserted mention", () => {

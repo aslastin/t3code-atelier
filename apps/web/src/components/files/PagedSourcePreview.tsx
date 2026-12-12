@@ -152,6 +152,8 @@ export function PagedSourcePreview({
   const byLine = new Map<number, ReviewCommentContext[]>();
   for (const comment of promptComments) {
     if (
+      // A quote is a record without text: it has no comment to show.
+      comment.text.trim().length === 0 ||
       comment.filePath !== commentTarget.filePath ||
       (comment.sectionId !== `file:${comment.filePath}` &&
         !comment.sectionId.startsWith("file-sha256:")) ||
