@@ -46,7 +46,10 @@ import {
 } from "./ThreadNotificationCoordinator.logic";
 import { isThreadPoppedOut, isThreadPopoutFocused, revealThreadPopout } from "../threadPopoutStore";
 import { toastManager } from "./ui/toast";
-import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
+import {
+  pickableProjectGroups,
+  selectProjectGroupingSettings,
+} from "@t3tools/client-runtime/state/project-grouping";
 import {
   buildSidebarProjectSnapshots,
   resolveSidebarProjectScope,
@@ -54,6 +57,11 @@ import {
 import { useUiStateStore } from "../uiStateStore";
 import { environmentProjects } from "../state/projects";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
+import { threadTopicIndexesAtom } from "../state/threadTopics";
+import {
+  resolveSidebarTopicScope,
+  sidebarTopicScopeProjectRefKeys,
+} from "./Sidebar.topicScope.logic";
 
 interface NotificationState extends ThreadNotificationObservation {
   readonly raw: OrchestrationV2ThreadShell;
@@ -483,6 +491,8 @@ export function startThreadNotifications(
     };
   };
 
+  // Atelier fork: topic indexes are watched only while the filter holds topics.
+  let unsubscribeTopicIndexes: (() => void) | null = null;
   const syncProjectScope = () => {
     const settings = selectProjectGroupingSettings(getClientSettings());
     const groups = buildSidebarProjectSnapshots({
@@ -492,16 +502,35 @@ export function startThreadNotifications(
       primaryEnvironmentId: registry.get(primaryEnvironmentIdAtom),
       resolveEnvironmentLabel: () => null,
     });
-    const scope = resolveSidebarProjectScope({
-      groups,
-      keys: useUiStateStore.getState().sidebarProjectScopeKeys,
-      settings,
-    });
+    const { sidebarProjectScopeKeys, sidebarTopicScopeKeys } = useUiStateStore.getState();
+    const scope = resolveSidebarProjectScope({ groups, keys: sidebarProjectScopeKeys, settings });
     scopedProjectKeys = scope.scopedProjectKeys;
+    if (sidebarTopicScopeKeys.length === 0) {
+      unsubscribeTopicIndexes?.();
+      unsubscribeTopicIndexes = null;
+    } else {
+      // Atelier fork: the sidebar also lists a project its filter narrows to topics, so that
+      // project notifies too.
+      unsubscribeTopicIndexes ??= registry.subscribe(threadTopicIndexesAtom, syncProjectScope);
+      const pickable = pickableProjectGroups(groups);
+      scopedProjectKeys = sidebarTopicScopeProjectRefKeys(
+        pickable,
+        resolveSidebarTopicScope({
+          groups: pickable,
+          projectKeys: scope.projectScopeKeys,
+          topicKeys: sidebarTopicScopeKeys,
+          indexes: registry.get(threadTopicIndexesAtom),
+        }),
+      );
+    }
     closeHiddenPending();
   };
   const unsubscribeProjectScope = useUiStateStore.subscribe((state, previous) => {
-    if (state.sidebarProjectScopeKeys !== previous.sidebarProjectScopeKeys) syncProjectScope();
+    if (
+      state.sidebarProjectScopeKeys !== previous.sidebarProjectScopeKeys ||
+      state.sidebarTopicScopeKeys !== previous.sidebarTopicScopeKeys
+    )
+      syncProjectScope();
   });
   const unsubscribeProjects = [
     registry.subscribe(environmentProjects.projectsAtom, syncProjectScope),
@@ -531,6 +560,7 @@ export function startThreadNotifications(
   return () => {
     unsubscribeSettings();
     unsubscribeProjectScope();
+    unsubscribeTopicIndexes?.();
     for (const unsubscribe of unsubscribeProjects) unsubscribe();
     unsubscribeEnvironmentIds();
     for (const unsubscribe of unsubscribeHidden) unsubscribe();

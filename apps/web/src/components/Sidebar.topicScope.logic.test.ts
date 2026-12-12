@@ -10,6 +10,7 @@ import {
   resolveSidebarTopicScope,
   type SidebarScopeSelection,
   sidebarTopicScopePending,
+  sidebarTopicScopeProjectRefKeys,
   toggleSidebarScopeItem,
   topicScopeKey,
 } from "./Sidebar.topicScope.logic";
@@ -75,15 +76,10 @@ const allThreads = [
 /** What the sidebar lists for a selection: the project filter, then topics. */
 const visible = (selection: SidebarScopeSelection) => {
   const scope = resolve(selection);
-  const refs = new Set(
-    groups
-      .filter((group) => scope.projectKeys.includes(group.projectKey))
-      .flatMap((group) => group.memberProjectRefs)
-      .map((ref) => `${ref.environmentId}:${ref.projectId}`),
-  );
+  const refs = sidebarTopicScopeProjectRefKeys(groups, scope);
   const matcher = createSidebarTopicScopeMatcher({ scope, groups, indexes });
   return allThreads
-    .filter((value) => refs.size === 0 || refs.has(`${value.environmentId}:${value.projectId}`))
+    .filter((value) => refs === null || refs.has(`${value.environmentId}:${value.projectId}`))
     .filter((value) => matcher?.matchesThread(value) ?? true)
     .map((value) => value.id);
 };

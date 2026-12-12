@@ -321,6 +321,7 @@ import {
   pickSidebarScopeItem,
   type SidebarScopePick,
   type SidebarScopeSelection,
+  sidebarTopicScopeProjectRefKeys,
   toggleSidebarScopeItem,
   topicScopeKey,
 } from "./Sidebar.topicScope.logic";
@@ -1235,16 +1236,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const chosenProjectGroups = scopeGroups.filter((project) =>
     chosenTopicScope.projectKeys.includes(project.projectKey),
   );
-  const chosenScopeProjectKeys =
-    chosenProjectGroups.length === 0
-      ? null
-      : new Set(
-          chosenProjectGroups.flatMap((project) =>
-            project.memberProjectRefs.map(
-              (projectRef) => `${projectRef.environmentId}:${projectRef.projectId}`,
-            ),
-          ),
-        );
+  const chosenScopeProjectKeys = sidebarTopicScopeProjectRefKeys(scopeGroups, chosenTopicScope);
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const threads = useQuietThreadShells(isSearchingThreads);
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();

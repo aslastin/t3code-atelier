@@ -1,5 +1,6 @@
+import { indexThreadTopics } from "@t3tools/client-runtime/state/thread-topics";
 import type { AnyRouter } from "@tanstack/react-router";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadTopicId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { Atom, AtomRegistry } from "effect/reactivity";
@@ -79,6 +80,15 @@ vi.mock(import("../state/projects"), async (original) => {
     },
   };
 });
+// Atelier fork: the topic indexes the service reads while the filter holds topics. A module's
+// own export is read when the service is imported, so the factory makes the atom itself.
+const topics = vi.hoisted(() => ({ set: (_indexes: ReadonlyMap<string, unknown>) => {} }));
+vi.mock(import("../state/threadTopics"), async (original) => {
+  const { Atom } = await import("effect/reactivity");
+  const atom = Atom.make<ReadonlyMap<string, unknown>>(new Map()).pipe(Atom.keepAlive);
+  topics.set = (indexes) => registry.set(atom, indexes);
+  return { ...(await original()), threadTopicIndexesAtom: atom as never };
+});
 vi.mock(import("../hooks/useSettings"), async (original) => ({
   ...(await original()),
   subscribeClientSettings: ((listener: () => void) => {
@@ -100,6 +110,7 @@ vi.mock(import("../threadNotifications"), async (original) => ({
 }));
 
 import { useUiStateStore } from "../uiStateStore";
+import { topicScopeKey } from "./Sidebar.topicScope.logic";
 import { startThreadNotifications } from "./ThreadNotificationCoordinator";
 
 let registry: AtomRegistry.AtomRegistry;
@@ -492,6 +503,58 @@ it("follows this tab's project filter without replaying suppressed alerts", asyn
   useUiStateStore.setState({ sidebarProjectScopeKeys: ["one:/repo/other"] });
   expect(TestNotification.sent[0]!.close).toHaveBeenCalled();
   expect(state.badge).toHaveBeenLastCalledWith(0);
+});
+
+// Atelier fork: the sidebar also lists a project the filter narrows to a topic.
+it("counts a project narrowed to a topic as part of this tab's project filter", async () => {
+  await using app = setup();
+  using _topics = {
+    [Symbol.dispose]: () => useUiStateStore.setState({ sidebarTopicScopeKeys: [] }),
+  };
+  // One topic in each project of environment "one".
+  topics.set(
+    new Map([
+      [
+        "one",
+        indexThreadTopics({
+          topics: ["project", "other"].map((projectId) => ({
+            id: ThreadTopicId.make(`topic-${projectId}`),
+            projectId: ProjectId.make(projectId),
+            title: projectId,
+            orderKey: "a",
+            createdAt: "2026-09-13T07:00:00.000Z",
+            updatedAt: "2026-09-13T07:00:00.000Z",
+          })),
+          memberships: [],
+        }),
+      ],
+    ]),
+  );
+  app.start();
+  const complete = (turnId: string, completedAt: string) => {
+    state.shells.set("one", shell({ latestTurn: { turnId, state: "running", completedAt: null } }));
+    state.shells.set("one", shell({ latestTurn: { turnId, state: "completed", completedAt } }));
+  };
+  const titles = () => TestNotification.sent.map(({ title }) => title);
+  const topicOf = (projectId: string) =>
+    topicScopeKey(EnvironmentId.make("one"), ThreadTopicId.make(`topic-${projectId}`));
+
+  // The other project picked whole, beside a topic of the thread's project.
+  useUiStateStore.setState({
+    sidebarProjectScopeKeys: ["one:/repo/other"],
+    sidebarTopicScopeKeys: [topicOf("project")],
+  });
+  complete("first", "2026-09-13T07:00:01.000Z");
+  expect(titles()).toEqual(["Thread completed"]);
+
+  // A topic of the other project alone leaves the thread's project out.
+  useUiStateStore.setState({
+    sidebarProjectScopeKeys: [],
+    sidebarTopicScopeKeys: [topicOf("other")],
+  });
+  expect(TestNotification.sent[0]!.close).toHaveBeenCalled();
+  complete("second", "2026-09-13T07:00:05.000Z");
+  expect(titles()).toEqual(["Thread completed"]);
 });
 
 it("notifies like the sidebar when the filtered project has not loaded", async () => {

@@ -127,3 +127,6 @@ export function useThreadTopicIndexes(): ReadonlyMap<EnvironmentId, ThreadTopicI
 export function readThreadTopicIndexes(): ReadonlyMap<EnvironmentId, ThreadTopicIndex> {
   return appAtomRegistry.get(threadTopicIndexesAtom);
 }
+
+/** For a subscriber outside React, as thread notifications are. */
+export { threadTopicIndexesAtom };

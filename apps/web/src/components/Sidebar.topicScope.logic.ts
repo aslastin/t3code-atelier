@@ -137,6 +137,24 @@ export function resolveSidebarTopicScope(input: {
   };
 }
 
+/**
+ * `environmentId:projectId` of every project the scope shows, whole or narrowed; null when it
+ * shows all projects. The sidebar's list and thread notifications both read it.
+ */
+export function sidebarTopicScopeProjectRefKeys(
+  groups: readonly ScopeGroup[],
+  scope: Pick<SidebarTopicScope, "projectKeys">,
+): ReadonlySet<string> | null {
+  const shown = groups.filter((group) => scope.projectKeys.includes(group.projectKey));
+  return shown.length === 0
+    ? null
+    : new Set(
+        shown.flatMap((group) =>
+          group.memberProjectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`),
+        ),
+      );
+}
+
 export interface SidebarTopicScopeMatcher {
   /** `environmentId:projectId` of every project the scope narrows. */
   readonly narrowedRefKeys: ReadonlySet<string>;
