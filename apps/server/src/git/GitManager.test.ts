@@ -4238,13 +4238,17 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
           hostAuthoringHint: "Write plainly.",
           providerScenario: { prListSequence, createsDraftChangeRequests: false },
         });
-      const createDraft = ({ manager }: { readonly manager: GitManager.GitManager["Service"] }) =>
+      const createDraft = (
+        { manager }: { readonly manager: GitManager.GitManager["Service"] },
+        baseBranch?: string,
+      ) =>
         manager.createPullRequest({
           cwd: repoDir,
           projectId: ProjectId.make("project-1"),
           title: "Feature",
           body: "Body",
           draft: true,
+          ...(baseBranch === undefined ? {} : { baseBranch }),
         });
       const pluginOpen = yield* draftless([[open], [open]]);
       expect(yield* createDraft(pluginOpen)).toMatchObject({
@@ -4259,6 +4263,18 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       expect(created(pluginOpen.providerCalls).concat(created(pluginNew.providerCalls))).toEqual(
         [],
       );
+      // A draft into another base than the open PR's is a new one: refused before the push.
+      NodeFS.writeFileSync(NodePath.join(repoDir, "other-base.txt"), "other base\n");
+      yield* runGit(repoDir, ["add", "other-base.txt"]);
+      yield* runGit(repoDir, ["commit", "-m", "Other base"]);
+      const pluginOtherBase = yield* draftless([[open], [open]]);
+      const draftIntoDevelop = yield* createDraft(pluginOtherBase, "develop").pipe(Effect.result);
+      expect(yield* remoteHead("feature/unpushed")).not.toBe(yield* localHead());
+      expect(draftIntoDevelop).toMatchObject({
+        _tag: "Failure",
+        failure: { message: expect.stringContaining("The Host plugin cannot open a draft.") },
+      });
+      expect(created(pluginOtherBase.providerCalls)).toEqual([]);
 
       // A host failure after the push says the branch was pushed, and a retry that none was needed.
       NodeFS.writeFileSync(NodePath.join(repoDir, "limited.txt"), "limited\n");

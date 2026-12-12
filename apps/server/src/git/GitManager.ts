@@ -3791,13 +3791,14 @@ export const make = Effect.gen(function* () {
   // refuse is refused before anything is committed or pushed for it.
   const ensureHostPluginCreates = Effect.fn("GitManager.ensureHostPluginCreates")(function* (
     cwd: string,
-    /** The checked-out branch a draft is asked for, as status read it. */
+    /** The checked-out branch a draft is asked for, as status read it, and the base asked for. */
     draft:
       | false
       | {
           readonly branch: string | null;
           readonly hasUpstream: boolean;
           readonly upstreamRef: string | null;
+          readonly baseBranch: string | undefined;
         },
   ) {
     if (pluginChangeRequests === undefined || (hostPlugins?.entries().length ?? 0) === 0) return;
@@ -3812,7 +3813,8 @@ export const make = Effect.gen(function* () {
     if (!creates) return yield* refuse(`The ${label} plugin has no createChangeRequest command.`);
     if (draft !== false && provider.createsDraftChangeRequests !== true) {
       // A branch whose change request is open already has none to open: the caller returns
-      // that one, and says with its link that it is no draft.
+      // that one, and says with its link that it is no draft. Only one into the base asked for
+      // is that one, as for the caller: any other leaves a draft to open after the push.
       const open =
         draft.branch !== null && draft.hasUpstream
           ? yield* findOpenPr(
@@ -3822,7 +3824,7 @@ export const make = Effect.gen(function* () {
                 upstreamRef: draft.upstreamRef,
               }),
               undefined,
-              undefined,
+              draft.baseBranch,
               provider,
             )
           : null;
@@ -3873,7 +3875,7 @@ export const make = Effect.gen(function* () {
     yield* requireHeadBranch(input, status.branch);
     const heldRepository = yield* ensureHostPluginCreates(
       input.cwd,
-      input.draft === true ? status : false,
+      input.draft === true ? { ...status, baseBranch: input.baseBranch } : false,
     );
     const needsPush = yield* createPrNeedsPush(input.cwd, status);
     if (needsPush && status.branch) {
