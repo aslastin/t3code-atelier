@@ -136,6 +136,11 @@ const primarySessionObservabilityAtom = Atom.make((get): SessionObservability | 
   );
 }).pipe(Atom.withLabel("web-primary-session-observability"));
 
+/** What the session's server last reported about telemetry, which follows its settings. */
+export const primaryObservabilityAtom = Atom.make(
+  (get): ServerObservability | null => get(primarySessionObservabilityAtom)?.current ?? null,
+).pipe(Atom.withLabel("web-primary-observability"));
+
 export const primaryRelayTracingAllowedAtom = Atom.make((get): boolean | null => {
   const current = get(primarySessionObservabilityAtom)?.current ?? null;
   return current === null ? null : current.relayTracingAllowed !== false;

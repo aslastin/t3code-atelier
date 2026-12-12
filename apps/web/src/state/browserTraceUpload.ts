@@ -4,6 +4,7 @@ import * as Option from "effect/Option";
 import { environmentCatalog } from "../connection/catalog";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
+import { primaryObservabilityAtom } from "./server";
 import { environmentSession } from "./session";
 import { environmentShell } from "./shell";
 
@@ -28,5 +29,8 @@ export const browserTraceUploadAtom = Atom.make((get) => {
     Option.isNone(get(environmentShell.stateValueAtom(id)).error)
   )
     return null;
-  return config.observability.browserTraceUpload ?? legacyPolicy;
+  // Atelier fork: Settings can add or remove a collector while connected, and the server then
+  // sends a new policy. The session's first config would keep the old one until a reconnect.
+  const observability = get(primaryObservabilityAtom) ?? config.observability;
+  return observability.browserTraceUpload ?? legacyPolicy;
 }).pipe(Atom.withLabel("web-browser-trace-upload"));

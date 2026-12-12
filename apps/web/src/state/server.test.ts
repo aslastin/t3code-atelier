@@ -18,7 +18,9 @@ import {
   shouldSubscribeEnvironmentThemes,
   WEB_SERVER_CONFIG_SUBSCRIPTION_OPTIONS,
 } from "../connection/runtime";
+import { environmentCatalog } from "../connection/catalog";
 import { resolveShortcutCommand } from "../keybindings";
+import { browserTraceUploadAtom } from "./browserTraceUpload";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
 import {
   createProviderLastCheckedAtAtom,
@@ -29,6 +31,7 @@ import {
   serverEnvironment,
 } from "./server";
 import { environmentSession } from "./session";
+import { environmentShell } from "./shell";
 
 const PRIMARY = EnvironmentId.make("primary");
 const A = EnvironmentId.make("a");
@@ -46,7 +49,11 @@ function config(
   return {
     keybindings: compileResolvedKeybindingsConfig(rules),
     providers: [],
-    observability: { relayTracingAllowed },
+    // One switch for both: each follows the session's config in the same way.
+    observability: {
+      relayTracingAllowed,
+      browserTraceUpload: { gzip: true, sampleRoutineSpans: relayTracingAllowed === true },
+    },
     ...(serverTime === undefined ? {} : { serverTime }),
   } as unknown as ServerConfig;
 }
@@ -304,11 +311,17 @@ describe("createShortcutKeybindingsAtom", () => {
   });
 });
 
-it("follows relay tracing permission from the primary session's own config", () => {
+it("follows relay tracing and the trace upload policy from the primary session's own config", () => {
   const sessionConfig = Atom.make<ServerConfig | null>(null);
   using _session = vi
     .spyOn(environmentSession, "initialConfigValueAtom")
     .mockReturnValue(sessionConfig);
+  using _connection = vi
+    .spyOn(environmentCatalog, "stateAtom")
+    .mockReturnValue(Atom.make(AsyncResult.success({ phase: "connected" })) as never);
+  using _shell = vi
+    .spyOn(environmentShell, "statusAtom")
+    .mockReturnValue(Atom.make("live") as never);
   const projection = (allowed: boolean, source: "cache" | "live", serverTime?: string) => {
     const current = config([], allowed, serverTime);
     return AsyncResult.success({
@@ -323,6 +336,7 @@ it("follows relay tracing permission from the primary session's own config", () 
   registries.push(registry);
   // Keep the atom mounted, like the app does.
   registry.subscribe(primaryRelayTracingAllowedAtom, () => {});
+  registry.subscribe(browserTraceUploadAtom, () => {});
   // A session's server stamps its first snapshot; what the stream builds on it keeps the stamp.
   const session = (allowed: boolean | null, serverTime?: string) => () =>
     registry.set(sessionConfig, allowed === null ? null : config([], allowed, serverTime));
@@ -364,9 +378,14 @@ it("follows relay tracing permission from the primary session's own config", () 
   expect(
     steps.map(([step, apply]) => {
       apply();
-      return [step, registry.get(primaryRelayTracingAllowedAtom)];
+      return [
+        step,
+        registry.get(primaryRelayTracingAllowedAtom),
+        // Settings can add or remove a collector while connected, and sampling follows it.
+        registry.get(browserTraceUploadAtom)?.sampleRoutineSpans ?? null,
+      ];
     }),
-  ).toEqual(steps.map(([step, , answer]) => [step, answer]));
+  ).toEqual(steps.map(([step, , answer]) => [step, answer, answer]));
 });
 
 describe("web server config subscription options", () => {
