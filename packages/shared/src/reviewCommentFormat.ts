@@ -88,7 +88,8 @@ export function buildReviewCommentTarget<Line extends ReviewCommentLine>(
 }
 
 export function isFileReviewSectionId(sectionId: string): boolean {
-  return sectionId.startsWith("file:");
+  // Atelier fork: a file whose path is too long for a section id gets a hash of the path.
+  return sectionId.startsWith("file:") || sectionId.startsWith("file-sha256:");
 }
 
 export function isFileQuoteReviewComment(comment: {

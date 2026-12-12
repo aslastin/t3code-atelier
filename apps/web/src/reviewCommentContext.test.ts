@@ -100,6 +100,20 @@ describe("review comment context parsing", () => {
       diff: "retry()\npart",
       fenceLanguage: "ts",
     });
+    // A path too long for a section id gets a hashed id; a quote of that file stays a quote.
+    const longPath = `/tmp/${"plans/".repeat(60)}retry.ts`;
+    const quote = reviewCommentContextRecord(
+      buildFileReviewComment({
+        id: "long-quote",
+        filePath: longPath,
+        contents: "retry()",
+        startLine: 1,
+        endLine: 1,
+        text: "",
+      }),
+    );
+    expect(quote.sectionId).toMatch(/^file-sha256:/);
+    expect(isFileQuoteReviewComment(quote)).toBe(true);
   });
 
   it("uses original line numbers for a selected page excerpt with an empty line", () => {
