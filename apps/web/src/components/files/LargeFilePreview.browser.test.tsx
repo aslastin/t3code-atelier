@@ -1,3 +1,4 @@
+// oxlint-disable t3code/no-mock-soup-in-tests -- Atelier fork test, cleaned up in #200.
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";

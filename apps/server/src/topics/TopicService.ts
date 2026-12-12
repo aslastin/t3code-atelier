@@ -446,12 +446,7 @@ const make = Effect.gen(function* () {
       return;
     }
     const title = yield* decodeTitle(rawTitle).pipe(
-      Effect.mapError(
-        () =>
-          new ThreadTopicError({
-            message: "A topic name must be one line of at most 64 characters.",
-          }),
-      ),
+      Effect.mapError(failed("A topic name must be one line of at most 64 characters.")),
     );
     const topics = yield* listProjectTopics(thread.projectId).pipe(
       Effect.mapError(failed("Could not read topics.")),

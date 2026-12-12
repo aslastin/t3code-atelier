@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Fixtures build plugin folders with symlinks.
+// oxlint-disable effecttsgo/node-builtin-import -- Fixtures build plugin folders with symlinks.
 import * as NodeFS from "node:fs";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";

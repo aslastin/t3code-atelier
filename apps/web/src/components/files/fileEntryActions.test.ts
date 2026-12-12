@@ -1,3 +1,4 @@
+// oxlint-disable t3code/no-mock-soup-in-tests -- Atelier fork test, cleaned up in #200.
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { executeAtomQuery, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { EnvironmentId, ProjectEntryError, ThreadId } from "@t3tools/contracts";

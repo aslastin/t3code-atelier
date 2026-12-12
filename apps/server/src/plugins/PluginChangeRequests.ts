@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- A random name for the body's temporary file.
+// oxlint-disable effecttsgo/node-builtin-import -- A random name for the body's temporary file.
 import * as NodeCrypto from "node:crypto";
 import * as NodeOS from "node:os";
 

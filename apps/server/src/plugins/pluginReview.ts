@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Synchronous digests of patches.
+// oxlint-disable effecttsgo/node-builtin-import -- Synchronous digests of patches.
 import * as NodeCrypto from "node:crypto";
 
 import {

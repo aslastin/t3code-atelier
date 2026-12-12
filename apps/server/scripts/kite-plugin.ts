@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off - A dev helper that writes folders and prints paths.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date -- A dev helper that writes folders and prints paths.
 /**
  * Writes the Kite and Perch test plugins and a Kite repository for trying VCS and host plugins
  * in a dev app: `vp run --filter t3 kite-plugin <folder>`, then import `<folder>/plugin` and

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - lstat, opendir and reads of listed paths, vm and read timeouts
+// oxlint-disable effecttsgo/node-builtin-import -- lstat, opendir and reads of listed paths, vm and read timeouts
 import * as NodeFSP from "node:fs/promises";
 import * as NodeTimersPromises from "node:timers/promises";
 import * as NodeVM from "node:vm";

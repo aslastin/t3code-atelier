@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Fixtures build temp folders and symlinks synchronously.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 

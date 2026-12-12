@@ -781,9 +781,10 @@ it.layer(NodeServices.layer)("t3 update checks the database before switching", (
           assumeYes: true,
         }).pipe(
           Effect.flip,
-          Effect.flatMap((error) =>
-            Effect.map(TestConsole.logLines, (lines) => ({ error, printed: lines.join("\n") })),
-          ),
+          Effect.zipWith(TestConsole.logLines, (error, lines) => ({
+            error,
+            printed: lines.join("\n"),
+          })),
           Effect.provide(
             Layer.mergeAll(
               service,

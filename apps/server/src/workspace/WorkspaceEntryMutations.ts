@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- No-follow opens, exclusive creates and lstat are missing from Effect's FileSystem; random temp names.
 // Atelier fork: create, rename and delete workspace entries from the Files panel.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";

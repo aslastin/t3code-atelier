@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Random names for staging folders.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Random names for staging folders.
 import * as NodeCrypto from "node:crypto";
 
 import {

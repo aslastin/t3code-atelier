@@ -819,10 +819,11 @@ export const make = Effect.gen(function* () {
     const changes = yield* readLocalChanges(cwd);
     const found = yield* LocalChanges.searchLocalContents(path, cwd, changes, input).pipe(
       Effect.mapError(
-        () =>
+        (cause) =>
           new WorkspaceEntriesLocalChangesError({
             cwd,
             detail: "The search took too long. Try a simpler pattern.",
+            cause,
           }),
       ),
     );

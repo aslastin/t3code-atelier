@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Fixtures edit a fake repository directly.
+// oxlint-disable effecttsgo/node-builtin-import -- Fixtures edit a fake repository directly.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -2764,7 +2764,7 @@ describe("ManifestVcsDriver", () => {
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => NodeFS.renameSync(`${repository}-gone`, repository)),
       );
-      const shadows = NodeFS.readdirSync(`${home}`, { recursive: true })
+      const shadows = NodeFS.readdirSync(home, { recursive: true })
         .map(String)
         .filter((entry) => /vcs-plugin-checkpoints[\\/][^\\/]+\.git$/.test(entry));
       assert.lengthOf(shadows, 1);

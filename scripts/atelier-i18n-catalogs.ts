@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - One-shot tooling around the gt CLI; synchronous Node APIs keep it small.
+// oxlint-disable effecttsgo/node-builtin-import -- One-shot tooling around the gt CLI; synchronous Node APIs keep it small.
 // The fork's strings live in `translations/atelier/<locale>.json`, beside upstream's catalogs, so
 // upstream's files stay as upstream wrote them and a merge never conflicts in them. gt knows one
 // catalog per locale, so it runs on a scratch copy of both joined, and the fork's file gets every

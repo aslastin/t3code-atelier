@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Synchronous digests and random temp file names.
+// oxlint-disable effecttsgo/node-builtin-import -- Synchronous digests and random temp file names.
 import * as NodeCrypto from "node:crypto";
 import * as NodeOS from "node:os";
 

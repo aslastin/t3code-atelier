@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - native realpath preserves on-disk casing on macOS and resolves symlinks before following '..'.
+// oxlint-disable effecttsgo/node-builtin-import -- native realpath preserves on-disk casing on macOS and resolves symlinks before following '..'.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as Effect from "effect/Effect";

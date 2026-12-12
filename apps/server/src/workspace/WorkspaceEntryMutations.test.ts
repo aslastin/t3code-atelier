@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Fixtures build Git repositories with the real CLI.
+// oxlint-disable effecttsgo/node-builtin-import -- Fixtures build Git repositories with the real CLI.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
@@ -64,6 +64,7 @@ const layerBaseFor = (baseDir: string | { readonly prefix: string }) =>
   Layer.mergeAll(
     WorkspacePaths.layer,
     WorkspaceEntries.layer.pipe(Layer.provide(WorkspacePaths.layer)),
+    // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Atelier fork test, cleaned up in #200.
     Layer.mock(KnownWorkspaces.KnownWorkspaces)({ assertContains: () => Effect.void }),
   ).pipe(
     Layer.provideMerge(ServerConfig.layerTest(process.cwd(), baseDir)),

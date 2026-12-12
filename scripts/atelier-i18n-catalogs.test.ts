@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Drives the real functions against a scratch app and repository.
+// oxlint-disable effecttsgo/node-builtin-import -- Drives the real functions against a scratch app and repository.
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Fixtures write a plugin folder and its fake CLI.
+// oxlint-disable effecttsgo/node-builtin-import -- Fixtures write a plugin folder and its fake CLI.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 

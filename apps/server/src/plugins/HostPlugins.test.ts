@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Fixtures write plugin folders and repositories.
+// oxlint-disable effecttsgo/node-builtin-import -- Fixtures write plugin folders and repositories.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 

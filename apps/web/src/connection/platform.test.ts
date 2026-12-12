@@ -26,6 +26,7 @@ import {
 import { APP_VERSION } from "../branding.ts";
 
 // Atelier: an installed fork build, which pairs only with a fork server.
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Atelier fork test, cleaned up in #200.
 vi.mock("../branding.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../branding.ts")>()),
   APP_VERSION: "0.1.11+atelier.9",

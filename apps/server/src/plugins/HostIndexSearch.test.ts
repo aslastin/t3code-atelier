@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Fixtures write plugin folders and repositories.
+// oxlint-disable effecttsgo/node-builtin-import -- Fixtures write plugin folders and repositories.
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 
@@ -33,6 +33,7 @@ import {
   type FakeHostPluginOptions,
 } from "./testing/fakeVcsPlugin.ts";
 
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Atelier fork test, cleaned up in #200.
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
   return { ...actual, readdir: vi.fn(actual.readdir), opendir: vi.fn(actual.opendir) };

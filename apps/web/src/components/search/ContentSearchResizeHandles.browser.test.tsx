@@ -8,6 +8,7 @@ import { useCommandPaletteStore } from "../../commandPaletteStore";
 import { CommandPalette } from "../CommandPalette";
 import { CONTENT_SEARCH_DIALOG_SIZE_STORAGE_KEY } from "./contentSearchDialogSize";
 
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Atelier fork test, cleaned up in #200.
 vi.mock("./ProjectContentSearchDialog", () => ({
   ProjectContentSearchDialog: () => <p>Search results</p>,
 }));
