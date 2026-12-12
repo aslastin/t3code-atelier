@@ -1190,26 +1190,6 @@ const make = Effect.gen(function* () {
       files: [],
     });
   });
-  // The same rule for the project checkout of a failed creation, which goes with its folder. One
-  // the plugin's command did not return is no worktree of the folder: what is at its path goes
-  // or stays as in any folder of the root, where a checkout or a mount stays.
-  const rolledBackProject = Effect.fnUntraced(function* (
-    taskFolder: TaskFolder,
-    made: { readonly refName: string } | undefined,
-    /** Once the layout command started, the checkout is one it made, and goes as before. */
-    laidOut: boolean,
-  ) {
-    const rolledBack: { taskFolder: TaskFolder; onlyAsMade?: UnchangedCheckout } = { taskFolder };
-    if (laidOut || !taskFolder.projectIsWorktree) return rolledBack;
-    const checkout = {
-      repositoryPath: taskFolder.projectRoot,
-      worktreePath: taskFolder.projectPath,
-    };
-    if ((yield* pluginOwnsRepository(checkout)) === false) return rolledBack;
-    if (made === undefined) rolledBack.taskFolder = { ...taskFolder, projectIsWorktree: false };
-    else rolledBack.onlyAsMade = { refName: made.refName, files: [] };
-    return rolledBack;
-  });
 
   // Folders whose creation ended before the project's layout command started, while their
   // record is still there: a later removal has nothing of the project's to tear down either.
@@ -1222,8 +1202,6 @@ const make = Effect.gen(function* () {
     keepBranchIn: ReadonlySet<string> = new Set(),
     /** False when the folder's layout command never started: nothing to tear down. */
     laidOut = !neverLaidOut.has(taskFolder.root),
-    /** Atelier fork: a failed creation's own project checkout, which goes only as it was made. */
-    projectOnlyAsMade?: UnchangedCheckout,
   ) {
     const removed: string[] = [];
     const kept: Array<{ path: string; reason: string }> = [];
@@ -1269,10 +1247,7 @@ const make = Effect.gen(function* () {
         ).pipe(Effect.ignoreCause({ log: true }));
       }
     }
-    const removeOne = Effect.fnUntraced(function* (
-      checkout: TaskFolderCheckout,
-      onlyAsMade?: UnchangedCheckout,
-    ) {
+    const removeOne = Effect.fnUntraced(function* (checkout: TaskFolderCheckout) {
       if (!(yield* exists(checkout.worktreePath))) {
         // Before layout, a missing checkout is one Git never made. A prune then could delete a
         // concurrent `git worktree add`'s folder before Git locks it.
@@ -1283,10 +1258,7 @@ const make = Effect.gen(function* () {
         }
         return true;
       }
-      const { keep, force, onlyIfUnchanged } =
-        onlyAsMade === undefined
-          ? yield* inspect(checkout, "remove")
-          : { keep: null, force: true, onlyIfUnchanged: onlyAsMade };
+      const { keep, force, onlyIfUnchanged } = yield* inspect(checkout, "remove");
       if (keep !== null) {
         kept.push({ path: checkout.worktreePath, reason: keep });
         return false;
@@ -1346,16 +1318,12 @@ const make = Effect.gen(function* () {
         if (yield* exists(projectPath))
           kept.push({ path: projectPath, reason: "holds a repository that was kept" });
       } else {
-        projectGone = yield* removeOne(
-          { worktreePath: projectPath, repositoryPath: taskFolder.projectRoot },
-          projectOnlyAsMade,
-        );
+        projectGone = yield* removeOne({
+          worktreePath: projectPath,
+          repositoryPath: taskFolder.projectRoot,
+        });
         if (projectGone && remaining.length > 0) yield* forgetWithin(projectPath);
       }
-      // Atelier fork: a checkout that was no longer as made stays, and is no longer recorded as
-      // the folder's: a forced removal of what stays recorded must not take it either.
-      if (projectOnlyAsMade !== undefined && !projectGone && input.forget)
-        yield* store.put({ ...taskFolder, repositories: remaining, projectIsWorktree: false });
     } else if (!projectHoldsKept) {
       // A folder that stays keeps its links: restoring relinks only a folder that is gone.
       projectGone = yield* holdsOnlyLinks(projectPath).pipe(
@@ -1530,8 +1498,6 @@ const make = Effect.gen(function* () {
       // Where this attempt made the branch: a checkout that fails halfway leaves it behind. Only
       // a checkout it ran counts, and not one Git refused because another creation made it first.
       let branchMadeIn: string[] = [];
-      // Atelier fork: the project checkout, once its creation returned it.
-      let projectMade: { readonly refName: string } | undefined;
       const recordBranch =
         (cwd: string) =>
         <A, E>(exit: Exit.Exit<A, E>) =>
@@ -1642,7 +1608,6 @@ const make = Effect.gen(function* () {
               input.projectProgress === undefined ? {} : { progress: input.projectProgress },
             )
             .pipe(Effect.onExit(recordBranch(taskPlan.projectRoot)));
-          projectMade = made.worktree;
           yield* onBranch("create", "project", branch, made);
         } else {
           yield* linkFolder(taskPlan.projectRoot, empty.projectPath, taskPlan.trackedRepositories);
@@ -1762,24 +1727,19 @@ const make = Effect.gen(function* () {
             // So is whether the layout command started, for whoever removes what stays recorded.
             if (!layoutStarted) neverLaidOut.add(root);
           }).pipe(
-            Effect.andThen(rolledBackProject(current(), projectMade, layoutStarted)),
-            Effect.flatMap(({ taskFolder, onlyAsMade }) =>
-              store.put(taskFolder).pipe(
-                Effect.ignoreCause({ log: true }),
-                Effect.andThen(
-                  removeLocked(
-                    taskFolder,
-                    {
-                      force: true,
-                      forget: true,
-                      deleteBranch: branch,
-                      projectCommands: input.projectCommands,
-                    },
-                    hadBranch,
-                    layoutStarted,
-                    onlyAsMade,
-                  ),
-                ),
+            Effect.andThen(store.put(current())),
+            Effect.ignoreCause({ log: true }),
+            Effect.andThen(
+              removeLocked(
+                current(),
+                {
+                  force: true,
+                  forget: true,
+                  deleteBranch: branch,
+                  projectCommands: input.projectCommands,
+                },
+                hadBranch,
+                layoutStarted,
               ),
             ),
             Effect.tap(({ kept }) =>

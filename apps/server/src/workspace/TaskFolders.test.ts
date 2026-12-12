@@ -396,55 +396,6 @@ it.live("gives a VCS plugin's project folder a checkout, not links to the origin
     yield* fileSystem.writeFileString(path.join(checkout, ".other", "HEAD"), "main\n");
     const replaced = yield* restore.pipe(Effect.flip);
     assert.equal(replaced._tag, "TaskFolderCheckoutBlockedError");
-
-    // A creation the plugin refuses leaves no folder behind, and asks the plugin for no removal.
-    let asked = "";
-    const refuse = (target: string) => {
-      asked = target;
-      return Effect.fail(
-        new GitCommandError({
-          operation: "kite.createWorktree",
-          command: "createWorktree",
-          cwd: shop,
-          detail: `${target} already holds files, so no checkout is created there.`,
-        }),
-      );
-    };
-    state.removals = [];
-    state.onPluginCreate = refuse;
-    yield* create("second").pipe(Effect.flip);
-    assert.isFalse(yield* fileSystem.exists(asked));
-    assert.isNull(yield* taskFolders.find(asked));
-    // Another process mounts a checkout at the project path before the plugin's command runs,
-    // and the plugin refuses the occupied path. Neither the rollback nor the launch's own
-    // removal of the folder that stays recorded takes what is there.
-    state.onPluginCreate = (target) =>
-      Effect.gen(function* () {
-        yield* fileSystem.makeDirectory(path.join(target, ".kite"), { recursive: true });
-        yield* fileSystem.writeFileString(path.join(target, ".kite", "HEAD"), "theirs\n");
-      }).pipe(Effect.orDie, Effect.andThen(refuse(target)));
-    yield* create("third").pipe(Effect.flip);
-    const theirs = fileSystem.exists(path.join(asked, ".kite", "HEAD"));
-    assert.isTrue(yield* theirs);
-    const left = yield* taskFolders.find(asked);
-    assert.isNotNull(left);
-    yield* taskFolders.remove({
-      root: left!.root,
-      force: true,
-      forget: true,
-      projectCommands: "permitted",
-      deleteBranch: "third",
-    });
-    assert.isTrue(yield* theirs);
-    assert.deepEqual(state.removals, []);
-    // One the plugin's command returned goes only as it was made.
-    state.onPluginCreate = undefined;
-    state.pluginNamesBranch = "kite/other";
-    yield* create("fourth").pipe(Effect.flip);
-    assert.deepEqual(
-      state.removals.map((removal) => removal.onlyIfUnchanged),
-      [{ refName: "kite/other", files: [] }],
-    );
   }).pipe(
     Effect.provide(
       layerFor(state).pipe(
