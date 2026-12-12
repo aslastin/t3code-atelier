@@ -716,6 +716,8 @@ export const layer: Layer.Layer<
                 providerThread,
                 target: rollbackTarget,
                 providerThreadTurns,
+                // Atelier fork: Codex loads an unloaded Plan thread under Plan's restrictions.
+                runtimePolicy: resolvedRuntimePolicy,
               })
               .pipe(Effect.onError(() => saved?.discard ?? Effect.void));
       if (restoreFiles) {

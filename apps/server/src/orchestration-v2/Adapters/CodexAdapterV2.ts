@@ -11032,9 +11032,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               // thread/revert requires the thread loaded in this app-server; resume after restart or idle release.
               // Like withLoadedThread, resume with the thread's saved model and cwd, not the session's.
               if (!loaded) {
+                // Atelier fork: after a server restart only the caller knows the thread plans.
+                const planningPolicy =
+                  threadInput.runtimePolicy?.interactionMode === "plan"
+                    ? threadInput.runtimePolicy
+                    : planningThreads.get(threadId);
                 const mcpServerNames = yield* readMcpServerNames(
-                  planningThreads.get(threadId)?.cwd ?? cwd,
-                  planningThreads.has(threadId),
+                  planningPolicy?.cwd ?? cwd,
+                  planningPolicy !== undefined,
                 );
                 const asyncCompaction = yield* backgroundCompactionEnabled;
                 yield* resumeNativeThread(threadId, mcpServerNames, {
@@ -11043,12 +11048,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                     backgroundCompaction: asyncCompaction,
                     threadId: threadInput.providerThread.appThreadId,
                     mcpSession: yield* readMcpSession(threadInput.providerThread.appThreadId),
-                    ...(planningThreads.has(threadId)
-                      ? { runtimePolicy: planningThreads.get(threadId)! }
-                      : {}),
+                    ...(planningPolicy === undefined ? {} : { runtimePolicy: planningPolicy }),
                     mcpServerNames,
                   }),
                 });
+                if (planningPolicy !== undefined) planningThreads.set(threadId, planningPolicy);
               }
               const response = yield* ensureInitialized.pipe(
                 Effect.andThen(

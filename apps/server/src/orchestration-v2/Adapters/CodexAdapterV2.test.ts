@@ -11354,6 +11354,126 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
+  // Atelier fork: after a server restart nothing in the session remembers that a thread plans,
+  // so the rewind names the thread's policy. A Build thread loads as upstream loads it.
+  it.effect.each(["plan", "default"] as const)(
+    "loads an unloaded %s thread with its own restrictions before rolling it back",
+    (interactionMode) =>
+      Effect.gen(function* () {
+        const nativeThreadId = `cold-rollback-${interactionMode}`;
+        const planning = interactionMode === "plan";
+        const runtimePolicy = { ...CODEX_TEST_RUNTIME_POLICY, interactionMode };
+        const thread = codexReplayThreadResult({ nativeThreadId, forkedFromId: null });
+        const exchange = (
+          id: number,
+          method: string,
+          params: unknown,
+          result: unknown,
+        ): Array<CodexReplay.CodexAppServerReplayEntry> => [
+          { type: "expect_outbound", label: method, frame: { id, method, params } },
+          { type: "emit_inbound", label: method, frame: { id, result } },
+        ];
+        const transcript = makeCodexReplayTranscript({
+          scenario: `codex-cold-rollback-${interactionMode}`,
+          entries: [
+            ...codexReplayPreamble({
+              nativeThreadId,
+              nativeTurnId: "cold-rollback-turn",
+              prompt: "unused",
+            }).slice(0, 5),
+            ...exchange(
+              3,
+              "thread/read",
+              { threadId: nativeThreadId, includeTurns: false },
+              {
+                thread: {
+                  id: nativeThreadId,
+                  historyMode: "paginated",
+                  status: { type: "notLoaded" },
+                  cwd: "/saved-project",
+                },
+              },
+            ),
+            ...exchange(
+              4,
+              "thread/resume",
+              {
+                threadId: nativeThreadId,
+                excludeTurns: true,
+                ...CodexAdapterV2.codexThreadRuntimeParams({
+                  threadId: null,
+                  mcpSession: undefined,
+                  backgroundCompaction: false,
+                  ...(planning ? { runtimePolicy } : {}),
+                }),
+              },
+              thread,
+            ),
+            ...exchange(
+              5,
+              "thread/turns/list",
+              {
+                threadId: nativeThreadId,
+                cursor: null,
+                limit: 2,
+                sortDirection: "desc",
+                itemsView: "summary",
+              },
+              {
+                data: [
+                  { id: "native-turn-second", items: [], status: "completed", error: null },
+                  { id: "native-turn-first", items: [], status: "completed", error: null },
+                ],
+                nextCursor: null,
+              },
+            ),
+            ...exchange(
+              6,
+              "thread/revert",
+              { threadId: nativeThreadId, beforeTurnId: "native-turn-second" },
+              thread,
+            ),
+          ],
+        });
+        const resumes: Array<unknown> = [];
+        const harness = yield* makeCodexReplayHarness(transcript, undefined, (method, params) =>
+          Effect.sync(() => {
+            if (method === "thread/resume") resumes.push(params);
+          }),
+        );
+        const now = yield* DateTime.now;
+        const [firstTurn, secondTurn] = (["first", "second"] as const).map((name, index) =>
+          codexReplaySourceTurn({
+            id: `provider-turn-${name}`,
+            ordinal: index + 1,
+            nativeId: `native-turn-${name}`,
+            providerThreadId: harness.providerThread.id,
+            now,
+          }),
+        );
+        const rolledBack = yield* harness.runtime
+          .rollbackThread({
+            providerThread: harness.providerThread,
+            target: {
+              type: "provider_turn",
+              checkpointId: CheckpointId.make("checkpoint-cold-rollback"),
+              appRunOrdinal: 1,
+              providerTurn: firstTurn!,
+            },
+            providerThreadTurns: [firstTurn!, secondTurn!],
+            runtimePolicy,
+          })
+          .pipe(Effect.exit);
+        // Plan resumes in its policy's folder; Build keeps the thread's saved one, as upstream.
+        const resume = resumes[0];
+        assert.deepEqual(
+          Predicate.isObject(resume) ? [resume.sandbox, resume.approvalPolicy, resume.cwd] : [],
+          planning ? ["read-only", "never", runtimePolicy.cwd] : [undefined, undefined, undefined],
+        );
+        assert.isTrue(Exit.isSuccess(rolledBack));
+      }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
   it.effect.each([
     {
       name: "to thread start keeps imported history",
