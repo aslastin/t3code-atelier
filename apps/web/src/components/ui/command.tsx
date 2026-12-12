@@ -37,7 +37,11 @@ function CommandDialogBackdrop({ className, ...props }: CommandDialogPrimitive.B
   );
 }
 
-function CommandDialogViewport({ className, ...props }: CommandDialogPrimitive.Viewport.Props) {
+function CommandDialogViewport({
+  className,
+  style,
+  ...props
+}: CommandDialogPrimitive.Viewport.Props & { style?: React.CSSProperties | undefined }) {
   // Short desktop windows would put the search field under the native window controls.
   const nativeTitlebarHeight = useNativeTitlebarHeight();
   const titlebarStyle = {
@@ -46,11 +50,11 @@ function CommandDialogViewport({ className, ...props }: CommandDialogPrimitive.V
   return (
     <CommandDialogPrimitive.Viewport
       className={cn(
-        "pointer-events-none fixed inset-0 z-50 flex flex-col items-center px-4 [-webkit-app-region:no-drag] pt-[max(--spacing(4),4vh,calc(var(--command-titlebar-height)+--spacing(2)))] pb-[max(--spacing(4),4vh)] sm:pt-[max(min(25vh,calc(90vh-26.25rem)),10vh,calc(var(--command-titlebar-height)+--spacing(2)))] sm:pb-[10vh]",
+        "pointer-events-none fixed inset-0 z-50 flex flex-col items-center px-4 [-webkit-app-region:no-drag] pt-[max(--spacing(4),4vh,calc(var(--command-titlebar-height)+--spacing(2)))] pb-[max(--spacing(4),4vh)] sm:pt-[max(min(calc(25vh_+_(26.25rem_-_var(--command-dialog-height,26.25rem))_/_2),calc(90vh_-_var(--command-dialog-height,26.25rem))),10vh,calc(var(--command-titlebar-height)+--spacing(2)))] sm:pb-[10vh]",
         className,
       )}
       data-slot="command-dialog-viewport"
-      style={titlebarStyle}
+      style={{ ...titlebarStyle, ...style }}
       {...props}
     />
   );
@@ -79,9 +83,12 @@ function CommandDialogPopup({
   children,
   finalFocus,
   onBackdropPointerDown,
+  viewportStyle,
   ...props
 }: CommandDialogPrimitive.Popup.Props & {
   onBackdropPointerDown?: React.PointerEventHandler<HTMLDivElement>;
+  /** `--command-dialog-height` also moves the popup up to keep it centered. */
+  viewportStyle?: React.CSSProperties | undefined;
 }) {
   const popupRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -110,7 +117,7 @@ function CommandDialogPopup({
     <CommandDialogPortal>
       <CloseOpenPopups triggerRef={triggerRef} />
       <CommandDialogBackdrop onPointerDown={onBackdropPointerDown} />
-      <CommandDialogViewport>
+      <CommandDialogViewport style={viewportStyle}>
         <CommandDialogPrimitive.Popup
           // The first tabbable can be an input addon, such as a submenu's Back button.
           // Skip disabled inputs and Autocomplete's hidden sync input so Base UI focuses the popup.
