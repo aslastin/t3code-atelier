@@ -1,0 +1,569 @@
+{
+  "009a00b1e69add10": "Mostrar más archivos",
+  "02041ea8d63decfd": [["host"], " no puede buscar con: ", ["options"]],
+  "02381dbe8c2cd1c4": [
+    "Este turno no tiene punto de control, así que sus cambios no se pueden mostrar ni revertir:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "03e4fbcef0214307": "Nombre del tema",
+  "045baca1f9d6480a": ["La carpeta «", ["name"], "» no está vacía."],
+  "06652d47f77acdea": "Un nombre no puede ser . ni .. ni contener / ni \\.",
+  "06b12f9da2e84499": ["El control de versiones no pudo cambiar el nombre de «", ["name"], "»."],
+  "07378643835aa143": "No se pudo mover el tema",
+  "079f907f073b1e8f": [["results"], "+ resultados"],
+  "079fb7e887ddc2e6": "Hacer checkout en un worktree separado",
+  "091c47e8914736da": ["«", ["name"], "» no es un nombre válido."],
+  "0b01f0b933bdfd48": "Importar una carpeta de plugin de host del servidor",
+  "0ddce12c67044cf0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Quitar ", ["count"], " entrada"],
+        "other": ["Quitar ", ["count"], " entradas"]
+      }
+    ]
+  ],
+  "0fe448e0ac90d76c": "Copiar error completo",
+  "1499142ea86a5946": "Eliminar…",
+  "14e49dd36e6716a0": "Disolver tema",
+  "16328e32fe1e13fc": "Discusión del plan",
+  "164032c46dd779c5": "Revisa estas copias de trabajo por separado. No se puede determinar si sus carpetas están anidadas.",
+  "165944acee80a26a": "Selección de telemetría sin confirmar",
+  "17b69a2adf135cab": "Elige una carpeta en el entorno al que se importa el plugin.",
+  "194e0b3767edae58": "Aquí solo se buscan los archivos modificados.",
+  "1aa5a1aad1c91585": "La búsqueda de archivos no está disponible en esta carpeta. Escribe al menos dos letras para encontrar hilos o modelos.",
+  "1e5dc37a5e67547a": "Buscando en los archivos publicados…",
+  "1e73fa71a2da0c8e": "Enviar telemetría",
+  "1f190833cb8cefd1": "Elegir carpeta…",
+  "2132f2061e15bec6": "Desactivado por T3CODE_TELEMETRY_ENABLED",
+  "25f579c5af0af5fd": [
+    "No se aplica a ",
+    ["hosts"],
+    ": su plugin no indica cómo escribe el host los commits de fusión."
+  ],
+  "263396f3f6b954de": "Se elimina su copia instalada. Hasta que vuelvas a importar el plugin, los repositorios que atendía no tienen host, así que allí no se pueden crear ni encontrar pull requests, y sus enlaces se abren como cualquier otro enlace.",
+  "2742ead8db1abc1f": "No se pudo crear la carpeta",
+  "288681fe2c7311b9": "Selección de telemetría guardada",
+  "2889f2e0e6a4eeb8": "Servidor incompatible",
+  "28fd13c048c5b965": "No se pudo cambiar el nombre",
+  "298ff7a5cf4e2568": "No disponible",
+  "2a26733f6e496013": "La búsqueda de archivos no está disponible en esta carpeta. Abre las carpetas para explorarla.",
+  "2b3a6fa38b7152bc": "URL del enlace",
+  "2e2993e2c00931d2": "Cuadro de mensaje: insertar enlace",
+  "2e771e6edf32653a": [
+    "Algunos cambios de este turno no se pueden mostrar ni revertir:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "2ef5ddec84b1c89f": "Sin tema",
+  "2f534072153fe558": "Desactivado",
+  "30b15e03a81eedf7": "Mi receptor de OpenTelemetry",
+  "31993333c1aef477": "Mostrar más resultados",
+  "324f81612487393e": "Revisa las carpetas y los hilos que se van a quitar.",
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Leyó la guía de redacción del host",
+        "declined": "Se rechazó leer la guía de redacción del host",
+        "failed": "No se pudo leer la guía de redacción del host",
+        "inProgress": "Leyendo la guía de redacción del host",
+        "other": "Leyendo la guía de redacción del host",
+        "stopped": "Se dejó de leer la guía de redacción del host"
+      }
+    ]
+  ],
+  "33013ae47163e13e": "Escribe la ruta de la carpeta del plugin (p. ej., ~/plugins/my-vcs)",
+  "339b4108a8081fc0": "No hay resultados en los archivos modificados. Aquí solo se buscan los archivos modificados.",
+  "345e7508824d7367": "Falta la carpeta del proyecto",
+  "34c0d5e5dc51d473": "Plugin de VCS importado",
+  "3548f499be8c0d65": "Su contenido se eliminará de forma permanente.",
+  "35d652db0ca3d47e": "Quitar entradas de proyecto",
+  "36f4cf0ee0a2a1aa": "La búsqueda de texto no está disponible en esta carpeta.",
+  "38d397b646140662": [
+    "Sin resultados por ahora. ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "archivo modificado",
+        "other": "archivos modificados"
+      }
+    ],
+    " aún sin leer."
+  ],
+  "3a894335c33d54d6": "Discute y refina un plan antes de implementarlo.",
+  "3cb76044316b3a30": ["Rama de ", ["vcs"], ": ", ["branch"]],
+  "3e03e56b3141e088": "Hay más resultados. Acota la búsqueda para verlos.",
+  "3e087edec0384974": ["No se pudieron obtener las ramas que empiezan por \"", ["prefix"], "\""],
+  "41308c1371fcebf1": ["Nuevo hilo en ", ["topic"]],
+  "4270fc3cd9ef2dd6": "Trazas de T3 Connect (Axiom)",
+  "42faacf37a744865": "Pega o escribe un enlace",
+  "4421add30153d1af": "Plugin de host. Sus pull requests se abren en el navegador.",
+  "44338636e6ccad44": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tema disuelto"],
+        "other": [["count"], " temas disueltos"]
+      }
+    ]
+  ],
+  "4449b5b1ba0e0bd1": "SDK de OpenTelemetry desactivado",
+  "47946fb38aef9d4f": "Plugin de host importado",
+  "4a0cd0445a0c69ac": "No se pudo importar el plugin de host",
+  "4af1d85dae897b19": "Los temas agrupan los hilos de un proyecto en la barra lateral.",
+  "4e0f945d8e12bf85": "No se pudo disolver el tema",
+  "4ef46ed2cc2492d1": "Esta acción no se puede deshacer.",
+  "4f9df4566037c288": ["Mover al tema (", ["count"], ")"],
+  "501973843381082c": ["Volver a comprobar ", ["plugin"]],
+  "53dcde095caaa460": "Importar una carpeta de plugin de VCS del servidor",
+  "54e0f46bd479198d": "No se pudo añadir el hilo a su tema",
+  "54fafae149aa12fe": "No se pudo cambiar de modo.",
+  "55eca7057749a42a": ["Se aplica a ", ["scope"]],
+  "55fdd5050fb0bf92": "Revisar entradas",
+  "568cedbf0bd304e1": "No se pudo crear el tema",
+  "580b28ceaf4280ca": "Puedes probar los endpoints cuando la exportación OTLP esté activa.",
+  "590caa418ab2f944": "Solo mi receptor OpenTelemetry",
+  "5b547c9f4c0c1cd1": "Refinar",
+  "5c14fa8d1550c95e": "No se pudo deshacer la disolución",
+  "5c2f9e25d88bbc02": "Quitar del tema",
+  "5d3ba10f8a218b92": "Buscando en los archivos publicados…",
+  "5d68ada53dbbb735": "Un nombre no puede tener más de 255 caracteres.",
+  "5eb44d71f4211ddf": "Bloqueado por la configuración de la aplicación de escritorio",
+  "5fac20f8b008b3bc": [
+    "Obteniendo ramas que empiezan por \"",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "\"…"
+  ],
+  "601219255136c9a0": "Nombre cambiado, pero los cambios no se guardaron",
+  "605713e181f14b03": [
+    "Último error en ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ":",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "60ab1ed442c9dfef": "Actualiza este entorno para revisar y eliminar entradas de proyectos.",
+  "60f5cae0ff3128e7": "Crear",
+  "61a8cc6b589dabaf": "Mover al tema",
+  "61c5f8866f4ef7a5": ["«", ["name"], "» no se puede cambiar desde el panel Archivos."],
+  "620b79b00ab670b3": [
+    ["plugin"],
+    " no puede crear puntos de control de los turnos en ",
+    ["project"]
+  ],
+  "62183573e89a9b0f": ["La búsqueda en ", ["host"], " falló: ", ["detail"]],
+  "63610304761641ed": [
+    "No se pudo obtener «",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "»"
+  ],
+  "6375b07c4be9224e": "No se pudieron mover los hilos",
+  "63d05fb2a335dd57": [
+    "Obtener ramas que empiezan por \"",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "\""
+  ],
+  "64e73bb31257a09a": "Abrir la discusión del plan",
+  "6528682445ceb9df": [
+    ["results"],
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "resultado",
+        "other": "resultados"
+      }
+    ],
+    " en ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "archivo modificado",
+        "other": "archivos modificados"
+      }
+    ]
+  ],
+  "677cd573eb6c464e": "Bloqueado por la política de la organización",
+  "68eb09e354d987b6": "Aquí solo se buscan los archivos modificados.",
+  "6e2b976790364e8b": "Envía trazas, métricas y registros a un receptor HTTP de OTLP. Las variables de entorno tienen prioridad sobre estos ajustes.",
+  "6fa856fb64e9f888": "Qué enviar",
+  "709f9fbfb87c567b": "Implementar en un hilo nuevo",
+  "718eac4d4cd9a673": "Abrir el hilo de implementación",
+  "730a45706f65e0e6": ["Esfuerzo de razonamiento ", ["effort"], ". Cambiar"],
+  "734aa7bb9eba6859": [
+    ["results"],
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "resultado",
+        "other": "resultados"
+      }
+    ]
+  ],
+  "7498579ca2966928": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Los cambios en ",
+          ["count"],
+          " archivo siguen abiertos, pero no se pudieron guardar."
+        ],
+        "other": [
+          "Los cambios en ",
+          ["count"],
+          " archivos siguen abiertos, pero no se pudieron guardar."
+        ]
+      }
+    ]
+  ],
+  "759a5adbe0bd3205": "/path/to/plugin",
+  "76878525651bfd9f": "No se pudo cambiar el nombre del tema",
+  "7827714f8d90cc16": ["Publicado en ", ["host"]],
+  "784c3610a57a03aa": "Elige un proveedor compatible con Plan o cambia a Build.",
+  "7e2f12e1289c27f4": "Importar una carpeta de plugin de VCS desde esta máquina",
+  "7e9ea16b085c41e4": [
+    "La rama activa es ",
+    ["actual"],
+    ". Vuelve a ",
+    ["expected"],
+    " o revisa el plan en la rama actual."
+  ],
+  "7f454e9e201d3aa3": "Todavía hay otro cambio en curso",
+  "81c2adb6e7fb1520": "la rama tiene conflictos",
+  "81d2c06155fb5f1e": "Quitar entradas de proyecto",
+  "829a550dd795943b": "Permiso denegado",
+  "839a31bdffa43a3b": ["«", ["name"], "» ya existe."],
+  "84aa3caef6396824": "No hay archivos modificados que coincidan. Aquí solo se buscan los archivos modificados.",
+  "86d592f24f521dbb": ["Aún no se puede fusionar: ", ["reason"]],
+  "889bcf5191e20391": "Al quitar estas entradas, se eliminan de forma permanente sus hilos, incluidos los archivados. Se conservan los archivos en disco y las sesiones del proveedor.",
+  "890f0ab5c26b55f5": [
+    "Se muestra el diagnóstico de ",
+    ["environment"],
+    ". Se usa el primer entorno conectado de esta selección, dando prioridad al entorno principal."
+  ],
+  "8c7449feb01c7824": ", te necesita",
+  "8e8d0a7a4ef00c31": ["«", ["name"], "» ya no existe."],
+  "8e999a3e77c6d9cc": "Nuevo archivo",
+  "8f22fa9d102c45bc": ["Canales activos: ", ["count"]],
+  "927e5024e9ea13af": "Abrir la versión actual",
+  "94010f59ab0903b4": "No se pudo crear el archivo",
+  "94b9053f8b2370e6": "Quitar también los proyectos anidados",
+  "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect trazas métricas registros",
+  "992f93b3fd82a9a0": "Importar plugin de VCS",
+  "9ed828d2a99dba84": "Esta conexión no puede importar plugins de host.",
+  "9eeaae73ad040c06": "Escribe una dirección web, como t3.codes o localhost:3000",
+  "a10f746165723dba": "Nuevo hilo en el tema",
+  "a2f55fd6e5261285": [
+    "Siguiendo: el agente se activa cuando ",
+    ["events"],
+    ". Haz clic para dejar de seguir."
+  ],
+  "a64ade5445ccefde": "Importar una carpeta de plugin de host desde esta máquina",
+  "a66de0b3490a239b": ["Esfuerzo de razonamiento de ", ["model"]],
+  "a731cd5884db1089": "Se elimina su copia instalada y sus repositorios dejan de detectarse hasta que vuelvas a importar el plugin. Hasta entonces son carpetas normales, así que la búsqueda de archivos y el árbol de archivos pueden leer todos sus archivos, lo que en un repositorio grande o montado puede ser lento. Desactívalo en su lugar para mantenerlo instalado y sus repositorios sin leer.",
+  "a8765978f0d9d507": ", en curso",
+  "a8e7657bba2fd321": ["Usar ", ["plugin"]],
+  "a8ec77c4c78c5f3f": "El control de versiones de este repositorio no puede hacer esto desde T3 Code.",
+  "abd047ef4673d81d": ", terminado",
+  "adf86e0284fec94f": [
+    "Plugin de VCS. Puntos de control: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "af7051a84b6e174f": "El entorno ha desactivado todos los exportadores de señales OTLP",
+  "b058b0a693959368": "Plugin de VCS. Sin puntos de control: los turnos en sus repositorios no se pueden comparar ni revertir.",
+  "b05d834f36f999a7": "Tu plugin de VCS no tiene un comando para cambiar nombres, así que quizá tengas que registrar el cambio tú mismo.",
+  "b0ad5413e2969273": ["Desactivado por ", ["variable"]],
+  "b1953c763fb37b7b": ["No se pudo cambiar «", ["name"], "»."],
+  "b35f603c01d77a51": "Actualiza el servidor de T3 Code de este entorno para implementar planes.",
+  "b447d6cc43e835b5": "Activado",
+  "b44d617a5c51815d": "Nuevo tema…",
+  "b4510dba1d8cddc9": [
+    "Volver a comprobar ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "b62eb5c868574c4f": [
+    "Esta copia de ",
+    ["branch"],
+    " no contiene ",
+    ["folder"],
+    ". Elige otra rama base o ejecuta el script de configuración y el agente desde la raíz del worktree."
+  ],
+  "b746ff89419e03ef": "Nueva carpeta",
+  "b82b421c9d4bb5df": "No disponible en esta compilación",
+  "bbf1676f2bdcc6ea": ["No se pudo crear ", ["name"]],
+  "bcf3c948d32fd15c": "Error completo copiado",
+  "be672089e88e2f9f": "La carpeta del proyecto ha cambiado. Vuelve a revisar las entradas que vas a eliminar.",
+  "c0aaa8d21498241a": "No se pudo importar el plugin de VCS",
+  "c17bab118c5414a3": [
+    ["results"],
+    "+ resultados en ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "archivo modificado",
+        "other": "archivos modificados"
+      }
+    ]
+  ],
+  "c29ec2de3a12ef89": "Cambiar nombre del tema",
+  "c2f4ba6e9a633026": "Esta conexión no puede importar plugins de VCS.",
+  "c49b7faea27aa156": "Equipo que configurar",
+  "c5ba9811325b8389": "No hay resultados en los archivos modificados revisados. La búsqueda llegó a su límite.",
+  "c6067013fe092442": "Nuevo tema",
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Intentó leer la guía de redacción del host",
+        "other": ["Intentó leer la guía de redacción del host ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "c67ffaf904f32907": ["No se pudo leer la carpeta ", ["name"], "."],
+  "c73e6aa23ecccfbc": ", con errores",
+  "c760783df4d4d84b": [
+    "Los cambios sin guardar del archivo eliminado '",
+    ["path"],
+    "' siguen abiertos. Vuelve a crearlo para conservarlos o elige otro nombre."
+  ],
+  "cb5738a1850c1d64": "Este grupo contiene distintas carpetas del mismo repositorio.",
+  "cddd0cb13a1019e1": "Elegir esfuerzo de razonamiento",
+  "ce32502f815b9e51": "No se pudo implementar el plan.",
+  "ce82374503ae15c8": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "la solicitud de cambios se fusiona o se cierra",
+        "mr": "la merge request se fusiona o se cierra",
+        "other": "la pull request se fusiona o se cierra"
+      }
+    ]
+  ],
+  "cf2b660127b64dac": [
+    ["results"],
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "resultado",
+        "other": "resultados"
+      }
+    ],
+    " por ahora, ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "archivo modificado",
+        "other": "archivos modificados"
+      }
+    ],
+    " aún sin leer"
+  ],
+  "d111ca45caf01732": "Elegir otra rama",
+  "d2a86a7658add30d": "Todos los canales de telemetría están bloqueados",
+  "d2cc50b309f22861": "Resolver tema",
+  "d2fc7f216d9cea79": "Modo de planificación",
+  "d3443c548d11c03a": "Implementaciones del plan",
+  "d4b217dffd9608c7": "No se pudo crear",
+  "d4b38f1ecfccb9c6": [
+    ["environment"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " hilo"],
+        "other": [["count"], " hilos"]
+      }
+    ]
+  ],
+  "d55bbaddb06e72cc": "La carpeta del proyecto no está en este checkout. Se usará la raíz del worktree.",
+  "d61ff311ccbafdb3": "Configuración del worktree en pausa",
+  "d6ba3863a4422eb6": "Sus instantáneas abarcan todo el repositorio y este proyecto es una subcarpeta, así que los turnos aquí no se pueden comparar ni revertir. Añade changed-files al plugin o abre la raíz del repositorio como proyecto.",
+  "d78c25db3cb329d1": "Implementar",
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Leyó la guía de redacción del host",
+        "other": ["Leyó la guía de redacción del host ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "d93a08c9a5d1e55f": "Nombre cambiado en el disco",
+  "da14810cdb42cce6": "Volver a los modelos",
+  "da5d4992002a21f3": "Analítica de producto de T3 (PostHog)",
+  "daaf8282db542112": "Este archivo es grande. Solo se muestra el principio.",
+  "daf12b62499104dd": ["¿Eliminar «", ["path"], "»?"],
+  "db5df33c636166bc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " proyecto es una subcarpeta de un repositorio de ",
+          ["plugin"],
+          ": ",
+          ["projects"],
+          "."
+        ],
+        "other": [
+          ["count"],
+          " proyectos son subcarpetas de un repositorio de ",
+          ["plugin"],
+          ": ",
+          ["projects"],
+          "."
+        ]
+      }
+    ],
+    " Una instantánea nativa abarca todo el repositorio, así que sus turnos no tienen puntos de control. Añade changed-files a los checkpoints del plugin."
+  ],
+  "dcd578579bd20063": "Seleccionado · envío en pausa",
+  "dd49d48098488b1d": "Raíz del worktree",
+  "de49f75fe6f7590e": "Esperando los ajustes del shell",
+  "def383efd924765d": "Usar la raíz del worktree",
+  "df2f85d3803eb9ca": [
+    "Línea ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " tal como ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " la indexó en ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    ". El archivo puede haber cambiado desde entonces."
+  ],
+  "dfa2cf24e0f91f1e": "Sin destino OTLP configurado",
+  "dfb9efb4ee7a42b1": "Hay más archivos coincidentes. Acota la búsqueda para verlos.",
+  "e0375d5e1ff83d70": "Predeterminado",
+  "e0a54488ce2013bd": "Importar plugin de host",
+  "e0aa1dface187ec3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Se descartarán los cambios sin guardar en ", ["count"], " archivo abierto."],
+        "other": ["Se descartarán los cambios sin guardar en ", ["count"], " archivos abiertos."]
+      }
+    ]
+  ],
+  "e17e88edd77c6bc8": "Despliega un entorno para configurar su receptor de OpenTelemetry.",
+  "e30b840393c5dc4c": "Importar",
+  "e5fb4af0b410c741": "Espera a que termine la clonación del repositorio antes de eliminar este proyecto.",
+  "e81aaf5a1522b202": [
+    "Este archivo se abre en ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "e83ce8ccaea76781": "Hacer checkout en este repositorio",
+  "eb79ef09e6e0de7d": ["No se pudo cambiar el nombre de ", ["name"]],
+  "ec52df7d53cb74c6": ["No se pudo eliminar ", ["name"]],
+  "f1e1dc74eb233c16": "Planificar",
+  "f2f874d5c11aee61": ["¿Eliminar la carpeta «", ["path"], "»?"],
+  "f60847c78bc56ccd": [
+    "Disolución deshecha: ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tema"],
+        "other": [["count"], " temas"]
+      }
+    ]
+  ],
+  "f60c8bbdb3385200": "terminan las comprobaciones",
+  "f7286f832c419d45": "Esta carpeta ya no existe",
+  "f74b07f11a25268f": ["Endpoint configurado: ", ["url"]],
+  "f7841ab6fa5700c7": [
+    "Los cambios de este turno no se pueden mostrar:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f99d3d6582daae9b": "Mayús-clic o Mayús+Intro para seleccionar varios",
+  "f9d3262e4af5fe37": "Manifiesto no válido",
+  "f9e5e843410e00fb": "No se pudieron olvidar las ramas obtenidas",
+  "fa10af2a4b6a7f71": ["Primero los archivos modificados, luego los archivos en ", ["host"], "."],
+  "faa9acdba1dc85bb": "alguien comenta",
+  "fac5d4817b072cbf": "Vuelve a intentarlo cuando termine.",
+  "fb2e3c35b733e308": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Disuelto,",
+        "other": ["Disueltos ", ["count"], ","]
+      }
+    ]
+  ],
+  "fbecd088fa73cff9": "Importar",
+  "fd880ff4f0edc102": ["Siguiendo: el agente se activa cuando ", ["events"]],
+  "fdb6ecfc6978df4c": "Quita las líneas de crédito de agentes reconocidas de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes. En un host de plugin que escribe el commit de fusión a partir de la descripción, se omiten de la descripción de los pull requests que abre T3 Code."
+}

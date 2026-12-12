@@ -1,5 +1,6 @@
 import { initializeGT } from "gt-react";
 
+import { withAtelierTranslations } from "./atelierTranslations";
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "./locales";
 
 // English is the source text, so it never loads a chunk.
@@ -14,6 +15,6 @@ export function initializeI18n(): void {
   initializeGT({
     defaultLocale: DEFAULT_LOCALE,
     locales: [...SUPPORTED_LOCALES],
-    loadTranslations,
+    loadTranslations: withAtelierTranslations(loadTranslations),
   });
 }

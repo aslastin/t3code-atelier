@@ -368,6 +368,16 @@ gives the order of the work it tracks. An issue with neither label has not been 
 waiting to go upstream, `label:"priority: high"` lists what to do first, and `label:epic` lists
 the plans.
 
+### Translations
+
+The fork's strings live in their own catalogs, `apps/{web,mobile}/src/i18n/translations/atelier/<locale>.json`, and each client loads them together with upstream's catalog for the locale.
+Upstream's catalogs, `apps/{web,mobile}/src/i18n/translations/<locale>.json`, stay exactly as upstream wrote them, so a sync never conflicts in a catalog: never edit or regenerate them.
+After you add or change a string, run `vp run i18n:generate` in `apps/web` and in `apps/mobile`, then translate the new keys in every `atelier/<locale>.json`.
+The command runs `gt generate` on a scratch copy of both catalogs and writes only the fork's: every key the source uses that upstream's catalog lacks.
+A key that upstream's catalog held before, such as a string a sync dropped while the fork still uses it, keeps its translation from git history.
+`vp run i18n:check` checks both catalogs together against the source.
+The desktop main process has no fork strings and no fork catalogs; split its catalogs the same way before adding one (`scripts/atelier-i18n-catalogs.ts`).
+
 ## Known limitations
 
 - T3 Connect is disabled in a fresh clone, and passkeys need a signed, provisioned app. Expect

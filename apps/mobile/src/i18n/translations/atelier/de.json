@@ -1,0 +1,139 @@
+{
+  "079fb7e887ddc2e6": "In einem separaten Worktree auschecken",
+  "07eee68c70e85b36": "Worktree-Stammverzeichnis verwenden",
+  "0ddce12c67044cf0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Eintrag entfernen"],
+        "other": [["count"], " Einträge entfernen"]
+      }
+    ]
+  ],
+  "10ef3136ad0c799e": "Ordner fehlt",
+  "15166c1be00d83be": "Nicht verfügbar",
+  "16328e32fe1e13fc": "Planbesprechung",
+  "164032c46dd779c5": "Prüfe diese Checkouts einzeln. Es ist unklar, ob ihre Ordner ineinander liegen.",
+  "18744ebd6f8fdbeb": "VCS-Plugin. Keine Checkpoints: Turns in seinen Repositorys lassen sich weder vergleichen noch zurücksetzen.",
+  "194e0b3767edae58": "Hier werden nur geänderte Dateien durchsucht.",
+  "1a1f6c37865a03ce": "Umsetzen",
+  "1aa5a1aad1c91585": "Die Dateisuche ist in diesem Ordner nicht verfügbar. Gib mindestens zwei Buchstaben ein, um Threads oder Modelle zu finden.",
+  "1fd58b03485adbf0": "Worktree-Einrichtung pausiert",
+  "2021121537d174f1": "Denkaufwand",
+  "25f579c5af0af5fd": [
+    "Gilt nicht für ",
+    ["hosts"],
+    ": Das Plugin gibt nicht an, wie der Host Merge-Commits schreibt."
+  ],
+  "324f81612487393e": "Prüfe, welche Ordner und Threads entfernt werden.",
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Schreibhinweis des Hosts gelesen",
+        "declined": "Lesen des Schreibhinweises des Hosts abgelehnt",
+        "failed": "Schreibhinweis des Hosts konnte nicht gelesen werden",
+        "inProgress": "Schreibhinweis des Hosts wird gelesen",
+        "other": "Schreibhinweis des Hosts wird gelesen",
+        "stopped": "Lesen des Schreibhinweises des Hosts abgebrochen"
+      }
+    ]
+  ],
+  "345e7508824d7367": "Projektordner fehlt",
+  "3dc5e3e141dceb28": [
+    "Keine Checkpoints in ",
+    ["projects"],
+    ": Native Snapshots umfassen das ganze Repository, und diese Projekte sind Unterordner davon."
+  ],
+  "4e352c9c7d313962": "Lösche die Suche und öffne Ordner, um dieses Repository zu durchsuchen.",
+  "54fafae149aa12fe": "Der Modus konnte nicht geändert werden.",
+  "55fdd5050fb0bf92": "Einträge prüfen",
+  "5b547c9f4c0c1cd1": "Verfeinern",
+  "60ab1ed442c9dfef": "Aktualisiere diese Umgebung, um Projekteinträge zu prüfen und zu entfernen.",
+  "620b79b00ab670b3": [["plugin"], " kann in ", ["project"], " keine Checkpoints für Züge anlegen"],
+  "709f9fbfb87c567b": "In einem neuen Thread umsetzen",
+  "784c3610a57a03aa": "Wähle einen Anbieter mit Plan-Unterstützung oder wechsle zu Build.",
+  "79942781e7b1070b": "VCS-Plugins",
+  "81cba6228da9a640": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "Dieses Repository kann Änderungsanfragen nicht in einem separaten Worktree auschecken.",
+        "mr": "Dieses Repository kann Merge Requests nicht in einem separaten Worktree auschecken.",
+        "other": "Dieses Repository kann Pull Requests nicht in einem separaten Worktree auschecken."
+      }
+    ]
+  ],
+  "81d2c06155fb5f1e": "Projekteinträge entfernen",
+  "87576830622ee833": "Verschachtelte Projekte ebenfalls entfernen",
+  "87fa641e6dc07947": "Dateisuche hier nicht verfügbar",
+  "889bcf5191e20391": "Beim Entfernen dieser Einträge werden ihre Threads einschließlich der archivierten Threads endgültig gelöscht. Dateien auf dem Datenträger und Sitzungen beim Anbieter bleiben erhalten.",
+  "8987eb9f9e73e722": "Host-Plugin. Seine Pull-Requests öffnen sich im Browser.",
+  "a4dd9da84a7eb61e": "Dieser Ordner existiert nicht mehr",
+  "a8ec77c4c78c5f3f": "Die Versionsverwaltung dieses Repositorys kann das nicht aus T3 Code heraus.",
+  "b35f603c01d77a51": "Aktualisiere den T3-Code-Server dieser Umgebung, um Pläne umzusetzen.",
+  "b62eb5c868574c4f": [
+    "Dieser Checkout von ",
+    ["branch"],
+    " enthält ",
+    ["folder"],
+    " nicht. Wähle einen anderen Basisbranch oder führe das Setup-Skript und den Agenten im Stammverzeichnis des Worktrees aus."
+  ],
+  "b9aec805064734b0": "Zum Auschecken ist Schreibzugriff auf die Versionsverwaltung nötig.",
+  "be672089e88e2f9f": "Der Projektordner hat sich geändert. Prüfe die Auswahl erneut.",
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Versucht, den Schreibhinweis des Hosts zu lesen",
+        "other": [["count"], "-mal versucht, den Schreibhinweis des Hosts zu lesen"]
+      }
+    ]
+  ],
+  "cb5738a1850c1d64": "Diese Gruppe enthält verschiedene Ordner desselben Repositorys.",
+  "cd1abb3d8c14bcfb": "Erkannte Agenten-Credits aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits. Bei einem Plugin-Host, der den Merge-Commit aus der Beschreibung schreibt, bleiben sie aus der Beschreibung von Pull-Requests weg, die T3 Code öffnet.",
+  "ce32502f815b9e51": "Der Plan konnte nicht umgesetzt werden.",
+  "d111ca45caf01732": "Anderen Branch wählen",
+  "d2fc7f216d9cea79": "Planungsmodus",
+  "d3443c548d11c03a": "Planumsetzungen",
+  "d4b38f1ecfccb9c6": [
+    ["environment"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Thread"],
+        "other": [["count"], " Threads"]
+      }
+    ]
+  ],
+  "d55bbaddb06e72cc": "Der Projektordner fehlt in diesem Checkout. Das Stammverzeichnis des Worktrees wird verwendet.",
+  "d6ba3863a4422eb6": "Seine Snapshots umfassen das ganze Repository, und dieses Projekt ist ein Unterordner davon, daher lassen sich Züge hier weder als Diff anzeigen noch zurücksetzen. Füge dem Plugin changed-files hinzu oder öffne den Repository-Stamm als Projekt.",
+  "d78c25db3cb329d1": "Umsetzen",
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Schreibhinweis des Hosts gelesen",
+        "other": ["Schreibhinweis des Hosts ", ["count"], "-mal gelesen"]
+      }
+    ]
+  ],
+  "da14810cdb42cce6": "Zurück zu den Modellen",
+  "db02f5642ec71566": "Keine geänderten Dateien gefunden",
+  "dd49d48098488b1d": "Worktree-Stammverzeichnis",
+  "e0375d5e1ff83d70": "Standard",
+  "e15062b3694483e6": ["VCS-Plugin. Checkpoints: ", ["strategies"]],
+  "e5fb4af0b410c741": "Warte, bis das Repository vollständig geklont wurde, bevor du dieses Projekt entfernst.",
+  "ec81aff695d39436": ["VCS-Plugins · ", ["environment"]],
+  "f1e1dc74eb233c16": "Planen",
+  "f5293dc1049d47c1": "Nachrichteneingabe",
+  "f9e5e843410e00fb": "Abgerufene Zweige konnten nicht entfernt werden",
+  "fd8afeef9c2d0818": "Der Modus des Threads hat sich geändert. Prüfe den Modus, bevor du diese Nachricht sendest."
+}

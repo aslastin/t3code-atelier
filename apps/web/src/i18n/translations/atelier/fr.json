@@ -1,0 +1,576 @@
+{
+  "009a00b1e69add10": "Afficher plus de fichiers",
+  "02041ea8d63decfd": [["host"], " ne peut pas chercher avec : ", ["options"]],
+  "02381dbe8c2cd1c4": [
+    "Ce tour n'a pas de point de contrôle : ses modifications ne peuvent être ni affichées ni annulées :",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "03e4fbcef0214307": "Nom du sujet",
+  "045baca1f9d6480a": ["Le dossier « ", ["name"], " » n’est pas vide."],
+  "06652d47f77acdea": "Un nom ne peut pas être . ou .. ni contenir / ou \\.",
+  "06b12f9da2e84499": ["Le contrôle de version n’a pas pu renommer « ", ["name"], " »."],
+  "07378643835aa143": "Impossible de déplacer le sujet",
+  "079f907f073b1e8f": [["results"], "+ résultats"],
+  "079fb7e887ddc2e6": "Récupérer dans un worktree séparé",
+  "091c47e8914736da": ["« ", ["name"], " » n’est pas un nom valide."],
+  "0b01f0b933bdfd48": "Importer un dossier de plugin d’hôte depuis le serveur",
+  "0ddce12c67044cf0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Supprimer ", ["count"], " entrée"],
+        "other": ["Supprimer ", ["count"], " entrées"]
+      }
+    ]
+  ],
+  "0fe448e0ac90d76c": "Copier l’erreur complète",
+  "1499142ea86a5946": "Supprimer…",
+  "14e49dd36e6716a0": "Dissoudre le sujet",
+  "16328e32fe1e13fc": "Discussion du plan",
+  "164032c46dd779c5": "Examinez ces copies de travail séparément. Il est impossible de déterminer si leurs dossiers sont imbriqués.",
+  "165944acee80a26a": "Choix de télémétrie non confirmé",
+  "17b69a2adf135cab": "Choisissez un dossier dans l’environnement dans lequel le plugin est importé.",
+  "194e0b3767edae58": "Seuls les fichiers modifiés sont recherchés ici.",
+  "1aa5a1aad1c91585": "La recherche de fichiers n’est pas disponible dans ce dossier. Saisissez au moins deux lettres pour trouver des fils ou des modèles.",
+  "1e5dc37a5e67547a": "Recherche dans les fichiers publiés…",
+  "1e73fa71a2da0c8e": "Envoyer la télémétrie",
+  "1f190833cb8cefd1": "Choisir un dossier…",
+  "2132f2061e15bec6": "Désactivé par T3CODE_TELEMETRY_ENABLED",
+  "25f579c5af0af5fd": [
+    "Ne s’applique pas à ",
+    ["hosts"],
+    " : son plugin n’indique pas comment l’hébergeur écrit les commits de fusion."
+  ],
+  "263396f3f6b954de": "Sa copie installée est supprimée. Tant que vous n’importez pas à nouveau le plugin, les dépôts qu’il desservait n’ont plus d’hôte : aucune pull request ne peut y être créée ni trouvée, et ses liens s’ouvrent comme n’importe quel autre lien.",
+  "2742ead8db1abc1f": "Impossible de créer le dossier",
+  "288681fe2c7311b9": "Choix de télémétrie enregistré",
+  "2889f2e0e6a4eeb8": "Serveur incompatible",
+  "28fd13c048c5b965": "Impossible de renommer",
+  "298ff7a5cf4e2568": "Indisponible",
+  "2a26733f6e496013": "La recherche de fichiers n’est pas disponible dans ce dossier. Ouvrez les dossiers pour le parcourir.",
+  "2b3a6fa38b7152bc": "URL du lien",
+  "2e2993e2c00931d2": "Zone de saisie : insérer un lien",
+  "2e771e6edf32653a": [
+    "Certaines modifications de ce tour ne peuvent être ni affichées ni annulées :",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "2ef5ddec84b1c89f": "Sans sujet",
+  "2f534072153fe558": "Désactivé",
+  "30b15e03a81eedf7": "Mon récepteur OpenTelemetry",
+  "31993333c1aef477": "Afficher plus de résultats",
+  "324f81612487393e": "Vérifiez les dossiers et les fils de discussion à supprimer.",
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Consignes de rédaction de l’hébergeur lues",
+        "declined": "Refus de lire les consignes de rédaction de l’hébergeur",
+        "failed": "Impossible de lire les consignes de rédaction de l’hébergeur",
+        "inProgress": "Lecture des consignes de rédaction de l’hébergeur",
+        "other": "Lecture des consignes de rédaction de l’hébergeur",
+        "stopped": "Arrêt de la lecture des consignes de rédaction de l’hébergeur"
+      }
+    ]
+  ],
+  "33013ae47163e13e": "Saisissez le chemin du dossier du plugin (p. ex. ~/plugins/my-vcs)",
+  "339b4108a8081fc0": "Aucun résultat dans les fichiers modifiés. Seuls les fichiers modifiés sont recherchés ici.",
+  "345e7508824d7367": "Dossier du projet introuvable",
+  "34c0d5e5dc51d473": "Plugin de VCS importé",
+  "3548f499be8c0d65": "Son contenu sera définitivement supprimé.",
+  "35d652db0ca3d47e": "Supprimer les entrées de projet",
+  "36f4cf0ee0a2a1aa": "La recherche de texte n’est pas disponible dans ce dossier.",
+  "38d397b646140662": [
+    "Aucun résultat pour l’instant. ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "fichier modifié pas encore lu",
+        "other": "fichiers modifiés pas encore lus"
+      }
+    ],
+    "."
+  ],
+  "3a894335c33d54d6": "Discutez du plan et affinez-le avant sa mise en œuvre.",
+  "3cb76044316b3a30": ["Branche ", ["vcs"], " : ", ["branch"]],
+  "3e03e56b3141e088": "Il y a d’autres résultats. Affinez la recherche pour les voir.",
+  "3e087edec0384974": ["Impossible de récupérer les branches commençant par « ", ["prefix"], " »"],
+  "41308c1371fcebf1": ["Nouveau fil dans ", ["topic"]],
+  "4270fc3cd9ef2dd6": "Traçage de T3 Connect (Axiom)",
+  "42faacf37a744865": "Collez ou saisissez un lien",
+  "4421add30153d1af": "Plugin d’hôte. Ses pull requests s’ouvrent dans le navigateur.",
+  "44338636e6ccad44": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " sujet dissous"],
+        "other": [["count"], " sujets dissous"]
+      }
+    ]
+  ],
+  "4449b5b1ba0e0bd1": "SDK OpenTelemetry désactivé",
+  "47946fb38aef9d4f": "Plugin d’hôte importé",
+  "4a0cd0445a0c69ac": "Impossible d’importer le plugin d’hôte",
+  "4af1d85dae897b19": "Les sujets regroupent les fils d'un projet dans la barre latérale.",
+  "4e0f945d8e12bf85": "Impossible de dissoudre le sujet",
+  "4ef46ed2cc2492d1": "Cette action est irréversible.",
+  "4f9df4566037c288": ["Déplacer vers un sujet (", ["count"], ")"],
+  "501973843381082c": ["Revérifier ", ["plugin"]],
+  "53dcde095caaa460": "Importer un dossier de plugin VCS depuis le serveur",
+  "54e0f46bd479198d": "Impossible d'ajouter le fil à son sujet",
+  "54fafae149aa12fe": "Impossible de changer de mode.",
+  "55eca7057749a42a": ["S’applique à ", ["scope"]],
+  "55fdd5050fb0bf92": "Vérifier les entrées",
+  "568cedbf0bd304e1": "Impossible de créer le sujet",
+  "580b28ceaf4280ca": "Les points de terminaison peuvent être testés lorsque l’export OTLP est actif.",
+  "590caa418ab2f944": "Uniquement mon récepteur OpenTelemetry",
+  "5b547c9f4c0c1cd1": "Affiner",
+  "5c14fa8d1550c95e": "Impossible d'annuler la dissolution",
+  "5c2f9e25d88bbc02": "Retirer du sujet",
+  "5d3ba10f8a218b92": "Recherche dans les fichiers publiés…",
+  "5d68ada53dbbb735": "Un nom ne peut pas dépasser 255 caractères.",
+  "5eb44d71f4211ddf": "Bloqué par les paramètres de l’application de bureau",
+  "5fac20f8b008b3bc": [
+    "Récupération des branches commençant par « ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " »…"
+  ],
+  "601219255136c9a0": "Renommé, mais les modifications n’ont pas été enregistrées",
+  "605713e181f14b03": [
+    "Dernière erreur dans ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ":",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "60ab1ed442c9dfef": "Mettez cet environnement à jour pour vérifier et supprimer les entrées de projet.",
+  "60f5cae0ff3128e7": "Créer",
+  "61a8cc6b589dabaf": "Déplacer vers un sujet",
+  "61c5f8866f4ef7a5": ["« ", ["name"], " » ne peut pas être modifié depuis le panneau Fichiers."],
+  "620b79b00ab670b3": [
+    ["plugin"],
+    " ne peut pas créer de points de contrôle des tours dans ",
+    ["project"]
+  ],
+  "62183573e89a9b0f": ["La recherche sur ", ["host"], " a échoué : ", ["detail"]],
+  "63610304761641ed": [
+    "Échec de la récupération de « ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " »"
+  ],
+  "6375b07c4be9224e": "Impossible de déplacer les fils",
+  "63d05fb2a335dd57": [
+    "Récupérer les branches commençant par « ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " »"
+  ],
+  "64e73bb31257a09a": "Ouvrir la discussion du plan",
+  "6528682445ceb9df": [
+    ["results"],
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "résultat",
+        "other": "résultats"
+      }
+    ],
+    " dans ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "fichier modifié",
+        "other": "fichiers modifiés"
+      }
+    ]
+  ],
+  "677cd573eb6c464e": "Bloqué par la politique de l’organisation",
+  "68eb09e354d987b6": "Seuls les fichiers modifiés sont recherchés ici.",
+  "6e2b976790364e8b": "Envoyez les traces, les métriques et les journaux vers un récepteur HTTP OTLP. Les variables d’environnement ont priorité sur ces paramètres.",
+  "6fa856fb64e9f888": "Données à envoyer",
+  "709f9fbfb87c567b": "Mettre en œuvre dans un nouveau fil",
+  "718eac4d4cd9a673": "Ouvrir le fil de mise en œuvre",
+  "730a45706f65e0e6": ["Effort de raisonnement ", ["effort"], ". Modifier"],
+  "734aa7bb9eba6859": [
+    ["results"],
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "résultat",
+        "other": "résultats"
+      }
+    ]
+  ],
+  "7498579ca2966928": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Les modifications de ",
+          ["count"],
+          " fichier restent ouvertes, mais n’ont pas pu être enregistrées."
+        ],
+        "other": [
+          "Les modifications de ",
+          ["count"],
+          " fichiers restent ouvertes, mais n’ont pas pu être enregistrées."
+        ]
+      }
+    ]
+  ],
+  "759a5adbe0bd3205": "/path/to/plugin",
+  "76878525651bfd9f": "Impossible de renommer le sujet",
+  "7827714f8d90cc16": ["Publié sur ", ["host"]],
+  "784c3610a57a03aa": "Choisissez un fournisseur compatible avec Plan ou passez en mode Build.",
+  "7e2f12e1289c27f4": "Importer un dossier de plugin VCS depuis cette machine",
+  "7e9ea16b085c41e4": [
+    "La branche active est ",
+    ["actual"],
+    ". Revenez sur ",
+    ["expected"],
+    " ou affinez le plan sur la branche actuelle."
+  ],
+  "7f454e9e201d3aa3": "Une autre modification est encore en cours",
+  "81c2adb6e7fb1520": "la branche entre en conflit",
+  "81d2c06155fb5f1e": "Supprimer les entrées de projet",
+  "829a550dd795943b": "Autorisation refusée",
+  "839a31bdffa43a3b": ["« ", ["name"], " » existe déjà."],
+  "84aa3caef6396824": "Aucun fichier modifié correspondant. Seuls les fichiers modifiés sont recherchés ici.",
+  "86d592f24f521dbb": ["Ne peut pas encore être fusionnée : ", ["reason"]],
+  "889bcf5191e20391": "La suppression de ces entrées efface définitivement leurs fils de discussion, y compris les fils archivés. Les fichiers sur le disque et les sessions du fournisseur sont conservés.",
+  "890f0ab5c26b55f5": [
+    "Les données de diagnostic affichées proviennent de ",
+    ["environment"],
+    ". Le premier environnement connecté de la sélection est utilisé, avec priorité à l’environnement principal."
+  ],
+  "8c7449feb01c7824": ", a besoin de vous",
+  "8e8d0a7a4ef00c31": ["« ", ["name"], " » n’existe plus."],
+  "8e999a3e77c6d9cc": "Nouveau fichier",
+  "8f22fa9d102c45bc": ["Canaux actifs : ", ["count"]],
+  "927e5024e9ea13af": "Ouvrir la version actuelle",
+  "94010f59ab0903b4": "Impossible de créer le fichier",
+  "94b9053f8b2370e6": "Supprimer aussi les projets imbriqués",
+  "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect traces métriques journaux",
+  "992f93b3fd82a9a0": "Importer un plugin de VCS",
+  "9ed828d2a99dba84": "Cette connexion ne peut pas importer de plugins d’hôte.",
+  "9eeaae73ad040c06": "Saisissez une adresse web, comme t3.codes ou localhost:3000",
+  "a10f746165723dba": "Nouveau fil dans le sujet",
+  "a2f55fd6e5261285": [
+    "Surveillance : l’agent se réveille quand ",
+    ["events"],
+    ". Cliquez pour arrêter."
+  ],
+  "a64ade5445ccefde": "Importer un dossier de plugin d’hôte depuis cette machine",
+  "a66de0b3490a239b": ["Effort de raisonnement pour ", ["model"]],
+  "a731cd5884db1089": "Sa copie installée est supprimée, et ses dépôts ne sont plus détectés tant que vous n’importez pas à nouveau le plugin. D’ici là, ce sont des dossiers ordinaires : la recherche de fichiers et l’arborescence peuvent lire tous leurs fichiers, ce qui peut être lent sur un dépôt volumineux ou monté. Désactivez-le plutôt pour le garder installé et ne pas lire ses dépôts.",
+  "a8765978f0d9d507": ", en cours",
+  "a8e7657bba2fd321": ["Utiliser ", ["plugin"]],
+  "a8ec77c4c78c5f3f": "Le contrôle de version de ce dépôt ne peut pas faire cela depuis T3 Code.",
+  "abd047ef4673d81d": ", terminé",
+  "adf86e0284fec94f": [
+    "Plugin VCS. Points de contrôle : ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "af7051a84b6e174f": "L’environnement désactive tous les exportateurs de signaux OTLP",
+  "b058b0a693959368": "Plugin VCS. Aucun point de contrôle : les tours dans ses dépôts ne peuvent être ni comparés ni annulés.",
+  "b05d834f36f999a7": "Votre plugin VCS n’a pas de commande de renommage ; vous devrez peut-être enregistrer le renommage vous-même.",
+  "b0ad5413e2969273": ["Désactivé par ", ["variable"]],
+  "b1953c763fb37b7b": ["Impossible de modifier « ", ["name"], " »."],
+  "b35f603c01d77a51": "Mettez à jour le serveur T3 Code de cet environnement pour mettre en œuvre des plans.",
+  "b447d6cc43e835b5": "Activé",
+  "b44d617a5c51815d": "Nouveau sujet…",
+  "b4510dba1d8cddc9": [
+    "Vérifier à nouveau ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "b62eb5c868574c4f": [
+    "Cette copie de ",
+    ["branch"],
+    " ne contient pas ",
+    ["folder"],
+    ". Choisissez une autre branche de base ou lancez le script de configuration et l’agent depuis la racine du worktree."
+  ],
+  "b746ff89419e03ef": "Nouveau dossier",
+  "b82b421c9d4bb5df": "Indisponible dans cette version",
+  "bbf1676f2bdcc6ea": ["Impossible de créer ", ["name"]],
+  "bcf3c948d32fd15c": "Erreur complète copiée",
+  "be672089e88e2f9f": "Le dossier du projet a changé. Vérifiez de nouveau les entrées à supprimer.",
+  "c0aaa8d21498241a": "Impossible d’importer le plugin de VCS",
+  "c17bab118c5414a3": [
+    ["results"],
+    "+ résultats dans ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "fichier modifié",
+        "other": "fichiers modifiés"
+      }
+    ]
+  ],
+  "c29ec2de3a12ef89": "Renommer le sujet",
+  "c2f4ba6e9a633026": "Cette connexion ne peut pas importer de plugins de VCS.",
+  "c49b7faea27aa156": "Ordinateur à configurer",
+  "c5ba9811325b8389": "Aucun résultat dans les fichiers modifiés parcourus. La recherche a atteint sa limite.",
+  "c6067013fe092442": "Nouveau sujet",
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Tentative de lecture des consignes de rédaction de l’hébergeur",
+        "other": [["count"], " tentatives de lecture des consignes de rédaction de l’hébergeur"]
+      }
+    ]
+  ],
+  "c67ffaf904f32907": ["Impossible de lire le dossier ", ["name"], "."],
+  "c73e6aa23ecccfbc": ", en échec",
+  "c760783df4d4d84b": [
+    "Les modifications non enregistrées du fichier supprimé '",
+    ["path"],
+    "' sont encore ouvertes. Recréez-le pour les conserver, ou choisissez un autre nom."
+  ],
+  "cb5738a1850c1d64": "Ce groupe contient différents dossiers du même dépôt.",
+  "cddd0cb13a1019e1": "Choisir l’effort de raisonnement",
+  "ce32502f815b9e51": "Impossible de lancer la mise en œuvre du plan.",
+  "ce82374503ae15c8": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "la demande de modification est fusionnée ou fermée",
+        "mr": "la merge request est fusionnée ou fermée",
+        "other": "la pull request est fusionnée ou fermée"
+      }
+    ]
+  ],
+  "cf2b660127b64dac": [
+    ["results"],
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "résultat",
+        "other": "résultats"
+      }
+    ],
+    " pour l’instant, ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "fichier modifié pas encore lu",
+        "other": "fichiers modifiés pas encore lus"
+      }
+    ]
+  ],
+  "d111ca45caf01732": "Choisir une autre branche",
+  "d2a86a7658add30d": "Tous les canaux de télémétrie sont bloqués",
+  "d2cc50b309f22861": "Clore le sujet",
+  "d2fc7f216d9cea79": "Mode planification",
+  "d3443c548d11c03a": "Mises en œuvre du plan",
+  "d4b217dffd9608c7": "Impossible de créer",
+  "d4b38f1ecfccb9c6": [
+    ["environment"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fil"],
+        "other": [["count"], " fils"]
+      }
+    ]
+  ],
+  "d55bbaddb06e72cc": "Le dossier du projet est absent de cette copie de travail. La racine du worktree sera utilisée.",
+  "d61ff311ccbafdb3": "Configuration du worktree en pause",
+  "d6ba3863a4422eb6": "Ses instantanés couvrent tout le dépôt et ce projet en est un sous-dossier : les tours ici ne peuvent être ni comparés ni annulés. Ajoutez changed-files au plugin, ou ouvrez la racine du dépôt comme projet.",
+  "d78c25db3cb329d1": "Mettre en œuvre",
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Consignes de rédaction de l’hébergeur lues",
+        "other": ["Consignes de rédaction de l’hébergeur lues ", ["count"], " fois"]
+      }
+    ]
+  ],
+  "d93a08c9a5d1e55f": "Renommé sur le disque",
+  "da14810cdb42cce6": "Retour aux modèles",
+  "da5d4992002a21f3": "Analyse de l’utilisation de T3 (PostHog)",
+  "daaf8282db542112": "Ce fichier est volumineux. Seul son début est affiché.",
+  "daf12b62499104dd": ["Supprimer « ", ["path"], " » ?"],
+  "db5df33c636166bc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " projet est un sous-dossier d’un dépôt ",
+          ["plugin"],
+          " : ",
+          ["projects"],
+          "."
+        ],
+        "other": [
+          ["count"],
+          " projets sont des sous-dossiers d’un dépôt ",
+          ["plugin"],
+          " : ",
+          ["projects"],
+          "."
+        ]
+      }
+    ],
+    " Un instantané natif couvre tout le dépôt, donc leurs tours n’ont pas de point de contrôle. Ajoutez changed-files aux checkpoints du plugin."
+  ],
+  "dcd578579bd20063": "Sélectionné · envoi en pause",
+  "dd49d48098488b1d": "Racine du worktree",
+  "de49f75fe6f7590e": "En attente des paramètres du shell",
+  "def383efd924765d": "Utiliser la racine du worktree",
+  "df2f85d3803eb9ca": [
+    "Ligne ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " telle que ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " l'a indexée sur ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    ". Le fichier a peut-être changé depuis."
+  ],
+  "dfa2cf24e0f91f1e": "Aucune adresse OTLP configurée",
+  "dfb9efb4ee7a42b1": "D’autres fichiers correspondent. Affinez la recherche pour les voir.",
+  "e0375d5e1ff83d70": "Par défaut",
+  "e0a54488ce2013bd": "Importer un plugin d’hôte",
+  "e0aa1dface187ec3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Les modifications non enregistrées dans ",
+          ["count"],
+          " fichier ouvert seront perdues."
+        ],
+        "other": [
+          "Les modifications non enregistrées dans ",
+          ["count"],
+          " fichiers ouverts seront perdues."
+        ]
+      }
+    ]
+  ],
+  "e17e88edd77c6bc8": "Développez un environnement pour configurer son récepteur OpenTelemetry.",
+  "e30b840393c5dc4c": "Importer",
+  "e5fb4af0b410c741": "Attendez la fin du clonage du dépôt avant de supprimer ce projet.",
+  "e81aaf5a1522b202": [
+    "Ce fichier s'ouvre sur ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "e83ce8ccaea76781": "Récupérer dans ce dépôt",
+  "eb79ef09e6e0de7d": ["Impossible de renommer ", ["name"]],
+  "ec52df7d53cb74c6": ["Impossible de supprimer ", ["name"]],
+  "f1e1dc74eb233c16": "Planifier",
+  "f2f874d5c11aee61": ["Supprimer le dossier « ", ["path"], " » ?"],
+  "f60847c78bc56ccd": [
+    "Dissolution annulée : ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " sujet"],
+        "other": [["count"], " sujets"]
+      }
+    ]
+  ],
+  "f60c8bbdb3385200": "les checks se terminent",
+  "f7286f832c419d45": "Ce dossier n’existe plus",
+  "f74b07f11a25268f": ["Point de terminaison configuré : ", ["url"]],
+  "f7841ab6fa5700c7": [
+    "Les modifications de ce tour ne peuvent pas être affichées :",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f99d3d6582daae9b": "Maj-clic ou Maj+Entrée pour en sélectionner plusieurs",
+  "f9d3262e4af5fe37": "Manifeste non valide",
+  "f9e5e843410e00fb": "Impossible d’oublier les branches récupérées",
+  "fa10af2a4b6a7f71": ["Les fichiers modifiés d'abord, puis les fichiers sur ", ["host"], "."],
+  "faa9acdba1dc85bb": "quelqu’un commente",
+  "fac5d4817b072cbf": "Réessayez quand elle sera terminée.",
+  "fb2e3c35b733e308": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Dissous,",
+        "other": [["count"], " dissous,"]
+      }
+    ]
+  ],
+  "fbecd088fa73cff9": "Importer",
+  "fd880ff4f0edc102": ["Surveillance : l’agent se réveille quand ", ["events"]],
+  "fdb6ecfc6978df4c": "Retire les lignes de crédit d’agent reconnues des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants. Sur un hébergeur de plugin qui rédige le commit de fusion à partir de la description, ils sont omis de la description des pull requests ouvertes par T3 Code."
+}

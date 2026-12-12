@@ -2359,26 +2359,6 @@
       }
     ]
   ],
-  "d8408a1a5cfc66f8": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Läste värdens skrivtips",
-        "other": ["Läste värdens skrivtips ", ["count"], " gånger"]
-      }
-    ]
-  ],
-  "c635d79fb4a2449d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Försökte läsa värdens skrivtips",
-        "other": ["Försökte läsa värdens skrivtips ", ["count"], " gånger"]
-      }
-    ]
-  ],
   "b3ac1bafdfdf800b": [
     [
       "count",
@@ -2889,9 +2869,7 @@
   "65dacd78e64ee408": "Den här webbläsaren kan inte avkoda enhetens ström (WebCodecs är inte tillgängligt).",
   "d3136d981487784d": "Din DNS eller brandvägg kanske blockerar T3 Connect. Prova ett annat nätverk, till exempel ett annat wifi eller mobildata.",
   "6fe2a1d2cdd2b639": "Den kan vara överbelastad, i viloläge eller utanför nätverket.",
-  "b35f603c01d77a51": "Uppdatera miljöns T3 Code-server för att genomföra planer.",
   "94bf1f38fc8b649e": [["host"], " bekräftade inte meddelandet inom 60 sekunder."],
-  "e5fb4af0b410c741": "Vänta tills kloningen av kodförrådet är klar innan du tar bort projektet.",
   "43f8b64a91308514": "Git-URL",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Ange hela namnet ägare/repo.",
@@ -3310,33 +3288,36 @@
   "73697a9ce78c8797": "Källmiljön är inte ansluten.",
   "a4737907fab5726a": "Mappen för trådar utan projekt har inte nått den här enheten än. Försök igen.",
   "6a34c0d17c259cc9": "Inget projekt",
-  "889bcf5191e20391": "När du tar bort dessa poster raderas deras trådar permanent, även arkiverade trådar. Filerna på disken och leverantörens sessioner finns kvar.",
-  "cb5738a1850c1d64": "Den här gruppen innehåller olika mappar i samma kodförråd.",
-  "be672089e88e2f9f": "Projektmappen har ändrats. Granska borttagningen igen.",
-  "60ab1ed442c9dfef": "Uppdatera den här miljön för att granska och ta bort projektposter.",
-  "164032c46dd779c5": "Granska varje utcheckning för sig. Det går inte att avgöra om någon av mapparna ligger i en annan.",
-  "0ddce12c67044cf0": [
+  "c4b7304c1507325a": [
     [
       "count",
       "plural",
       {
-        "one": ["Ta bort ", ["count"], " post"],
-        "other": ["Ta bort ", ["count"], " poster"]
+        "one": ["Ta bort utcheckningen ”", ["label"], "” och radera dess ", ["count"], " tråd?"],
+        "other": ["Ta bort utcheckningen ”", ["label"], "” och radera dess ", ["count"], " trådar?"]
       }
     ]
   ],
-  "d4b38f1ecfccb9c6": [
-    ["environment"],
-    " · ",
+  "0227b7751f2891ac": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " tråd"],
-        "other": [["count"], " trådar"]
+        "one": ["Ta bort projektet ”", ["label"], "” och radera dess ", ["count"], " tråd?"],
+        "other": ["Ta bort projektet ”", ["label"], "” och radera dess ", ["count"], " trådar?"]
       }
     ]
   ],
+  "67addbaea3b64653": ["Ta bort utcheckningen ”", ["label"], "”?"],
+  "9779e0598b05a0ea": ["Ta bort projektet ”", ["label"], "”?"],
+  "94e485621988ab44": ["Sökväg: ", ["path"]],
+  "ff56417bdb195448": ["Miljö: ", ["environment"]],
+  "d4c2ae84e841347e": ["Det här tar bort ", ["count"], " grupperade projektposter."],
+  "883dcb0264d65bf1": "De trådarna och eventuella arkiverade trådar tas bort från T3 Code. Leverantörssessioner behålls.",
+  "f8991a490732b907": "Eventuella arkiverade trådar tas bort från T3 Code. Leverantörssessioner behålls.",
+  "bebcd316dae945d9": "Det här tar bara bort projektposterna, inte filerna på disken.",
+  "35dbd4fa0d95b57e": "Andra poster i det här grupperade projektet påverkas inte.",
+  "0e54bead1984a4c7": "Den här åtgärden kan inte ångras.",
   "fc2ffe5f298d89fa": "Den här miljösessionen är inte längre giltig (invalid_credential). Uppdatera sidan eller avsluta och öppna T3 Code igen.",
   "f35ed412353e4761": "Miljön svarade inte på PR-begäran.",
   "fbd8f6c6e68baa18": "Miljön togs bort.",
@@ -4107,20 +4088,6 @@
         "inProgress": "Skriver granskningsguider",
         "other": "Skriver granskningsguider",
         "stopped": "Slutade skriva granskningsguider"
-      }
-    ]
-  ],
-  "327aadcfb8a6a06d": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Läste värdens skrivtips",
-        "declined": "Avböjde att läsa värdens skrivtips",
-        "failed": "Kunde inte läsa värdens skrivtips",
-        "inProgress": "Läser värdens skrivtips",
-        "other": "Läser värdens skrivtips",
-        "stopped": "Slutade läsa värdens skrivtips"
       }
     ]
   ],
@@ -6342,7 +6309,6 @@
       }
     ]
   ],
-  "3cb76044316b3a30": [["vcs"], "-gren: ", ["branch"]],
   "cfda2965d282afc2": ["Gren: ", ["branch"]],
   "56e37d3423dd9ed7": [
     "Skapa ny ref ”",
@@ -6455,7 +6421,6 @@
   "8199deb7ae65312b": "Överordnad tråd",
   "0e6e50ef4a7327bf": "Steg i arbetsflödeskörningen",
   "dbd3febb5f3e109a": "Öppna körning",
-  "54fafae149aa12fe": "Det gick inte att byta läge.",
   "687716a9a272fdbc": ["Kunde inte ladda ned ", ["name"]],
   "42c2b330d1501e1d": "Bilagan är inte tillgänglig.",
   "e4213495c52a2956": "Det gick inte att avbryta den aktuella omgången.",
@@ -6470,14 +6435,6 @@
   "04c97ae61f290b83": "Sidochattar startar efter det första meddelandet.",
   "48b6684ebd5e0190": "Tillgängligt när trådens worktree har konfigurerats.",
   "f8abce94738017ae": "Det gick inte att komprimera kontexten.",
-  "7e9ea16b085c41e4": [
-    "Den aktiva grenen är ",
-    ["actual"],
-    ". Byt tillbaka till ",
-    ["expected"],
-    " eller förfina planen på den aktuella grenen."
-  ],
-  "ce32502f815b9e51": "Det gick inte att implementera planen.",
   "a4207f6bc2774754": [
     [
       "count",
@@ -6521,10 +6478,6 @@
   "864582083b8105a8": "Sök i projektets innehåll",
   "80cd3498537b75c5": "Kommandopalett",
   "302a342c960809a4": "Den här anslutningen kan inte bläddra i värdens mappar.",
-  "4a0cd0445a0c69ac": "Det gick inte att importera värdpluginet",
-  "34c0d5e5dc51d473": "VCS-plugin importerat",
-  "c0aaa8d21498241a": "Det gick inte att importera VCS-pluginet",
-  "47946fb38aef9d4f": "Värdplugin importerat",
   "49d1fea9aeb4b81f": "Lokal mapp",
   "ea32f6cc2405afb2": "Bläddra till en mapp på disken",
   "feb51d2aa0bc4416": "Nytt projekt",
@@ -6558,8 +6511,6 @@
   "d9bbb9ad8b910a4f": "Ditt nästa meddelande startar om agenten. Den här konversationen behålls.",
   "8253bf01dd74b3f5": "Gå till fil",
   "a98430e73239726f": "Lägg till projekt",
-  "992f93b3fd82a9a0": "Importera VCS-plugin",
-  "e0a54488ce2013bd": "Importera värdplugin",
   "5e80a98bcdfca4b7": "Öppna WSL-mapp",
   "62b66356b58cb841": "Öppna pull requests",
   "6e63446be265174c": "Öppna ärenden",
@@ -6595,9 +6546,7 @@
   "6e384a750c45e36f": ["Skapa privat repo på ", ["host"]],
   "8fba2e6a4e322633": ["Ditt ", ["host"], "-konto"],
   "e7bd97e7e42f893c": "Välj en arbetsmapp",
-  "33013ae47163e13e": "Ange sökvägen till pluginmappen (t.ex. ~/plugins/my-vcs)",
   "39db243430e8a76e": "Använd mapp",
-  "fbecd088fa73cff9": "Importera",
   "afeb64b247fd2852": "Skapa och klona",
   "5af4328e261126f1": "Klona",
   "81afb4e119ef782b": "Skapa och lägg till",
@@ -6611,10 +6560,7 @@
   "58dcadb35e8e5fce": "Välj en mapp på trådens dator.",
   "cf90179b9f9ca510": "Kunde inte lägga till WSL-projekt",
   "8d2f1c8737f1706f": "Starta den matchande WSL-backenden och välj sedan mappen igen.",
-  "17b69a2adf135cab": "Välj en mapp i miljön som pluginet importeras till.",
   "8d74df14454ea6d5": "Välj en mapp i miljön som repot klonas till.",
-  "9ed828d2a99dba84": "Den här anslutningen kan inte importera värdplugins.",
-  "c2f4ba6e9a633026": "Den här anslutningen kan inte importera VCS-plugins.",
   "19c0dd65fb15f5dc": "Skapar",
   "50438f6f8c6a1bfd": "Skapa",
   "034129c5fe38c1ab": ["Skapa (", ["shortcut"], ")"],
@@ -6885,32 +6831,6 @@
   "b787aa9ced655c64": "Bärbar dator",
   "1dee05196915a0c0": "Mini-PC",
   "e72aa4c8d6e56a06": "Arbetsstation",
-  "3e087edec0384974": ["Det gick inte att hämta grenar som börjar med ”", ["prefix"], "”"],
-  "f9e5e843410e00fb": "Det gick inte att ta bort hämtade grenar",
-  "5fac20f8b008b3bc": [
-    "Hämtar grenar som börjar med ”",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "”…"
-  ],
-  "63d05fb2a335dd57": [
-    "Hämta grenar som börjar med ”",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "”"
-  ],
-  "63610304761641ed": [
-    "Det gick inte att hämta ”",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "”"
-  ],
   "02f954df6654aca8": "Pullar de senaste ändringarna...",
   "d200c02e56cb9211": "Startar versionshanteringsåtgärd...",
   "ee305820609daa52": [
@@ -7145,7 +7065,6 @@
     "” är konfigurerad. Gör en commit och pusha den för att dela din kod."
   ],
   "5a73088ccb8d2596": ["mot ", ["ref"]],
-  "a8ec77c4c78c5f3f": "Det här förrådets versionshantering kan inte göra detta från T3 Code.",
   "9ca614fdc51fd59d": "Den här anslutningen kan inte ändra versionshantering.",
   "dd20b2bcee55a644": "Den här åtgärden är inte tillgänglig just nu.",
   "b9fa6a610a905851": "Åtgärden misslyckades",
@@ -7221,7 +7140,6 @@
   "59bb4331e9a8536d": "Publicera",
   "f22254f79a6d8ae3": "Publicera repo...",
   "895e269833827873": "Ligger efter upstream. Pulla/rebasa först.",
-  "f7286f832c419d45": "Den här mappen finns inte längre",
   "f1f3d81d2a97f0ed": "Initierar...",
   "463a465f7da99e88": "Initiera Git",
   "f138b297bd462725": "Alternativ för Git-åtgärder",
@@ -7762,7 +7680,6 @@
   "b80b9f86f2172c46": "Alla projekt",
   "7f1ecb85ce32596b": "Det gick inte att kopiera grenen",
   "373e4ba119612e4e": "Det gick inte att kopiera tråd-ID",
-  "2ef5ddec84b1c89f": "Inget ämne",
   "98fc8937fe327596": "Trådens titel får inte vara tom",
   "44d341907571bd4f": "Det gick inte att byta namn på tråden",
   "19180f7cff28da58": "Det gick inte att markera tråden som klar",
@@ -7843,7 +7760,6 @@
   "3fa8f2db539948b2": "Läser in",
   "b655b62eded46c1a": "Kunde inte läsa in äldre trådar. Försök igen",
   "08ff4b5e32bc46b8": "Inga matchande projekt.",
-  "f99d3d6582daae9b": "Skift-klicka eller Skift+Retur för att välja flera",
   "6392f9e0f61ae70c": "Inga projekt än",
   "19df05d390e2c3ae": "Visa alla projekt",
   "84fa7d3765db7e84": "Inga trådar än",
@@ -8314,9 +8230,6 @@
   "cbbd08753f9cc234": ["Stäng terminal (", ["shortcut"], ")"],
   "c058cbab7f260701": "Stäng terminal",
   "9b1326a11cfe3308": "Inga terminalsessioner för den här tråden än.",
-  "03e4fbcef0214307": "Ämnesnamn",
-  "c6067013fe092442": "Nytt ämne",
-  "4af1d85dae897b19": "Ämnen grupperar ett projekts trådar i sidofältet.",
   "f49a87f1d9610d58": "Körs när en worktree-tråd startar och när dess mapp återställs",
   "98afc858aabb8604": "Körs när en tråds worktree tas bort",
   "7e8476e7306acabe": "Låta det här projektet köra sina worktree-kommandon?",
@@ -8483,7 +8396,6 @@
   "2d1f6668f713dca9": "Lägg till åtgärd",
   "da1b3bc9635dcdc8": "Åtgärder är projektspecifika kommandon som du kan köra från det övre fältet eller med kortkommandon.",
   "4614a422f1430cd7": "Namn",
-  "60f5cae0ff3128e7": "Skapa",
   "d3502e7db0cdb998": "Kortkommando",
   "86f71ac04d41f95e": [
     "Tryck på ett kortkommando. Använd ",
@@ -8688,16 +8600,6 @@
       }
     ]
   ],
-  "44338636e6ccad44": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " ämne upplöst"],
-        "other": [["count"], " ämnen upplösta"]
-      }
-    ]
-  ],
   "0571a101175a0207": [
     "Ångrade markering som klar för ",
     [
@@ -8750,17 +8652,6 @@
       {
         "one": [["count"], " utkast"],
         "other": [["count"], " utkast"]
-      }
-    ]
-  ],
-  "f60847c78bc56ccd": [
-    "Upplösning ångrad: ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " ämne"],
-        "other": [["count"], " ämnen"]
       }
     ]
   ],
@@ -8848,8 +8739,6 @@
   "f61766fb193b1c87": "Det gick inte att ångra lossningen",
   "94a54b6af4ff09a7": "Det gick inte att ångra markeringen som klar",
   "d87195520fdeccd9": "Ta bort tråden ”den här tråden”?",
-  "620b79b00ab670b3": [["plugin"], " kan inte skapa kontrollpunkter för turer i ", ["project"]],
-  "d6ba3863a4422eb6": "Dess ögonblicksbilder omfattar hela repot, och det här projektet är en undermapp i det, så turer här kan varken visas som diff eller återställas. Lägg till changed-files i pluginet eller öppna repots rot som projekt.",
   "73ea724d46b688d0": "Sidofältet visas",
   "1ed74c01ee24f8c4": "Sidofältet är dolt",
   "6df8a4887307f8cb": "För stor för att kopiera.",
@@ -9003,11 +8892,6 @@
   ],
   "aab8bd5f084d7e7c": [["terminalLabel"], " rad ", ["lineStart"]],
   "962483046611ce1f": [["terminalLabel"], " rader ", ["lineStart"], "–", ["lineEnd"]],
-  "6375b07c4be9224e": "Det gick inte att flytta trådarna",
-  "07378643835aa143": "Det gick inte att flytta ämnet",
-  "4e0f945d8e12bf85": "Det gick inte att upplösa ämnet",
-  "5c14fa8d1550c95e": "Det gick inte att ångra upplösningen",
-  "54e0f46bd479198d": "Det gick inte att lägga till tråden i dess ämne",
   "4bb4b32106c1f2a9": "Inspelat innehåll före",
   "3c508acf751e65ff": "Inspelat innehåll efter",
   "d3d4906c67de01ee": "Utforskaren",
@@ -9121,11 +9005,9 @@
   "e08b80d1dd34d864": "Det gick inte att läsa in refs.",
   "ee22957b5fbb641a": "Den här anslutningen kan inte söka i värdens filer.",
   "41641060bcd240e1": ["Sökningen är begränsad till ", ["count"], " tecken."],
-  "36f4cf0ee0a2a1aa": "Textsökning är inte tillgänglig i den här mappen.",
   "78d84dfb70888176": "Miljöbegäran misslyckades.",
   "aaef714545c093db": "Initierar repo",
   "19002185afc9bed1": "Publicerar repo",
-  "d55bbaddb06e72cc": "Projektmappen saknas i denna utcheckning. Arbetskatalogens rot används.",
   "a77f3a8c8a54e566": "Förbereder pull request-tråd",
   "516ba3b741c07f77": "Ogiltig indata för terminalstart",
   "49413c094f376c9d": "Den här miljön kunde inte rapportera användning.",
@@ -9346,7 +9228,6 @@
   "ed9c6eb7c5321dcf": "Bifoga den avbrutna filen igen eller ta bort den",
   "9c1fd8d1616cfe23": "Bifoga de avbrutna filerna igen eller ta bort dem",
   "2221248c726b52db": "Välj minst en modell.",
-  "784c3610a57a03aa": "Välj en leverantör som stöder Plan eller byt till Build.",
   "971b21465081ce11": "Skickar när det är klart",
   "80391d61ed9e0839": "Återuppta tråd",
   "c15fea239e040477": "Öppna inmatningsfältet för att komprimera och skicka",
@@ -9356,8 +9237,6 @@
   "27462e1470f4846e": "Förbereder röstinmatning",
   "3711f35d0ee40449": "Hämtar fortfarande bifogad kontext till det här meddelandet.",
   "1d6c2422201ab3f4": "Skicka igen när dess etikett har lästs in.",
-  "d2fc7f216d9cea79": "Planeringsläge",
-  "f1e1dc74eb233c16": "Planera",
   "62a79f2a27bb1017": ["Svarar på ", ["titles"]],
   "4735b9b3b4d00deb": "Svarar på",
   "10f20fe7ed18a8e2": "Avbryt svar",
@@ -9382,16 +9261,12 @@
   "c19f375703739cc3": "Kontrollera att dess miljö är ansluten och uppdaterad och försök sedan igen.",
   "880f88aeff828c3d": "Det gick inte att lägga till tråden",
   "e2255e49d1938b75": "Den här servern stöder inte filbilagor.",
-  "5b547c9f4c0c1cd1": "Förfina",
-  "d78c25db3cb329d1": "Implementera",
-  "709f9fbfb87c567b": "Implementera i en ny tråd",
   "986d460ef539bde2": "Expandera inmatningsfältet",
   "8c0b1d41a7ce30df": "Aktivera en leverantör i Inställningar",
   "409d88c5c6a1eabc": "Fråga vad som helst...",
   "5f51a8d065816bd0": "Hittar pull request...",
   "c1f54d3646d691c0": "Söker färdigheter i arbetsytan...",
   "162c2231ff3c1679": "Söker filer i arbetsytan...",
-  "a66de0b3490a239b": ["Resonemangsnivå för ", ["model"]],
   "e5dfaa50846e9451": ["Meddelande till ", ["title"]],
   "3cb31c997484d8aa": "Meddelande",
   "84f4cf2931251360": "Skicka feedback för att avböja den här begäran",
@@ -9533,7 +9408,6 @@
   "cd358c393d027b01": "Inga färdigheter hittades. Prova / för att bläddra bland leverantörens kommandon.",
   "9b58ae686ab3c847": "Inga matchande filer eller mappar.",
   "c073826b4a985c97": "Inget matchande kommando.",
-  "da14810cdb42cce6": "Tillbaka till modellerna",
   "4d6e99a8f2d89906": "Öppna leverantörsinställningar",
   "4a2910e1cc245da8": "Ingen leverantör tillgänglig",
   "bfe31dadc9126bc6": "Urklipps-API:t är inte tillgängligt vid kopiering av tråd-ID:t för Codex-feedback.",
@@ -9559,9 +9433,6 @@
     ]
   ],
   "1f7eedafdb6423d7": "Skickar meddelande",
-  "42faacf37a744865": "Klistra in eller skriv en länk",
-  "2b3a6fa38b7152bc": "Länkens URL",
-  "9eeaae73ad040c06": "Ange en webbadress, till exempel t3.codes eller localhost:3000",
   "25c5ce0cd564a6eb": [["option"], " på"],
   "e124560813bfaf77": [["option"], " av"],
   "32cf7644d9c2ba41": "Standard",
@@ -10074,8 +9945,6 @@
   "3cd02de4e4cc8443": "Lägg till i favoriter",
   "5c07d8f2e865bc06": "Inte tillgänglig",
   "d0caab10e0d663f5": ["Modell ", ["label"]],
-  "cddd0cb13a1019e1": "Välj resonemangsnivå",
-  "730a45706f65e0e6": ["Resonemangsnivå ", ["effort"], ". Ändra"],
   "fb5da2e7b41533ea": ["Konfigurera ", ["provider"]],
   "b89a621d9a9fe022": "Öppna leverantörskonfiguration",
   "d410bd202b803e05": "Favoriter",
@@ -10576,7 +10445,6 @@
     ")"
   ],
   "29271645ae45d161": ["Sluta bevaka #", ["number"]],
-  "86d592f24f521dbb": ["Kan inte mergas än: ", ["reason"]],
   "4d9d14fdf6313400": [
     "Merga ",
     [
@@ -10722,8 +10590,6 @@
   "63cba75f47f3e20a": "Inaktiv",
   "0591b6893eeba4d0": "Okänd",
   "318dd11ac35246e4": "Öppna sidochatt",
-  "64e73bb31257a09a": "Öppna plandiskussionen",
-  "718eac4d4cd9a673": "Öppna implementationstråden",
   "0f8308bcf13f9677": "Öppna kontextöverföringen i den här chatten",
   "f1026d907399cab9": "Öppna subagent",
   "6742274b2a6874d7": "Öppna den överordnade agenten i den här chatten",
@@ -10754,8 +10620,6 @@
   "010274c4de338057": ["Härkomst · ", ["runningCount"], " körs"],
   "205aebd39280171b": "Härkomst",
   "e9cc11706d0f04d4": "Fler trådåtgärder",
-  "16328e32fe1e13fc": "Plandiskussion",
-  "d3443c548d11c03a": "Plangenomföranden",
   "e570baebc968676c": ["Sidochattar · ", ["runningSideChats"], " körs"],
   "f3867dc4375508d8": "Sidochattar",
   "89dbdb4e59a009c0": [
@@ -10833,30 +10697,6 @@
   "11fc20f20336b19a": "Svara på det här svaret",
   "f6958f38dc87c712": "Forka från det här svaret",
   "72f8e14b1246d224": "Svara på det här svaret",
-  "2e771e6edf32653a": [
-    "Vissa av den här turens ändringar kan inte visas eller återställas:",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "f7841ab6fa5700c7": [
-    "Den här turens ändringar kan inte visas:",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "02381dbe8c2cd1c4": [
-    "Den här turen har ingen kontrollpunkt, så dess ändringar kan inte visas eller återställas:",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "b4d65967585aebbc": ["Hoppa till meddelande: ", ["text"]],
   "2e428efbedf8ca48": "Föregående omgång",
   "97997b64983b4f64": "Nästa omgång",
@@ -11015,7 +10855,6 @@
     ["scriptName"],
     ". Visa förloppet."
   ],
-  "d61ff311ccbafdb3": "Konfigurationen av arbetsträdet är pausad",
   "ff6edf13509031be": "Konfigurerar worktree…",
   "eb06160a98c4dd18": [
     "Har arbetat i ",
@@ -11189,22 +11028,11 @@
   "82be4cf064746ea6": "Konfigurationen av worktree misslyckades",
   "c9be494877701d18": "Konfigurationen av worktree avbröts",
   "0064c9cb5e658322": "överhoppad",
-  "b62eb5c868574c4f": [
-    "Den här utcheckningen av ",
-    ["branch"],
-    " innehåller inte ",
-    ["folder"],
-    ". Välj en annan basgren eller kör installationsskriptet och agenten från arbetsträdets rot."
-  ],
-  "d111ca45caf01732": "Välj en annan gren",
   "b45e82f739d3d83f": "Konfiguration av worktree",
   "8747248ce40d33be": "Gren",
   "6769d95831ddd2d2": "Bas",
   "8a26eab2f53bfc4e": "Sökväg",
   "dc60a55261658ce6": "Konfiguration",
-  "345e7508824d7367": "Projektmappen saknas",
-  "dd49d48098488b1d": "Arbetsträdets rot",
-  "def383efd924765d": "Använd arbetsträdets rot",
   "23b8c1f7de1c0d65": "Öppna terminal",
   "d493907255bf9f03": "Arbeta lokalt",
   "ca5397d714dca11e": [["name"], ", zoombar bild"],
@@ -11408,9 +11236,6 @@
   "da42facd035a4101": "Det gick inte att ladda ned den från källan.",
   "0eb20c05c6f7254f": "Gränsen för bilagor har nåtts.",
   "ee0fa654072fd5eb": "Utkastet avvisade den här bilagan (dubblett eller gränsen för bilagor nådd).",
-  "009a00b1e69add10": "Visa fler filer",
-  "1e5dc37a5e67547a": "Söker i publicerade filer…",
-  "dfb9efb4ee7a42b1": "Fler filer matchar. Begränsa sökningen för att se dem.",
   "9b9e4718603d7ee4": "Byt svarsmodell för den här tråden",
   "7622fc5f36567f48": "Ställ en sidofråga i en ny sidochatt",
   "fc03ea4f0b8998b7": "Samma som /side",
@@ -11422,11 +11247,6 @@
   "610ce77f05bd78b8": "Pull requests kunde inte läsas för det här projektet.",
   "a43cf2a1a5360b1d": ["Ingen pull request matchar ", ["query"], "."],
   "44de1e00d6788061": "Inga pull requests hittades i det här repot.",
-  "1aa5a1aad1c91585": "Filsökning är inte tillgänglig i den här mappen. Skriv minst två bokstäver för att hitta trådar eller modeller.",
-  "fa10af2a4b6a7f71": ["Ändrade filer först, sedan filer på ", ["host"], "."],
-  "194e0b3767edae58": "Här söks bara ändrade filer.",
-  "62183573e89a9b0f": ["Sökningen på ", ["host"], " misslyckades: ", ["detail"]],
-  "e0375d5e1ff83d70": "Standard",
   "3dfea5720723bed0": "Kunde inte återuppta tråden.",
   "6d933a30db34b594": "Anteckning bifogad till utkastet",
   "e6df81b10404ce9e": "Det går inte att skicka just nu. Slutför den aktuella åtgärden och skicka sedan.",
@@ -12314,32 +12134,6 @@
   "56d3f4a265db57b9": "Uppdaterar…",
   "17b6d4a362afabc4": "Uppdatera filer",
   "3e7ac644de5ef747": "Sök filer",
-  "7f454e9e201d3aa3": "En annan ändring pågår fortfarande",
-  "fac5d4817b072cbf": "Försök igen när den är klar.",
-  "c67ffaf904f32907": ["Det gick inte att läsa mappen ", ["name"], "."],
-  "8e8d0a7a4ef00c31": ["”", ["name"], "” finns inte längre."],
-  "94010f59ab0903b4": "Det gick inte att skapa filen",
-  "2742ead8db1abc1f": "Det gick inte att skapa mappen",
-  "bbf1676f2bdcc6ea": ["Det gick inte att skapa ", ["name"]],
-  "eb79ef09e6e0de7d": ["Det gick inte att byta namn på ", ["name"]],
-  "5d68ada53dbbb735": "Ett namn får inte vara längre än 255 tecken.",
-  "06652d47f77acdea": "Ett namn kan inte vara . eller .. eller innehålla / eller \\.",
-  "d93a08c9a5d1e55f": "Namnet ändrades på disken",
-  "b05d834f36f999a7": "Ditt VCS-plugin saknar ett kommando för att byta namn, så du kan behöva registrera namnbytet själv.",
-  "601219255136c9a0": "Namnet ändrades, men ändringarna sparades inte",
-  "7498579ca2966928": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Ändringar i ", ["count"], " fil är kvar men kunde inte sparas."],
-        "other": ["Ändringar i ", ["count"], " filer är kvar men kunde inte sparas."]
-      }
-    ]
-  ],
-  "d4b217dffd9608c7": "Det gick inte att skapa",
-  "28fd13c048c5b965": "Det gick inte att byta namn",
-  "839a31bdffa43a3b": ["”", ["name"], "” finns redan."],
   "c505637f45050dc1": "Öppna förhandsvisning",
   "9b06e8601b5b3727": "Kopiera omnämnande",
   "b0e67819483ba238": "Det gick inte att kopiera omnämnandet",
@@ -12350,10 +12144,7 @@
   "2a318dcf1e4415f9": [["error"], " Klicka för att försöka igen."],
   "2610f6db57c5e312": ["Filer i ", ["projectName"]],
   "bb60a3700a8053c6": "Fler träffar finns. Förfina sökningen.",
-  "68eb09e354d987b6": "Här söks bara ändrade filer.",
   "ffe1f2305d0a274d": "Läser in filer…",
-  "2a26733f6e496013": "Filsökning är inte tillgänglig i den här mappen. Öppna mappar för att bläddra i den.",
-  "84aa3caef6396824": "Inga matchande ändrade filer. Här söks bara ändrade filer.",
   "723d88a5fa7e2fdd": "Inga matchande filer.",
   "4f35510f82831e79": "Filutforskare",
   "6e121d73fc197357": "Ändra storlek på filutforskaren",
@@ -12549,30 +12340,6 @@
   "2f6d3ddf55da6c24": "Kunde inte läsa in bildavkodaren.",
   "a807787449ddd55c": "Kunde inte avkoda den här bilden.",
   "59543fcececb5132": ["L", ["start"], " till L", ["end"]],
-  "091c47e8914736da": ["”", ["name"], "” är inte ett giltigt namn."],
-  "045baca1f9d6480a": ["Mappen ”", ["name"], "” är inte tom."],
-  "61c5f8866f4ef7a5": ["”", ["name"], "” kan inte ändras från panelen Filer."],
-  "06b12f9da2e84499": ["Versionshanteringen kunde inte byta namn på ”", ["name"], "”."],
-  "b1953c763fb37b7b": ["Det gick inte att ändra ”", ["name"], "”."],
-  "c760783df4d4d84b": [
-    "Osparade ändringar i den borttagna filen '",
-    ["path"],
-    "' är fortfarande öppna. Skapa den igen för att behålla dem, eller välj ett annat namn."
-  ],
-  "daf12b62499104dd": ["Ta bort ”", ["path"], "”?"],
-  "4ef46ed2cc2492d1": "Det går inte att ångra.",
-  "f2f874d5c11aee61": ["Ta bort mappen ”", ["path"], "”?"],
-  "3548f499be8c0d65": "Dess innehåll tas bort permanent.",
-  "e0aa1dface187ec3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Osparade ändringar i ", ["count"], " öppen fil går förlorade."],
-        "other": ["Osparade ändringar i ", ["count"], " öppna filer går förlorade."]
-      }
-    ]
-  ],
   "edd2ca03885c8c63": "Sökvägen är en katalog eller specialfil, inte en vanlig fil.",
   "a2351e890e06560d": "Filen är binär och kan inte visas som text.",
   "2926a1b785e6fa61": "Den begärda sökvägen ligger utanför arbetsytan.",
@@ -13032,7 +12799,6 @@
   "a57764994115b134": "Dina sparade inställningar kunde inte läsas in.",
   "ea18b97c64846a15": "T3 Code kunde inte bekräfta den här arbetsytan.",
   "cc423ba542c74378": "Läs in igen",
-  "c49b7faea27aa156": "Dator att konfigurera",
   "d3552539c76d387a": "Sökgränsen nåddes. Vissa projekt eller konversationer kan saknas.",
   "27e2c59b9e59f246": "Den här anslutningen kan inte importera projekt eller trådhistorik.",
   "5361d09fdf72c0cd": "den här datorn",
@@ -15313,37 +15079,7 @@
   "a47b852425d1385a": "Mergad",
   "1b604ba15b1939c0": "Öppna på värden",
   "90affb45e8855742": ["Öppna på ", ["host"]],
-  "df2f85d3803eb9ca": [
-    "Rad ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " så som ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " indexerade den på ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    ". Filen kan ha ändrats sedan dess."
-  ],
-  "927e5024e9ea13af": "Öppna aktuell version",
-  "e81aaf5a1522b202": [
-    "Den här filen öppnas på ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "."
-  ],
-  "daaf8282db542112": "Filen är stor. Bara början visas.",
   "3e8600bbd366d3b6": "Kopiera länk",
-  "079fb7e887ddc2e6": "Checka ut i en separat worktree",
-  "e83ce8ccaea76781": "Checka ut i det här repot",
   "6a3ad942ccef649c": "Kunde inte kopiera länken",
   "aa33f1bf18961089": "Granskning begärd",
   "01ae2533bad86ff9": "Skapade av mig",
@@ -15449,22 +15185,6 @@
   "536afa69113b3cdc": "PR:er som väntar på min granskning",
   "3c0e3770fb13d6a9": "Stackdata kan vara inaktuella. Vi kunde inte uppdatera dem.",
   "3b020e1cfbe7b7de": "Uppdaterar stacken… Visar sparade data.",
-  "f60c8bbdb3385200": "kontrollerna är klara",
-  "faa9acdba1dc85bb": "någon kommenterar",
-  "81c2adb6e7fb1520": "grenen får konflikter",
-  "ce82374503ae15c8": [
-    [
-      "term",
-      "select",
-      {
-        "cr": "ändringsbegäran mergas eller stängs",
-        "mr": "merge requesten mergas eller stängs",
-        "other": "pull requesten mergas eller stängs"
-      }
-    ]
-  ],
-  "a2f55fd6e5261285": ["Bevakar: agenten vaknar när ", ["events"], ". Klicka för att sluta."],
-  "fd880ff4f0edc102": ["Bevakar: agenten vaknar när ", ["events"]],
   "708c65c108a697e9": "Merge begärd",
   "f41625bd9dbab266": "Markerad som redo för granskning",
   "86f4e5be2bc437db": "Konverterad till utkast",
@@ -15515,48 +15235,6 @@
   "461ee89588d5a7df": "Matcha hela ord",
   "d4e4b2126eba7df0": "Använd reguljärt uttryck",
   "fdf7427f8ae3ab9f": ["Sök i ", ["project"]],
-  "cf2b660127b64dac": [
-    ["results"],
-    " resultat hittills, ",
-    ["files"],
-    " ",
-    [
-      "fileCount",
-      "plural",
-      {
-        "one": "ändrad fil har inte lästs än",
-        "other": "ändrade filer har inte lästs än"
-      }
-    ]
-  ],
-  "c17bab118c5414a3": [
-    ["results"],
-    "+ resultat i ",
-    ["files"],
-    " ",
-    [
-      "fileCount",
-      "plural",
-      {
-        "one": "ändrad fil",
-        "other": "ändrade filer"
-      }
-    ]
-  ],
-  "6528682445ceb9df": [
-    ["results"],
-    " resultat i ",
-    ["files"],
-    " ",
-    [
-      "fileCount",
-      "plural",
-      {
-        "one": "ändrad fil",
-        "other": "ändrade filer"
-      }
-    ]
-  ],
   "b22081731a91c44d": [
     ["results"],
     "+ resultat i ",
@@ -15586,33 +15264,10 @@
     ]
   ],
   "3f7cc599f76d9a2b": "Kontrollerar filåtkomst…",
-  "38d397b646140662": [
-    "Inga resultat hittills. ",
-    ["files"],
-    " ",
-    [
-      "fileCount",
-      "plural",
-      {
-        "one": "ändrad fil har inte lästs än",
-        "other": "ändrade filer har inte lästs än"
-      }
-    ],
-    "."
-  ],
-  "c5ba9811325b8389": "Inga resultat i de ändrade filer som söktes igenom. Sökningen nådde sin gräns.",
-  "339b4108a8081fc0": "Inga resultat i ändrade filer. Här söks bara ändrade filer.",
   "1dba319be363366f": "Inga resultat hittades.",
   "c1e21a2592faaa88": "Skriv för att söka i hela projektet.",
-  "7827714f8d90cc16": ["Publicerat på ", ["host"]],
-  "02041ea8d63decfd": [["host"], " kan inte söka med: ", ["options"]],
-  "079f907f073b1e8f": [["results"], "+ resultat"],
-  "734aa7bb9eba6859": [["results"], " resultat"],
-  "31993333c1aef477": "Visa fler resultat",
-  "3e03e56b3141e088": "Det finns fler resultat. Begränsa sökningen för att se dem.",
   "87cdf1594c1d940e": "Söker…",
   "131f2af2717d2232": "Ogiltigt reguljärt uttryck",
-  "5d3ba10f8a218b92": "Söker i publicerade filer…",
   "c9da72a875e4c67b": "Urklipps-API:t är inte tillgängligt vid kopiering av versionen.",
   "739ae9d3715dd287": "Kunde inte kopiera versionen till urklipp.",
   "159a22a3fe191ef2": "Kunde inte kopiera versionen",
@@ -16802,11 +16457,6 @@
   "ce6972cd8f367f64": ["Kunde inte skicka ", ["signal"]],
   "ffdd21efa04271ce": "Processen har redan avslutats",
   "9dc8e988e685158a": "Processen är inte en underprocess till T3-servern. Den kan redan ha avslutats.",
-  "890f0ab5c26b55f5": [
-    "Visar diagnostik för ",
-    ["environment"],
-    ". Den första anslutna miljön i urvalet används. Den primära miljön har företräde om den ingår och är ansluten."
-  ],
   "ed33043f6024489c": "Anslut en miljö för att se diagnostik.",
   "09dcfad3da6317c4": "Kontrollerar åtkomst till diagnostik…",
   "3eb589386105b027": "Aktiva processer",
@@ -17438,7 +17088,6 @@
   "cfa7556099f8be8f": "Inmatningsfält: arbetsyta",
   "2ba9d34961bf8a86": "Inmatningsfält: föregående worktree",
   "a4de092c36888183": "Inmatningsfält: gren",
-  "2e2993e2c00931d2": "Inmatningsfält: infoga länk",
   "1dfac1ff9d18080f": "Chatt: ny",
   "ea0324bb5ddefc34": "Chatt: ny lokal",
   "a12ba346e38de964": "Chatt: ny utan projekt",
@@ -17522,7 +17171,6 @@
   "a5660eb857f3a3e2": "När du ber om det visar agenter en kort rapport om T3 Code och skickar den till T3-teamet om du godkänner den.",
   "f3bab99c3035d8e4": "Agenter rapporterar även problem med T3 Code som de själva stöter på, till exempel ett T3-verktyg som misslyckats.",
   "9d32746c0e493ffb": "Beta",
-  "3a894335c33d54d6": "Diskutera och förfina en plan innan den genomförs.",
   "305873990baf4738": "Gruppera trådar i sidofältet i projektmappar. Fästa trådar ligger överst, och Snoozade och Klara ligger under mapparna.",
   "ccc1e5c173b087a2": "Enkelt sidofält (gruppera per projekt)",
   "d15c3375b72fa1de": "Visa trådar i mappar på två rader: rubriken och därunder de objekt du placerar på sidofältets trådkort under Utseende.",
@@ -17847,12 +17495,7 @@
   "f3615838d74a4416": "Återställ automatisk pull som standard till standard",
   "0cea10482d460bc6": "Återställ automatisk pull till av",
   "4151c479194b4590": "Automatisk pull som standard",
-  "fdb6ecfc6978df4c": "Ta bort igenkända agentrader för medförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits. Hos en pluginvärd som skriver merge-commiten utifrån beskrivningen utelämnas de från beskrivningen av pull requests som T3 Code öppnar.",
-  "25f579c5af0af5fd": [
-    "Gäller inte ",
-    ["hosts"],
-    ": pluginet anger inte hur värden skriver merge-commits."
-  ],
+  "afcc7d5b90debb54": "Ta bort igenkända agentrader för medförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits.",
   "ad503706e1739f5f": "Återställ borttagning av agentkrediter till standard",
   "657c5f528413deee": "Behåll agentmedförfattare",
   "e2c145d54ad3df58": "Ta bort agentmedförfattare vid merge",
@@ -17894,8 +17537,6 @@
   "cd2acbace965052d": "En eller två bokstäver eller siffror.",
   "fc10b8da35c8560e": "Eller klistra in valfri emoji",
   "4051af9bdf152942": "Spara ikon",
-  "35d652db0ca3d47e": "Ta bort projektposter",
-  "94b9053f8b2370e6": "Ta även bort underordnade projekt",
   "b752d257b98e76e8": "Git-repo",
   "bf3283f05a785a2d": "Mapp",
   "e9e59cea46148bff": "Saknas",
@@ -17946,10 +17587,29 @@
   "40149cfc72f02040": "Kunde inte arkivera projektet",
   "1e8868890c6605c5": "Arkivera",
   "49acdb7e15af8e7b": "Fara",
-  "81d2c06155fb5f1e": "Ta bort projektposter",
   "a7e28cc09bb85621": "Ta bort utcheckning",
-  "324f81612487393e": "Granska vilka mappar och trådar som ska tas bort.",
-  "55fdd5050fb0bf92": "Granska poster",
+  "728196a992e71c49": "Ta bort projektet överallt",
+  "d58cd2a76b084587": "Tar bort den valda datorns utcheckningsposter och deras trådar. Andra datorer och filer på disken berörs inte.",
+  "d99a4e78be52f928": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tar bort ",
+          ["count"],
+          " utcheckningspost och dess trådar på alla datorer. Filer på disken berörs inte."
+        ],
+        "other": [
+          "Tar bort alla ",
+          ["count"],
+          " utcheckningsposter och deras trådar på alla datorer. Filer på disken berörs inte."
+        ]
+      }
+    ]
+  ],
+  "d179fae673996bf1": "Tar bort projektposten och dess trådar. Filer på disken berörs inte.",
+  "c10045b02d70533f": "Ta bort alla poster",
   "49336f518559291d": "Använd global standard",
   "fc1af5f5b59bca35": "Utcheckningen är inte längre tillgänglig i det valda projektet och den valda miljön.",
   "d2ad2df4c015f417": "Grupperingsregeln avgör hur varje utcheckning ansluter till projektgrupper i sidofältet. Om du ändrar den kan en utcheckning flyttas till ett annat projekt.",
@@ -18797,10 +18457,6 @@
   "defe064067aaf23a": "Sparad hemlighet, ange ett nytt värde för att ersätta den",
   "baae238d32303934": "Inte angiven",
   "7b421fa00833aeca": "Ange ett namn.",
-  "ec52df7d53cb74c6": ["Det gick inte att ta bort ", ["name"]],
-  "8e999a3e77c6d9cc": "Ny fil",
-  "b746ff89419e03ef": "Ny mapp",
-  "1499142ea86a5946": "Ta bort…",
   "ee817488b5716bc0": "Ange 1Password-kontot.",
   "75302d75e5939d6a": "Det finns redan en hemlighetsleverantör med det här namnet.",
   "96f46fc6fb6f61f4": ["Redigera ", ["label"]],
@@ -20147,42 +19803,49 @@
   "c27287920a7628e6": ["Ansluten · ", ["ms"], " ms"],
   "a93110dedc086b1c": ["Avvisad · HTTP ", ["status"]],
   "1471c1a627424816": "Tidsgränsen överskreds",
-  "dfa2cf24e0f91f1e": "Ingen OTLP-adress har angetts",
   "ae8232a856c7a755": "OpenTelemetry-export",
-  "e17e88edd77c6bc8": "Fäll ut en miljö för att konfigurera dess OpenTelemetry-mottagare.",
+  "56658a30ce5e5c0a": "Välj en miljö för att konfigurera dess telemetriexport.",
+  "94c6908fba9b107a": "Sparat. Starta om servern för att tillämpa.",
   "9025be40db4cc87f": [
     "Den här anslutningen saknar behörighet att ändra inställningar på ",
     ["environment"],
     "."
   ],
   "cf24fc99165c6b36": "Ange en HTTP- eller HTTPS-slutpunkt, eller lämna tomt för att inaktivera export.",
-  "f74b07f11a25268f": ["Konfigurerad slutpunkt: ", ["url"]],
-  "6e2b976790364e8b": "Skicka spår, mätvärden och loggar till en OTLP-mottagare över HTTP. Miljövariabler har företräde framför dessa inställningar.",
+  "87fb0a5eaba4f3c3": ["Körs: ", ["url"]],
+  "e5de18ea241cee1e": "Körning: inaktiverad",
+  "6d0831556a517821": "Skicka spårningar, mätvärden och loggar till en OTLP HTTP-mottagare. Starta om servern för att tillämpa. Miljövariabler åsidosätter de här inställningarna.",
   "f7c3ae7a79ede728": "Testa",
+  "32714b603fb8d007": [
+    "Körs: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " från",
+    " ",
+    {
+      "t": "code",
+      "i": 2,
+      "c": {
+        "i": 3,
+        "v": "v"
+      }
+    }
+  ],
+  "8fb3727695864f33": [
+    "Körning: inaktiverad från",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
   "97585565390197f6": "Kasta",
-  "da5d4992002a21f3": "Produktanalys för T3 (PostHog)",
-  "4270fc3cd9ef2dd6": "Spårning för T3 Connect (Axiom)",
-  "30b15e03a81eedf7": "Min OpenTelemetry-mottagare",
-  "b447d6cc43e835b5": "På",
-  "4449b5b1ba0e0bd1": "OpenTelemetry SDK är avstängt",
-  "677cd573eb6c464e": "Blockerat av organisationens policy",
-  "2132f2061e15bec6": "Avstängt via T3CODE_TELEMETRY_ENABLED",
-  "de49f75fe6f7590e": "Väntar på skalinställningar",
-  "b82b421c9d4bb5df": "Inte tillgängligt i den här versionen",
-  "af7051a84b6e174f": "Miljön har inaktiverat export av alla OTLP-signaler",
-  "2889f2e0e6a4eeb8": "Inkompatibel server",
-  "829a550dd795943b": "Behörighet saknas",
-  "288681fe2c7311b9": "Telemetrivalet har sparats",
-  "165944acee80a26a": "Telemetrivalet har inte bekräftats",
-  "5eb44d71f4211ddf": "Blockerat av skrivbordsappens inställningar",
-  "d2a86a7658add30d": "Alla telemetrikanaler är blockerade",
-  "590caa418ab2f944": "Endast min OpenTelemetry-mottagare",
-  "8f22fa9d102c45bc": ["Aktiva kanaler: ", ["count"]],
-  "b0ad5413e2969273": ["Inaktiverad av ", ["variable"]],
-  "dcd578579bd20063": "Vald · sändningen är pausad",
-  "55eca7057749a42a": ["Gäller ", ["scope"]],
-  "1e73fa71a2da0c8e": "Skicka telemetri",
-  "6fa856fb64e9f888": "Vad ska skickas?",
   "9d751177d2dfe094": "Anslut",
   "1be0173cb31a7f78": "Använd den",
   "55691ca2a2110600": "Trådtitlar och annan genererad text",
@@ -20628,75 +20291,6 @@
   "d0c48c036ea14b08": [["name"], " · Inaktiverad"],
   "c792e744936dbe1b": "Lägg till HTTP-källa",
   "4032a03ee5301037": "Den sparade anslutningen och dess autentiseringsuppgifter tas bort från den här miljön.",
-  "db5df33c636166bc": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          ["count"],
-          " projekt är en undermapp i ett ",
-          ["plugin"],
-          "-repo: ",
-          ["projects"],
-          "."
-        ],
-        "other": [
-          ["count"],
-          " projekt är undermappar i ett ",
-          ["plugin"],
-          "-repo: ",
-          ["projects"],
-          "."
-        ]
-      }
-    ],
-    " En inbyggd ögonblicksbild omfattar hela repot, så deras turer får inga kontrollpunkter. Lägg till changed-files i pluginets checkpoints."
-  ],
-  "501973843381082c": ["Kontrollera ", ["plugin"], " igen"],
-  "a8e7657bba2fd321": ["Använd ", ["plugin"]],
-  "759a5adbe0bd3205": "/path/to/plugin",
-  "298ff7a5cf4e2568": "Inte tillgänglig",
-  "f9d3262e4af5fe37": "Ogiltigt manifest",
-  "2f534072153fe558": "Avstängd",
-  "4421add30153d1af": "Värdplugin. Dess pull requests öppnas i webbläsaren.",
-  "adf86e0284fec94f": [
-    "VCS-plugin. Kontrollpunkter: ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "b058b0a693959368": "VCS-plugin. Inga kontrollpunkter: turer i dess förråd kan inte jämföras eller återställas.",
-  "605713e181f14b03": [
-    "Senaste felet i ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ":",
-    " ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "b4510dba1d8cddc9": [
-    "Kontrollera ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " igen"
-  ],
-  "263396f3f6b954de": "Den installerade kopian tas bort. Tills du importerar pluginet igen har de repositoryn det betjänade ingen värd, så pull requests kan varken skapas eller hittas där, och dess länkar öppnas som vilken annan länk som helst.",
-  "a731cd5884db1089": "Den installerade kopian tas bort, och dess repositoryn identifieras inte längre förrän du importerar pluginet igen. Fram till dess är de vanliga mappar, så filsökningen och filträdet kan läsa varje fil i dem, vilket kan gå långsamt i ett stort eller monterat repository. Stäng av det i stället för att behålla det installerat och låta dess repositoryn vara olästa.",
-  "7e2f12e1289c27f4": "Importera en VCS-pluginmapp från den här datorn",
-  "a64ade5445ccefde": "Importera en värdpluginmapp från den här datorn",
-  "53dcde095caaa460": "Importera en VCS-pluginmapp från servern",
-  "0b01f0b933bdfd48": "Importera en värdpluginmapp från servern",
-  "1f190833cb8cefd1": "Välj mapp…",
-  "e30b840393c5dc4c": "Importera",
   "d4d5c3f7ad6081dc": "Auto",
   "48127190ce8060ad": "Tryck för att växla, håll ned för att prata",
   "cd68c58680f1bf16": "Håll ned",
@@ -21150,7 +20744,6 @@
   "c3bdc69d53bbc007": "Integritetspolicy",
   "0c46d104588a93ed": "telemetri analys användningsdata spårning juridiskt avböj",
   "4a235d1b7925d25e": "OTel OTLP telemetri export slutpunkter loggar spår mätvärden Grafana",
-  "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect spår mätvärden loggar",
   "ed563ada609c0b4a": "loggar spår processer resurshistorik fel spans cpu minne",
   "6d39b0ef101b8992": "rapport bugg problem t3 team skicka återkoppling agenter verktyg automatiskt när jag ber om det",
   "5201b8c26ff58c79": "kortkommandon snabbtangenter kommandon tangentbindningar json",
@@ -21493,22 +21086,6 @@
       }
     ]
   ],
-  "fb2e3c35b733e308": [
-    [
-      "count",
-      "plural",
-      {
-        "=1": "Upplöst,",
-        "other": ["Upplösta ", ["count"], ","]
-      }
-    ]
-  ],
-  "8c7449feb01c7824": ", behöver dig",
-  "c73e6aa23ecccfbc": ", misslyckades",
-  "abd047ef4673d81d": ", klar",
-  "a8765978f0d9d507": ", arbetar",
-  "41308c1371fcebf1": ["Ny tråd i ", ["topic"]],
-  "a10f746165723dba": "Ny tråd i ämnet",
   "74285ef9addd8e87": ["startar om om ", ["seconds"], " s"],
   "c277f3ed47d88909": "startar om",
   "5d4ce58a69bafd3b": "laddar ned",
@@ -21892,15 +21469,6 @@
     ["version"],
     " igen med uppdateringsknappen."
   ],
-  "568cedbf0bd304e1": "Det gick inte att skapa ämnet",
-  "76878525651bfd9f": "Det gick inte att byta namn på ämnet",
-  "c29ec2de3a12ef89": "Byt namn på ämne",
-  "d2cc50b309f22861": "Markera ämnet som klart",
-  "14e49dd36e6716a0": "Upplös ämne",
-  "4f9df4566037c288": ["Flytta till ämne (", ["count"], ")"],
-  "61a8cc6b589dabaf": "Flytta till ämne",
-  "b44d617a5c51815d": "Nytt ämne…",
-  "5c2f9e25d88bbc02": "Ta bort från ämne",
   "9e415f0ae5ad30e1": "Leverantörsuppdateringen avbröts",
   "aed147971ae54e39": "Kunde inte kopiera",
   "6f1987ad33d55517": ["Mättnad och ljusstyrka för ", ["label"]],
@@ -21919,8 +21487,6 @@
   "c0e287e4508ed785": "Växla sidofält",
   "f1e337dc6545b197": "Urklipps-API:t är inte tillgängligt vid kopiering av felmeddelandet.",
   "5405ebf5286bcdb1": "Kunde inte kopiera felmeddelandet till urklipp.",
-  "bcf3c948d32fd15c": "Hela felet kopierat",
-  "0fe448e0ac90d76c": "Kopiera hela felet",
   "413f7381578f8980": "Felet kopierades",
   "97040363f1f62ee7": "Visa detaljer",
   "69c48a5d233ba2e0": "Aviseringar",
@@ -22146,7 +21712,6 @@
   "e3b21669ee91d865": "Blandade celler behåller varje miljös pris tills du redigerar dem.",
   "c85fc464592e4a64": ["Inte sparat · ", ["error"]],
   "a88a5f313dac798f": "Sparat",
-  "580b28ceaf4280ca": "Slutpunkter kan testas när OTLP-exporten är aktiv.",
   "842d1da3568f931c": ["Ändringarna gäller ", ["destination"]],
   "e9c2ea712df2dc1c": "Kasta väntande ändringar",
   "a96c8598ac960564": "Kasta ändringar",

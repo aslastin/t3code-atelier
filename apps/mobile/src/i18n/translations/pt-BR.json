@@ -3281,48 +3281,6 @@
   "eb98e651a49c646d": "bundled native library",
   "ef54905141390481": "bundled on Android",
   "6ab64ac5ef3524e8": "O QR code escaneado não continha uma URL de pareamento.",
-  "c4b7304c1507325a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Remover o checkout \"", ["label"], "\" e excluir a ", ["count"], " thread dele?"],
-        "other": [
-          "Remover o checkout \"",
-          ["label"],
-          "\" e excluir as ",
-          ["count"],
-          " threads dele?"
-        ]
-      }
-    ]
-  ],
-  "0227b7751f2891ac": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Remover o projeto \"", ["label"], "\" e excluir a ", ["count"], " thread dele?"],
-        "other": [
-          "Remover o projeto \"",
-          ["label"],
-          "\" e excluir as ",
-          ["count"],
-          " threads dele?"
-        ]
-      }
-    ]
-  ],
-  "67addbaea3b64653": ["Remover o checkout \"", ["label"], "\"?"],
-  "9779e0598b05a0ea": ["Remover o projeto \"", ["label"], "\"?"],
-  "94e485621988ab44": ["Caminho: ", ["path"]],
-  "ff56417bdb195448": ["Ambiente: ", ["environment"]],
-  "d4c2ae84e841347e": ["Isto remove ", ["count"], " entradas de projeto agrupadas."],
-  "883dcb0264d65bf1": "Essas threads e as threads arquivadas são excluídas do T3 Code. As sessões do provedor são mantidas.",
-  "f8991a490732b907": "As threads arquivadas são excluídas do T3 Code. As sessões do provedor são mantidas.",
-  "bebcd316dae945d9": "Isto remove apenas as entradas do projeto, não os arquivos no disco.",
-  "35dbd4fa0d95b57e": "As outras entradas deste projeto agrupado não são afetadas.",
-  "0e54bead1984a4c7": "Esta ação não pode ser desfeita.",
   "7437bb452487e077": [["branch"], " · from origin"],
   "dacb40d170b2af7d": "Todos os dias",
   "d1a4bc08377537c4": "Dias úteis",
@@ -6860,26 +6818,6 @@
       }
     ]
   ],
-  "d8408a1a5cfc66f8": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Leu a orientação de escrita do host",
-        "other": ["Leu a orientação de escrita do host ", ["count"], " vezes"]
-      }
-    ]
-  ],
-  "c635d79fb4a2449d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Tentou ler a orientação de escrita do host",
-        "other": ["Tentou ler a orientação de escrita do host ", ["count"], " vezes"]
-      }
-    ]
-  ],
   "b3ac1bafdfdf800b": [
     [
       "count",
@@ -7387,9 +7325,7 @@
   "65dacd78e64ee408": "Este navegador não consegue decodificar o stream deste dispositivo (WebCodecs indisponível).",
   "d3136d981487784d": "Seu DNS ou firewall pode estar bloqueando o T3 Connect. Tente outra rede, como outro Wi-Fi ou dados móveis.",
   "6fe2a1d2cdd2b639": "Ele pode estar sobrecarregado, em repouso ou fora da rede.",
-  "b35f603c01d77a51": "Atualize o servidor T3 Code deste ambiente para implementar planos.",
   "94bf1f38fc8b649e": [["host"], " não confirmou a mensagem em 60 segundos."],
-  "e5fb4af0b410c741": "Aguarde a conclusão da clonagem do repositório antes de remover este projeto.",
   "43f8b64a91308514": "URL do Git",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Digite o nome completo no formato proprietário/repositório.",
@@ -7826,33 +7762,48 @@
   "16fdda75ed209332": "O ambiente não tem sessão.",
   "73697a9ce78c8797": "O ambiente de origem não está conectado.",
   "a4737907fab5726a": "A pasta das threads sem projeto ainda não chegou a este dispositivo. Tente novamente.",
-  "889bcf5191e20391": "A remoção dessas entradas exclui permanentemente as threads associadas, inclusive as arquivadas. Os arquivos no disco e as sessões do provedor são preservados.",
-  "cb5738a1850c1d64": "Este grupo contém pastas diferentes do mesmo repositório.",
-  "be672089e88e2f9f": "A pasta do projeto mudou. Revise novamente as entradas que serão removidas.",
-  "60ab1ed442c9dfef": "Atualize este ambiente para revisar e remover entradas de projetos.",
-  "164032c46dd779c5": "Revise estas cópias de trabalho individualmente. Não foi possível determinar se uma pasta está dentro da outra.",
-  "0ddce12c67044cf0": [
+  "c4b7304c1507325a": [
     [
       "count",
       "plural",
       {
-        "one": ["Remover ", ["count"], " entrada"],
-        "other": ["Remover ", ["count"], " entradas"]
+        "one": ["Remover o checkout \"", ["label"], "\" e excluir a ", ["count"], " thread dele?"],
+        "other": [
+          "Remover o checkout \"",
+          ["label"],
+          "\" e excluir as ",
+          ["count"],
+          " threads dele?"
+        ]
       }
     ]
   ],
-  "d4b38f1ecfccb9c6": [
-    ["environment"],
-    " · ",
+  "0227b7751f2891ac": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " thread"],
-        "other": [["count"], " threads"]
+        "one": ["Remover o projeto \"", ["label"], "\" e excluir a ", ["count"], " thread dele?"],
+        "other": [
+          "Remover o projeto \"",
+          ["label"],
+          "\" e excluir as ",
+          ["count"],
+          " threads dele?"
+        ]
       }
     ]
   ],
+  "67addbaea3b64653": ["Remover o checkout \"", ["label"], "\"?"],
+  "9779e0598b05a0ea": ["Remover o projeto \"", ["label"], "\"?"],
+  "94e485621988ab44": ["Caminho: ", ["path"]],
+  "ff56417bdb195448": ["Ambiente: ", ["environment"]],
+  "d4c2ae84e841347e": ["Isto remove ", ["count"], " entradas de projeto agrupadas."],
+  "883dcb0264d65bf1": "Essas threads e as threads arquivadas são excluídas do T3 Code. As sessões do provedor são mantidas.",
+  "f8991a490732b907": "As threads arquivadas são excluídas do T3 Code. As sessões do provedor são mantidas.",
+  "bebcd316dae945d9": "Isto remove apenas as entradas do projeto, não os arquivos no disco.",
+  "35dbd4fa0d95b57e": "As outras entradas deste projeto agrupado não são afetadas.",
+  "0e54bead1984a4c7": "Esta ação não pode ser desfeita.",
   "fc2ffe5f298d89fa": "Esta sessão do ambiente não é mais válida (invalid_credential). Atualize a página ou feche e reabra o T3 Code.",
   "f35ed412353e4761": "O ambiente não respondeu à solicitação do PR.",
   "fbd8f6c6e68baa18": "O ambiente foi removido.",
@@ -8597,20 +8548,6 @@
         "inProgress": "Escrevendo guias de revisão",
         "other": "Escrevendo guias de revisão",
         "stopped": "Parou de escrever guias de revisão"
-      }
-    ]
-  ],
-  "327aadcfb8a6a06d": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Leu a orientação de escrita do host",
-        "declined": "Recusou-se a ler a orientação de escrita do host",
-        "failed": "Falha ao ler a orientação de escrita do host",
-        "inProgress": "Lendo a orientação de escrita do host",
-        "other": "Lendo a orientação de escrita do host",
-        "stopped": "Parou de ler a orientação de escrita do host"
       }
     ]
   ],
@@ -10941,7 +10878,6 @@
   ],
   "4cbc877d12a5a1c1": "Não foi possível restaurar a mensagem não enviada.",
   "ef1c884368ed50a4": "Não foi possível enviar a mensagem.",
-  "fd8afeef9c2d0818": "O modo da conversa mudou. Confira o modo antes de enviar esta mensagem.",
   "c47a7c5b9dbf582f": "Não foi possível enviar um anexo.",
   "a4ef3b14c4cb1d21": [
     [
@@ -10954,7 +10890,6 @@
       }
     ]
   ],
-  "d55bbaddb06e72cc": "A pasta do projeto não está neste checkout. Será usada a raiz do worktree.",
   "758c8f730c4e347f": "Threads arquivadas não podem receber mensagens. Desarquive a thread para enviar isto.",
   "464f5bbba5191b93": "Algumas mensagens da fila não puderam ser carregadas",
   "b46a3ef705cfc770": "Os registros ilegíveis e os arquivos de anexo continuam salvos. As outras mensagens ainda podem ser enviadas.",
@@ -11271,14 +11206,10 @@
   "393214c42bc1b7a0": "Não foi possível reproduzir este áudio. Tente novamente ou salve-o para abrir em outro app.",
   "21737fd15a710fa9": "Abrir arquivo",
   "e659068c7ee0070c": ["Carregando ", ["name"]],
-  "4e352c9c7d313962": "Limpe a busca e abra as pastas para navegar por este repositório.",
-  "194e0b3767edae58": "Aqui, apenas os arquivos alterados são pesquisados.",
   "d7d246c541306dd2": "Tente outra pesquisa.",
   "542dfedb71a8bb8d": "O workspace está vazio.",
   "b8006d44bea13e81": "Há mais resultados de pesquisa. Refine sua pesquisa para vê-los.",
   "d7cc941298fa5884": "Arquivos indisponíveis",
-  "87fa641e6dc07947": "A busca de arquivos não está disponível aqui",
-  "db02f5642ec71566": "Nenhum arquivo alterado encontrado",
   "4d8592f80d61f581": "Nenhum arquivo encontrado",
   "bbb646ab4aec078f": "Selecionar texto",
   "0894d32c42fe7e31": "Texto simples",
@@ -11425,8 +11356,6 @@
   "d80ba0b64baf79e6": "Estreitar painel",
   "8451b629b604f32b": [["width"], " pontos de largura"],
   "f5e7433b460e2114": "Projeto não adicionado",
-  "620b79b00ab670b3": [["plugin"], " não consegue criar checkpoints dos turnos em ", ["project"]],
-  "d6ba3863a4422eb6": "Os snapshots dele abrangem o repositório inteiro, e este projeto é uma subpasta dele, então os turnos aqui não podem ser comparados nem revertidos. Adicione changed-files ao plugin ou abra a raiz do repositório como projeto.",
   "3b89afbe41e33667": "Caminho da pasta",
   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
   "a648ff3ea5ccb1f3": "Não foi possível copiar",
@@ -11891,19 +11820,6 @@
   "f3174755b76d201b": ["Concluída: ", ["title"]],
   "bffbde386696893e": "Não foi possível salvar a descrição",
   "f8b4193df470d2e8": "Não foi possível atualizar os arquivos visualizados.",
-  "b9aec805064734b0": "Fazer checkout exige acesso de escrita ao controle de versão.",
-  "81cba6228da9a640": [
-    [
-      "term",
-      "select",
-      {
-        "cr": "Este repositório não consegue fazer checkout de solicitações de alteração em um worktree separado.",
-        "mr": "Este repositório não consegue fazer checkout de merge requests em um worktree separado.",
-        "other": "Este repositório não consegue fazer checkout de pull requests em um worktree separado."
-      }
-    ]
-  ],
-  "079fb7e887ddc2e6": "Fazer checkout em um worktree separado",
   "67f3bf55b1e3c2b9": "Não foi possível restaurar os rascunhos de revisão. Reabra esta tela para tentar novamente.",
   "c0b63ef11f7acaf9": ["Perguntar sobre #", ["number"]],
   "875071cd22e01c61": "Não foi possível colar a imagem",
@@ -12069,10 +11985,23 @@
   "631cdfb02e12bd33": "Desarquivar projeto",
   "ae211d5b43d0bd29": "Oculta o projeto nos seletores de projeto. As threads e os arquivos são mantidos.",
   "fbc4eeaff3065c7c": "Zona de perigo",
-  "55fdd5050fb0bf92": "Revisar entradas",
-  "324f81612487393e": "Confira as pastas e as threads que serão removidas.",
-  "81d2c06155fb5f1e": "Remover entradas de projeto",
-  "87576830622ee833": "Remover também os projetos aninhados",
+  "728196a992e71c49": "Remover este projeto de todos os lugares",
+  "d58cd2a76b084587": "Exclui as entradas de checkout da máquina selecionada e as threads delas. Outras máquinas e os arquivos no disco não são afetados.",
+  "d99a4e78be52f928": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Exclui a entrada de checkout e as threads dela em todas as máquinas. Os arquivos no disco não são afetados.",
+        "other": [
+          "Exclui todas as ",
+          ["count"],
+          " entradas de checkout e as threads delas em todas as máquinas. Os arquivos no disco não são afetados."
+        ]
+      }
+    ]
+  ],
+  "d179fae673996bf1": "Exclui a entrada do projeto e as threads dela. Os arquivos no disco não são afetados.",
   "f6847180c0cc3391": ["Remover o checkout ", ["path"]],
   "82c158f932fbb0db": "Escolha um projeto com o filtro acima para gerenciar o nome, os checkouts e a remoção dele.",
   "fa38c677c3af4f00": "Este projeto não tem checkout nos ambientes conectados selecionados. Altere o filtro acima.",
@@ -12149,12 +12078,6 @@
   ],
   "9a37cdfacc43fef7": [["subtitle"], " ", ["reason"]],
   "3df28e6504fad0c4": "Use o filtro acima para selecionar um ambiente conectado.",
-  "25f579c5af0af5fd": [
-    "Não se aplica a ",
-    ["hosts"],
-    ": o plugin não informa como o host escreve os commits de merge."
-  ],
-  "cd1abb3d8c14bcfb": "Remove os créditos de agentes reconhecidos das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes. Em um host de plugin que escreve o commit de merge a partir da descrição, eles ficam de fora da descrição dos pull requests que o T3 Code abre.",
   "5debd2174f396089": "Os checkouts de projeto selecionados usam valores diferentes",
   "2e07ac73a545eb58": "Os ambientes selecionados usam valores diferentes",
   "3c65f5fcf5915911": "Misto",
@@ -12203,8 +12126,6 @@
   "1c86fec6cd534e04": ["Mover ", ["item"], " para depois"],
   "7a9aecbb0df4bf6b": ["Mover ", ["item"], " para ", ["line"]],
   "2c1b72057929c0eb": ["Remover ", ["item"]],
-  "f5293dc1049d47c1": "Campo de mensagem",
-  "d2fc7f216d9cea79": "Modo de planejamento",
   "c8c52fccfab3ed12": "Dias inativos",
   "bd1801b4c1402c9f": "Os padrões de conclusão automática diferem",
   "a39859173ceced06": "Agrupa as threads em andamento e em monitoramento em uma seção Trabalhando. Elas voltam ao topo da lista quando precisam de você. Enquanto isso estiver ativado, as threads ativas são ordenadas por tempo e não podem ser movidas.",
@@ -12352,8 +12273,6 @@
   "9202658afc17a39b": "Nenhuma skill encontrada.",
   "4381c94345c4140e": "Nenhum comando correspondente.",
   "3a850760ba5ca0fb": "Nenhum resultado.",
-  "da14810cdb42cce6": "Voltar aos modelos",
-  "2021121537d174f1": "Esforço de raciocínio",
   "eb14f029220a1981": "Dispensar erro",
   "faa445c38ffaeb3f": "Dispensar aviso de feedback",
   "916d94493a523a44": "Cancelar a edição da mensagem na fila",
@@ -12530,7 +12449,6 @@
   "19074843c7d134dc": "Nenhuma transcrição ainda.",
   "49c9b8a07b7e7cf2": ["Ocultar detalhes da conexão de ", ["title"]],
   "c13537d20c3ff6a9": ["Mostrar detalhes da conexão de ", ["title"]],
-  "f9e5e843410e00fb": "Não foi possível esquecer as branches buscadas",
   "dd4665158847ac53": "Limpar pesquisa de branches",
   "7428cee66ea1309a": [
     "Próxima reconexão às ",
@@ -12701,16 +12619,10 @@
   "c3ae82e703d6e80b": "Nada em execução em segundo plano.",
   "67fcf7c0cfe9aba4": "Limites de uso indisponíveis",
   "a4e5eb542d6e1711": "Anexando texto colado",
-  "784c3610a57a03aa": "Escolha um provedor compatível com Plan ou mude para Build.",
   "84f52e0e6608a31c": ["O próximo envio mantém todos os ", ["tokens"], " tokens do histórico"],
   "1c9e3260a1638d53": ["O próximo envio compacta ", ["tokens"], " tokens do histórico primeiro"],
   "efecdbff3e0124d7": "Compacta primeiro",
   "7ad36fe589384935": "Mantém o histórico completo",
-  "f1e1dc74eb233c16": "Planejar",
-  "1a1f6c37865a03ce": "Implementar",
-  "5b547c9f4c0c1cd1": "Refinar",
-  "d78c25db3cb329d1": "Implementar",
-  "709f9fbfb87c567b": "Implementar em uma nova conversa",
   "7761fa9716fb211b": "O texto colado é grande demais para esta mensagem",
   "9b670a4e1fb62e4a": "Remova parte do texto ou um anexo e cole novamente.",
   "3731005840e1f431": "Parar agente",
@@ -12800,11 +12712,8 @@
   "ded43a280aed9f20": "Abrir thread",
   "5097fdc4275cdf52": "Automação",
   "7635dd64bbbe10ec": "Abrir automação",
-  "10ef3136ad0c799e": "Pasta ausente",
   "36e611becc48c0fc": "Nenhum script do projeto",
   "e4cc0c9d2dab4b7a": "Este projeto ainda não tem scripts salvos",
-  "a4dd9da84a7eb61e": "Esta pasta não existe mais",
-  "a8ec77c4c78c5f3f": "O controle de versão deste repositório não consegue fazer isso pelo T3 Code.",
   "ff14af278ec777a8": ["Dispensar a mensagem de ", ["guestName"]],
   "8f08cbfce09b2162": ["Enviar a mensagem de ", ["guestName"]],
   "fc276e57fc0e5c99": "Não foi possível compartilhar o link",
@@ -12850,12 +12759,8 @@
   "4f612bf1873cfdc6": "Tentando novamente…",
   "4e7c2a355bae7758": ["Subagente de ", ["title"]],
   "6dc6e15aee107fc5": ["De ", ["origin"]],
-  "ce32502f815b9e51": "Não foi possível implementar o plano.",
   "41205c2f80ac7c09": "Não foi possível retomar a thread",
   "d775066d1e25943a": "Não foi possível restaurar o rascunho",
-  "d3443c548d11c03a": "Implementações do plano",
-  "16328e32fe1e13fc": "Discussão do plano",
-  "54fafae149aa12fe": "Não foi possível alterar o modo.",
   "d034ec1ac1e1d7ae": "Oculto",
   "d4c37d2d4ca7393d": "Indisponível",
   "ec8d146a2c411dc1": ["Mostrar modelo: ", ["provider"], ", ", ["model"]],
@@ -13119,8 +13024,6 @@
   "c28d4acb59f3bc45": "mensagens na fila para envio",
   "c222cb94d9e147e5": "regenerando título",
   "2dc9aa6d357cd5bd": "Remover mensagem da fila",
-  "e0375d5e1ff83d70": "Padrão",
-  "1aa5a1aad1c91585": "A busca de arquivos não está disponível nesta pasta. Digite pelo menos duas letras para encontrar threads ou modelos.",
   "8354df41546ca2a0": [
     [
       "term",
@@ -13148,16 +13051,6 @@
   "f79d0bbc0cdc88f6": "Direcionada",
   "ad7ed8b0d622f0f2": "Direcionou o turno ativo",
   "90005ecaf617a07c": "Estava na fila e depois foi promovido para direcionar o turno ativo",
-  "b62eb5c868574c4f": [
-    "Esta cópia de ",
-    ["branch"],
-    " não contém ",
-    ["folder"],
-    ". Escolha outra branch base ou execute o script de configuração e o agente a partir da raiz do worktree."
-  ],
-  "d111ca45caf01732": "Escolher outra branch",
-  "07eee68c70e85b36": "Usar a raiz do worktree",
-  "1fd58b03485adbf0": "Configuração do worktree pausada",
   "94e2249f07c5618b": "Detalhes da configuração do worktree",
   "f4863adc6ba72b82": "Script de configuração",
   "573cc24c455d486e": [
@@ -13169,8 +13062,6 @@
   "daa8d4e15cd5e730": "Cancelar configuração do worktree",
   "7df53f0457a7d8fa": [["label"], ", ", ["status"]],
   "dccefaab6417df17": "Saída do script de setup",
-  "345e7508824d7367": "Pasta do projeto ausente",
-  "dd49d48098488b1d": "Raiz do worktree",
   "b90e87f4b7125237": "Detalhes",
   "6f4b0e797341e214": "Configuração em segundo plano",
   "96e3b0357ff09b65": ["Digite ", ["command"], "."],
@@ -13539,17 +13430,6 @@
   "0c6a492b49c4667c": ["Gerenciar ", ["provider"]],
   "bd8c6798c25a4b73": ["Provedores de controle de versão · ", ["environment"]],
   "c73b6841a79e2e6d": ["Oferecer ", ["provider"], " ao adicionar ou publicar um projeto"],
-  "8987eb9f9e73e722": "Plugin de host. Os pull requests dele abrem no navegador.",
-  "e15062b3694483e6": ["Plugin de VCS. Checkpoints: ", ["strategies"]],
-  "18744ebd6f8fdbeb": "Plugin de VCS. Sem checkpoints: os turnos em seus repositórios não podem ser comparados nem revertidos.",
-  "15166c1be00d83be": "Indisponível",
-  "3dc5e3e141dceb28": [
-    "Sem checkpoints em ",
-    ["projects"],
-    ": snapshots nativos abrangem o repositório inteiro, e esses projetos são subpastas dele."
-  ],
-  "ec81aff695d39436": ["Plugins de VCS · ", ["environment"]],
-  "79942781e7b1070b": "Plugins de VCS",
   "7b43c9e41d7bb5eb": "Nome do novo branch",
   "795d309da3ee9571": "Branch base do worktree",
   "f85f86d550f7586e": "Nome do branch do worktree",

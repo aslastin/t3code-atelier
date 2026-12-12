@@ -1,0 +1,144 @@
+{
+  "079fb7e887ddc2e6": "Checkout w osobnym worktree",
+  "07eee68c70e85b36": "Użyj katalogu głównego worktree",
+  "0ddce12c67044cf0": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Usuń ", ["count"], " wpisy"],
+        "many": ["Usuń ", ["count"], " wpisów"],
+        "one": ["Usuń ", ["count"], " wpis"],
+        "other": ["Usuń ", ["count"], " wpisów"]
+      }
+    ]
+  ],
+  "10ef3136ad0c799e": "Brak folderu",
+  "15166c1be00d83be": "Niedostępna",
+  "16328e32fe1e13fc": "Dyskusja o planie",
+  "164032c46dd779c5": "Przejrzyj te checkouty pojedynczo, ponieważ relacja między ich folderami jest nieznana.",
+  "18744ebd6f8fdbeb": "Wtyczka VCS. Brak checkpointów: dla tur w jej repozytoriach nie można pokazać diff ani ich cofnąć.",
+  "194e0b3767edae58": "Przeszukiwane są tu tylko zmienione pliki.",
+  "1a1f6c37865a03ce": "Buduj",
+  "1aa5a1aad1c91585": "Wyszukiwanie plików nie jest dostępne w tym folderze. Wpisz co najmniej dwie litery, aby znaleźć wątki lub modele.",
+  "1fd58b03485adbf0": "Konfiguracja worktree wstrzymana",
+  "2021121537d174f1": "Wysiłek rozumowania",
+  "25f579c5af0af5fd": [
+    "Nie dotyczy ",
+    ["hosts"],
+    ": wtyczka nie podaje, jak host tworzy commity scalenia."
+  ],
+  "324f81612487393e": "Przejrzyj foldery i wątki do usunięcia.",
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Przeczytano wskazówki hosta dotyczące pisania",
+        "declined": "Odrzucono czytanie wskazówek hosta dotyczących pisania",
+        "failed": "Nie udało się przeczytać wskazówek hosta dotyczących pisania",
+        "inProgress": "Czytanie wskazówek hosta dotyczących pisania",
+        "other": "Czytanie wskazówek hosta dotyczących pisania",
+        "stopped": "Zatrzymano czytanie wskazówek hosta dotyczących pisania"
+      }
+    ]
+  ],
+  "345e7508824d7367": "Brak folderu projektu",
+  "3dc5e3e141dceb28": [
+    "Brak checkpointów w: ",
+    ["projects"],
+    ". Natywne migawki obejmują całe repozytorium, a te projekty są jego podfolderami."
+  ],
+  "4e352c9c7d313962": "Wyczyść wyszukiwanie i otwieraj foldery, aby przeglądać to repozytorium.",
+  "54fafae149aa12fe": "Nie udało się zmienić trybu.",
+  "55fdd5050fb0bf92": "Przejrzyj wpisy",
+  "5b547c9f4c0c1cd1": "Dopracuj",
+  "60ab1ed442c9dfef": "Zaktualizuj to środowisko, aby przeglądać i usuwać wpisy projektów.",
+  "620b79b00ab670b3": [["plugin"], " nie może tworzyć checkpointów tur w projekcie ", ["project"]],
+  "709f9fbfb87c567b": "Wdróż w nowym wątku",
+  "784c3610a57a03aa": "Wybierz dostawcę, który obsługuje tryb Plan, albo przełącz na Buduj.",
+  "79942781e7b1070b": "Wtyczki VCS",
+  "81cba6228da9a640": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "To repozytorium nie obsługuje checkoutu zgłoszeń zmian w osobnym worktree.",
+        "mr": "To repozytorium nie obsługuje checkoutu merge requestów w osobnym worktree.",
+        "other": "To repozytorium nie obsługuje checkoutu pull requestów w osobnym worktree."
+      }
+    ]
+  ],
+  "81d2c06155fb5f1e": "Usuń wpisy projektu",
+  "87576830622ee833": "Usuń także projekty zagnieżdżone",
+  "87fa641e6dc07947": "Wyszukiwanie plików nie jest tu dostępne",
+  "889bcf5191e20391": "Usunięcie tych wpisów trwale usuwa ich wątki, w tym zarchiwizowane. Pliki na dysku i sesje dostawców zostają zachowane.",
+  "8987eb9f9e73e722": "Wtyczka hosta. Jej pull requesty otwierają się w przeglądarce.",
+  "a4dd9da84a7eb61e": "Ten folder już nie istnieje",
+  "a8ec77c4c78c5f3f": "System kontroli wersji tego repozytorium nie pozwala zrobić tego z T3 Code.",
+  "b35f603c01d77a51": "Zaktualizuj serwer T3 Code tego środowiska, aby wdrażać plany.",
+  "b62eb5c868574c4f": [
+    "Ten checkout gałęzi ",
+    ["branch"],
+    " nie zawiera folderu ",
+    ["folder"],
+    ". Wybierz inną gałąź bazową albo uruchom skrypt konfiguracji i agenta z katalogu głównego worktree."
+  ],
+  "b9aec805064734b0": "Checkout wymaga uprawnień do zapisu w kontroli wersji.",
+  "be672089e88e2f9f": "Folder projektu się zmienił. Przejrzyj usuwanie ponownie.",
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Podjęto ", ["count"], " próby przeczytania wskazówek hosta dotyczących pisania"],
+        "one": "Podjęto próbę przeczytania wskazówek hosta dotyczących pisania",
+        "other": ["Podjęto ", ["count"], " prób przeczytania wskazówek hosta dotyczących pisania"]
+      }
+    ]
+  ],
+  "cb5738a1850c1d64": "Ta grupa zawiera różne foldery tego samego repozytorium.",
+  "cd1abb3d8c14bcfb": "Usuwa rozpoznane informacje o autorstwie agentów z komunikatów scalenia i squasha na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje automatyczne scalanie. Nie obejmuje kolejek scalania, scalania stosów i istniejących commitów. Na hoście wtyczki, który tworzy commit scalenia z opisu, są pomijane w opisie pull requestów otwieranych przez T3 Code.",
+  "ce32502f815b9e51": "Nie udało się wdrożyć planu.",
+  "d111ca45caf01732": "Wybierz inną gałąź",
+  "d2fc7f216d9cea79": "Tryb planowania",
+  "d3443c548d11c03a": "Wdrożenia planu",
+  "d4b38f1ecfccb9c6": [
+    ["environment"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " wątki"],
+        "many": [["count"], " wątków"],
+        "one": [["count"], " wątek"],
+        "other": [["count"], " wątków"]
+      }
+    ]
+  ],
+  "d55bbaddb06e72cc": "W tym checkoucie brakuje folderu projektu. Używany jest katalog główny worktree.",
+  "d6ba3863a4422eb6": "Jej migawki obejmują całe repozytorium, a ten projekt jest jego podfolderem, więc dla tur tutaj nie można pokazać diff ani ich cofnąć. Dodaj changed-files do wtyczki albo otwórz jako projekt katalog główny repozytorium.",
+  "d78c25db3cb329d1": "Wdróż",
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Przeczytano wskazówki hosta dotyczące pisania",
+        "other": ["Przeczytano wskazówki hosta dotyczące pisania ", ["count"], " razy"]
+      }
+    ]
+  ],
+  "da14810cdb42cce6": "Powrót do modeli",
+  "db02f5642ec71566": "Nie znaleziono zmienionych plików",
+  "dd49d48098488b1d": "Katalog główny worktree",
+  "e0375d5e1ff83d70": "Domyślny",
+  "e15062b3694483e6": ["Wtyczka VCS. Checkpointy: ", ["strategies"]],
+  "e5fb4af0b410c741": "Poczekaj na zakończenie klonowania repozytorium, zanim usuniesz ten projekt.",
+  "ec81aff695d39436": ["Wtyczki VCS · ", ["environment"]],
+  "f1e1dc74eb233c16": "Plan",
+  "f5293dc1049d47c1": "Kompozytor",
+  "f9e5e843410e00fb": "Nie udało się zapomnieć pobranych gałęzi",
+  "fd8afeef9c2d0818": "Tryb wątku się zmienił. Sprawdź tryb przed wysłaniem tej wiadomości."
+}

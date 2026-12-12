@@ -1,0 +1,570 @@
+{
+  "009a00b1e69add10": "Mehr Dateien anzeigen",
+  "02041ea8d63decfd": [["host"], " kann nicht suchen mit: ", ["options"]],
+  "02381dbe8c2cd1c4": [
+    "Für diesen Turn gibt es keinen Checkpoint, daher lassen sich seine Änderungen weder anzeigen noch zurücksetzen:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "03e4fbcef0214307": "Name des Themas",
+  "045baca1f9d6480a": ["Der Ordner „", ["name"], "“ ist nicht leer."],
+  "06652d47f77acdea": "Ein Name darf nicht . oder .. sein und weder / noch \\ enthalten.",
+  "06b12f9da2e84499": ["Die Versionsverwaltung konnte „", ["name"], "“ nicht umbenennen."],
+  "07378643835aa143": "Thema konnte nicht verschoben werden",
+  "079f907f073b1e8f": [["results"], "+ Ergebnisse"],
+  "079fb7e887ddc2e6": "In einem separaten Worktree auschecken",
+  "091c47e8914736da": ["„", ["name"], "“ ist kein gültiger Name."],
+  "0b01f0b933bdfd48": "Host-Plugin-Ordner vom Server importieren",
+  "0ddce12c67044cf0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Eintrag entfernen"],
+        "other": [["count"], " Einträge entfernen"]
+      }
+    ]
+  ],
+  "0fe448e0ac90d76c": "Vollständigen Fehler kopieren",
+  "1499142ea86a5946": "Löschen…",
+  "14e49dd36e6716a0": "Thema auflösen",
+  "16328e32fe1e13fc": "Planbesprechung",
+  "164032c46dd779c5": "Prüfe diese Checkouts einzeln. Es ist unklar, ob ihre Ordner ineinander liegen.",
+  "165944acee80a26a": "Telemetrieauswahl nicht bestätigt",
+  "17b69a2adf135cab": "Wähle einen Ordner in der Umgebung, in die das Plugin importiert wird.",
+  "194e0b3767edae58": "Hier werden nur geänderte Dateien durchsucht.",
+  "1aa5a1aad1c91585": "Die Dateisuche ist in diesem Ordner nicht verfügbar. Gib mindestens zwei Buchstaben ein, um Threads oder Modelle zu finden.",
+  "1e5dc37a5e67547a": "Veröffentlichte Dateien werden durchsucht…",
+  "1e73fa71a2da0c8e": "Telemetrie senden",
+  "1f190833cb8cefd1": "Ordner auswählen…",
+  "2132f2061e15bec6": "Durch T3CODE_TELEMETRY_ENABLED deaktiviert",
+  "25f579c5af0af5fd": [
+    "Gilt nicht für ",
+    ["hosts"],
+    ": Das Plugin gibt nicht an, wie der Host Merge-Commits schreibt."
+  ],
+  "263396f3f6b954de": "Die installierte Kopie wird gelöscht. Bis du das Plugin erneut importierst, haben die Repositorys, die es bedient hat, keinen Host: Pull-Requests können dort weder erstellt noch gefunden werden, und seine Links öffnen sich wie jeder andere Link.",
+  "2742ead8db1abc1f": "Ordner konnte nicht erstellt werden",
+  "288681fe2c7311b9": "Telemetrieauswahl gespeichert",
+  "2889f2e0e6a4eeb8": "Inkompatibler Server",
+  "28fd13c048c5b965": "Umbenennen fehlgeschlagen",
+  "298ff7a5cf4e2568": "Nicht verfügbar",
+  "2a26733f6e496013": "Die Dateisuche ist in diesem Ordner nicht verfügbar. Öffne Ordner, um ihn zu durchsuchen.",
+  "2b3a6fa38b7152bc": "Link-URL",
+  "2e2993e2c00931d2": "Eingabefeld: Link einfügen",
+  "2e771e6edf32653a": [
+    "Einige Änderungen dieses Turns lassen sich weder anzeigen noch zurücksetzen:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "2ef5ddec84b1c89f": "Kein Thema",
+  "2f534072153fe558": "Ausgeschaltet",
+  "30b15e03a81eedf7": "Eigener OpenTelemetry-Empfänger",
+  "31993333c1aef477": "Mehr Ergebnisse anzeigen",
+  "324f81612487393e": "Prüfe, welche Ordner und Threads entfernt werden.",
+  "327aadcfb8a6a06d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Schreibhinweis des Hosts gelesen",
+        "declined": "Lesen des Schreibhinweises des Hosts abgelehnt",
+        "failed": "Schreibhinweis des Hosts konnte nicht gelesen werden",
+        "inProgress": "Schreibhinweis des Hosts wird gelesen",
+        "other": "Schreibhinweis des Hosts wird gelesen",
+        "stopped": "Lesen des Schreibhinweises des Hosts abgebrochen"
+      }
+    ]
+  ],
+  "33013ae47163e13e": "Pfad des Plugin-Ordners eingeben (z. B. ~/plugins/my-vcs)",
+  "339b4108a8081fc0": "Keine Ergebnisse in geänderten Dateien. Hier werden nur geänderte Dateien durchsucht.",
+  "345e7508824d7367": "Projektordner fehlt",
+  "34c0d5e5dc51d473": "VCS-Plugin importiert",
+  "3548f499be8c0d65": "Sein Inhalt wird endgültig gelöscht.",
+  "35d652db0ca3d47e": "Projekteinträge entfernen",
+  "36f4cf0ee0a2a1aa": "Die Textsuche ist in diesem Ordner nicht verfügbar.",
+  "38d397b646140662": [
+    "Bisher keine Ergebnisse. ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "geänderte Datei",
+        "other": "geänderte Dateien"
+      }
+    ],
+    " noch nicht gelesen."
+  ],
+  "3a894335c33d54d6": "Besprich und verfeinere einen Plan vor der Umsetzung.",
+  "3cb76044316b3a30": [["vcs"], "-Branch: ", ["branch"]],
+  "3e03e56b3141e088": "Es gibt weitere Treffer. Grenzen Sie die Suche ein, um sie zu sehen.",
+  "3e087edec0384974": [
+    "Zweige, die mit „",
+    ["prefix"],
+    "“ beginnen, konnten nicht abgerufen werden"
+  ],
+  "41308c1371fcebf1": ["Neuer Thread in ", ["topic"]],
+  "4270fc3cd9ef2dd6": "Tracing für T3 Connect (Axiom)",
+  "42faacf37a744865": "Link einfügen oder eingeben",
+  "4421add30153d1af": "Host-Plugin. Seine Pull-Requests öffnen sich im Browser.",
+  "44338636e6ccad44": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Thema"],
+        "other": [["count"], " Themen"]
+      }
+    ],
+    " aufgelöst"
+  ],
+  "4449b5b1ba0e0bd1": "OpenTelemetry SDK deaktiviert",
+  "47946fb38aef9d4f": "Host-Plugin importiert",
+  "4a0cd0445a0c69ac": "Das Host-Plugin konnte nicht importiert werden",
+  "4af1d85dae897b19": "Themen gruppieren die Threads eines Projekts in der Seitenleiste.",
+  "4e0f945d8e12bf85": "Thema konnte nicht aufgelöst werden",
+  "4ef46ed2cc2492d1": "Das kann nicht rückgängig gemacht werden.",
+  "4f9df4566037c288": ["In Thema verschieben (", ["count"], ")"],
+  "501973843381082c": [["plugin"], " erneut prüfen"],
+  "53dcde095caaa460": "VCS-Plugin-Ordner vom Server importieren",
+  "54e0f46bd479198d": "Thread konnte nicht zu seinem Thema hinzugefügt werden",
+  "54fafae149aa12fe": "Der Modus konnte nicht geändert werden.",
+  "55eca7057749a42a": ["Gilt für ", ["scope"]],
+  "55fdd5050fb0bf92": "Einträge prüfen",
+  "568cedbf0bd304e1": "Thema konnte nicht erstellt werden",
+  "580b28ceaf4280ca": "Endpunkte können bei aktivem OTLP-Export getestet werden.",
+  "590caa418ab2f944": "Nur mein OpenTelemetry-Empfänger",
+  "5b547c9f4c0c1cd1": "Verfeinern",
+  "5c14fa8d1550c95e": "Auflösen konnte nicht rückgängig gemacht werden",
+  "5c2f9e25d88bbc02": "Aus Thema entfernen",
+  "5d3ba10f8a218b92": "Veröffentlichte Dateien werden durchsucht…",
+  "5d68ada53dbbb735": "Ein Name darf höchstens 255 Zeichen lang sein.",
+  "5eb44d71f4211ddf": "Durch die Einstellungen der Desktop-App blockiert",
+  "5fac20f8b008b3bc": [
+    "Zweige, die mit „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "“ beginnen, werden abgerufen…"
+  ],
+  "601219255136c9a0": "Umbenannt, aber Änderungen nicht gespeichert",
+  "605713e181f14b03": [
+    "Letzter Fehler in ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ":",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "60ab1ed442c9dfef": "Aktualisiere diese Umgebung, um Projekteinträge zu prüfen und zu entfernen.",
+  "60f5cae0ff3128e7": "Erstellen",
+  "61a8cc6b589dabaf": "In Thema verschieben",
+  "61c5f8866f4ef7a5": ["„", ["name"], "“ kann im Dateien-Bereich nicht geändert werden."],
+  "620b79b00ab670b3": [["plugin"], " kann in ", ["project"], " keine Checkpoints für Züge anlegen"],
+  "62183573e89a9b0f": ["Suche auf ", ["host"], " fehlgeschlagen: ", ["detail"]],
+  "63610304761641ed": [
+    "Abrufen von „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "“ fehlgeschlagen"
+  ],
+  "6375b07c4be9224e": "Threads konnten nicht verschoben werden",
+  "63d05fb2a335dd57": [
+    "Zweige abrufen, die mit „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "“ beginnen"
+  ],
+  "64e73bb31257a09a": "Planbesprechung öffnen",
+  "6528682445ceb9df": [
+    ["results"],
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "Ergebnis",
+        "other": "Ergebnisse"
+      }
+    ],
+    " in ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "geänderter Datei",
+        "other": "geänderten Dateien"
+      }
+    ]
+  ],
+  "677cd573eb6c464e": "Durch Organisationsrichtlinie gesperrt",
+  "68eb09e354d987b6": "Hier werden nur geänderte Dateien durchsucht.",
+  "6e2b976790364e8b": "Traces, Metriken und Logs an einen OTLP-HTTP-Empfänger senden. Umgebungsvariablen haben Vorrang vor diesen Einstellungen.",
+  "6fa856fb64e9f888": "Welche Daten senden?",
+  "709f9fbfb87c567b": "In einem neuen Thread umsetzen",
+  "718eac4d4cd9a673": "Umsetzungs-Thread öffnen",
+  "730a45706f65e0e6": ["Denkaufwand ", ["effort"], ". Ändern"],
+  "734aa7bb9eba6859": [
+    ["results"],
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "Ergebnis",
+        "other": "Ergebnisse"
+      }
+    ]
+  ],
+  "7498579ca2966928": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Änderungen an ",
+          ["count"],
+          " Datei bleiben offen, konnten aber nicht gespeichert werden."
+        ],
+        "other": [
+          "Änderungen an ",
+          ["count"],
+          " Dateien bleiben offen, konnten aber nicht gespeichert werden."
+        ]
+      }
+    ]
+  ],
+  "759a5adbe0bd3205": "/path/to/plugin",
+  "76878525651bfd9f": "Thema konnte nicht umbenannt werden",
+  "7827714f8d90cc16": ["Veröffentlicht auf ", ["host"]],
+  "784c3610a57a03aa": "Wähle einen Anbieter mit Plan-Unterstützung oder wechsle zu Build.",
+  "7e2f12e1289c27f4": "VCS-Plugin-Ordner von diesem Rechner importieren",
+  "7e9ea16b085c41e4": [
+    "Der Checkout ist auf ",
+    ["actual"],
+    ". Wechsle zurück zu ",
+    ["expected"],
+    " oder überarbeite den Plan auf dem aktuellen Branch."
+  ],
+  "7f454e9e201d3aa3": "Eine andere Änderung läuft noch",
+  "81c2adb6e7fb1520": "der Branch Konflikte hat",
+  "81d2c06155fb5f1e": "Projekteinträge entfernen",
+  "829a550dd795943b": "Berechtigung verweigert",
+  "839a31bdffa43a3b": ["„", ["name"], "“ existiert bereits."],
+  "84aa3caef6396824": "Keine passenden geänderten Dateien. Hier werden nur geänderte Dateien durchsucht.",
+  "86d592f24f521dbb": ["Kann noch nicht zusammengeführt werden: ", ["reason"]],
+  "889bcf5191e20391": "Beim Entfernen dieser Einträge werden ihre Threads einschließlich der archivierten Threads endgültig gelöscht. Dateien auf dem Datenträger und Sitzungen beim Anbieter bleiben erhalten.",
+  "890f0ab5c26b55f5": [
+    "Angezeigt wird die Diagnose für ",
+    ["environment"],
+    ". Verwendet wird die erste verbundene Umgebung der Auswahl. Ist die primäre Umgebung darunter, hat sie Vorrang."
+  ],
+  "8c7449feb01c7824": ", braucht dich",
+  "8e8d0a7a4ef00c31": ["„", ["name"], "“ existiert nicht mehr."],
+  "8e999a3e77c6d9cc": "Neue Datei",
+  "8f22fa9d102c45bc": ["Aktive Kanäle: ", ["count"]],
+  "927e5024e9ea13af": "Aktuelle Version öffnen",
+  "94010f59ab0903b4": "Datei konnte nicht erstellt werden",
+  "94b9053f8b2370e6": "Verschachtelte Projekte ebenfalls entfernen",
+  "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect Traces Metriken Logs",
+  "992f93b3fd82a9a0": "VCS-Plugin importieren",
+  "9ed828d2a99dba84": "Diese Verbindung kann keine Host-Plugins importieren.",
+  "9eeaae73ad040c06": "Gib eine Webadresse ein, z. B. t3.codes oder localhost:3000",
+  "a10f746165723dba": "Neuer Thread im Thema",
+  "a2f55fd6e5261285": [
+    "Beobachtet: Der Agent wird geweckt, wenn ",
+    ["events"],
+    ". Klicke zum Beenden."
+  ],
+  "a64ade5445ccefde": "Host-Plugin-Ordner von diesem Rechner importieren",
+  "a66de0b3490a239b": ["Denkaufwand für ", ["model"]],
+  "a731cd5884db1089": "Die installierte Kopie wird gelöscht, und seine Repositorys werden erst wieder erkannt, wenn du das Plugin erneut importierst. Bis dahin sind sie gewöhnliche Ordner, sodass die Dateisuche und der Dateibaum jede Datei darin lesen können, was bei einem großen oder eingehängten Repository langsam sein kann. Schalte es stattdessen aus, um es installiert und seine Repositorys ungelesen zu lassen.",
+  "a8765978f0d9d507": ", arbeitet",
+  "a8e7657bba2fd321": [["plugin"], " verwenden"],
+  "a8ec77c4c78c5f3f": "Die Versionsverwaltung dieses Repositorys kann das nicht aus T3 Code heraus.",
+  "abd047ef4673d81d": ", fertig",
+  "adf86e0284fec94f": [
+    "VCS-Plugin. Checkpoints: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "af7051a84b6e174f": "Alle OTLP-Signalexporter sind durch die Umgebung deaktiviert",
+  "b058b0a693959368": "VCS-Plugin. Keine Checkpoints: Turns in seinen Repositorys lassen sich weder vergleichen noch zurücksetzen.",
+  "b05d834f36f999a7": "Dein VCS-Plugin hat keinen Befehl zum Umbenennen, daher musst du die Umbenennung eventuell selbst erfassen.",
+  "b0ad5413e2969273": ["Durch ", ["variable"], " deaktiviert"],
+  "b1953c763fb37b7b": ["„", ["name"], "“ konnte nicht geändert werden."],
+  "b35f603c01d77a51": "Aktualisiere den T3-Code-Server dieser Umgebung, um Pläne umzusetzen.",
+  "b447d6cc43e835b5": "Ein",
+  "b44d617a5c51815d": "Neues Thema…",
+  "b4510dba1d8cddc9": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " erneut prüfen"
+  ],
+  "b62eb5c868574c4f": [
+    "Dieser Checkout von ",
+    ["branch"],
+    " enthält ",
+    ["folder"],
+    " nicht. Wähle einen anderen Basisbranch oder führe das Setup-Skript und den Agenten im Stammverzeichnis des Worktrees aus."
+  ],
+  "b746ff89419e03ef": "Neuer Ordner",
+  "b82b421c9d4bb5df": "In diesem Build nicht verfügbar",
+  "bbf1676f2bdcc6ea": [["name"], " konnte nicht erstellt werden"],
+  "bcf3c948d32fd15c": "Vollständigen Fehler kopiert",
+  "be672089e88e2f9f": "Der Projektordner hat sich geändert. Prüfe die Auswahl erneut.",
+  "c0aaa8d21498241a": "Das VCS-Plugin konnte nicht importiert werden",
+  "c17bab118c5414a3": [
+    ["results"],
+    "+ Ergebnisse in ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "geänderter Datei",
+        "other": "geänderten Dateien"
+      }
+    ]
+  ],
+  "c29ec2de3a12ef89": "Thema umbenennen",
+  "c2f4ba6e9a633026": "Diese Verbindung kann keine VCS-Plugins importieren.",
+  "c49b7faea27aa156": "Einzurichtender Computer",
+  "c5ba9811325b8389": "Keine Ergebnisse in den durchsuchten geänderten Dateien. Die Suche hat ihr Limit erreicht.",
+  "c6067013fe092442": "Neues Thema",
+  "c635d79fb4a2449d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Versucht, den Schreibhinweis des Hosts zu lesen",
+        "other": [["count"], "-mal versucht, den Schreibhinweis des Hosts zu lesen"]
+      }
+    ]
+  ],
+  "c67ffaf904f32907": ["Der Ordner ", ["name"], " konnte nicht gelesen werden."],
+  "c73e6aa23ecccfbc": ", fehlgeschlagen",
+  "c760783df4d4d84b": [
+    "Ungespeicherte Änderungen der entfernten Datei '",
+    ["path"],
+    "' sind noch geöffnet. Lege sie erneut an, um sie zu behalten, oder wähle einen anderen Namen."
+  ],
+  "cb5738a1850c1d64": "Diese Gruppe enthält verschiedene Ordner desselben Repositorys.",
+  "cddd0cb13a1019e1": "Denkaufwand wählen",
+  "ce32502f815b9e51": "Der Plan konnte nicht umgesetzt werden.",
+  "ce82374503ae15c8": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "die Änderungsanfrage gemergt oder geschlossen wird",
+        "mr": "der Merge Request gemergt oder geschlossen wird",
+        "other": "der Pull Request gemergt oder geschlossen wird"
+      }
+    ]
+  ],
+  "cf2b660127b64dac": [
+    ["results"],
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "Ergebnis",
+        "other": "Ergebnisse"
+      }
+    ],
+    " bisher, ",
+    ["files"],
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "geänderte Datei",
+        "other": "geänderte Dateien"
+      }
+    ],
+    " noch nicht gelesen"
+  ],
+  "d111ca45caf01732": "Anderen Branch wählen",
+  "d2a86a7658add30d": "Alle Telemetriekanäle sind gesperrt",
+  "d2cc50b309f22861": "Thema erledigen",
+  "d2fc7f216d9cea79": "Planungsmodus",
+  "d3443c548d11c03a": "Planumsetzungen",
+  "d4b217dffd9608c7": "Erstellen fehlgeschlagen",
+  "d4b38f1ecfccb9c6": [
+    ["environment"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Thread"],
+        "other": [["count"], " Threads"]
+      }
+    ]
+  ],
+  "d55bbaddb06e72cc": "Der Projektordner fehlt in diesem Checkout. Das Stammverzeichnis des Worktrees wird verwendet.",
+  "d61ff311ccbafdb3": "Worktree-Einrichtung pausiert",
+  "d6ba3863a4422eb6": "Seine Snapshots umfassen das ganze Repository, und dieses Projekt ist ein Unterordner davon, daher lassen sich Züge hier weder als Diff anzeigen noch zurücksetzen. Füge dem Plugin changed-files hinzu oder öffne den Repository-Stamm als Projekt.",
+  "d78c25db3cb329d1": "Umsetzen",
+  "d8408a1a5cfc66f8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Schreibhinweis des Hosts gelesen",
+        "other": ["Schreibhinweis des Hosts ", ["count"], "-mal gelesen"]
+      }
+    ]
+  ],
+  "d93a08c9a5d1e55f": "Auf der Festplatte umbenannt",
+  "da14810cdb42cce6": "Zurück zu den Modellen",
+  "da5d4992002a21f3": "T3-Produktanalyse (PostHog)",
+  "daaf8282db542112": "Diese Datei ist groß. Nur ihr Anfang wird angezeigt.",
+  "daf12b62499104dd": ["„", ["path"], "“ löschen?"],
+  "db5df33c636166bc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " Projekt ist ein Unterordner eines ",
+          ["plugin"],
+          "-Repositorys: ",
+          ["projects"],
+          "."
+        ],
+        "other": [
+          ["count"],
+          " Projekte sind Unterordner eines ",
+          ["plugin"],
+          "-Repositorys: ",
+          ["projects"],
+          "."
+        ]
+      }
+    ],
+    " Ein nativer Snapshot umfasst das ganze Repository, daher erhalten ihre Züge keine Checkpoints. Füge changed-files zu den checkpoints des Plugins hinzu."
+  ],
+  "dcd578579bd20063": "Ausgewählt · Versand pausiert",
+  "dd49d48098488b1d": "Worktree-Stammverzeichnis",
+  "de49f75fe6f7590e": "Warten auf Shell-Einstellungen",
+  "def383efd924765d": "Worktree-Stammverzeichnis verwenden",
+  "df2f85d3803eb9ca": [
+    "Zeile ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", wie ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " sie auf ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    " indiziert hat. Die Datei kann sich seitdem geändert haben."
+  ],
+  "dfa2cf24e0f91f1e": "Kein OTLP-Endpunkt konfiguriert",
+  "dfb9efb4ee7a42b1": "Es gibt weitere passende Dateien. Grenzen Sie die Suche ein, um sie zu sehen.",
+  "e0375d5e1ff83d70": "Standard",
+  "e0a54488ce2013bd": "Host-Plugin importieren",
+  "e0aa1dface187ec3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Ungespeicherte Änderungen in ", ["count"], " geöffneten Datei gehen verloren."],
+        "other": ["Ungespeicherte Änderungen in ", ["count"], " geöffneten Dateien gehen verloren."]
+      }
+    ]
+  ],
+  "e17e88edd77c6bc8": "Klappe eine Umgebung auf, um ihren OpenTelemetry-Empfänger zu konfigurieren.",
+  "e30b840393c5dc4c": "Importieren",
+  "e5fb4af0b410c741": "Warte, bis das Repository vollständig geklont wurde, bevor du dieses Projekt entfernst.",
+  "e81aaf5a1522b202": [
+    "Diese Datei wird auf ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " geöffnet."
+  ],
+  "e83ce8ccaea76781": "In diesem Repository auschecken",
+  "eb79ef09e6e0de7d": [["name"], " konnte nicht umbenannt werden"],
+  "ec52df7d53cb74c6": [["name"], " konnte nicht gelöscht werden"],
+  "f1e1dc74eb233c16": "Planen",
+  "f2f874d5c11aee61": ["Ordner „", ["path"], "“ löschen?"],
+  "f60847c78bc56ccd": [
+    "Auflösen rückgängig gemacht: ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Thema"],
+        "other": [["count"], " Themen"]
+      }
+    ]
+  ],
+  "f60c8bbdb3385200": "Checks fertig sind",
+  "f7286f832c419d45": "Dieser Ordner existiert nicht mehr",
+  "f74b07f11a25268f": ["Konfigurierter Endpunkt: ", ["url"]],
+  "f7841ab6fa5700c7": [
+    "Die Änderungen dieses Turns lassen sich nicht anzeigen:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f99d3d6582daae9b": "Umschalt-Klick oder Umschalt+Eingabe wählt mehrere aus",
+  "f9d3262e4af5fe37": "Ungültiges Manifest",
+  "f9e5e843410e00fb": "Abgerufene Zweige konnten nicht entfernt werden",
+  "fa10af2a4b6a7f71": ["Zuerst geänderte Dateien, dann Dateien auf ", ["host"], "."],
+  "faa9acdba1dc85bb": "jemand kommentiert",
+  "fac5d4817b072cbf": "Versuche es erneut, wenn sie fertig ist.",
+  "fb2e3c35b733e308": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Aufgelöst,",
+        "other": [["count"], " aufgelöst,"]
+      }
+    ]
+  ],
+  "fbecd088fa73cff9": "Importieren",
+  "fd880ff4f0edc102": ["Beobachtet: Der Agent wird geweckt, wenn ", ["events"]],
+  "fdb6ecfc6978df4c": "Erkannte Agenten-Credits aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits. Bei einem Plugin-Host, der den Merge-Commit aus der Beschreibung schreibt, bleiben sie aus der Beschreibung von Pull-Requests weg, die T3 Code öffnet."
+}
