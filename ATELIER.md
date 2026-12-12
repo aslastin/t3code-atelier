@@ -76,6 +76,8 @@ Each finished fork feature is numbered here, in the order it was finished.
     "Setting up …" on the Welcome page picks which connected environment to set up, so the agents,
     projects, and agent history of another computer, such as an SSH environment, can be set up and
     imported from there.
+15. **Resizable project content search.** Drag an edge or a corner of the project content search to make it larger, up to the window minus a margin, while it stays centered.
+    The size is remembered on this device, and double-clicking an edge restores the default.
 
 ### Plan mode
 

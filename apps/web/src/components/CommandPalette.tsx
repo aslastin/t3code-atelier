@@ -194,7 +194,6 @@ import {
 import { getLatestThreadForProject, sortThreads } from "@t3tools/client-runtime/state/thread-sort";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import {
-  cn,
   getLocalFileManagerName,
   isMacPlatform,
   isWindowsPlatform,
@@ -286,6 +285,11 @@ import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
 import { openUseInAnotherApp } from "./mcp/UseInAnotherAppDialog";
 import { ProjectContentSearchDialog } from "./search/ProjectContentSearchDialog";
+import { ContentSearchResizeHandles } from "./search/ContentSearchResizeHandles";
+import {
+  contentSearchViewportStyle,
+  useContentSearchDialogSize,
+} from "./search/contentSearchDialogSize";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { resolveShortcutCommand, threadJumpIndexFromCommand } from "../keybindings";
 import { CommandDialog, CommandDialogPopup, CommandFooterAction } from "./ui/command";
@@ -414,6 +418,7 @@ function CommandPaletteDialog(props: {
 }) {
   const gt = useGT();
   const composerHandleRef = useComposerHandleContext();
+  const [contentSearchSize] = useContentSearchDialogSize();
 
   return (
     <CommandDialogPopup
@@ -424,7 +429,13 @@ function CommandPaletteDialog(props: {
             ? gt`Search project contents`
             : gt`Command palette`
       }
-      className={cn("overflow-hidden", props.mode === "content" && "h-105")}
+      className={
+        props.mode === "content"
+          ? // Atelier fork: unclipped, so the resize handles can sit outside the border.
+            // Below sm there are no handles, so a saved size does not apply there.
+            "h-105 sm:h-(--command-dialog-height) sm:max-h-none sm:max-w-(--command-dialog-width)"
+          : "overflow-hidden"
+      }
       data-command-palette="true"
       data-palette-mode={props.mode}
       data-testid="command-palette"
@@ -441,11 +452,17 @@ function CommandPaletteDialog(props: {
       onBackdropPointerDown={() => {
         props.setOpen(false);
       }}
+      viewportStyle={
+        props.mode === "content" ? contentSearchViewportStyle(contentSearchSize) : undefined
+      }
     >
       {props.mode === "files" ? (
         <ProjectFilePicker setOpen={props.setOpen} />
       ) : props.mode === "content" ? (
-        <ProjectContentSearchDialog onOpenChange={props.setOpen} />
+        <>
+          <ProjectContentSearchDialog onOpenChange={props.setOpen} />
+          <ContentSearchResizeHandles />
+        </>
       ) : (
         <OpenCommandPaletteDialog
           key={props.session}
