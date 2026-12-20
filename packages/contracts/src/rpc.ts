@@ -511,6 +511,12 @@ import {
   ThreadTopicsSubscribeInput,
 } from "./threadTopics.ts";
 import {
+  LinkIconError,
+  LinkIconMutationResult,
+  LinkIconRemoveInput,
+  LinkIconSaveInput,
+} from "./linkIcons.ts";
+import {
   ProjectCreateEntryInput,
   ProjectDeleteEntryInput,
   ProjectEntryError,
@@ -816,6 +822,10 @@ export const WS_METHODS = {
   // Atelier fork: thread topics.
   threadTopicsMutate: "threadTopics.mutate",
   subscribeThreadTopics: "subscribeThreadTopics",
+
+  // Atelier fork: link icons.
+  linkIconsSave: "linkIcons.save",
+  linkIconsRemove: "linkIcons.remove",
 
   // Atelier fork: VCS plugins.
   pluginsList: "plugins.list",
@@ -1825,6 +1835,19 @@ const WsSubscribeThreadTopicsRpc = Rpc.make(WS_METHODS.subscribeThreadTopics, {
   success: ThreadTopicsSnapshot,
   error: Schema.Union([ThreadTopicError, EnvironmentAuthorizationError]),
   stream: true,
+});
+
+// The image travels once, here; settings carry only its file name.
+const WsLinkIconsSaveRpc = Rpc.make(WS_METHODS.linkIconsSave, {
+  payload: LinkIconSaveInput,
+  success: LinkIconMutationResult,
+  error: Schema.Union([LinkIconError, EnvironmentAuthorizationError]),
+});
+
+const WsLinkIconsRemoveRpc = Rpc.make(WS_METHODS.linkIconsRemove, {
+  payload: LinkIconRemoveInput,
+  success: LinkIconMutationResult,
+  error: Schema.Union([LinkIconError, EnvironmentAuthorizationError]),
 });
 
 // Every plugin call answers with the whole list; it is small.
@@ -3013,6 +3036,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeProjectClonesRpc,
   WsThreadTopicsMutateRpc,
   WsSubscribeThreadTopicsRpc,
+  WsLinkIconsSaveRpc,
+  WsLinkIconsRemoveRpc,
   WsPluginsListRpc,
   WsPluginsImportRpc,
   WsPluginsRemoveRpc,

@@ -18,6 +18,9 @@ import {
   NativeAppIconReference,
   TurnItemId,
   EnvironmentThemeId,
+  LINK_ICON_EXTENSION_MIME_TYPES,
+  LinkIconFile,
+  type LinkIconExtension,
 } from "@t3tools/contracts";
 import {
   hostPreviewMimeTypeFromExtension,
@@ -54,6 +57,7 @@ import { makeIsServerInternalPath } from "../auth/serverInternalPaths.ts";
 import { parseAttachmentFileExtension, resolveAttachmentPathById } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import { findThemeBackground } from "../environmentTheme.ts";
+import { linkIconsDir } from "../linkIcons/linkIconsDir.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
@@ -191,6 +195,12 @@ const AssetClaimsSchema = Schema.Union([
     version: Schema.Literal(1),
     kind: Schema.Literal("environment-theme-background"),
     themeId: EnvironmentThemeId,
+    expiresAt: Schema.Number,
+  }),
+  Schema.Struct({
+    version: Schema.Literal(1),
+    kind: Schema.Literal("link-icon"),
+    file: LinkIconFile,
     expiresAt: Schema.Number,
   }),
   Schema.Struct({
@@ -955,6 +965,12 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
       fileName = `${input.resource.themeId}-background`;
       break;
     }
+    case "link-icon": {
+      // Settings name the file to every client, so any client may read it.
+      claims = { version: 1, kind: "link-icon", file: input.resource.file, expiresAt };
+      fileName = input.resource.file;
+      break;
+    }
     case "native-app-icon": {
       claims = {
         version: 1,
@@ -1139,6 +1155,33 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
       Effect.orElseSucceed(() => null),
     );
     return file ? ({ kind: "file", path: background.path, file } satisfies ResolvedAsset) : null;
+  }
+
+  if (claims.kind === "link-icon") {
+    const config = yield* ServerConfig.ServerConfig;
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    // openMediaFile refuses any path that is not canonical, and the directory may be a symlink.
+    const dir = yield* fileSystem
+      .realPath(linkIconsDir(config.stateDir, path))
+      .pipe(Effect.orElseSucceed(() => null));
+    if (dir === null) return null;
+    const iconPath = path.join(dir, claims.file);
+    const file = yield* openMediaFile(iconPath).pipe(
+      Effect.tapError((cause) =>
+        Effect.logError("Failed to open link icon.", { path: iconPath, cause }),
+      ),
+      Effect.orElseSucceed(() => null),
+    );
+    const extension = claims.file.slice(claims.file.lastIndexOf(".") + 1) as LinkIconExtension;
+    return file
+      ? ({
+          kind: "file",
+          path: iconPath,
+          file,
+          mimeType: LINK_ICON_EXTENSION_MIME_TYPES[extension],
+        } satisfies ResolvedAsset)
+      : null;
   }
 
   if (claims.kind === "native-app-icon") {

@@ -462,6 +462,18 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("dev nightly latest channel artwork pill label hide none")],
   },
   {
+    id: "link-icons",
+    title: msg("Link icons"),
+    to: "/settings/appearance",
+    searchTerms: [msg("favicon site icon url domain host path custom image")],
+  },
+  {
+    id: "link-icons-check",
+    title: msg("Check a link"),
+    to: "/settings/appearance",
+    searchTerms: [msg("favicon link icon rule match test")],
+  },
+  {
     id: "interface-font",
     title: msg("Interface font"),
     to: "/settings/appearance",

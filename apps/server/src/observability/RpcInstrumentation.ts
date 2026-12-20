@@ -204,6 +204,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.subscribeProjectClones]: "source-control",
   [WS_METHODS.threadTopicsMutate]: "orchestration",
   [WS_METHODS.subscribeThreadTopics]: "orchestration",
+  [WS_METHODS.linkIconsSave]: "server",
+  [WS_METHODS.linkIconsRemove]: "server",
   [WS_METHODS.pluginsList]: "source-control",
   [WS_METHODS.pluginsImport]: "source-control",
   [WS_METHODS.pluginsRemove]: "source-control",

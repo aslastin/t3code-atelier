@@ -1,6 +1,6 @@
 import { faviconUrlForOrigin } from "@t3tools/shared/favicon";
 import { GlobeIcon } from "lucide-react";
-import { Children, memo, useState, type ReactNode } from "react";
+import { Children, memo, use, useState, type ReactNode } from "react";
 
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -9,9 +9,15 @@ import {
   sourceControlClientsAtom,
 } from "@t3tools/client-runtime/source-control-clients";
 
+import { matchLinkIconRule } from "@t3tools/shared/linkIcons";
+
 import { cn } from "../../lib/utils";
 import { sourceControlIcon } from "../../sourceControlPresentation";
+import { EMPTY_LINK_ICON_RULES_ATOM, linkIconRulesAtom } from "../../state/linkIcons";
+import { primaryEnvironmentIdAtom } from "../../state/primaryEnvironment";
 import { HostPluginIcon } from "../HostPluginIcon";
+import { LinkIconEnvironmentContext } from "../linkIcons/LinkIconEnvironmentContext";
+import { LinkIconImage } from "../linkIcons/LinkIconImage";
 
 // Inline-level and selectable: triple-click selection stops at block-level and select-none boxes.
 const MARKDOWN_LINK_FAVICON_CLASS_NAME = "inline-block size-[14px] [vertical-align:-0.125em]";
@@ -42,27 +48,45 @@ export const MarkdownLinkFavicon = memo(function MarkdownLinkFavicon({
   href?: string | undefined;
 }) {
   const [failedHost, setFailedHost] = useState<string | null>(null);
+  // Atelier fork: the user's rule for the link wins over every built-in icon.
+  const threadEnvironmentId = use(LinkIconEnvironmentContext);
+  const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);
+  const environmentId = threadEnvironmentId ?? primaryEnvironmentId;
+  const linkIconRules = useAtomValue(
+    environmentId === null ? EMPTY_LINK_ICON_RULES_ATOM : linkIconRulesAtom(environmentId),
+  );
+  const linkIconRule = matchLinkIconRule(linkIconRules, href ?? `https://${host}`);
   // A host plugin's icon appears when its environment connects or the plugin is imported.
   const clients = useAtomValue(sourceControlClientsAtom);
   const brandIcon = sourceControlHostIcon(host, href, clients);
   const faviconUrl = brandIcon ? null : faviconUrlForOrigin(`https://${host}`);
+  const builtInIcon = brandIcon ? (
+    brandIcon
+  ) : faviconUrl === null || failedHost === host || failedFaviconHosts.has(host) ? (
+    <GlobeIcon className={MARKDOWN_LINK_FAVICON_CLASS_NAME} />
+  ) : (
+    <img
+      src={faviconUrl}
+      alt=""
+      loading="lazy"
+      draggable={false}
+      className={cn(MARKDOWN_LINK_FAVICON_CLASS_NAME, "rounded-sm")}
+      onError={() => {
+        failedFaviconHosts.add(host);
+        setFailedHost(host);
+      }}
+    />
+  );
   return (
     <span className="ms-[0.25em] me-[0.2em]" aria-hidden>
-      {brandIcon ? (
-        brandIcon
-      ) : faviconUrl === null || failedHost === host || failedFaviconHosts.has(host) ? (
-        <GlobeIcon className={MARKDOWN_LINK_FAVICON_CLASS_NAME} />
+      {linkIconRule === null ? (
+        builtInIcon
       ) : (
-        <img
-          src={faviconUrl}
-          alt=""
-          loading="lazy"
-          draggable={false}
+        <LinkIconImage
+          environmentId={environmentId}
+          file={linkIconRule.file}
           className={cn(MARKDOWN_LINK_FAVICON_CLASS_NAME, "rounded-sm")}
-          onError={() => {
-            failedFaviconHosts.add(host);
-            setFailedHost(host);
-          }}
+          fallback={builtInIcon}
         />
       )}
     </span>
