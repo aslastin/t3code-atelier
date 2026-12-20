@@ -103,7 +103,16 @@ import { AnnotatableCodeView, type AnnotatableCodeViewHandle } from "./diffs/Ann
 import { DiffFileTree } from "./diffs/DiffFileTree";
 import { FileExplorerPane } from "./files/FileExplorerPane";
 import { diffFileTreeEntries } from "./diffs/diffFileTree.logic";
-import { getDiffHeaderClickAction } from "./diffs/diffHeaderClick";
+import {
+  rightPanelHostRef,
+  selectThreadRightPanelState,
+  useRightPanelStore,
+} from "../rightPanelStore";
+import {
+  currentFileLine,
+  getDiffHeaderClickAction,
+  type VisibleDiffRow,
+} from "./diffs/diffHeaderClick";
 import { Button, InlineButton } from "./ui/button";
 import { ToggleGroup, Toggle } from "./ui/toggle-group";
 import { Switch } from "./ui/switch";
@@ -1002,6 +1011,7 @@ export default function DiffPanel({
     fileStates,
     retry,
     requestFile,
+    loadFilePatch,
     renderableFiles,
     remainingFileCount,
     loadNextFiles,
@@ -1264,9 +1274,10 @@ export default function DiffPanel({
       </div>
     ) : null;
   };
-  const openDiffFile = (filePath: string) => {
+  const openDiffFile = (filePath: string, line: number | null) => {
     const repositoryFile = repositoryFileTarget(filePath);
     openDiffFilePrimaryAction({
+      line,
       // The file viewer reads below the thread's folder; a repository outside it opens in the editor.
       threadRef: repositoryFile?.threadPath === null ? null : panelThreadRef,
       filePath:
@@ -1290,6 +1301,52 @@ export default function DiffPanel({
           }
         })();
       },
+    });
+  };
+  const activeFileSurface = () => {
+    if (!panelThreadRef) return null;
+    const panel = selectThreadRightPanelState(
+      useRightPanelStore.getState().byThreadKey,
+      rightPanelHostRef(panelThreadRef),
+    );
+    const surface = panel.surfaces.find((entry) => entry.id === panel.activeSurfaceId);
+    return panel.isOpen && surface?.kind === "file" ? surface : null;
+  };
+  const openDiffFileFromHeader = (
+    filePath: string,
+    fileKey: string | null,
+    visibleRow: VisibleDiffRow | null,
+  ) => {
+    const file = renderableFileEntries.find((entry) => entry.fileKey === fileKey);
+    const pending = file?.fileDiff.cacheKey?.endsWith(":pending") === true;
+    if (!lazySource || !file || !pending || visibleRow !== null) {
+      openDiffFile(
+        filePath,
+        file
+          ? currentFileLine(file.fileDiff, visibleRow)
+          : visibleRow?.side === "additions"
+            ? visibleRow.lineNumber
+            : null,
+      );
+      return;
+    }
+    // A collapsed file of a lazy diff has no patch yet: its tab opens at once and moves to the
+    // first change when the patch arrives, unless the user has moved on. The editor opens once.
+    const path = resolveFileDiffPath(file.fileDiff);
+    requestFile(path);
+    openDiffFile(filePath, null);
+    const opened = activeFileSurface();
+    if (opened === null || repositoryFileTarget(filePath)?.threadPath === null) return;
+    void loadFilePatch(path).then((loaded) => {
+      const line = loaded ? currentFileLine(loaded, null) : null;
+      const current = activeFileSurface();
+      if (
+        line !== null &&
+        current?.id === opened.id &&
+        current.revealRequestId === opened.revealRequestId
+      ) {
+        openDiffFile(filePath, line);
+      }
     });
   };
   const toggleDiffFileCollapsed = useStableCallback((fileKey: string) => {
@@ -2123,8 +2180,9 @@ export default function DiffPanel({
                   onKeyDownCapture={codeViewReveal.cancel}
                   onClickCapture={(event) => {
                     const action = getDiffHeaderClickAction(event.nativeEvent);
-                    if (action?.type === "open") openDiffFile(action.filePath);
-                    else if (action?.type === "toggle") toggleDiffFileCollapsed(action.fileKey);
+                    if (action?.type === "open") {
+                      openDiffFileFromHeader(action.filePath, action.fileKey, action.visibleRow);
+                    } else if (action?.type === "toggle") toggleDiffFileCollapsed(action.fileKey);
                   }}
                   onContextMenuCapture={(event) => {
                     const composedPath = event.nativeEvent.composedPath?.() ?? [];

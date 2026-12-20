@@ -95,7 +95,7 @@ export function useOpenInPreferredEditor(
 
   return async (
     targetPath: string,
-    options?: { readonly exactPath?: boolean },
+    options?: { readonly exactPath?: boolean; readonly line?: number },
   ): Promise<
     AtomCommandResult<
       EditorId,
@@ -142,7 +142,11 @@ export function useOpenInPreferredEditor(
       environmentId,
       input: {
         cwd: uri ? safeDecodeURIComponent(uri.path) : targetPath,
-        ...(uri ? { position: { line, column } } : options?.exactPath ? { position: {} } : {}),
+        ...(uri
+          ? { position: { line, column } }
+          : options?.exactPath
+            ? { position: options.line ? { line: options.line } : {} }
+            : {}),
         editor,
         ...(projectRoot ? { projectRoot } : {}),
       },

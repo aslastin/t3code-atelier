@@ -5,7 +5,9 @@ import type {
   ReviewDiffPreviewInput,
   ReviewDiffPreviewSource,
 } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import { AtomRegistry } from "effect/reactivity";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { useContext, useState } from "react";
@@ -126,6 +128,31 @@ export function useReviewFilePatches({
   const requestFile = useStableCallback((path: string) => {
     requestFiles([files.findIndex((file) => file.path === path)]);
   });
+  /** One file's patch, read from the panel's cache; it settles even after the panel unmounts. */
+  const loadFilePatch = useStableCallback((path: string) => {
+    const query = reviewFileQueries({
+      environmentId,
+      cwd,
+      source,
+      baseRef,
+      ignoreWhitespace,
+      previewInput,
+      scope,
+      requested: { scope, paths: [path] },
+    }).find(({ index }) => files[index]?.path === path);
+    if (!query) return Promise.resolve(null);
+    return Effect.runPromise(
+      AtomRegistry.getResult(registry, parsedPatchAtom(JSON.stringify([theme, query.target]))).pipe(
+        Effect.map(({ patch }) =>
+          patch?.kind === "files"
+            ? (patch.files.find((file) => resolveFileDiffPath(file) === path) ?? null)
+            : null,
+        ),
+        Effect.timeout("10 seconds"),
+        Effect.orElseSucceed(() => null),
+      ),
+    );
+  });
   const renderableFiles = source
     ? files.flatMap((file, index): FileDiffMetadata[] => {
         const result = patches.get(index);
@@ -181,6 +208,7 @@ export function useReviewFilePatches({
       [...livePatches.values()].some((patch) => patch._tag === "Initial" || patch.waiting),
     retry,
     requestFile,
+    loadFilePatch,
     renderableFiles,
     remainingFileCount: source ? files.length - settledFileCount : 0,
     loadNextFiles,
