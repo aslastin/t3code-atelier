@@ -1324,9 +1324,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
   // Atelier fork: a thread's topic for its row and hover card.
-  const topicTitleOf = (thread: EnvironmentThreadShell) => {
+  const topicOf = (thread: EnvironmentThreadShell) => {
     const index = topicIndexes.get(thread.environmentId);
-    return index ? (threadTopicOf(index, thread)?.title ?? null) : null;
+    return index ? threadTopicOf(index, thread) : null;
   };
   // Atelier fork: the project filter lists topics under their project.
   const pickTopicScope = useStableCallback((pick: SidebarScopePick) =>
@@ -3806,7 +3806,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         projectIconFallbacks={projectIconFallbacksByKey.get(
                           `${thread.environmentId}:${thread.projectId}`,
                         )}
-                        topicTitle={topicTitleOf(thread)}
+                        topicId={topicOf(thread)?.id ?? null}
+                        topicTitle={topicOf(thread)?.title ?? null}
                         projectDisplayName={
                           projectDisplayNameByKey.get(
                             `${thread.environmentId}:${thread.projectId}`,
@@ -4037,7 +4038,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           environmentMachine={
                             environmentMachineById.get(thread.environmentId) ?? "server"
                           }
-                          topicTitle={topicTitleOf(thread)}
+                          topicId={topicOf(thread)?.id ?? null}
+                          topicTitle={topicOf(thread)?.title ?? null}
                           // Folder topics already name it; slim rows have no project line.
                           topicOnCard={!boringSidebarEnabled && isCard}
                           project={

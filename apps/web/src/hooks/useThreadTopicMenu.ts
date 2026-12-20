@@ -31,12 +31,17 @@ interface TopicThread {
 export type TopicMenuId = `topic:${string}`;
 
 const MOVE_TO_TOPIC_ID = "topic:move";
-const NEW_TOPIC_ID = "topic:new";
-const REMOVE_FROM_TOPIC_ID = "topic:remove";
+export const NEW_TOPIC_ID = "topic:new";
+export const REMOVE_FROM_TOPIC_ID = "topic:remove";
 const ASSIGN_PREFIX = "topic:assign:";
 
 export function isTopicMenuId(id: string): id is TopicMenuId {
   return id.startsWith("topic:");
+}
+
+/** The topic a "Move to topic" item moves threads to; null for any other item. */
+export function topicIdOfMenuId(id: string): ThreadTopicId | null {
+  return id.startsWith(ASSIGN_PREFIX) ? ThreadTopicId.make(id.slice(ASSIGN_PREFIX.length)) : null;
 }
 
 /** Inserts topic items before the item with `beforeId`, or at the end. */

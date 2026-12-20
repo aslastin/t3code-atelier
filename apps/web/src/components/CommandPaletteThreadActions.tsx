@@ -3,6 +3,7 @@ import {
   ArchiveIcon,
   CheckIcon,
   CircleCheckIcon,
+  CircleDashedIcon,
   ClockIcon,
   CopyIcon,
   FolderIcon,
@@ -18,6 +19,7 @@ import {
   MonitorUpIcon,
   PinIcon,
   PinOffIcon,
+  PlusIcon,
   RefreshCwIcon,
   SquareArrowDownLeftIcon,
   SquareArrowOutUpRightIcon,
@@ -32,7 +34,13 @@ import {
   type CommandPaletteActionItem,
   type CommandPaletteSubmenuItem,
 } from "./CommandPalette.logic";
-import { isTopicMenuId } from "../hooks/useThreadTopicMenu";
+import {
+  isTopicMenuId,
+  NEW_TOPIC_ID,
+  REMOVE_FROM_TOPIC_ID,
+  topicIdOfMenuId,
+} from "../hooks/useThreadTopicMenu";
+import { ThreadTopicMark } from "./ThreadTopicMark";
 import { THREAD_ACTION_SHORTCUTS } from "./threadActionMenu.logic";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -80,11 +88,26 @@ export function useCommandPaletteThreadActions(input: {
   ): CommandPaletteActionItem | CommandPaletteSubmenuItem | null => {
     if (SKIPPED.has(item.id)) return null;
     const Icon = item.icon ? ICONS[item.icon] : undefined;
+    // Atelier fork: a "Move to topic" destination shows its topic's mark, and its other rows
+    // take icons too, so their titles line up.
+    const topicId = topicIdOfMenuId(item.id);
+    const TopicActionIcon =
+      item.id === NEW_TOPIC_ID
+        ? PlusIcon
+        : item.id === REMOVE_FROM_TOPIC_ID
+          ? CircleDashedIcon
+          : undefined;
     const shared = {
       value: `thread-action:${item.id}`,
       searchTerms: [...(SEARCH_TERMS[item.id] ?? [])],
       title: item.label,
-      icon: Icon ? <Icon className={ITEM_ICON_CLASS} /> : null,
+      icon: topicId ? (
+        <ThreadTopicMark topicId={topicId} className="size-4" />
+      ) : TopicActionIcon ? (
+        <TopicActionIcon className={ITEM_ICON_CLASS} />
+      ) : Icon ? (
+        <Icon className={ITEM_ICON_CLASS} />
+      ) : null,
       ...(item.detail ? { description: item.detail } : {}),
       ...(item.disabled ? { disabled: true } : {}),
     };

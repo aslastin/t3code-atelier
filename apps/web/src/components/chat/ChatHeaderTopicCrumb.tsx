@@ -2,12 +2,12 @@ import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environ
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { HashIcon } from "lucide-react";
 
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { useHandleNewThread } from "../../hooks/useHandleNewThread";
 import { useThreadTopicIndexes } from "../../state/threadTopics";
 import { draftTopicId, topicDraftSlot } from "../Sidebar.topics.logic";
+import { ThreadTopicMark } from "../ThreadTopicMark";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   WorkspaceBreadcrumbItem,
@@ -59,7 +59,7 @@ export function ChatHeaderTopicCrumb(props: {
               />
             }
           >
-            <HashIcon aria-hidden className="size-3.5 shrink-0" />
+            <ThreadTopicMark topicId={topic.id} className="size-3.5" />
             <WorkspaceBreadcrumbText>{topic.title}</WorkspaceBreadcrumbText>
           </TooltipTrigger>
           <TooltipPopup side="top">{topic.title}</TooltipPopup>
