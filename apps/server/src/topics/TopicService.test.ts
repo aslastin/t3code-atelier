@@ -195,8 +195,13 @@ describe("TopicService", () => {
           assert.deepStrictEqual(membersOf(snapshot, "t4"), ["a6"]);
           assert.deepStrictEqual(membersOf(snapshot, "t3"), ["a1", "a5"]);
 
-          // Topics outlive their threads, so Undo brings back a disbanded empty topic too.
-          yield* topics.mutate({ type: "topic.assign", threadIds: [thread("a6")], topicId: null });
+          // Topics outlive their threads, so Undo brings back a disbanded empty topic too,
+          // even when the client still lists a thread that moved to another project since.
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`
+            UPDATE orchestration_v2_projection_threads SET project_id = ${projectB}
+            WHERE thread_id = 'a6'
+          `;
           const emptied = (yield* topics.snapshot).topics.find((topic) => topic.id === "t4")!;
           yield* topics.mutate({ type: "topic.disband", topicId: topicId("t4") });
           yield* topics.mutate({
@@ -204,7 +209,7 @@ describe("TopicService", () => {
             topicId: topicId("t4"),
             projectId: projectA,
             title: "Infra",
-            threadIds: [],
+            threadIds: [thread("a6")],
             orderKey: emptied.orderKey,
             restore: true,
           });

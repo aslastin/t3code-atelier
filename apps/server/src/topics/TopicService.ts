@@ -269,15 +269,21 @@ const make = Effect.gen(function* () {
     return threadIds.filter((threadId) => !filed.has(threadId));
   });
 
-  // Threads deleted meanwhile drop out, as when Undo restores a disbanded topic.
+  // Threads deleted meanwhile drop out, as when Undo restores a disbanded topic. Given a
+  // project, so do threads moved out of it.
   const existingThreadIds = Effect.fn("TopicService.existingThreadIds")(function* (
     threadIds: ReadonlyArray<ThreadId>,
+    projectId?: ProjectId,
   ) {
     if (threadIds.length === 0) return [];
     const rows = yield* findThreads(threadIds).pipe(
       Effect.mapError(failed("Could not read threads.")),
     );
-    const existing = new Set(rows.map((row) => row.threadId));
+    const existing = new Set(
+      rows
+        .filter((row) => projectId === undefined || row.projectId === projectId)
+        .map((row) => row.threadId),
+    );
     return threadIds.filter((threadId) => existing.has(threadId));
   });
 
@@ -289,7 +295,10 @@ const make = Effect.gen(function* () {
     readonly orderKey?: string | undefined;
     readonly restore?: boolean | undefined;
   }) {
-    const existingIds = yield* existingThreadIds(input.threadIds);
+    const existingIds = yield* existingThreadIds(
+      input.threadIds,
+      input.restore === true ? input.projectId : undefined,
+    );
     // Decided here, not from the client's possibly older snapshot.
     const threadIds =
       input.restore === true && existingIds.length > 0
