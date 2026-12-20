@@ -1215,21 +1215,29 @@ function OpenCommandPaletteDialog(props: {
   const topicIndexes = useThreadTopicIndexes();
   const topicItemsByProjectValue = new Map<string, CommandPaletteActionItem[]>(
     projectPickerEntries.map(({ group, targetProject }) => {
-      const topics = group.memberProjects
-        .filter(isPickableProjectMember)
-        .flatMap((member) =>
-          (topicIndexes.get(member.environmentId)?.topicsByProjectId.get(member.id) ?? []).map(
-            (topic) => ({ environmentId: member.environmentId, topic }),
-          ),
+      const members = group.memberProjects.filter(isPickableProjectMember);
+      const spansEnvironments = new Set(members.map((member) => member.environmentId)).size > 1;
+      const topics = members.flatMap((member) => {
+        const parts = [
+          spansEnvironments
+            ? projectEnvironmentLocationById.get(member.environmentId)?.label
+            : undefined,
+          members.length > 1 ? member.workspaceRoot : undefined,
+        ].filter((part) => part !== undefined);
+        const description = parts.length > 0 ? parts.join(" · ") : undefined;
+        return (topicIndexes.get(member.environmentId)?.topicsByProjectId.get(member.id) ?? []).map(
+          (topic) => ({
+            environmentId: member.environmentId,
+            topic,
+            ...(description ? { description } : {}),
+          }),
         );
-      const spansEnvironments =
-        new Set(group.memberProjects.map((member) => member.environmentId)).size > 1;
+      });
       return [
         `new-thread-in:${targetProject.environmentId}:${targetProject.id}`,
         buildNewThreadInTopicItems({
           projectName: group.displayName,
           topics,
-          locationByEnvironmentId: spansEnvironments ? projectEnvironmentLocationById : null,
           runTopic: async (environmentId, topic) => {
             await handleNewThread(scopeProjectRef(environmentId, topic.projectId), {
               draftSlot: topicDraftSlot(topic.id),

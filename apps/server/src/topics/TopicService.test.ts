@@ -194,6 +194,28 @@ describe("TopicService", () => {
           snapshot = yield* topics.snapshot;
           assert.deepStrictEqual(membersOf(snapshot, "t4"), ["a6"]);
           assert.deepStrictEqual(membersOf(snapshot, "t3"), ["a1", "a5"]);
+
+          // Topics outlive their threads, so Undo brings back a disbanded empty topic too.
+          yield* topics.mutate({ type: "topic.assign", threadIds: [thread("a6")], topicId: null });
+          const emptied = (yield* topics.snapshot).topics.find((topic) => topic.id === "t4")!;
+          yield* topics.mutate({ type: "topic.disband", topicId: topicId("t4") });
+          yield* topics.mutate({
+            type: "topic.create",
+            topicId: topicId("t4"),
+            projectId: projectA,
+            title: "Infra",
+            threadIds: [],
+            orderKey: emptied.orderKey,
+            restore: true,
+          });
+          snapshot = yield* topics.snapshot;
+          assert.deepStrictEqual(titlesInOrder(snapshot, projectA), [
+            "Login",
+            "Ops",
+            "Billing",
+            "Infra",
+          ]);
+          assert.deepStrictEqual(membersOf(snapshot, "t4"), []);
         }),
       ),
     ),

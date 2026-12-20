@@ -296,7 +296,17 @@ const make = Effect.gen(function* () {
         ? yield* unfiledThreadIds(existingIds)
         : existingIds;
     if (threadIds.length === 0) {
-      return yield* new ThreadTopicError({ message: "A topic needs at least one thread." });
+      // Topics outlive their threads, so Undo of a disband brings back an empty one.
+      if (input.restore !== true) {
+        return yield* new ThreadTopicError({ message: "A topic needs at least one thread." });
+      }
+      const live = yield* sql`
+        SELECT 1 FROM projection_projects
+        WHERE project_id = ${input.projectId} AND deleted_at IS NULL
+      `;
+      if (live.length === 0) {
+        return yield* new ThreadTopicError({ message: "That project no longer exists." });
+      }
     }
     yield* requireProjectThreads(threadIds, input.projectId);
     const [existing] = yield* findTopic(input.topicId).pipe(

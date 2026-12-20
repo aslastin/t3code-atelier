@@ -130,23 +130,19 @@ export function buildNewThreadInTopicItems(input: {
   readonly topics: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
     readonly topic: ThreadTopic;
+    /** Tells apart the checkouts of a project grouped from several. */
+    readonly description?: string;
   }>;
-  /** Names each row's machine, for a project open on several. */
-  readonly locationByEnvironmentId: ReadonlyMap<
-    EnvironmentId,
-    CommandPaletteProjectLocation
-  > | null;
   readonly runTopic: (environmentId: EnvironmentId, topic: ThreadTopic) => Promise<void>;
 }): CommandPaletteActionItem[] {
-  return input.topics.map(({ environmentId, topic }) => {
+  return input.topics.map(({ environmentId, topic, description }) => {
     const title = `${input.projectName} / ${topic.title}`;
-    const location = input.locationByEnvironmentId?.get(environmentId);
     return {
       kind: "action",
       value: `${NEW_THREAD_IN_TOPIC_VALUE_PREFIX}${environmentId}:${topic.id}`,
       searchTerms: [topic.title, title],
       title,
-      ...(location ? { description: location.label } : {}),
+      ...(description ? { description } : {}),
       icon: <HashIcon className={ITEM_ICON_CLASS} />,
       run: () => input.runTopic(environmentId, topic),
     };
