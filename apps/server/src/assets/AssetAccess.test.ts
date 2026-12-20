@@ -36,6 +36,7 @@ import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
 import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import { assetFileResponse, layerAssetRoute } from "../http.ts";
+import { linkIconsDir } from "../linkIcons/linkIconsDir.ts";
 import { ASSET_ROUTE_PREFIX, issueAssetUrl, readMcpAppHtml, resolveAsset } from "./AssetAccess.ts";
 import * as NativeAppIconResolver from "./NativeAppIconResolver.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
@@ -233,6 +234,27 @@ describe("AssetAccess", () => {
 
       yield* fs.remove(imagePath);
       expect(yield* resolveAsset(token, suffix.slice(separator + 1))).toBeNull();
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("serves a link icon from its directory, an SVG one under the SVG sandbox", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { stateDir } = yield* ServerConfig.ServerConfig;
+      const dir = linkIconsDir(stateDir, path);
+      yield* fs.makeDirectory(dir, { recursive: true });
+      const file = "0123456789abcdef0123456789abcdef.svg";
+      yield* fs.writeFileString(path.join(dir, file), "<svg xmlns='http://www.w3.org/2000/svg'/>");
+      const result = yield* issueAssetUrl({ resource: { _tag: "link-icon", file } });
+      const suffix = result.relativeUrl.slice(`${ASSET_ROUTE_PREFIX}/`.length);
+      const separator = suffix.indexOf("/");
+      const asset = yield* resolveAsset(suffix.slice(0, separator), suffix.slice(separator + 1));
+      expect(asset).toMatchObject({ kind: "file", mimeType: "image/svg+xml" });
+      if (asset?.kind !== "file") return;
+      const response = yield* assetFileResponse(asset);
+      expect(response.headers["content-type"]).toBe("image/svg+xml");
+      expect(response.headers["content-security-policy"]).toContain("sandbox");
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 

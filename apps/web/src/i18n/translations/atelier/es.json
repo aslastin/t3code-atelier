@@ -9,8 +9,11 @@
       "v": "v"
     }
   ],
+  "0254bf90c0870516": "Pega un enlace para ver qué regla le da su icono.",
   "03e4fbcef0214307": "Nombre del tema",
   "045baca1f9d6480a": ["La carpeta «", ["name"], "» no está vacía."],
+  "05b852f385346e80": "La solicitud se interrumpió.",
+  "05d1de4c4f408b59": "Esta imagen supera los 256 KB.",
   "06652d47f77acdea": "Un nombre no puede ser . ni .. ni contener / ni \\.",
   "06b12f9da2e84499": ["El control de versiones no pudo cambiar el nombre de «", ["name"], "»."],
   "07378643835aa143": "No se pudo mover el tema",
@@ -55,6 +58,7 @@
   "298ff7a5cf4e2568": "No disponible",
   "2a26733f6e496013": "La búsqueda de archivos no está disponible en esta carpeta. Abre las carpetas para explorarla.",
   "2b3a6fa38b7152bc": "URL del enlace",
+  "2e028af1917594d6": "Este entorno no tiene icono para la regla. Elige uno.",
   "2e2993e2c00931d2": "Cuadro de mensaje: insertar enlace",
   "2e771e6edf32653a": [
     "Algunos cambios de este turno no se pueden mostrar ni revertir:",
@@ -64,6 +68,7 @@
       "v": "v"
     }
   ],
+  "2e806e9e571b53b0": "No es un enlace.",
   "2ef5ddec84b1c89f": "Sin tema",
   "2f534072153fe558": "Desactivado",
   "30b15e03a81eedf7": "Mi receptor de OpenTelemetry",
@@ -104,6 +109,11 @@
     ],
     " aún sin leer."
   ],
+  "3a67610943fe5398": [
+    "Muestra tu propio icono junto a los enlaces a un sitio o a una parte de él. Gana la regla más específica. Los cambios aquí se aplican a todos los entornos conectados; la lista muestra ",
+    ["environment"],
+    "."
+  ],
   "3a894335c33d54d6": "Discute y refina un plan antes de implementarlo.",
   "3cb76044316b3a30": ["Rama de ", ["vcs"], ": ", ["branch"]],
   "3e03e56b3141e088": "Hay más resultados. Acota la búsqueda para verlos.",
@@ -111,6 +121,7 @@
   "41308c1371fcebf1": ["Nuevo hilo en ", ["topic"]],
   "4270fc3cd9ef2dd6": "Trazas de T3 Connect (Axiom)",
   "42faacf37a744865": "Pega o escribe un enlace",
+  "43be27943d6051ae": "Ya existe una regla para esto. Al guardar se reemplaza su icono.",
   "4421add30153d1af": "Plugin de host. Sus pull requests se abren en el navegador.",
   "44338636e6ccad44": [
     [
@@ -124,13 +135,23 @@
   ],
   "4449b5b1ba0e0bd1": "SDK de OpenTelemetry desactivado",
   "47946fb38aef9d4f": "Plugin de host importado",
+  "49ac88cedfad62e7": "Ninguna regla coincide. Se usa el icono propio del sitio o un globo.",
   "4a0cd0445a0c69ac": "No se pudo importar el plugin de host",
   "4af1d85dae897b19": "Los temas agrupan los hilos de un proyecto en la barra lateral.",
+  "4b96387639accb63": "Entorno para los iconos de enlaces",
   "4e0f945d8e12bf85": "No se pudo disolver el tema",
   "4ef46ed2cc2492d1": "Esta acción no se puede deshacer.",
   "4f9df4566037c288": ["Mover al tema (", ["count"], ")"],
   "501973843381082c": ["Volver a comprobar ", ["plugin"]],
+  "5256af71b54ff47b": "Iconos de enlaces",
   "53dcde095caaa460": "Importar una carpeta de plugin de VCS del servidor",
+  "54bc8de3370b488b": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " y sus páginas"
+  ],
   "54e0f46bd479198d": "No se pudo añadir el hilo a su tema",
   "54fafae149aa12fe": "No se pudo cambiar de modo.",
   "55eca7057749a42a": ["Se aplica a ", ["scope"]],
@@ -144,6 +165,7 @@
   "5d3ba10f8a218b92": "Buscando en los archivos publicados…",
   "5d68ada53dbbb735": "Un nombre no puede tener más de 255 caracteres.",
   "5eb44d71f4211ddf": "Bloqueado por la configuración de la aplicación de escritorio",
+  "5ec42e2ef9127766": "Aún no hay iconos de enlaces. Añade uno para un sitio o una página.",
   "5fac20f8b008b3bc": [
     "Obteniendo ramas que empiezan por \"",
     {
@@ -152,6 +174,7 @@
     },
     "\"…"
   ],
+  "5ffe56745214b977": "Elige un archivo de icono",
   "601219255136c9a0": "Nombre cambiado, pero los cambios no se guardaron",
   "605713e181f14b03": [
     "Último error en ",
@@ -193,6 +216,7 @@
     },
     "\""
   ],
+  "63d6503f085fb851": "Este archivo no es una imagen PNG, SVG, ICO, WebP o GIF.",
   "64e73bb31257a09a": "Abrir la discusión del plan",
   "6528682445ceb9df": [
     ["results"],
@@ -220,6 +244,8 @@
   "677cd573eb6c464e": "Bloqueado por la política de la organización",
   "67e4f470a455ad23": ["Filtrar por ", ["project"]],
   "68eb09e354d987b6": "Aquí solo se buscan los archivos modificados.",
+  "6cdd95372b521d4f": "Todos los subdominios",
+  "6dcfba38c6a353d3": "Escribe un host como example.com, con una ruta opcional.",
   "6e2b976790364e8b": "Envía trazas, métricas y registros a un receptor HTTP de OTLP. Las variables de entorno tienen prioridad sobre estos ajustes.",
   "6fa856fb64e9f888": "Qué enviar",
   "709f9fbfb87c567b": "Implementar en un hilo nuevo",
@@ -257,9 +283,38 @@
   ],
   "759a5adbe0bd3205": "/path/to/plugin",
   "76878525651bfd9f": "No se pudo cambiar el nombre del tema",
+  "76b454848a3d223d": [
+    "Suelta una imagen, pégala con ",
+    {
+      "t": "Kbd",
+      "i": 1,
+      "c": "⌘V"
+    },
+    " o"
+  ],
+  "779e636a691a3427": "Mira",
   "7827714f8d90cc16": ["Publicado en ", ["host"]],
   "784c3610a57a03aa": "Elige un proveedor compatible con Plan o cambia a Build.",
+  "78ead0c9f9de1c5d": [
+    "Regla ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "7a77756c5ff1fbaf": "favicon icono enlace regla coincidencia prueba comprobar",
+  "7e194b1b9e22d0e8": [
+    "Un host, ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": "*."
+    },
+    "host para sus subdominios y una ruta opcional. Puedes pegar un enlace completo."
+  ],
   "7e2f12e1289c27f4": "Importar una carpeta de plugin de VCS desde esta máquina",
+  "7e736580b944b13b": "Comprobar un enlace",
+  "7e8b97dc2c7876f8": "Esto no es un sitio ni una página.",
   "7e9ea16b085c41e4": [
     "La rama activa es ",
     ["actual"],
@@ -270,7 +325,9 @@
   "7f454e9e201d3aa3": "Todavía hay otro cambio en curso",
   "81c2adb6e7fb1520": "la rama tiene conflictos",
   "81d2c06155fb5f1e": "Quitar entradas de proyecto",
+  "8212823b1e1f8f2a": "Elegir archivo…",
   "829a550dd795943b": "Permiso denegado",
+  "8346426c13d598cd": "Un entorno se desconectó. No se guardó nada en él.",
   "839a31bdffa43a3b": ["«", ["name"], "» ya existe."],
   "84aa3caef6396824": "No hay archivos modificados que coincidan. Aquí solo se buscan los archivos modificados.",
   "85e54785ad23f0a9": [
@@ -294,6 +351,8 @@
     ". Se usa el primer entorno conectado de esta selección, dando prioridad al entorno principal."
   ],
   "8c7449feb01c7824": ", te necesita",
+  "8d35f89d7af3accd": "Editar icono de enlace",
+  "8e7be3aa4686533d": "El icono debe pesar 256 KB o menos.",
   "8e8d0a7a4ef00c31": ["«", ["name"], "» ya no existe."],
   "8e999a3e77c6d9cc": "Nuevo archivo",
   "8f22fa9d102c45bc": ["Canales activos: ", ["count"]],
@@ -310,13 +369,18 @@
     ["events"],
     ". Haz clic para dejar de seguir."
   ],
+  "a4d4fdba04ce2f8f": "Añadir icono de enlace",
+  "a5882e8823b84371": "Esta imagen está dañada y no se puede mostrar.",
   "a64ade5445ccefde": "Importar una carpeta de plugin de host desde esta máquina",
   "a66de0b3490a239b": ["Esfuerzo de razonamiento de ", ["model"]],
+  "a6d879ad8b42a885": "Todo el sitio",
   "a731cd5884db1089": "Se elimina su copia instalada y sus repositorios dejan de detectarse hasta que vuelvas a importar el plugin. Hasta entonces son carpetas normales, así que la búsqueda de archivos y el árbol de archivos pueden leer todos sus archivos, lo que en un repositorio grande o montado puede ser lento. Desactívalo en su lugar para mantenerlo instalado y sus repositorios sin leer.",
   "a8765978f0d9d507": ", en curso",
   "a8e7657bba2fd321": ["Usar ", ["plugin"]],
   "a8ec77c4c78c5f3f": "El control de versiones de este repositorio no puede hacer esto desde T3 Code.",
+  "aba29e77e52bca46": "Eliminar",
   "abd047ef4673d81d": ", terminado",
+  "abfbe1da0fe8e505": "favicon icono sitio url dominio host ruta imagen personalizada",
   "adf86e0284fec94f": [
     "Plugin de VCS. Puntos de control: ",
     {
@@ -339,6 +403,7 @@
       "v": "v"
     }
   ],
+  "b4f838e43b571b99": "Sitio o página",
   "b62eb5c868574c4f": [
     "Esta copia de ",
     ["branch"],
@@ -358,9 +423,12 @@
   ],
   "b746ff89419e03ef": "Nueva carpeta",
   "b82b421c9d4bb5df": "No disponible en esta compilación",
+  "bbc71d4e155306b7": "coincide con el enlace",
   "bbf1676f2bdcc6ea": ["No se pudo crear ", ["name"]],
   "bcf3c948d32fd15c": "Error completo copiado",
+  "bdba67d62b8c976f": "Añadir icono",
   "be672089e88e2f9f": "La carpeta del proyecto ha cambiado. Vuelve a revisar las entradas que vas a eliminar.",
+  "bfa96e14545c2da1": "El icono debe ser una imagen PNG, SVG, ICO, WebP o GIF.",
   "c0aaa8d21498241a": "No se pudo importar el plugin de VCS",
   "c17bab118c5414a3": [
     ["results"],
@@ -376,6 +444,7 @@
       }
     ]
   ],
+  "c1e7cb9a45a9336a": "Muestra tu propio icono junto a los enlaces a un sitio o a una parte de él. Gana la regla más específica. Las reglas se aplican a los enlaces de los hilos de este entorno, en todos los dispositivos.",
   "c29ec2de3a12ef89": "Cambiar nombre del tema",
   "c2f4ba6e9a633026": "Esta conexión no puede importar plugins de VCS.",
   "c3f232dde5df8094": "Mostrar todos los proyectos",
@@ -458,7 +527,9 @@
   ],
   "d55bbaddb06e72cc": "La carpeta del proyecto no está en este checkout. Se usará la raíz del worktree.",
   "d61ff311ccbafdb3": "Configuración del worktree en pausa",
+  "d63264d3c9aa3692": "No se guardó el icono de enlace",
   "d6ba3863a4422eb6": "Sus instantáneas abarcan todo el repositorio y este proyecto es una subcarpeta, así que los turnos aquí no se pueden comparar ni revertir. Añade changed-files al plugin o abre la raíz del repositorio como proyecto.",
+  "d6eb1d15ed08f3d9": "Enlace que comprobar",
   "d78c25db3cb329d1": "Implementar",
   "d8408a1a5cfc66f8": [
     [
@@ -471,6 +542,7 @@
     ]
   ],
   "d93a08c9a5d1e55f": "Nombre cambiado en el disco",
+  "d9891abdf1b77b07": "Conecta un entorno para cambiar los iconos de enlaces.",
   "da14810cdb42cce6": "Volver a los modelos",
   "da5d4992002a21f3": "Analítica de producto de T3 (PostHog)",
   "daaf8282db542112": "Este archivo es grande. Solo se muestra el principio.",
@@ -502,6 +574,15 @@
   ],
   "dcd578579bd20063": "Seleccionado · envío en pausa",
   "dd49d48098488b1d": "Raíz del worktree",
+  "dd88aececcd49181": "No hay ningún entorno conectado.",
+  "de03f942b73960c8": [
+    "Subdominios, ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " y sus páginas"
+  ],
   "de49f75fe6f7590e": "Esperando los ajustes del shell",
   "def383efd924765d": "Usar la raíz del worktree",
   "df2f85d3803eb9ca": [
@@ -538,7 +619,9 @@
   ],
   "e17e88edd77c6bc8": "Despliega un entorno para configurar su receptor de OpenTelemetry.",
   "e30b840393c5dc4c": "Importar",
+  "e4b569c25ebab2fa": "No se eliminó el icono de enlace",
   "e5fb4af0b410c741": "Espera a que termine la clonación del repositorio antes de eliminar este proyecto.",
+  "e68633b6b4cd4451": "Icono de enlace guardado solo en algunos entornos",
   "e81aaf5a1522b202": [
     "Este archivo se abre en ",
     {
@@ -548,6 +631,7 @@
     "."
   ],
   "e83ce8ccaea76781": "Hacer checkout en este repositorio",
+  "e8c70486a6eb05a2": [["environment"], " (este dispositivo)"],
   "eb79ef09e6e0de7d": ["No se pudo cambiar el nombre de ", ["name"]],
   "ec52df7d53cb74c6": ["No se pudo eliminar ", ["name"]],
   "f0135432ad5bccdd": [
@@ -571,6 +655,7 @@
   ],
   "f1e1dc74eb233c16": "Planificar",
   "f2f874d5c11aee61": ["¿Eliminar la carpeta «", ["path"], "»?"],
+  "f30e5475389cc9fe": "PNG, SVG, ICO, WebP o GIF, hasta 256 KB. En el navegador, haz clic derecho en el icono de un sitio y elige «Copiar imagen».",
   "f60847c78bc56ccd": [
     "Disolución deshecha: ",
     [

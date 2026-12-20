@@ -52,6 +52,7 @@ export * from "./threadPullRequest.ts";
 export * from "./threadSearch.ts";
 export * from "./threadTags.ts";
 export * from "./threadTopics.ts";
+export * from "./linkIcons.ts";
 export * from "./plugins.ts";
 export * from "./threadTitle.ts";
 export * from "./t3ProjectFile.ts";

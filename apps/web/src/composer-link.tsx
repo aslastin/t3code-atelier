@@ -83,6 +83,14 @@ function linkHost(href: string): string | null {
   }
 }
 
+function linkPath(href: string): string {
+  try {
+    return new URL(href).pathname;
+  } catch {
+    return "";
+  }
+}
+
 interface LinkStart {
   readonly pos: number;
   readonly host: string;
@@ -129,9 +137,10 @@ function faviconPlugin(editor: Editor): Plugin<DecorationSet> {
         {
           // After the caret at the link's start, which sits outside the link.
           side: 1,
-          // Same host, same icon: an unchanged widget keeps its element. A host plugin marks
-          // its change requests with an icon of their own.
-          key: `composer-link-favicon:${host}:${
+          // Same host and path, same icon: an unchanged widget keeps its element. A host plugin
+          // marks its change requests with an icon of their own, and a link icon rule can pick
+          // a path (Atelier fork).
+          key: `composer-link-favicon:${host}${linkPath(href)}:${
             sourceControlClients.findByChangeRequestUrl(href)?.changeRequestIconSvg === undefined
               ? ""
               : "change-request"

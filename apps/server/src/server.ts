@@ -169,6 +169,7 @@ import * as LayoutCommandApprovalWrites from "./workspace/LayoutCommandApprovalW
 import * as TaskFolders from "./workspace/TaskFolders.ts";
 import * as TaskFolderStore from "./workspace/TaskFolderStore.ts";
 import * as TopicService from "./topics/TopicService.ts";
+import * as LinkIcons from "./linkIcons/LinkIconsService.ts";
 import * as PluginService from "./plugins/PluginService.ts";
 import { makePluginRepositoryIdentity } from "./plugins/pluginRepositoryIdentity.ts";
 import * as HostIndexSearch from "./plugins/HostIndexSearch.ts";
@@ -895,8 +896,8 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   ),
   Layer.provideMerge(SecretCheck.layer),
   Layer.provideMerge(SecretResolver.layer),
-  // Above the settings it writes when a theme is applied.
-  Layer.provideMerge(EnvironmentTheme.layer),
+  // Above the settings they write: themes when one is applied, link icons when one is saved.
+  Layer.provideMerge(Layer.merge(EnvironmentTheme.layer, LinkIcons.layer)),
   Layer.provideMerge(layerServerSettings),
   Layer.provideMerge(layerSourceControlProviderRegistry),
   Layer.provideMerge(layerGit),

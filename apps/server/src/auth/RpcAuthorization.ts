@@ -194,6 +194,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.subscribeProjectClones]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeThreadTopics]: AuthOrchestrationReadScope,
   [WS_METHODS.threadTopicsMutate]: AuthOrchestrationOperateScope,
+  [WS_METHODS.linkIconsSave]: AuthSettingsWriteScope,
+  [WS_METHODS.linkIconsRemove]: AuthSettingsWriteScope,
   [WS_METHODS.pluginsList]: AuthOrchestrationReadScope,
   // A plugin's commands run on this machine, as an update's do.
   [WS_METHODS.pluginsImport]: AuthEnvironmentMaintainScope,

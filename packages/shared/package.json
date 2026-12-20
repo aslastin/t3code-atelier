@@ -220,6 +220,10 @@
       "types": "./src/favicon.ts",
       "import": "./src/favicon.ts"
     },
+    "./linkIcons": {
+      "types": "./src/linkIcons.ts",
+      "import": "./src/linkIcons.ts"
+    },
     "./Struct": {
       "types": "./src/Struct.ts",
       "import": "./src/Struct.ts"

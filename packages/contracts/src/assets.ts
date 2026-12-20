@@ -10,6 +10,7 @@ import {
 import { ProjectFaviconPath } from "./project.ts";
 import { ToolActivityNativeAppReference } from "./providerRuntime.ts";
 import { EnvironmentThemeId } from "./server.ts";
+import { LinkIconFile } from "./linkIcons.ts";
 
 const ASSET_PATH_MAX_LENGTH = 4096;
 
@@ -65,6 +66,10 @@ export const AssetResource = Schema.Union([
   }),
   Schema.TaggedStruct("native-app-icon", {
     app: NativeAppIconReference,
+  }),
+  // Atelier fork: a link icon the user added in Settings.
+  Schema.TaggedStruct("link-icon", {
+    file: LinkIconFile,
   }),
   // Media a change request body points at on its host. A private repository serves these only
   // to a request that carries a credential, which the client has none of, so the server fetches

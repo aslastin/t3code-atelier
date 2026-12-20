@@ -1,6 +1,7 @@
 import {
   AgentToolsListError,
   GitCommandError,
+  LinkIconError,
   OrchestrationDispatchCommandError,
 } from "@t3tools/contracts";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- A synchronous digest inside the pure provider mapping.
@@ -286,6 +287,7 @@ import * as ThreadWorkspaceService from "./project/ThreadWorkspaceService.ts";
 import { mutateProjectWithClone } from "./project/ProjectMutation.ts";
 import * as ProjectCloneTracker from "./project/ProjectCloneTracker.ts";
 import * as TopicService from "./topics/TopicService.ts";
+import * as LinkIcons from "./linkIcons/LinkIconsService.ts";
 import * as PluginService from "./plugins/PluginService.ts";
 import { VcsPluginDrivers } from "./plugins/VcsPluginDrivers.ts";
 import { HostPluginDrivers } from "./plugins/HostPluginDrivers.ts";
@@ -2158,6 +2160,12 @@ export const layerWsRpc = (
       // Atelier fork: absent only where a test builds the routes without the plugin services.
       const hostPlugins = Option.getOrUndefined(yield* Effect.serviceOption(HostPluginDrivers));
       const hostPluginData = () => hostPlugins?.entries().map((entry) => entry.data) ?? [];
+      // Atelier fork: absent only where a test builds the routes without it.
+      const linkIcons = Option.getOrUndefined(
+        yield* Effect.serviceOption(LinkIcons.LinkIconsService),
+      );
+      const linkIconsMissing = (pattern: string) =>
+        Effect.fail(new LinkIconError({ reason: "not-saved", pattern }));
       const withProjectLookup = <A, E>(effect: Effect.Effect<A, E>) =>
         Option.match(vcsRegistry, {
           onNone: () => effect,
@@ -3987,6 +3995,10 @@ export const layerWsRpc = (
         [WS_METHODS.subscribeProjectClones]: () => projectCloneTracker.stream,
         [WS_METHODS.threadTopicsMutate]: (mutation) => topics.mutate(mutation),
         [WS_METHODS.subscribeThreadTopics]: () => topics.stream,
+        [WS_METHODS.linkIconsSave]: (input) =>
+          linkIcons?.save(input) ?? linkIconsMissing(input.pattern),
+        [WS_METHODS.linkIconsRemove]: (input) =>
+          linkIcons?.remove(input) ?? linkIconsMissing(input.pattern),
         // The list names the projects a plugin leaves without checkpoints.
         [WS_METHODS.pluginsList]: () => withProjectLookup(plugins.list),
         [WS_METHODS.pluginsImport]: (input) =>
@@ -4158,6 +4170,7 @@ export const layerWsRpc = (
               input.resource._tag === "attachment" ||
               input.resource._tag === "native-app-icon" ||
               input.resource._tag === "environment-theme-background" ||
+              input.resource._tag === "link-icon" ||
               input.resource._tag === "tool-output-image" ||
               input.resource._tag === SOURCE_CONTROL_MEDIA_ASSET ||
               // A network path is served only from the thread's project, looked up below.
