@@ -32,7 +32,7 @@ const listIcons = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const { stateDir } = yield* ServerConfig.ServerConfig;
   const entries = yield* fs.readDirectory(linkIconsDir(stateDir, yield* Path.Path));
-  return entries.toSorted();
+  return entries.filter((entry) => entry !== "notes.txt").toSorted();
 });
 
 describe("LinkIconsService", () => {
@@ -50,6 +50,13 @@ describe("LinkIconsService", () => {
       ]);
       yield* linkIcons.save({ pattern: "*.example.com", image: { data: svg } });
       expect(yield* listIcons).toHaveLength(2);
+      // A file the service did not write stays through every change below.
+      const fs = yield* FileSystem.FileSystem;
+      const notes = (yield* Path.Path).join(
+        linkIconsDir((yield* ServerConfig.ServerConfig).stateDir, yield* Path.Path),
+        "notes.txt",
+      );
+      yield* fs.writeFileString(notes, "kept");
 
       // A new pattern keeps the icon and the rule's place; a new image replaces the old file.
       const renamed = yield* linkIcons.save({
@@ -65,6 +72,10 @@ describe("LinkIconsService", () => {
       const removed = yield* linkIcons.remove({ pattern: "example.com/y/" });
       expect(removed.rules.map((rule) => rule.pattern)).toEqual(["*.example.com"]);
       expect(yield* listIcons).toEqual([removed.rules[0]!.file]);
+      // Removing a rule that is not there writes nothing and deletes nothing.
+      yield* linkIcons.remove({ pattern: "absent.example.com" });
+      expect(yield* listIcons).toEqual([removed.rules[0]!.file]);
+      expect(yield* fs.readFileString(notes)).toBe("kept");
       expect((yield* settings.getSettings).linkIcons).toEqual(removed.rules);
     }).pipe(Effect.provide(layerTest)),
   );

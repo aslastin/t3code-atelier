@@ -64,6 +64,7 @@ describe("matchLinkIconRule", () => {
   it("ignores scheme, port, query, fragment and host case", () => {
     expect(match("http://EXAMPLE.com:8080/y/1?tab=2#c")).toBe("example.com/y");
     expect(match("ftp://example.com/x")).toBe("example.com/x");
+    expect(match("//example.com/x/42")).toBe("example.com/x");
   });
 
   it("prefers an exact host, then a longer *. host, then a longer path, in any order", () => {

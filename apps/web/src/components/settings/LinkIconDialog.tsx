@@ -6,6 +6,7 @@ import {
   type ClipboardEvent,
   type DragEvent,
   type ReactNode,
+  useEffect,
   useId,
   useRef,
   useState,
@@ -96,10 +97,19 @@ export function LinkIconDialog({
   const hasIcon = image !== null || keepsSavedIcon;
   const canSave = parsed !== null && hasIcon && !saving;
 
+  const shownImageUrl = useRef<string | null>(null);
   const replaceImage = (next: ChosenImage | null) => {
     if (image !== null) URL.revokeObjectURL(image.url);
+    shownImageUrl.current = next?.url ?? null;
     setImage(next);
   };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Frees the preview's object URL when the dialog unmounts without closing, as on leaving Settings.
+  useEffect(
+    () => () => {
+      if (shownImageUrl.current !== null) URL.revokeObjectURL(shownImageUrl.current);
+    },
+    [],
+  );
 
   const close = () => {
     replaceImage(null);

@@ -12,6 +12,7 @@
   "0254bf90c0870516": "Pega un enlace para ver qué regla le da su icono.",
   "03e4fbcef0214307": "Nombre del tema",
   "045baca1f9d6480a": ["La carpeta «", ["name"], "» no está vacía."],
+  "05b852f385346e80": "La solicitud se interrumpió.",
   "05d1de4c4f408b59": "Esta imagen supera los 256 KB.",
   "06652d47f77acdea": "Un nombre no puede ser . ni .. ni contener / ni \\.",
   "06b12f9da2e84499": ["El control de versiones no pudo cambiar el nombre de «", ["name"], "»."],
@@ -107,6 +108,11 @@
     ],
     " aún sin leer."
   ],
+  "3a67610943fe5398": [
+    "Muestra tu propio icono junto a los enlaces a un sitio o a una parte de él. Gana la regla más específica. Los cambios aquí se aplican a todos los entornos conectados; la lista muestra ",
+    ["environment"],
+    "."
+  ],
   "3a894335c33d54d6": "Discute y refina un plan antes de implementarlo.",
   "3cb76044316b3a30": ["Rama de ", ["vcs"], ": ", ["branch"]],
   "3e03e56b3141e088": "Hay más resultados. Acota la búsqueda para verlos.",
@@ -131,6 +137,7 @@
   "49ac88cedfad62e7": "Ninguna regla coincide. Se usa el icono propio del sitio o un globo.",
   "4a0cd0445a0c69ac": "No se pudo importar el plugin de host",
   "4af1d85dae897b19": "Los temas agrupan los hilos de un proyecto en la barra lateral.",
+  "4b96387639accb63": "Entorno para los iconos de enlaces",
   "4e0f945d8e12bf85": "No se pudo disolver el tema",
   "4ef46ed2cc2492d1": "Esta acción no se puede deshacer.",
   "4f9df4566037c288": ["Mover al tema (", ["count"], ")"],
@@ -521,6 +528,7 @@
     ]
   ],
   "d93a08c9a5d1e55f": "Nombre cambiado en el disco",
+  "d9891abdf1b77b07": "Conecta un entorno para cambiar los iconos de enlaces.",
   "da14810cdb42cce6": "Volver a los modelos",
   "da5d4992002a21f3": "Analítica de producto de T3 (PostHog)",
   "daaf8282db542112": "Este archivo es grande. Solo se muestra el principio.",
@@ -552,6 +560,7 @@
   ],
   "dcd578579bd20063": "Seleccionado · envío en pausa",
   "dd49d48098488b1d": "Raíz del worktree",
+  "dd88aececcd49181": "No hay ningún entorno conectado.",
   "de03f942b73960c8": [
     "Subdominios, ",
     {
@@ -608,6 +617,7 @@
     "."
   ],
   "e83ce8ccaea76781": "Hacer checkout en este repositorio",
+  "e8c70486a6eb05a2": [["environment"], " (este dispositivo)"],
   "eb79ef09e6e0de7d": ["No se pudo cambiar el nombre de ", ["name"]],
   "ec52df7d53cb74c6": ["No se pudo eliminar ", ["name"]],
   "f1e1dc74eb233c16": "Planificar",

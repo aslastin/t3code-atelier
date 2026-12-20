@@ -34,8 +34,8 @@ function linkIconExtension(bytes: Uint8Array): LinkIconExtension | null {
   if (startsWith(ascii("GIF87a")) || startsWith(ascii("GIF89a"))) return "gif";
   if (startsWith(ascii("RIFF")) && startsWith(ascii("WEBP"), 8)) return "webp";
   if (startsWith([0x00, 0x00, 0x01, 0x00]) && bytes.length > 6) return "ico";
-  // TextDecoder drops a leading byte order mark.
-  const text = new TextDecoder().decode(bytes.subarray(0, 4096));
+  // TextDecoder drops a leading byte order mark. The whole file: comments may precede the root.
+  const text = new TextDecoder().decode(bytes);
   return SVG_START.test(text) ? "svg" : null;
 }
 
@@ -82,7 +82,7 @@ const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const random = yield* SecureRandom.SecureRandom;
-  // Every rule write and file change runs alone, so a sweep never sees a file mid-save.
+  // Rule writes and their file changes run one at a time, so no two read the same rules.
   const lock = yield* Semaphore.make(1);
   const dir = linkIconsDir(config.stateDir, path);
 
@@ -98,13 +98,18 @@ const make = Effect.gen(function* () {
       Effect.mapError((cause) => new LinkIconError({ reason: "not-saved", pattern, cause })),
     );
 
-  /** Deletes the files no rule names: replaced icons, removed rules, and failed saves. */
-  const sweep = Effect.fn("LinkIcons.sweep")(function* (rules: ReadonlyArray<LinkIconRule>) {
+  /**
+   * Deletes the files of `dropped` rules that no saved rule names. Only these: the directory may
+   * hold other files, and settings read as defaults after a bad edit must not cost every icon.
+   */
+  const deleteDropped = Effect.fn("LinkIcons.deleteDropped")(function* (
+    dropped: ReadonlyArray<LinkIconRule>,
+    rules: ReadonlyArray<LinkIconRule>,
+  ) {
     const kept = new Set(rules.map((rule) => rule.file));
-    const entries = yield* fs.readDirectory(dir).pipe(Effect.orElseSucceed(() => []));
     yield* Effect.forEach(
-      entries.filter((entry) => !kept.has(entry)),
-      (entry) => fs.remove(path.join(dir, entry), { force: true }).pipe(Effect.ignore),
+      dropped.filter((rule) => !kept.has(rule.file)),
+      (rule) => fs.remove(path.join(dir, rule.file), { force: true }).pipe(Effect.ignore),
       { discard: true },
     );
   });
@@ -146,11 +151,8 @@ const make = Effect.gen(function* () {
         if (file === undefined) {
           return yield* new LinkIconError({ reason: "image-required", pattern });
         }
-        const next = replaceLinkIconRule(
-          current,
-          new Set(replaced === null ? [pattern] : [pattern, replaced]),
-          { pattern, file },
-        );
+        const replacedPatterns = new Set(replaced === null ? [pattern] : [pattern, replaced]);
+        const next = replaceLinkIconRule(current, replacedPatterns, { pattern, file });
         const rules = yield* writeRules(pattern, next).pipe(
           Effect.tapError(() =>
             file === previous?.file
@@ -158,7 +160,10 @@ const make = Effect.gen(function* () {
               : fs.remove(path.join(dir, file), { force: true }).pipe(Effect.ignore),
           ),
         );
-        yield* sweep(rules);
+        yield* deleteDropped(
+          current.filter((rule) => replacedPatterns.has(canonicalPattern(rule.pattern))),
+          rules,
+        );
         return { rules };
       }),
     );
@@ -169,9 +174,13 @@ const make = Effect.gen(function* () {
     return yield* lock.withPermits(1)(
       Effect.gen(function* () {
         const current = yield* readRules(pattern);
-        const next = current.filter((rule) => canonicalPattern(rule.pattern) !== pattern);
-        const rules = next.length === current.length ? current : yield* writeRules(pattern, next);
-        yield* sweep(rules);
+        const dropped = current.filter((rule) => canonicalPattern(rule.pattern) === pattern);
+        if (dropped.length === 0) return { rules: current };
+        const rules = yield* writeRules(
+          pattern,
+          current.filter((rule) => !dropped.includes(rule)),
+        );
+        yield* deleteDropped(dropped, rules);
         return { rules };
       }),
     );

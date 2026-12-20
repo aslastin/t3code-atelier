@@ -4,11 +4,11 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  LinkIconRule,
-  LinkIconSaveInput,
-  ServerSettings,
+import {
+  AuthSettingsWriteScope,
+  type EnvironmentId,
+  type LinkIconRule,
+  type LinkIconSaveInput,
 } from "@t3tools/contracts";
 import { compileLinkIconRules, parseLinkIconPattern } from "@t3tools/shared/linkIcons";
 import { GlobeIcon, PlusIcon } from "lucide-react";
@@ -26,13 +26,14 @@ import { Input } from "../ui/input";
 import { toastManager } from "../ui/toast";
 import { LinkIconDialog } from "./LinkIconDialog";
 import { probeLinkIcon } from "./LinkIconsSettings.logic";
-import { SettingsInertControl, SettingsSection, useSettingsControlLock } from "./settingsLayout";
-import { useSettingsScope } from "./SettingsScopeContext";
+import { usePrimaryEnvironmentId, useEnvironments } from "../../state/environments";
+import { useEnvironmentsWithScope } from "../../state/session";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { isConnectedWithConfig } from "./scopedSettings";
+import { SettingsInertControl, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 
 // Atelier fork: Settings → Appearance → Link icons.
-
-const LINK_ICON_SETTING_KEYS: readonly (keyof ServerSettings)[] = ["linkIcons"];
 
 type LinkIconCommand =
   | { readonly kind: "save"; readonly input: LinkIconSaveInput }
@@ -83,13 +84,39 @@ function PatternCoverage({ pattern }: { pattern: string }) {
   return <T>Whole site</T>;
 }
 
+const ALL_ENVIRONMENTS = "all";
+
 export function LinkIconsSettings() {
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
-  const { targets, target } = useSettingsScope();
-  const lock = useSettingsControlLock({ serverScoped: true, settingKeys: LINK_ICON_SETTING_KEYS });
-  const environmentId = target?.environmentId ?? null;
-  const rules = target?.settings.linkIcons ?? [];
+  const { environments } = useEnvironments();
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
+  // Appearance shows no settings scope, so this section picks its environment itself.
+  const connected = environments.filter(isConnectedWithConfig);
+  const [choice, setChoice] = useState<EnvironmentId | typeof ALL_ENVIRONMENTS | null>(null);
+  const shown =
+    connected.find((environment) => environment.environmentId === choice) ??
+    connected.find((environment) => environment.environmentId === primaryEnvironmentId) ??
+    connected[0] ??
+    null;
+  const allEnvironments = choice === ALL_ENVIRONMENTS && connected.length > 1;
+  const targets = allEnvironments ? connected : shown === null ? [] : [shown];
+  const writableIds = useEnvironmentsWithScope(targets, AuthSettingsWriteScope);
+  const writable =
+    targets.length > 0 && targets.every((entry) => writableIds.has(entry.environmentId));
+  const lockReason =
+    targets.length === 0
+      ? gt`Connect an environment to change link icons.`
+      : writable
+        ? null
+        : gt`This connection lacks permission to change settings on ${{
+            environments: targets
+              .filter((entry) => !writableIds.has(entry.environmentId))
+              .map((entry) => entry.label)
+              .join(", "),
+          }}.`;
+  const environmentId = shown?.environmentId ?? null;
+  const rules = shown?.serverConfig?.settings?.linkIcons ?? [];
   const [probe, setProbe] = useState("");
   const probeResult = probeLinkIcon(probe, compileLinkIconRules(rules));
   const matchedPattern = probeResult.kind === "match" ? probeResult.rule.pattern : null;
@@ -104,13 +131,16 @@ export function LinkIconsSettings() {
   };
   const [busyPattern, setBusyPattern] = useState<string | null>(null);
 
-  /** Runs on every environment of the scope; true when all of them took it. */
+  /** Runs on every environment the section targets; true only when all of them took it. */
   const run = async (command: LinkIconCommand): Promise<boolean> => {
-    const environmentIds = [...new Set(targets.map((entry) => entry.environmentId))];
+    const environmentTargets = targets;
     const failures: string[] = [];
     let saved = 0;
+    if (environmentTargets.length === 0) {
+      failures.push(gt`No environment is connected.`);
+    }
     await Promise.all(
-      environmentIds.map(async (id: EnvironmentId) => {
+      environmentTargets.map(async ({ environmentId: id, label }) => {
         const result =
           command.kind === "save"
             ? await runAtomCommand(
@@ -129,21 +159,21 @@ export function LinkIconsSettings() {
           saved += 1;
           return;
         }
-        if (isAtomCommandInterrupted(result)) return;
-        const error = squashAtomCommandFailure(result);
+        const error = isAtomCommandInterrupted(result) ? null : squashAtomCommandFailure(result);
         const reason = errorReason(error);
         const message =
-          reason === "image-required"
-            ? gt`This environment has no icon for the rule. Choose one.`
-            : reason === "image-type"
-              ? gt`The icon must be a PNG, SVG, ICO, WebP or GIF image.`
-              : reason === "image-too-large"
-                ? gt`The icon must be 256 KB or smaller.`
-                : reason === "invalid-pattern"
-                  ? gt`This is not a site or a page.`
-                  : (thrownErrorMessage(error, m) ?? gt`The request failed.`);
-        const label = targets.find((entry) => entry.environmentId === id)?.label ?? id;
-        failures.push(environmentIds.length > 1 ? `${label}: ${message}` : message);
+          error === null
+            ? gt`The request was interrupted.`
+            : reason === "image-required"
+              ? gt`This environment has no icon for the rule. Choose one.`
+              : reason === "image-type"
+                ? gt`The icon must be a PNG, SVG, ICO, WebP or GIF image.`
+                : reason === "image-too-large"
+                  ? gt`The icon must be 256 KB or smaller.`
+                  : reason === "invalid-pattern"
+                    ? gt`This is not a site or a page.`
+                    : (thrownErrorMessage(error, m) ?? gt`The request failed.`);
+        failures.push(environmentTargets.length > 1 ? `${label}: ${message}` : message);
       }),
     );
     if (failures.length > 0) {
@@ -168,24 +198,67 @@ export function LinkIconsSettings() {
   };
 
   const addButton = (
-    <Button size="xs" onClick={() => openDialog(null)} disabled={!lock.writable}>
+    <Button size="xs" onClick={() => openDialog(null)} disabled={!writable}>
       <PlusIcon />
       <T>Add icon</T>
     </Button>
   );
+  const environmentLabel = (entry: {
+    readonly environmentId: EnvironmentId;
+    readonly label: string;
+  }) =>
+    entry.environmentId === primaryEnvironmentId
+      ? gt`${{ environment: entry.label }} (this device)`
+      : entry.label;
 
   return (
     <>
       <SettingsSection
         id={searchableSetting("link-icons").id}
         title={gt`Link icons`}
-        description={gt`Show your own icon next to links to a site or a part of it. The most specific rule wins. Rules apply to links in this environment's threads, on every device.`}
+        description={
+          allEnvironments
+            ? gt`Show your own icon next to links to a site or a part of it. The most specific rule wins. Changes here apply to every connected environment; the list shows ${{ environment: shown === null ? "" : shown.label }}.`
+            : gt`Show your own icon next to links to a site or a part of it. The most specific rule wins. Rules apply to links in this environment's threads, on every device.`
+        }
         headerAction={
-          lock.reason !== undefined && !lock.writable ? (
-            <SettingsInertControl reason={lock.reason}>{addButton}</SettingsInertControl>
-          ) : (
-            addButton
-          )
+          <div className="flex items-center gap-2">
+            {connected.length > 0 ? (
+              <Select
+                value={allEnvironments ? ALL_ENVIRONMENTS : (shown?.environmentId ?? "")}
+                onValueChange={(value) => {
+                  if (typeof value === "string" && value !== "") {
+                    setChoice(value as EnvironmentId | typeof ALL_ENVIRONMENTS);
+                  }
+                }}
+              >
+                <SelectTrigger size="sm" aria-label={gt`Environment for link icons`}>
+                  <SelectValue>
+                    {allEnvironments
+                      ? gt`All environments`
+                      : shown === null
+                        ? ""
+                        : environmentLabel(shown)}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end" alignItemWithTrigger={false}>
+                  {connected.map((entry) => (
+                    <SelectItem key={entry.environmentId} value={entry.environmentId}>
+                      {environmentLabel(entry)}
+                    </SelectItem>
+                  ))}
+                  {connected.length > 1 ? (
+                    <SelectItem value={ALL_ENVIRONMENTS}>{gt`All environments`}</SelectItem>
+                  ) : null}
+                </SelectPopup>
+              </Select>
+            ) : null}
+            {lockReason !== null ? (
+              <SettingsInertControl reason={lockReason}>{addButton}</SettingsInertControl>
+            ) : (
+              addButton
+            )}
+          </div>
         }
       >
         {rules.length === 0 ? (
@@ -222,7 +295,7 @@ export function LinkIconsSettings() {
                     <T>matches the link</T>
                   </Badge>
                 ) : null}
-                {lock.writable ? (
+                {writable ? (
                   <div className="flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
                     <Button size="xs" variant="ghost-muted" onClick={() => openDialog(rule)}>
                       <T>Edit</T>
@@ -297,7 +370,8 @@ export function LinkIconsSettings() {
           key={dialog.key}
           open
           onOpenChange={(open) => {
-            if (!open) setDialog(null);
+            // A save that ends after its dialog closed must not close a newer one.
+            if (!open) setDialog((current) => (current?.key === dialog.key ? null : current));
           }}
           environmentId={environmentId}
           editing={dialog.editing}

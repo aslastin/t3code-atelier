@@ -12,6 +12,7 @@
   "0254bf90c0870516": "Füge einen Link ein, um zu sehen, welche Regel sein Symbol bestimmt.",
   "03e4fbcef0214307": "Name des Themas",
   "045baca1f9d6480a": ["Der Ordner „", ["name"], "“ ist nicht leer."],
+  "05b852f385346e80": "Die Anfrage wurde unterbrochen.",
   "05d1de4c4f408b59": "Dieses Bild ist größer als 256 KB.",
   "06652d47f77acdea": "Ein Name darf nicht . oder .. sein und weder / noch \\ enthalten.",
   "06b12f9da2e84499": ["Die Versionsverwaltung konnte „", ["name"], "“ nicht umbenennen."],
@@ -107,6 +108,11 @@
     ],
     " noch nicht gelesen."
   ],
+  "3a67610943fe5398": [
+    "Zeige dein eigenes Symbol neben Links zu einer Website oder einem Teil davon. Die genaueste Regel gewinnt. Änderungen hier gelten für jede verbundene Umgebung; die Liste zeigt ",
+    ["environment"],
+    "."
+  ],
   "3a894335c33d54d6": "Besprich und verfeinere einen Plan vor der Umsetzung.",
   "3cb76044316b3a30": [["vcs"], "-Branch: ", ["branch"]],
   "3e03e56b3141e088": "Es gibt weitere Treffer. Grenzen Sie die Suche ein, um sie zu sehen.",
@@ -136,6 +142,7 @@
   "49ac88cedfad62e7": "Keine Regel passt. Das eigene Symbol der Website wird verwendet, sonst ein Globus.",
   "4a0cd0445a0c69ac": "Das Host-Plugin konnte nicht importiert werden",
   "4af1d85dae897b19": "Themen gruppieren die Threads eines Projekts in der Seitenleiste.",
+  "4b96387639accb63": "Umgebung für Link-Symbole",
   "4e0f945d8e12bf85": "Thema konnte nicht aufgelöst werden",
   "4ef46ed2cc2492d1": "Das kann nicht rückgängig gemacht werden.",
   "4f9df4566037c288": ["In Thema verschieben (", ["count"], ")"],
@@ -520,6 +527,7 @@
     ]
   ],
   "d93a08c9a5d1e55f": "Auf der Festplatte umbenannt",
+  "d9891abdf1b77b07": "Verbinde eine Umgebung, um Link-Symbole zu ändern.",
   "da14810cdb42cce6": "Zurück zu den Modellen",
   "da5d4992002a21f3": "T3-Produktanalyse (PostHog)",
   "daaf8282db542112": "Diese Datei ist groß. Nur ihr Anfang wird angezeigt.",
@@ -551,6 +559,7 @@
   ],
   "dcd578579bd20063": "Ausgewählt · Versand pausiert",
   "dd49d48098488b1d": "Worktree-Stammverzeichnis",
+  "dd88aececcd49181": "Keine Umgebung ist verbunden.",
   "de03f942b73960c8": [
     "Subdomains, ",
     {
@@ -607,6 +616,7 @@
     " geöffnet."
   ],
   "e83ce8ccaea76781": "In diesem Repository auschecken",
+  "e8c70486a6eb05a2": [["environment"], " (dieses Gerät)"],
   "eb79ef09e6e0de7d": [["name"], " konnte nicht umbenannt werden"],
   "ec52df7d53cb74c6": [["name"], " konnte nicht gelöscht werden"],
   "f1e1dc74eb233c16": "Planen",

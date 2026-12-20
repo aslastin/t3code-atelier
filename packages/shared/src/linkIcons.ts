@@ -71,7 +71,8 @@ export function parseLinkIconPattern(input: string): LinkIconPatternParts | null
 export function linkIconLinkParts(href: string): LinkIconLinkParts | null {
   let url: URL;
   try {
-    url = new URL(href);
+    // A protocol-relative link opens as a web page, so it is read as one.
+    url = new URL(href.startsWith("//") ? `https:${href}` : href);
   } catch {
     return null;
   }

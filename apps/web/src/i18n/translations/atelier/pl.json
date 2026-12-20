@@ -12,6 +12,7 @@
   "0254bf90c0870516": "Wklej link, aby zobaczyć, która reguła nadaje mu ikonę.",
   "03e4fbcef0214307": "Nazwa tematu",
   "045baca1f9d6480a": ["Folder „", ["name"], "” nie jest pusty."],
+  "05b852f385346e80": "Żądanie zostało przerwane.",
   "05d1de4c4f408b59": "Ten obraz jest większy niż 256 KB.",
   "06652d47f77acdea": "Nazwa nie może być . ani .. ani zawierać / lub \\.",
   "06b12f9da2e84499": ["System kontroli wersji nie mógł zmienić nazwy „", ["name"], "”."],
@@ -100,6 +101,11 @@
     ["files"],
     "."
   ],
+  "3a67610943fe5398": [
+    "Pokazuj własną ikonę obok linków do witryny lub jej części. Wygrywa najbardziej szczegółowa reguła. Zmiany wprowadzone tutaj dotyczą każdego połączonego środowiska; lista pokazuje ",
+    ["environment"],
+    "."
+  ],
   "3a894335c33d54d6": "Omów i dopracuj plan przed jego wdrożeniem.",
   "3cb76044316b3a30": ["Gałąź ", ["vcs"], ": ", ["branch"]],
   "3e03e56b3141e088": "Pasuje więcej wyników. Zawęź wyszukiwanie, aby je zobaczyć.",
@@ -127,6 +133,7 @@
   "49ac88cedfad62e7": "Żadna reguła nie pasuje. Używana jest ikona samej witryny albo globus.",
   "4a0cd0445a0c69ac": "Nie udało się zaimportować wtyczki hosta",
   "4af1d85dae897b19": "Tematy grupują wątki projektu w panelu bocznym.",
+  "4b96387639accb63": "Środowisko ikon linków",
   "4e0f945d8e12bf85": "Nie udało się rozwiązać tematu",
   "4ef46ed2cc2492d1": "Tej operacji nie można cofnąć.",
   "4f9df4566037c288": ["Przenieś do tematu (", ["count"], ")"],
@@ -459,6 +466,7 @@
     ]
   ],
   "d93a08c9a5d1e55f": "Zmieniono nazwę na dysku",
+  "d9891abdf1b77b07": "Połącz środowisko, aby zmienić ikony linków.",
   "da14810cdb42cce6": "Powrót do modeli",
   "da5d4992002a21f3": "Analityka produktu T3 (PostHog)",
   "daaf8282db542112": "Ten plik jest duży. Pokazano tylko jego początek.",
@@ -506,6 +514,7 @@
   ],
   "dcd578579bd20063": "Wybrane · wysyłanie wstrzymane",
   "dd49d48098488b1d": "Katalog główny worktree",
+  "dd88aececcd49181": "Żadne środowisko nie jest połączone.",
   "de03f942b73960c8": [
     "Subdomeny, ",
     {
@@ -564,6 +573,7 @@
     "."
   ],
   "e83ce8ccaea76781": "Checkout w tym repozytorium",
+  "e8c70486a6eb05a2": [["environment"], " (to urządzenie)"],
   "eb79ef09e6e0de7d": ["Nie udało się zmienić nazwy ", ["name"]],
   "ec52df7d53cb74c6": ["Nie udało się usunąć ", ["name"]],
   "f1e1dc74eb233c16": "Plan",

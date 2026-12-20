@@ -2390,6 +2390,10 @@ function ChatMarkdown({
     insights: renderInsights && text.includes("★ Insight"),
   });
   const blocks = streamingBlocks ?? [text];
+  // Markdown nested in a chip of a thread's composer names no environment; it keeps the thread's.
+  const outerLinkIconEnvironmentId = use(LinkIconEnvironmentContext);
+  const linkIconEnvironmentId =
+    props.threadRef?.environmentId ?? props.environmentId ?? outerLinkIconEnvironmentId;
 
   return (
     <Root
@@ -2406,9 +2410,7 @@ function ChatMarkdown({
       onCopy={handleCopy}
     >
       <ChatMarkdownRendererContext value={componentState}>
-        <LinkIconEnvironmentContext
-          value={props.threadRef?.environmentId ?? props.environmentId ?? null}
-        >
+        <LinkIconEnvironmentContext value={linkIconEnvironmentId}>
           {blocks.map((source, index) => (
             <MarkdownSource
               // oxlint-disable-next-line react/no-array-index-key -- streamed blocks only change at the end
