@@ -81,6 +81,8 @@ Each finished fork feature is numbered here, in the order it was finished.
     imported from there.
 15. **Resizable project content search.** Drag an edge or a corner of the project content search to make it larger, up to the window minus a margin, while it stays centered.
     The size is remembered on this device, and double-clicking an edge restores the default.
+16. **[Link icons](./docs/user/appearance.md#link-icons).** In Settings → Appearance, set your own icon for a site, all of its subdomains, or a part of it, and links to it in messages and the composer show that icon.
+    The most specific rule wins, each environment keeps its own rules, and a change shows at once on links already on screen.
 
 ### Plan mode
 
