@@ -8,6 +8,7 @@ interface Viewer {
   getHeight(): number;
   getScrollHeight(): number;
   getRenderedItems(): ReadonlyArray<{ id: string; element?: HTMLElement }>;
+  getItem(id: string): { type: string; fileDiff?: { hunks: ReadonlyArray<unknown> } } | undefined;
   getTopForItem(id: string): number | undefined;
   getContainerElement(): HTMLElement | undefined;
   getScrollTop(): number;
@@ -76,13 +77,23 @@ export function createCodeViewScrollRestore() {
   const flush = () => {
     if (pending === null || !viewer || !handle || viewer.getHeight() === 0) return;
     const { line } = pending;
-    if (!userScrolled && line !== null && viewer.getTopForItem(line.id) !== undefined) {
+    const maxScrollTop = viewer.getScrollHeight() - viewer.getHeight();
+    const item = line === null ? undefined : viewer.getItem(line.id);
+    // A deferred file's placeholder has no hunks, so no line to scroll to. Pierre clamps a line
+    // target to the content below it, which placeholders still shorten; while more can load, a
+    // viewport of slack covers rows whose estimated heights differ from the measured ones.
+    if (
+      !userScrolled &&
+      line !== null &&
+      item !== undefined &&
+      item.fileDiff?.hunks.length !== 0 &&
+      (settled || loadMore === null || maxScrollTop >= pending.scrollTop + viewer.getHeight())
+    ) {
       pending = null;
       handle.scrollTo({ type: "line", ...line, align: "start" });
       return;
     }
-    const maxScrollTop = viewer.getScrollHeight() - viewer.getHeight();
-    if ((maxScrollTop < pending.scrollTop || line !== null) && !settled) {
+    if ((maxScrollTop < pending.scrollTop || (line !== null && !userScrolled)) && !settled) {
       loadMore?.();
       return;
     }

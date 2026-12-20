@@ -27,11 +27,16 @@ function viewer(scrollHeight: number, height = 500, topLineNumber: number | null
     scrollHeight,
     height,
     scrollTop: 0,
+    loaded: true,
     getHeight: () => instance.height,
     getScrollHeight: () => instance.scrollHeight,
     getScrollTop: () => instance.scrollTop,
     getRenderedItems: () =>
       topLineNumber === null ? [{ id: "notes.txt" }] : [renderedFile(topLineNumber)],
+    getItem: (id: string) =>
+      id === "notes.txt"
+        ? { type: "diff", fileDiff: { hunks: instance.loaded ? [{}] : [] } }
+        : undefined,
     getTopForItem: (id: string) => (id === "notes.txt" ? 120 : undefined),
     getContainerElement: () =>
       topLineNumber === null
@@ -96,5 +101,65 @@ describe("createCodeViewScrollRestore", () => {
     expect(again.targets).toEqual([
       { type: "line", id: "notes.txt", lineNumber: 18, side: "additions", align: "start" },
     ]);
+  });
+
+  // A deferred file is a placeholder without hunks until its patch loads, and files below it
+  // stay short placeholders, so the line is reachable only once enough content has loaded.
+  it("loads files until the line's file has hunks and the content reaches it", () => {
+    const first = viewer(10_000, 500, 18);
+    const left = mount("deferred-scope", first);
+    first.instance.scrollTop = 644;
+    left.onScroll(644, first.instance);
+    left.leave();
+
+    const again = viewer(2_000);
+    again.instance.loaded = false;
+    let loads = 0;
+    const restore = mount("deferred-scope", again, false, () => loads++);
+    again.instance.loaded = true;
+    again.instance.scrollHeight = 1_200;
+    restore.flush();
+    expect(again.targets).toEqual([]);
+    expect(loads).toBe(2);
+
+    again.instance.scrollHeight = 2_000;
+    restore.flush();
+    expect(again.targets).toEqual([
+      { type: "line", id: "notes.txt", lineNumber: 18, side: "additions", align: "start" },
+    ]);
+  });
+
+  // A page that failed to load leaves nothing to ask for, so a reachable line is not held back.
+  it("scrolls to a loaded line when nothing more can load", () => {
+    const first = viewer(10_000, 500, 18);
+    const left = mount("failed-page-scope", first);
+    first.instance.scrollTop = 644;
+    left.onScroll(644, first.instance);
+    left.leave();
+
+    const again = viewer(1_200);
+    mount("failed-page-scope", again, false, null);
+    expect(again.targets).toEqual([
+      { type: "line", id: "notes.txt", lineNumber: 18, side: "additions", align: "start" },
+    ]);
+  });
+
+  it("stops loading once the user's scroll has the saved position's files", () => {
+    const first = viewer(10_000, 500, 18);
+    const left = mount("scrolled-scope", first);
+    first.instance.scrollTop = 644;
+    left.onScroll(644, first.instance);
+    left.leave();
+
+    const again = viewer(800);
+    again.instance.loaded = false;
+    let loads = 0;
+    const restore = mount("scrolled-scope", again, false, () => loads++);
+    restore.onScroll(120, again.instance);
+    again.instance.scrollHeight = 1_200;
+    restore.flush();
+    restore.flush();
+    expect(loads).toBe(1);
+    expect(again.targets).toEqual([]);
   });
 });
