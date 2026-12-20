@@ -133,6 +133,7 @@ export async function disbandTopic(block: {
             threadIds: members,
             orderKey: topic.orderKey,
             restore: true,
+            color: topic.color,
           },
         },
         { reportFailure: false },

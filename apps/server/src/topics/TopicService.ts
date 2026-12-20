@@ -1,4 +1,5 @@
 import {
+  ProjectIconColor,
   ProjectId,
   ThreadId,
   ThreadTopicError,
@@ -67,6 +68,7 @@ const TopicRow = Schema.Struct({
   projectId: ProjectId,
   title: Schema.String,
   orderKey: Schema.String,
+  color: Schema.NullOr(ProjectIconColor),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 });
@@ -111,7 +113,7 @@ const make = Effect.gen(function* () {
     Request: Schema.Void,
     Result: TopicRow,
     execute: () => sql`
-      SELECT id, project_id AS "projectId", title, order_key AS "orderKey",
+      SELECT id, project_id AS "projectId", title, order_key AS "orderKey", color,
         created_at AS "createdAt", updated_at AS "updatedAt"
       FROM atelier_thread_topics
       ORDER BY project_id, order_key, id
@@ -146,7 +148,7 @@ const make = Effect.gen(function* () {
     Request: ThreadTopicId,
     Result: TopicRow,
     execute: (topicId) => sql`
-      SELECT id, project_id AS "projectId", title, order_key AS "orderKey",
+      SELECT id, project_id AS "projectId", title, order_key AS "orderKey", color,
         created_at AS "createdAt", updated_at AS "updatedAt"
       FROM atelier_thread_topics WHERE id = ${topicId}
     `,
@@ -156,7 +158,7 @@ const make = Effect.gen(function* () {
     Request: ProjectId,
     Result: TopicRow,
     execute: (projectId) => sql`
-      SELECT id, project_id AS "projectId", title, order_key AS "orderKey",
+      SELECT id, project_id AS "projectId", title, order_key AS "orderKey", color,
         created_at AS "createdAt", updated_at AS "updatedAt"
       FROM atelier_thread_topics WHERE project_id = ${projectId}
       ORDER BY order_key, id
@@ -294,6 +296,7 @@ const make = Effect.gen(function* () {
     readonly threadIds: ReadonlyArray<ThreadId>;
     readonly orderKey?: string | undefined;
     readonly restore?: boolean | undefined;
+    readonly color?: ProjectIconColor | null | undefined;
   }) {
     const existingIds = yield* existingThreadIds(
       input.threadIds,
@@ -332,8 +335,12 @@ const make = Effect.gen(function* () {
           ? input.orderKey
           : lastOrderKey(topics);
       yield* sql`
-        INSERT INTO atelier_thread_topics (id, project_id, title, order_key, created_at, updated_at)
-        VALUES (${input.topicId}, ${input.projectId}, ${input.title}, ${orderKey}, ${now}, ${now})
+        INSERT INTO atelier_thread_topics (
+          id, project_id, title, order_key, color, created_at, updated_at
+        ) VALUES (
+          ${input.topicId}, ${input.projectId}, ${input.title}, ${orderKey},
+          ${input.color ?? null}, ${now}, ${now}
+        )
       `;
     }
     yield* addMembers(input.topicId, threadIds);
@@ -389,6 +396,15 @@ const make = Effect.gen(function* () {
         const now = yield* nowIso;
         yield* sql`
           UPDATE atelier_thread_topics SET title = ${mutation.title}, updated_at = ${now}
+          WHERE id = ${mutation.topicId}
+        `;
+        return;
+      }
+      case "topic.setColor": {
+        yield* requireTopic(mutation.topicId);
+        const now = yield* nowIso;
+        yield* sql`
+          UPDATE atelier_thread_topics SET color = ${mutation.color}, updated_at = ${now}
           WHERE id = ${mutation.topicId}
         `;
         return;

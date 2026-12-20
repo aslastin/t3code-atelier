@@ -26,6 +26,7 @@ const topic = (id: string, projectId: ProjectId, orderKey: string) => ({
   projectId,
   title: id,
   orderKey,
+  color: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
 });

@@ -40,6 +40,7 @@ import {
   REMOVE_FROM_TOPIC_ID,
   topicIdOfMenuId,
 } from "../hooks/useThreadTopicMenu";
+import { useThreadTopicIndexes } from "../state/threadTopics";
 import { ThreadTopicMark } from "./ThreadTopicMark";
 import { THREAD_ACTION_SHORTCUTS } from "./threadActionMenu.logic";
 
@@ -80,6 +81,8 @@ export function useCommandPaletteThreadActions(input: {
   readonly projectCwd: string | null;
 }): Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> {
   const { readMenu } = useThreadActionMenu({ ...input, canShareWithGuest: false });
+  const topicIndexes = useThreadTopicIndexes();
+  const topicIndex = input.threadRef ? topicIndexes.get(input.threadRef.environmentId) : undefined;
   const menu = readMenu();
   if (!menu) return [];
 
@@ -102,7 +105,10 @@ export function useCommandPaletteThreadActions(input: {
       searchTerms: [...(SEARCH_TERMS[item.id] ?? [])],
       title: item.label,
       icon: topicId ? (
-        <ThreadTopicMark topicId={topicId} className="size-4" />
+        <ThreadTopicMark
+          topic={{ id: topicId, color: topicIndex?.topicById.get(topicId)?.color ?? null }}
+          className="size-4"
+        />
       ) : TopicActionIcon ? (
         <TopicActionIcon className={ITEM_ICON_CLASS} />
       ) : Icon ? (

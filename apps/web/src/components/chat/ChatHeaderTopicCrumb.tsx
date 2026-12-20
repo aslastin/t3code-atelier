@@ -59,7 +59,7 @@ export function ChatHeaderTopicCrumb(props: {
               />
             }
           >
-            <ThreadTopicMark topicId={topic.id} className="size-3.5" />
+            <ThreadTopicMark topic={topic} className="size-3.5" />
             <WorkspaceBreadcrumbText>{topic.title}</WorkspaceBreadcrumbText>
           </TooltipTrigger>
           <TooltipPopup side="top">{topic.title}</TooltipPopup>

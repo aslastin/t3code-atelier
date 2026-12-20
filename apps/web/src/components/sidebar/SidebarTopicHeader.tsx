@@ -124,7 +124,7 @@ export const SidebarTopicHeader = memo(function SidebarTopicHeader(props: {
     >
       {renaming ? (
         <div className="flex h-7 w-full items-center gap-2 ps-9 pe-(--sidebar-row-content-inset)">
-          <ThreadTopicMark topicId={block.topic.id} className="size-3" />
+          <ThreadTopicMark topic={block.topic} className="size-3" />
           <TopicRenameInput
             title={title}
             onCommit={(next) => {
@@ -166,7 +166,7 @@ export const SidebarTopicHeader = memo(function SidebarTopicHeader(props: {
           }}
           className="flex h-7 w-full cursor-pointer items-center gap-2 rounded-(--control-radius) ps-9 pe-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
-          <ThreadTopicMark topicId={block.topic.id} className="size-3" />
+          <ThreadTopicMark topic={block.topic} className="size-3" />
           {/* Leaves room for the New thread button, so it never covers the ellipsis. */}
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-sidebar-foreground/80 group-hover/topic:pe-5 group-has-[[data-sidebar-action-for]:focus]/topic:pe-5 pointer-coarse:pe-5">
             {title}

@@ -12,6 +12,7 @@
   "0254bf90c0870516": "Klistra in en länk för att se vilken regel som ger den dess ikon.",
   "03e4fbcef0214307": "Ämnesnamn",
   "045baca1f9d6480a": ["Mappen ”", ["name"], "” är inte tom."],
+  "04fcaf48622ca569": "Färg",
   "05b852f385346e80": "Begäran avbröts.",
   "05d1de4c4f408b59": "Bilden är större än 256 KB.",
   "06652d47f77acdea": "Ett namn kan inte vara . eller .. eller innehålla / eller \\.",
@@ -32,7 +33,9 @@
       }
     ]
   ],
+  "0fa6b530fbd06e1d": "Automatisk",
   "0fe448e0ac90d76c": "Kopiera hela felet",
+  "13937ba040ea8a27": "Det gick inte att ändra ämnets färg",
   "1499142ea86a5946": "Ta bort…",
   "14e49dd36e6716a0": "Upplös ämne",
   "16328e32fe1e13fc": "Plandiskussion",

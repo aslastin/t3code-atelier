@@ -3808,6 +3808,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         )}
                         topicId={topicOf(thread)?.id ?? null}
                         topicTitle={topicOf(thread)?.title ?? null}
+                        topicColor={topicOf(thread)?.color ?? null}
                         projectDisplayName={
                           projectDisplayNameByKey.get(
                             `${thread.environmentId}:${thread.projectId}`,
@@ -4040,6 +4041,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           topicId={topicOf(thread)?.id ?? null}
                           topicTitle={topicOf(thread)?.title ?? null}
+                          topicColor={topicOf(thread)?.color ?? null}
                           // Folder topics already name it; slim rows have no project line.
                           topicOnCard={!boringSidebarEnabled && isCard}
                           project={

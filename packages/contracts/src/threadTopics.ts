@@ -1,6 +1,8 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ProjectIconColor } from "./project.ts";
 
 // Atelier fork: topics group a project's threads in the boring sidebar.
 
@@ -28,6 +30,8 @@ export const ThreadTopic = Schema.Struct({
   projectId: ProjectId,
   title: Schema.String,
   orderKey: Schema.String,
+  /** The user's pick for the topic's mark; null takes one from the id. */
+  color: Schema.NullOr(ProjectIconColor).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
 });
@@ -59,11 +63,18 @@ export const ThreadTopicMutation = Schema.Union([
     orderKey: Schema.optional(Schema.String),
     /** Undo of a disband: threads filed under another topic since stay there. */
     restore: Schema.optional(Schema.Boolean),
+    /** Restores a disbanded topic's color. */
+    color: Schema.optional(Schema.NullOr(ProjectIconColor)),
   }),
   Schema.Struct({
     type: Schema.Literal("topic.rename"),
     topicId: ThreadTopicId,
     title: ThreadTopicTitle,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("topic.setColor"),
+    topicId: ThreadTopicId,
+    color: Schema.NullOr(ProjectIconColor),
   }),
   Schema.Struct({
     type: Schema.Literal("topic.reorder"),

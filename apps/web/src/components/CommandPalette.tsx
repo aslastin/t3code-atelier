@@ -1801,7 +1801,7 @@ function OpenCommandPaletteDialog(props: {
           </T>
         ),
         searchTitle: gt`New thread in ${{ project: activeProjectTitle }} / ${{ topic: topicTitle }}`,
-        icon: <ThreadTopicMark topicId={viewedTopic.topic.id} className="size-4" />,
+        icon: <ThreadTopicMark topic={viewedTopic.topic} className="size-4" />,
         run: async () => {
           await handleNewThread(
             scopeProjectRef(viewedTopic.environmentId, viewedTopic.topic.projectId),
