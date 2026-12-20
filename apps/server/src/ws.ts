@@ -4084,7 +4084,14 @@ export const layerWsRpc = (
         [WS_METHODS.projectsDeleteEntry]: (input) =>
           workspaceEntryMutations.delete(input).pipe(Effect.mapError(toProjectEntryError)),
         [WS_METHODS.projectsRemovalPreview]: () =>
-          projectService.removalPreview().pipe(
+          Effect.all([
+            projectService.removalPreview(),
+            // Atelier fork: topics go with their project.
+            topics.countByProject,
+          ]).pipe(
+            Effect.map(([rows, topicCounts]) =>
+              rows.map((row) => ({ ...row, topicCount: topicCounts.get(row.projectId) ?? 0 })),
+            ),
             Effect.mapError(
               (cause) =>
                 new OrchestrationV2GetShellSnapshotError({

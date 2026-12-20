@@ -16,6 +16,7 @@
   "07378643835aa143": "Det gick inte att flytta ämnet",
   "079f907f073b1e8f": [["results"], "+ resultat"],
   "079fb7e887ddc2e6": "Checka ut i en separat worktree",
+  "090ff15621efd270": ["Ny tråd i ", ["project"], " / ", ["topic"]],
   "091c47e8914736da": ["”", ["name"], "” är inte ett giltigt namn."],
   "0b01f0b933bdfd48": "Importera en värdpluginmapp från servern",
   "0ddce12c67044cf0": [
@@ -310,6 +311,16 @@
     ["folder"],
     ". Välj en annan basgren eller kör installationsskriptet och agenten från arbetsträdets rot."
   ],
+  "b709470c975311fd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ämne"],
+        "other": [["count"], " ämnen"]
+      }
+    ]
+  ],
   "b746ff89419e03ef": "Ny mapp",
   "b82b421c9d4bb5df": "Inte tillgängligt i den här versionen",
   "bbf1676f2bdcc6ea": ["Det gick inte att skapa ", ["name"]],
@@ -353,6 +364,7 @@
     ["path"],
     "' är fortfarande öppna. Skapa den igen för att behålla dem, eller välj ett annat namn."
   ],
+  "c866557a59b503a2": "Ämnena för dessa poster tas också bort.",
   "cb5738a1850c1d64": "Den här gruppen innehåller olika mappar i samma kodförråd.",
   "cddd0cb13a1019e1": "Välj resonemangsnivå",
   "ce32502f815b9e51": "Det gick inte att implementera planen.",
@@ -493,6 +505,25 @@
   "e83ce8ccaea76781": "Checka ut i det här repot",
   "eb79ef09e6e0de7d": ["Det gick inte att byta namn på ", ["name"]],
   "ec52df7d53cb74c6": ["Det gick inte att ta bort ", ["name"]],
+  "f0135432ad5bccdd": [
+    "Ny tråd i",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        " / ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
+  ],
   "f1e1dc74eb233c16": "Planera",
   "f2f874d5c11aee61": ["Ta bort mappen ”", ["path"], "”?"],
   "f60847c78bc56ccd": [

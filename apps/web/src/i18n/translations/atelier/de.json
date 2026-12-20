@@ -16,6 +16,7 @@
   "07378643835aa143": "Thema konnte nicht verschoben werden",
   "079f907f073b1e8f": [["results"], "+ Ergebnisse"],
   "079fb7e887ddc2e6": "In einem separaten Worktree auschecken",
+  "090ff15621efd270": ["Neuer Thread in ", ["project"], " / ", ["topic"]],
   "091c47e8914736da": ["„", ["name"], "“ ist kein gültiger Name."],
   "0b01f0b933bdfd48": "Host-Plugin-Ordner vom Server importieren",
   "0ddce12c67044cf0": [
@@ -344,6 +345,16 @@
     ["folder"],
     " nicht. Wähle einen anderen Basisbranch oder führe das Setup-Skript und den Agenten im Stammverzeichnis des Worktrees aus."
   ],
+  "b709470c975311fd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Thema"],
+        "other": [["count"], " Themen"]
+      }
+    ]
+  ],
   "b746ff89419e03ef": "Neuer Ordner",
   "b82b421c9d4bb5df": "In diesem Build nicht verfügbar",
   "bbf1676f2bdcc6ea": [["name"], " konnte nicht erstellt werden"],
@@ -387,6 +398,7 @@
     ["path"],
     "' sind noch geöffnet. Lege sie erneut an, um sie zu behalten, oder wähle einen anderen Namen."
   ],
+  "c866557a59b503a2": "Die Themen dieser Einträge werden ebenfalls gelöscht.",
   "cb5738a1850c1d64": "Diese Gruppe enthält verschiedene Ordner desselben Repositorys.",
   "cddd0cb13a1019e1": "Denkaufwand wählen",
   "ce32502f815b9e51": "Der Plan konnte nicht umgesetzt werden.",
@@ -537,6 +549,25 @@
   "e83ce8ccaea76781": "In diesem Repository auschecken",
   "eb79ef09e6e0de7d": [["name"], " konnte nicht umbenannt werden"],
   "ec52df7d53cb74c6": [["name"], " konnte nicht gelöscht werden"],
+  "f0135432ad5bccdd": [
+    "Neuer Thread in",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        " / ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
+  ],
   "f1e1dc74eb233c16": "Planen",
   "f2f874d5c11aee61": ["Ordner „", ["path"], "“ löschen?"],
   "f60847c78bc56ccd": [

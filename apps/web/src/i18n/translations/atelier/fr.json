@@ -16,6 +16,7 @@
   "07378643835aa143": "Impossible de déplacer le sujet",
   "079f907f073b1e8f": [["results"], "+ résultats"],
   "079fb7e887ddc2e6": "Récupérer dans un worktree séparé",
+  "090ff15621efd270": ["Nouveau fil dans ", ["project"], " / ", ["topic"]],
   "091c47e8914736da": ["« ", ["name"], " » n’est pas un nom valide."],
   "0b01f0b933bdfd48": "Importer un dossier de plugin d’hôte depuis le serveur",
   "0ddce12c67044cf0": [
@@ -345,6 +346,16 @@
     ["folder"],
     ". Choisissez une autre branche de base ou lancez le script de configuration et l’agent depuis la racine du worktree."
   ],
+  "b709470c975311fd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " sujet"],
+        "other": [["count"], " sujets"]
+      }
+    ]
+  ],
   "b746ff89419e03ef": "Nouveau dossier",
   "b82b421c9d4bb5df": "Indisponible dans cette version",
   "bbf1676f2bdcc6ea": ["Impossible de créer ", ["name"]],
@@ -388,6 +399,7 @@
     ["path"],
     "' sont encore ouvertes. Recréez-le pour les conserver, ou choisissez un autre nom."
   ],
+  "c866557a59b503a2": "Les sujets de ces entrées sont aussi supprimés.",
   "cb5738a1850c1d64": "Ce groupe contient différents dossiers du même dépôt.",
   "cddd0cb13a1019e1": "Choisir l’effort de raisonnement",
   "ce32502f815b9e51": "Impossible de lancer la mise en œuvre du plan.",
@@ -545,6 +557,25 @@
   "e83ce8ccaea76781": "Récupérer dans ce dépôt",
   "eb79ef09e6e0de7d": ["Impossible de renommer ", ["name"]],
   "ec52df7d53cb74c6": ["Impossible de supprimer ", ["name"]],
+  "f0135432ad5bccdd": [
+    "Nouveau fil dans",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        " / ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
+  ],
   "f1e1dc74eb233c16": "Planifier",
   "f2f874d5c11aee61": ["Supprimer le dossier « ", ["path"], " » ?"],
   "f60847c78bc56ccd": [

@@ -1,13 +1,15 @@
-import type { EnvironmentId, EnvironmentMachineKind } from "@t3tools/contracts";
+import type { EnvironmentId, EnvironmentMachineKind, ThreadTopic } from "@t3tools/contracts";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import { projectSearchPathTerm } from "@t3tools/shared/paletteSearch";
 import { T, useGT } from "gt-react";
+import { HashIcon } from "lucide-react";
 
 import { m, type MessageResolver } from "../i18n/messages";
 import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
 import {
   buildCommandPaletteProjectMetadata,
   buildProjectActionItems,
+  type CommandPaletteActionItem,
   type CommandPaletteItemPin,
   type CommandPaletteProject,
   ITEM_ICON_CLASS,
@@ -114,6 +116,40 @@ export function buildNewThreadInProjectItems(
     icon: projectFaviconIcon(input),
     runProject: input.runProject,
     ...(input.pin ? { pin: input.pin } : {}),
+  });
+}
+
+export const NEW_THREAD_IN_TOPIC_VALUE_PREFIX = "new-thread-in-topic:";
+
+/**
+ * Atelier fork: a project's topics as targets of the "New thread in..." submenu, named
+ * `project / topic`. Search finds them by topic name.
+ */
+export function buildNewThreadInTopicItems(input: {
+  readonly projectName: string;
+  readonly topics: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly topic: ThreadTopic;
+  }>;
+  /** Names each row's machine, for a project open on several. */
+  readonly locationByEnvironmentId: ReadonlyMap<
+    EnvironmentId,
+    CommandPaletteProjectLocation
+  > | null;
+  readonly runTopic: (environmentId: EnvironmentId, topic: ThreadTopic) => Promise<void>;
+}): CommandPaletteActionItem[] {
+  return input.topics.map(({ environmentId, topic }) => {
+    const title = `${input.projectName} / ${topic.title}`;
+    const location = input.locationByEnvironmentId?.get(environmentId);
+    return {
+      kind: "action",
+      value: `${NEW_THREAD_IN_TOPIC_VALUE_PREFIX}${environmentId}:${topic.id}`,
+      searchTerms: [topic.title, title],
+      title,
+      ...(location ? { description: location.label } : {}),
+      icon: <HashIcon className={ITEM_ICON_CLASS} />,
+      run: () => input.runTopic(environmentId, topic),
+    };
   });
 }
 

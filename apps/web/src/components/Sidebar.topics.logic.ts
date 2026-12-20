@@ -59,15 +59,20 @@ export interface ArrangedFolderTopics<TThread> {
 
 /**
  * Splits a folder's active threads into topic blocks, in the topics' manual order, followed by
- * threads without a topic. Threads keep their input order inside each block, and a topic with no
- * active thread here has no block.
+ * threads without a topic. Threads keep their input order inside each block. A topic with no
+ * active thread here has no block, unless it is one of `keptTopics`.
  */
 export function arrangeFolderTopics<TThread extends TopicThread>(input: {
   readonly threads: readonly TThread[];
   readonly indexes: ReadonlyMap<EnvironmentId, ThreadTopicIndex>;
   readonly isCollapsed: (topicKey: string) => boolean;
+  /** Topics of this folder that get a block even when empty, such as ones the filter picked. */
+  readonly keptTopics?: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly topic: ThreadTopic;
+  }>;
 }): ArrangedFolderTopics<TThread> {
-  const { threads, indexes, isCollapsed } = input;
+  const { threads, indexes, isCollapsed, keptTopics = [] } = input;
   if (indexes.size === 0) return { topics: [], looseThreads: threads, threads };
   const blocks = new Map<
     string,
@@ -85,6 +90,10 @@ export function arrangeFolderTopics<TThread extends TopicThread>(input: {
     const block = blocks.get(key);
     if (block) block.threads.push(thread);
     else blocks.set(key, { environmentId: thread.environmentId, topic, threads: [thread] });
+  }
+  for (const { environmentId, topic } of keptTopics) {
+    const key = sidebarTopicKey(environmentId, topic.id);
+    if (!blocks.has(key)) blocks.set(key, { environmentId, topic, threads: [] });
   }
   if (blocks.size === 0) return { topics: [], looseThreads: threads, threads };
   const topics = [...blocks.entries()]
@@ -237,4 +246,35 @@ export function draftTopicId(draftKey: string): ThreadTopicId | null {
   if (slot === null || !slot.startsWith(TOPIC_DRAFT_SLOT_PREFIX)) return null;
   const topicId = slot.slice(TOPIC_DRAFT_SLOT_PREFIX.length);
   return topicId.length === 0 ? null : ThreadTopicId.make(topicId);
+}
+
+/**
+ * The topic the open thread, or else the open draft, is in; null when it is in none or has left
+ * the topic's project.
+ */
+export function viewedThreadTopic(input: {
+  readonly thread: TopicThread | null | undefined;
+  readonly draft:
+    | {
+        readonly environmentId: EnvironmentId;
+        readonly projectId: ProjectId;
+        readonly logicalProjectKey: string;
+      }
+    | null
+    | undefined;
+  readonly indexes: ReadonlyMap<EnvironmentId, ThreadTopicIndex>;
+}): { readonly environmentId: EnvironmentId; readonly topic: ThreadTopic } | null {
+  const { thread, draft, indexes } = input;
+  if (thread) {
+    const index = indexes.get(thread.environmentId);
+    const topic = index ? threadTopicOf(index, thread) : null;
+    return topic === null ? null : { environmentId: thread.environmentId, topic };
+  }
+  if (!draft) return null;
+  const topicId = draftTopicId(draft.logicalProjectKey);
+  const topic =
+    topicId === null ? undefined : indexes.get(draft.environmentId)?.topicById.get(topicId);
+  return topic === undefined || topic.projectId !== draft.projectId
+    ? null
+    : { environmentId: draft.environmentId, topic };
 }

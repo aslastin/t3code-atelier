@@ -16,6 +16,7 @@
   "07378643835aa143": "Could not move topic",
   "079f907f073b1e8f": [["results"], "+ results"],
   "079fb7e887ddc2e6": "Check out in a separate worktree",
+  "090ff15621efd270": ["New thread in ", ["project"], " / ", ["topic"]],
   "091c47e8914736da": ["'", ["name"], "' is not a valid name."],
   "0b01f0b933bdfd48": "Import a host plugin folder from the server",
   "0ddce12c67044cf0": [
@@ -331,6 +332,16 @@
     ["folder"],
     ". Choose another base branch, or run the setup script and agent from the worktree root."
   ],
+  "b709470c975311fd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " topic"],
+        "other": [["count"], " topics"]
+      }
+    ]
+  ],
   "b746ff89419e03ef": "New folder",
   "b82b421c9d4bb5df": "Unavailable in this build",
   "bbf1676f2bdcc6ea": ["Couldn't create ", ["name"]],
@@ -374,6 +385,7 @@
     ["path"],
     "' are still open. Create it again to keep them, or choose another name."
   ],
+  "c866557a59b503a2": "Topics of these entries are deleted too.",
   "cb5738a1850c1d64": "This group contains different folders of the same repository.",
   "cddd0cb13a1019e1": "Choose reasoning effort",
   "ce32502f815b9e51": "Could not implement plan.",
@@ -525,6 +537,25 @@
   "e83ce8ccaea76781": "Check out in this repository",
   "eb79ef09e6e0de7d": ["Couldn't rename ", ["name"]],
   "ec52df7d53cb74c6": ["Couldn't delete ", ["name"]],
+  "f0135432ad5bccdd": [
+    "New thread in",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        " / ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
+  ],
   "f1e1dc74eb233c16": "Plan",
   "f2f874d5c11aee61": ["Delete the folder '", ["path"], "'?"],
   "f60847c78bc56ccd": [

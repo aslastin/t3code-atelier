@@ -86,6 +86,16 @@
     ["folder"],
     ". Choisissez une autre branche de base ou lancez le script de configuration et l’agent depuis la racine du worktree."
   ],
+  "b709470c975311fd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " sujet"],
+        "other": [["count"], " sujets"]
+      }
+    ]
+  ],
   "b9aec805064734b0": "La récupération nécessite un accès en écriture au contrôle de version.",
   "be672089e88e2f9f": "Le dossier du projet a changé. Vérifiez de nouveau les entrées à supprimer.",
   "c635d79fb4a2449d": [
@@ -98,6 +108,7 @@
       }
     ]
   ],
+  "c866557a59b503a2": "Les sujets de ces entrées sont aussi supprimés.",
   "cb5738a1850c1d64": "Ce groupe contient différents dossiers du même dépôt.",
   "cd1abb3d8c14bcfb": "Retire les crédits d’agent reconnus des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants. Sur un hébergeur de plugin qui rédige le commit de fusion à partir de la description, ils sont omis de la description des pull requests ouvertes par T3 Code.",
   "ce32502f815b9e51": "Impossible de lancer la mise en œuvre du plan.",

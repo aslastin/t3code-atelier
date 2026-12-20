@@ -36,7 +36,19 @@ const deleteThread = Effect.fn("test.deleteThread")(function* (id: string) {
   `;
 });
 
+const insertProject = Effect.fn("test.insertProject")(function* (id: ProjectId) {
+  const sql = yield* SqlClient.SqlClient;
+  const createdAt = "2026-01-01T00:00:00.000Z";
+  yield* sql`
+    INSERT INTO projection_projects (
+      project_id, title, workspace_root, scripts_json, created_at, updated_at
+    ) VALUES (${id}, ${id}, ${`/work/${id}`}, '[]', ${createdAt}, ${createdAt})
+  `;
+});
+
 const seed = Effect.gen(function* () {
+  yield* insertProject(projectA);
+  yield* insertProject(projectB);
   for (const id of ["a1", "a2", "a3"]) yield* insertThread(id, projectA);
   yield* insertThread("b1", projectB);
 });
@@ -241,7 +253,7 @@ describe("TopicService", () => {
     ),
   );
 
-  it.effect("drops memberships of deleted threads", () =>
+  it.effect("drops memberships of deleted threads, and keeps the topics they emptied", () =>
     withDatabase(
       Effect.gen(function* () {
         yield* seed;
@@ -280,8 +292,7 @@ describe("TopicService", () => {
             assert.deepStrictEqual(membersOf(yield* topics.snapshot, "t1"), ["a2"]);
           }),
         );
-        // The next start removes the rows and the topic they emptied; a topic the user
-        // emptied stays, since an open topic draft may still name it.
+        // The next start removes the rows; topics stay until the user disbands them.
         yield* withService(Effect.void);
         const sql = yield* SqlClient.SqlClient;
         const members = yield* sql<{ readonly threadId: string }>`
@@ -292,7 +303,71 @@ describe("TopicService", () => {
           ["a2"],
         );
         const topicRows = yield* sql<{ readonly id: string }>`SELECT id FROM atelier_thread_topics`;
-        assert.deepStrictEqual(topicRows.map((row) => row.id).toSorted(), ["t1", "t3"]);
+        assert.deepStrictEqual(topicRows.map((row) => row.id).toSorted(), ["t1", "t2", "t3"]);
+      }),
+    ),
+  );
+
+  it.effect("deletes the topics of a removed project, now or at the next start", () =>
+    withDatabase(
+      Effect.gen(function* () {
+        yield* seed;
+        const sql = yield* SqlClient.SqlClient;
+        yield* withService(
+          Effect.gen(function* () {
+            const topics = yield* TopicService.TopicService;
+            yield* topics.mutate({
+              type: "topic.create",
+              topicId: topicId("t1"),
+              projectId: projectA,
+              title: "Auth",
+              threadIds: [thread("a1")],
+            });
+            yield* topics.mutate({
+              type: "topic.create",
+              topicId: topicId("t2"),
+              projectId: projectA,
+              title: "Billing",
+              threadIds: [thread("a2")],
+            });
+            yield* topics.mutate({
+              type: "topic.create",
+              topicId: topicId("t3"),
+              projectId: projectB,
+              title: "Styles",
+              threadIds: [thread("b1")],
+            });
+            assert.deepStrictEqual([...(yield* topics.countByProject)].toSorted(), [
+              [projectA, 2],
+              [projectB, 1],
+            ]);
+
+            yield* topics.deleteProjectTopics(projectA);
+            const snapshot = yield* topics.snapshot;
+            assert.deepStrictEqual(titlesInOrder(snapshot, projectA), []);
+            assert.deepStrictEqual(titlesInOrder(snapshot, projectB), ["Styles"]);
+            assert.deepStrictEqual(membersOf(snapshot, "t3"), ["b1"]);
+            const members = yield* sql<{ readonly threadId: string }>`
+              SELECT thread_id AS "threadId" FROM atelier_thread_topic_members
+            `;
+            assert.deepStrictEqual(
+              members.map((row) => row.threadId),
+              ["b1"],
+            );
+          }),
+        );
+        // A project removed while the service was not running loses its topics at the next start.
+        yield* sql`
+          UPDATE projection_projects SET deleted_at = '2026-01-02T00:00:00.000Z'
+          WHERE project_id = ${projectB}
+        `;
+        yield* withService(
+          Effect.gen(function* () {
+            assert.deepStrictEqual((yield* (yield* TopicService.TopicService).snapshot).topics, []);
+          }),
+        );
+        const members = yield* sql`SELECT thread_id FROM atelier_thread_topic_members`;
+        assert.deepStrictEqual(members, []);
       }),
     ),
   );

@@ -26,6 +26,9 @@ Each finished fork feature is numbered here, in the order it was finished.
    most urgent thread status. Agents can file threads under a topic too. The sidebar's project
    filter also picks topics, and No topic, under each project. The ungrouped sidebar and the chat
    header name a thread's topic next to its project.
+   A topic stays until you disband it, even with no threads left, and picking it in the filter shows its header so you can start a thread there.
+   **New thread in…** in the command palette lists each project's topics as `project / topic`.
+   Removing a project deletes its topics, and the removal dialog counts them.
 3. **[Plan mode](#plan-mode).** Refine a proposal, then implement it in the current thread or a new thread in the same checkout.
 4. **Reasoning effort in model mentions.** Picking a model in the composer's `@` menu lists its
    reasoning levels in the same menu, and the chip reads **Model · Level**. Click the level to

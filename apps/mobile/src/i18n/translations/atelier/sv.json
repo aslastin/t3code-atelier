@@ -82,6 +82,16 @@
     ["folder"],
     ". Välj en annan basgren eller kör installationsskriptet och agenten från arbetsträdets rot."
   ],
+  "b709470c975311fd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ämne"],
+        "other": [["count"], " ämnen"]
+      }
+    ]
+  ],
   "b9aec805064734b0": "Utcheckning kräver skrivåtkomst till versionshanteringen.",
   "be672089e88e2f9f": "Projektmappen har ändrats. Granska borttagningen igen.",
   "c635d79fb4a2449d": [
@@ -94,6 +104,7 @@
       }
     ]
   ],
+  "c866557a59b503a2": "Ämnena för dessa poster tas också bort.",
   "cb5738a1850c1d64": "Den här gruppen innehåller olika mappar i samma kodförråd.",
   "cd1abb3d8c14bcfb": "Ta bort igenkända agentmedförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits. Hos en pluginvärd som skriver merge-commiten utifrån beskrivningen utelämnas de från beskrivningen av pull requests som T3 Code öppnar.",
   "ce32502f815b9e51": "Det gick inte att implementera planen.",

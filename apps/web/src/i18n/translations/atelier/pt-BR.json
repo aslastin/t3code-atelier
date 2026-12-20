@@ -16,6 +16,7 @@
   "07378643835aa143": "Não foi possível mover o tópico",
   "079f907f073b1e8f": [["results"], "+ resultados"],
   "079fb7e887ddc2e6": "Fazer checkout em um worktree separado",
+  "090ff15621efd270": ["Nova thread em ", ["project"], " / ", ["topic"]],
   "091c47e8914736da": ["“", ["name"], "” não é um nome válido."],
   "0b01f0b933bdfd48": "Importar uma pasta de plugin de host do servidor",
   "0ddce12c67044cf0": [
@@ -342,6 +343,16 @@
     ["folder"],
     ". Escolha outra branch base ou execute o script de configuração e o agente a partir da raiz do worktree."
   ],
+  "b709470c975311fd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tópico"],
+        "other": [["count"], " tópicos"]
+      }
+    ]
+  ],
   "b746ff89419e03ef": "Nova pasta",
   "b82b421c9d4bb5df": "Indisponível nesta compilação",
   "bbf1676f2bdcc6ea": ["Não foi possível criar ", ["name"]],
@@ -385,6 +396,7 @@
     ["path"],
     "' ainda estão abertas. Crie-o novamente para mantê-las ou escolha outro nome."
   ],
+  "c866557a59b503a2": "Os tópicos dessas entradas também são excluídos.",
   "cb5738a1850c1d64": "Este grupo contém pastas diferentes do mesmo repositório.",
   "cddd0cb13a1019e1": "Escolher esforço de raciocínio",
   "ce32502f815b9e51": "Não foi possível implementar o plano.",
@@ -534,6 +546,25 @@
   "e83ce8ccaea76781": "Fazer checkout neste repositório",
   "eb79ef09e6e0de7d": ["Não foi possível renomear ", ["name"]],
   "ec52df7d53cb74c6": ["Não foi possível excluir ", ["name"]],
+  "f0135432ad5bccdd": [
+    "Nova thread em",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        " / ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
+  ],
   "f1e1dc74eb233c16": "Planejar",
   "f2f874d5c11aee61": ["Excluir a pasta “", ["path"], "”?"],
   "f60847c78bc56ccd": [

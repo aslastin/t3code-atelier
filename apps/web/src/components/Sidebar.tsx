@@ -325,7 +325,7 @@ import {
   toggleSidebarScopeItem,
   topicScopeKey,
 } from "./Sidebar.topicScope.logic";
-import { listedSidebarTopicKeys, useSidebarTopicScope } from "./sidebar/SidebarTopicScope";
+import { useSidebarTopicScope } from "./sidebar/SidebarTopicScope";
 import {
   SidebarDragBoundary,
   SidebarSectionHeader,
@@ -632,7 +632,9 @@ function useSidebarThreads(input: {
             sidebarFolderExpansionKeys(folder.group),
           );
           const arranged =
-            collapsed || arrangeTopics === null ? null : arrangeTopics(folder.threads);
+            collapsed || arrangeTopics === null
+              ? null
+              : arrangeTopics(folder.threads, folder.group.projectKey);
           // Atelier fork: a topic lists all its threads; the preview counts those without one.
           const loose = arranged?.looseThreads ?? folder.threads;
           const showAll = !collapsed && showAllFolderKeys.has(folder.group.projectKey);
@@ -1327,16 +1329,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return index ? (threadTopicOf(index, thread)?.title ?? null) : null;
   };
   // Atelier fork: the project filter lists topics under their project.
-  const readListedTopicKeys = useStableCallback(() =>
-    listedSidebarTopicKeys(threads, delegatedUnderParent, topicIndexes),
-  );
   const pickTopicScope = useStableCallback((pick: SidebarScopePick) =>
     setScopeSelection(pickSidebarScopeItem(pick)),
   );
   const topicScopeMenu = {
     scope: topicScope,
     indexes: topicIndexes,
-    readListedTopicKeys,
     onPick: pickTopicScope,
     onToggle: toggleScopeItem,
   };
@@ -1442,7 +1440,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
-  const topicLayout = useSidebarTopicLayout(boringSidebarEnabled, routeRowThreadKey);
+  const topicLayout = useSidebarTopicLayout(
+    boringSidebarEnabled,
+    routeRowThreadKey,
+    topicScope.topicByKey,
+  );
   const {
     pinnedThreads,
     draggableThreadKeys,
