@@ -75,7 +75,6 @@ import {
   FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
-  HashIcon,
   PuzzleIcon,
   MessageSquareDashedIcon,
   LinkIcon,
@@ -322,6 +321,7 @@ import { IssueGlyph } from "~/components/issue/issuePresentation";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { threadRecentUse } from "@t3tools/shared/paletteSearch";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { ThreadTopicMark } from "./ThreadTopicMark";
 
 const EMPTY_BROWSE_ENTRIES: FilesystemBrowseResult["entries"] = [];
 const ADD_PROJECT_ENTRY_GROUP = "add-project";
@@ -1801,7 +1801,7 @@ function OpenCommandPaletteDialog(props: {
           </T>
         ),
         searchTitle: gt`New thread in ${{ project: activeProjectTitle }} / ${{ topic: topicTitle }}`,
-        icon: <HashIcon className={ITEM_ICON_CLASS} />,
+        icon: <ThreadTopicMark topicId={viewedTopic.topic.id} className="size-4" />,
         run: async () => {
           await handleNewThread(
             scopeProjectRef(viewedTopic.environmentId, viewedTopic.topic.projectId),

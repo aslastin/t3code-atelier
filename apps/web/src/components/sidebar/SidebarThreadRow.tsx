@@ -53,7 +53,6 @@ import {
   CircleDotDashedIcon,
   ClockIcon,
   FolderGit2Icon,
-  HashIcon,
   MessageCircleQuestionIcon,
   PinIcon,
   PinOffIcon,
@@ -132,6 +131,7 @@ import {
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
 import { useThreadShell } from "../../state/entities";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
+import { ThreadTopicMark } from "../ThreadTopicMark";
 import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
@@ -310,6 +310,7 @@ function SidebarThreadTooltip({
   project,
   projectIconFallbacks,
   projectDisplayName,
+  topicId,
   topicTitle,
   environmentLabel,
   environmentMachine,
@@ -327,6 +328,7 @@ function SidebarThreadTooltip({
   project: ProjectFaviconProject | null;
   projectIconFallbacks: ReadonlyArray<ProjectFaviconProject>;
   projectDisplayName: string | null;
+  topicId: string | null;
   topicTitle: string | null;
   environmentLabel: string | null;
   environmentMachine: EnvironmentMachineKind;
@@ -384,9 +386,9 @@ function SidebarThreadTooltip({
           </div>
         ) : null}
         {/* Atelier fork: the whole topic name, which the row may truncate. */}
-        {topicTitle ? (
+        {topicId && topicTitle ? (
           <div className="flex min-w-0 items-start gap-2">
-            <HashIcon className="mt-0.5 size-3 shrink-0 stroke-muted-foreground" />
+            <ThreadTopicMark topicId={topicId} className="mt-0.5 size-3" />
             <div className="min-w-0 wrap-break-word text-foreground/75">{topicTitle}</div>
           </div>
         ) : null}
@@ -738,6 +740,7 @@ type SidebarThreadRowProps = {
   projectIconFallbacks?: ReadonlyArray<EnvironmentProject> | undefined;
   projectDisplayName: string | null;
   // Atelier fork: the thread's topic, for the hover card, and on the card when `topicOnCard`.
+  topicId?: string | null;
   topicTitle?: string | null;
   topicOnCard?: boolean;
   providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
@@ -1060,6 +1063,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       project={props.project}
       projectIconFallbacks={projectIconFallbacks}
       projectDisplayName={props.projectDisplayName}
+      topicId={props.topicId ?? null}
       topicTitle={props.topicTitle ?? null}
       environmentLabel={props.environmentLabel}
       environmentMachine={props.environmentMachine}
@@ -1592,7 +1596,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         return projectFavicon;
       case "projectName":
         if (!props.projectDisplayName) return null;
-        return props.topicOnCard && props.topicTitle ? (
+        return props.topicOnCard && props.topicId && props.topicTitle ? (
           // Atelier fork: a long project name leaves room for the topic's start.
           <span
             className={cn(
@@ -1604,7 +1608,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             <span aria-hidden className="shrink-0">
               ·
             </span>
-            <span className="min-w-0 truncate">{props.topicTitle}</span>
+            <span className="flex min-w-0 items-center gap-0.5">
+              <ThreadTopicMark topicId={props.topicId} className="size-3" />
+              <span className="min-w-0 truncate">{props.topicTitle}</span>
+            </span>
           </span>
         ) : (
           <span
@@ -2310,6 +2317,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
   project: EnvironmentProject | null;
   projectIconFallbacks?: ReadonlyArray<EnvironmentProject> | undefined;
   projectDisplayName: string | null;
+  topicId?: string | null;
   topicTitle?: string | null;
   environmentLabel: string | null;
   environmentMachine: EnvironmentMachineKind;
@@ -2419,6 +2427,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
             project={props.project}
             projectIconFallbacks={projectIconFallbacks}
             projectDisplayName={props.projectDisplayName}
+            topicId={props.topicId ?? null}
             topicTitle={props.topicTitle ?? null}
             environmentLabel={props.environmentLabel}
             environmentMachine={props.environmentMachine}

@@ -2,7 +2,6 @@ import type { EnvironmentId, EnvironmentMachineKind, ThreadTopic } from "@t3tool
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import { projectSearchPathTerm } from "@t3tools/shared/paletteSearch";
 import { T, useGT } from "gt-react";
-import { HashIcon } from "lucide-react";
 
 import { m, type MessageResolver } from "../i18n/messages";
 import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
@@ -16,6 +15,7 @@ import {
 } from "./CommandPalette.logic";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { ProjectFavicon } from "./ProjectFavicon";
+import { ThreadTopicMark } from "./ThreadTopicMark";
 import { COMMAND_PALETTE_META_ICON_CLASS, CommandPaletteMetaDot } from "./ThreadCommandSubtitle";
 
 export interface CommandPaletteProjectLocation {
@@ -143,7 +143,7 @@ export function buildNewThreadInTopicItems(input: {
       searchTerms: [topic.title, title],
       title,
       ...(description ? { description } : {}),
-      icon: <HashIcon className={ITEM_ICON_CLASS} />,
+      icon: <ThreadTopicMark topicId={topic.id} className="size-4" />,
       run: () => input.runTopic(environmentId, topic),
     };
   });
