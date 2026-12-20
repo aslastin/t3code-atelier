@@ -91,3 +91,18 @@ Place a JPEG, PNG, or WebP file (up to 16 MB) next to a published theme file wit
 ```
 
 Delete the image file to remove it.
+
+## Link icons
+
+Links in messages and in the composer show the site's icon.
+For a site the icon service does not know, such as a host behind a VPN or a login, add your own in **Settings → Appearance → Link icons** (web and desktop).
+
+- **Add icon** takes a site or a page and an image: drop it, paste it with ⌘V after "Copy image" in a browser, or choose a PNG, SVG, ICO, WebP or GIF file up to 256 KB.
+- `example.com` covers that host only, `*.example.com` covers its subdomains but not `example.com`, and `example.com/x` covers `/x` and the pages under it, but not `/xyz`.
+- The most specific rule wins: an exact host before `*.`, then the longer path.
+  The order of the list does not matter.
+- Your icon replaces the built-in GitHub and plugin icons for the links it covers.
+- **Check a link** shows which rule gives a link its icon.
+
+Rules belong to an environment: links in a thread use the rules of the thread's environment, on every device connected to it.
+With several environments, set the rules in each, or pick **All environments** in the settings scope to add a rule to every connected one.
