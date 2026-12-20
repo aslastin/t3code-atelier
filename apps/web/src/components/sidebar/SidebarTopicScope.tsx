@@ -1,6 +1,3 @@
-import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
-import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { ThreadTopicIndex } from "@t3tools/client-runtime/state/thread-topics";
 import { type EnvironmentId, type ProjectId, ThreadTopicId } from "@t3tools/contracts";
 import { CircleDashedIcon, HashIcon } from "lucide-react";
@@ -16,7 +13,6 @@ import { useUiStateStore } from "../../uiStateStore";
 import { draftTopicId } from "../Sidebar.topics.logic";
 import {
   buildSidebarScopeMenuItems,
-  collectSidebarTopicKeys,
   createSidebarTopicScopeMatcher,
   describeSidebarScope,
   resolveSidebarTopicScope,
@@ -94,31 +90,10 @@ export function useSidebarTopicScope(input: {
   return { indexes, scope, matcher, pending, setTopicKeys };
 }
 
-/** Topics a folder would show: those with an active thread, as in the boring sidebar. */
-export function listedSidebarTopicKeys(
-  threads: readonly EnvironmentThreadShell[],
-  delegatedUnderParent: ReadonlySet<string>,
-  indexes: Parameters<typeof collectSidebarTopicKeys>[1],
-): ReadonlySet<string> {
-  if (indexes.size === 0) return new Set();
-  const now = new Date().toISOString();
-  return collectSidebarTopicKeys(
-    filterVisibleThreadListThreads(threads, { delegatedUnderParent }).filter(
-      (thread) =>
-        thread.pinnedAt == null &&
-        thread.settledOverride !== "settled" &&
-        !effectiveSnoozed(thread, { now }),
-    ),
-    indexes,
-  );
-}
-
 /** What the project filter menu needs to list topics; the sidebar passes it. */
 export interface SidebarTopicScopeMenu {
   readonly scope: SidebarTopicScope;
   readonly indexes: ReadonlyMap<EnvironmentId, ThreadTopicIndex>;
-  /** Topic keys with an active thread. The menu reads them when it opens. */
-  readonly readListedTopicKeys: () => ReadonlySet<string>;
   /** A plain click keeps only the picked topic. */
   readonly onPick: (pick: SidebarScopePick) => void;
   /** Shift adds or removes the topic. */
@@ -133,7 +108,6 @@ type SidebarTopicScopeRow = Extract<SidebarScopeMenuItem, { kind: "topic" }>;
  */
 export function sidebarTopicScopeMenuRows(input: {
   readonly topics: Pick<SidebarTopicScopeMenu, "scope" | "indexes">;
-  readonly listedTopicKeys: ReadonlySet<string>;
   /** The menu's rows without topics ("Add project", "All projects", projects), in menu order. */
   readonly projectKeys: readonly string[];
   /** The rows of `projectKeys` the query keeps. */
@@ -151,7 +125,6 @@ export function sidebarTopicScopeMenuRows(input: {
     groupByKey: input.groupByKey,
     scope: topics.scope,
     indexes: topics.indexes,
-    listedTopicKeys: input.listedTopicKeys,
     matches: input.matches,
     noTopicLabel: input.noTopicLabel,
   };

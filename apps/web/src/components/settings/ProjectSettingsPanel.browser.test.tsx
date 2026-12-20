@@ -224,6 +224,7 @@ function setup() {
           workspaceRoot: project.workspaceRoot,
           resolvedWorkspaceRoot: project.workspaceRoot,
           threadCount: 0,
+          topicCount: 0,
         })),
     ),
   );
@@ -404,6 +405,33 @@ describe("project settings permissions", () => {
     await expectProjectAccessDeniedToast("Failed to rename project");
     expect(state.update).toHaveBeenCalledOnce();
     expect(state.update.mock.calls[0]![0].environmentId).toBe(primaryId);
+  });
+
+  it("names each entry's topics and says they are deleted too", async () => {
+    setup();
+    state.preview.mockImplementation(async ({ environmentId }: { environmentId: EnvironmentId }) =>
+      AsyncResult.success(
+        state.projects
+          .filter((project) => project.environmentId === environmentId)
+          .map((project) => ({
+            projectId: project.id,
+            workspaceRoot: project.workspaceRoot,
+            resolvedWorkspaceRoot: project.workspaceRoot,
+            threadCount: 0,
+            topicCount: project.workspaceRoot === "/work/primary" ? 3 : 0,
+          })),
+      ),
+    );
+    await using screen = await mountPanel();
+
+    await userEvent.click(removeAll(screen));
+    const dialog = page.getByRole("alertdialog");
+    await expect.element(dialog.getByText(/0 threads · 3 topics$/)).toBeVisible();
+    await expect
+      .element(dialog.getByText("Topics of these entries are deleted too."))
+      .toBeVisible();
+    // An entry without topics names none.
+    await expect.element(dialog.getByText(/0 threads$/)).toBeVisible();
   });
 
   it("disables removal for a checkout whose project grant is missing", async () => {

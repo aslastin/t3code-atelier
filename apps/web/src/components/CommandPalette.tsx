@@ -75,6 +75,7 @@ import {
   FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
+  HashIcon,
   PuzzleIcon,
   MessageSquareDashedIcon,
   LinkIcon,
@@ -259,8 +260,12 @@ import {
 } from "./CommandPaletteLookups";
 import {
   buildNewThreadInProjectItems,
+  buildNewThreadInTopicItems,
   buildProjectSearchItems,
+  NEW_THREAD_IN_TOPIC_VALUE_PREFIX,
 } from "./CommandPaletteProjectItems";
+import { topicDraftSlot, viewedThreadTopic } from "./Sidebar.topics.logic";
+import { useThreadTopicIndexes } from "../state/threadTopics";
 import {
   CommandPaletteSubmitButton,
   NewProjectPublishHostPicker,
@@ -1205,15 +1210,56 @@ function OpenCommandPaletteDialog(props: {
     rowOrderKey("new-thread-in"),
     true,
   );
+  // Atelier fork: each project's topics follow its row, outside the kept order, so a topic
+  // made while the palette is mounted still lands under its project.
+  const topicIndexes = useThreadTopicIndexes();
+  const topicItemsByProjectValue = new Map<string, CommandPaletteActionItem[]>(
+    projectPickerEntries.map(({ group, targetProject }) => {
+      const members = group.memberProjects.filter(isPickableProjectMember);
+      const spansEnvironments = new Set(members.map((member) => member.environmentId)).size > 1;
+      const topics = members.flatMap((member) => {
+        const parts = [
+          spansEnvironments
+            ? projectEnvironmentLocationById.get(member.environmentId)?.label
+            : undefined,
+          members.length > 1 ? member.workspaceRoot : undefined,
+        ].filter((part) => part !== undefined);
+        const description = parts.length > 0 ? parts.join(" · ") : undefined;
+        return (topicIndexes.get(member.environmentId)?.topicsByProjectId.get(member.id) ?? []).map(
+          (topic) => ({
+            environmentId: member.environmentId,
+            topic,
+            ...(description ? { description } : {}),
+          }),
+        );
+      });
+      return [
+        `new-thread-in:${targetProject.environmentId}:${targetProject.id}`,
+        buildNewThreadInTopicItems({
+          projectName: group.displayName,
+          topics,
+          runTopic: async (environmentId, topic) => {
+            await handleNewThread(scopeProjectRef(environmentId, topic.projectId), {
+              draftSlot: topicDraftSlot(topic.id),
+            });
+          },
+        }),
+      ] as const;
+    }),
+  );
+  const isNumberedProjectRow = (item: CommandPaletteActionItem) =>
+    item.value !== NEW_THREAD_NO_PROJECT_VALUE &&
+    !item.value.startsWith(NEW_THREAD_IN_TOPIC_VALUE_PREFIX);
   // Root search suggestions copy these numbers; the picker renumbers its shown rows below.
   const projectJumpItems = new Map(
-    enumerateCommandPaletteItems(
-      openingOrderThreadItems.filter((item) => item.value !== NEW_THREAD_NO_PROJECT_VALUE),
-    ).map((item) => [item.value, item] as const),
+    enumerateCommandPaletteItems(openingOrderThreadItems.filter(isNumberedProjectRow)).map(
+      (item) => [item.value, item] as const,
+    ),
   );
-  const projectThreadItems = openingOrderThreadItems.map(
-    (item) => projectJumpItems.get(item.value) ?? item,
-  );
+  const projectThreadItems = openingOrderThreadItems.flatMap((item) => [
+    projectJumpItems.get(item.value) ?? item,
+    ...(topicItemsByProjectValue.get(item.value) ?? []),
+  ]);
 
   const {
     threadItems: allThreadItems,
@@ -1730,6 +1776,37 @@ function OpenCommandPaletteDialog(props: {
             defaultProjectRef,
             handleNewThread,
           });
+        },
+      });
+    }
+
+    // Atelier fork: the open thread's or draft's topic, as the chat header's topic crumb offers.
+    const viewedTopic = viewedThreadTopic({
+      thread: activeThread,
+      draft: paletteRouteTarget?.kind === "draft" ? activeDraftThread : null,
+      indexes: topicIndexes,
+    });
+    if (activeProjectTitle && viewedTopic !== null) {
+      const topicTitle = viewedTopic.topic.title;
+      actionItems.push({
+        kind: "action",
+        value: "action:new-thread-in-topic",
+        searchTerms: ["new thread", "topic", "chat", "create", "draft", topicTitle],
+        title: (
+          <T>
+            New thread in{" "}
+            <span className="font-semibold">
+              <Var>{activeProjectTitle}</Var> / <Var>{topicTitle}</Var>
+            </span>
+          </T>
+        ),
+        searchTitle: gt`New thread in ${{ project: activeProjectTitle }} / ${{ topic: topicTitle }}`,
+        icon: <HashIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          await handleNewThread(
+            scopeProjectRef(viewedTopic.environmentId, viewedTopic.topic.projectId),
+            { draftSlot: topicDraftSlot(viewedTopic.topic.id) },
+          );
         },
       });
     }
@@ -2397,7 +2474,7 @@ function OpenCommandPaletteDialog(props: {
         group.items.filter(
           (item): item is CommandPaletteActionItem =>
             item.kind === "action" &&
-            item.value !== NEW_THREAD_NO_PROJECT_VALUE &&
+            isNumberedProjectRow(item) &&
             item.value !== addProjectAction.value,
         ),
       ).map((item) => [item.value, item] as const),

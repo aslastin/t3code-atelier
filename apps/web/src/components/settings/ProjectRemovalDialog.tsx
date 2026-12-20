@@ -2,7 +2,9 @@ import {
   differentRepositoryFoldersNotice,
   type planProjectRemoval,
   projectRemovalNotice,
+  projectTopicsRemovalNotice,
   removalEntryDetail,
+  removalEntryTopics,
   removeEntriesLabel,
 } from "@t3tools/client-runtime/state/projects";
 import { T, useMessages } from "gt-react";
@@ -40,11 +42,12 @@ export function ProjectRemovalDialog({
   const selected = plan.entriesToRemove(includeNested);
   const list = (entries: RemovalPlan["entries"]) => (
     <ul className="grid gap-2">
-      {entries.map(({ member, threadCount }) => (
+      {entries.map(({ member, threadCount, topicCount }) => (
         <li key={`${member.environmentId}:${member.id}`} className="min-w-0">
           <div className="wrap-anywhere font-mono text-sm">{member.workspaceRoot}</div>
           <div className="wrap-anywhere text-xs text-muted-foreground">
             {m(removalEntryDetail(member.environmentLabel ?? member.environmentId, threadCount))}
+            {topicCount > 0 && ` · ${m(removalEntryTopics(topicCount))}`}
           </div>
         </li>
       ))}
@@ -65,6 +68,9 @@ export function ProjectRemovalDialog({
           <AlertDialogDescription>{m(projectRemovalNotice)}</AlertDialogDescription>
         </AlertDialogHeader>
         <div className="min-h-0 space-y-4 overflow-y-auto px-6 pb-6">
+          {selected.some((entry) => entry.topicCount > 0) && (
+            <p className="text-sm">{m(projectTopicsRemovalNotice)}</p>
+          )}
           {plan.differentRepositoryFolders && (
             <p className="text-sm">{m(differentRepositoryFoldersNotice)}</p>
           )}

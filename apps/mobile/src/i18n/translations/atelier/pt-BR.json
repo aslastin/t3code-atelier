@@ -82,6 +82,16 @@
     ["folder"],
     ". Escolha outra branch base ou execute o script de configuração e o agente a partir da raiz do worktree."
   ],
+  "b709470c975311fd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tópico"],
+        "other": [["count"], " tópicos"]
+      }
+    ]
+  ],
   "b9aec805064734b0": "Fazer checkout exige acesso de escrita ao controle de versão.",
   "be672089e88e2f9f": "A pasta do projeto mudou. Revise novamente as entradas que serão removidas.",
   "c635d79fb4a2449d": [
@@ -94,6 +104,7 @@
       }
     ]
   ],
+  "c866557a59b503a2": "Os tópicos dessas entradas também são excluídos.",
   "cb5738a1850c1d64": "Este grupo contém pastas diferentes do mesmo repositório.",
   "cd1abb3d8c14bcfb": "Remove os créditos de agentes reconhecidos das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes. Em um host de plugin que escreve o commit de merge a partir da descrição, eles ficam de fora da descrição dos pull requests que o T3 Code abre.",
   "ce32502f815b9e51": "Não foi possível implementar o plano.",

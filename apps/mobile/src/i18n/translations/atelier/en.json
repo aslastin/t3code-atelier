@@ -82,6 +82,16 @@
     ["folder"],
     ". Choose another base branch, or run the setup script and agent from the worktree root."
   ],
+  "b709470c975311fd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " topic"],
+        "other": [["count"], " topics"]
+      }
+    ]
+  ],
   "b9aec805064734b0": "Checking out requires source control write access.",
   "be672089e88e2f9f": "The project folder changed. Review the removal again.",
   "c635d79fb4a2449d": [
@@ -94,6 +104,7 @@
       }
     ]
   ],
+  "c866557a59b503a2": "Topics of these entries are deleted too.",
   "cb5738a1850c1d64": "This group contains different folders of the same repository.",
   "cd1abb3d8c14bcfb": "Remove recognized agent credits from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits. On a plugin host that writes the merge commit from the description, they are left out of the description of pull requests T3 Code opens.",
   "ce32502f815b9e51": "Could not implement plan.",

@@ -55,6 +55,10 @@ export class TopicService extends Context.Service<
       /** A thread created before this ISO time is a replay of an earlier call, and stays put. */
       readonly createdSince?: string | undefined;
     }) => Effect.Effect<void, ThreadTopicError>;
+    /** Topic counts by project, for the project removal preview. */
+    readonly countByProject: Effect.Effect<ReadonlyMap<ProjectId, number>, ThreadTopicError>;
+    /** Deletes a removed project's topics and their memberships. */
+    readonly deleteProjectTopics: (projectId: ProjectId) => Effect.Effect<void, ThreadTopicError>;
   }
 >()("t3/topics/TopicService") {}
 
@@ -78,10 +82,16 @@ const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const random = yield* SecureRandom.SecureRandom;
   yield* ensureTopicTables().pipe(Effect.mapError(failed("Could not create topic tables.")));
+  // A removed project never returns, and its topics go with it, as removal itself does; this
+  // catches removals that happened while the service was not there to see them.
+  yield* sql`
+    DELETE FROM atelier_thread_topics
+    WHERE project_id NOT IN (SELECT project_id FROM projection_projects WHERE deleted_at IS NULL)
+  `.pipe(Effect.mapError(failed("Could not prune topics of removed projects.")));
   // A deleted thread never returns, and a thread that left its topic's project no longer
-  // belongs to it; reads skip both, and this drops what they left behind.
-  // Only topics this emptied go too: one the user emptied may still name an open topic draft.
-  const pruned = yield* sql<{ readonly topicId: string }>`
+  // belongs to it; reads skip both, and this drops what they left behind. The topics stay
+  // until the user disbands them.
+  yield* sql`
     DELETE FROM atelier_thread_topic_members
     WHERE thread_id NOT IN (
       SELECT member.thread_id
@@ -92,16 +102,7 @@ const make = Effect.gen(function* () {
         AND thread.project_id = topic.project_id
         AND thread.deleted_at IS NULL
     )
-    RETURNING topic_id AS "topicId"
   `.pipe(Effect.mapError(failed("Could not prune topic memberships.")));
-  const emptiedTopicIds = [...new Set(pruned.map((row) => row.topicId))];
-  if (emptiedTopicIds.length > 0) {
-    yield* sql`
-      DELETE FROM atelier_thread_topics
-      WHERE ${sql.in("id", emptiedTopicIds)}
-        AND id NOT IN (SELECT topic_id FROM atelier_thread_topic_members)
-    `.pipe(Effect.mapError(failed("Could not prune empty topics.")));
-  }
 
   const changes = yield* PubSub.unbounded<ThreadTopicsSnapshot>();
   const lock = yield* Semaphore.make(1);
@@ -268,15 +269,21 @@ const make = Effect.gen(function* () {
     return threadIds.filter((threadId) => !filed.has(threadId));
   });
 
-  // Threads deleted meanwhile drop out, as when Undo restores a disbanded topic.
+  // Threads deleted meanwhile drop out, as when Undo restores a disbanded topic. Given a
+  // project, so do threads moved out of it.
   const existingThreadIds = Effect.fn("TopicService.existingThreadIds")(function* (
     threadIds: ReadonlyArray<ThreadId>,
+    projectId?: ProjectId,
   ) {
     if (threadIds.length === 0) return [];
     const rows = yield* findThreads(threadIds).pipe(
       Effect.mapError(failed("Could not read threads.")),
     );
-    const existing = new Set(rows.map((row) => row.threadId));
+    const existing = new Set(
+      rows
+        .filter((row) => projectId === undefined || row.projectId === projectId)
+        .map((row) => row.threadId),
+    );
     return threadIds.filter((threadId) => existing.has(threadId));
   });
 
@@ -288,14 +295,27 @@ const make = Effect.gen(function* () {
     readonly orderKey?: string | undefined;
     readonly restore?: boolean | undefined;
   }) {
-    const existingIds = yield* existingThreadIds(input.threadIds);
+    const existingIds = yield* existingThreadIds(
+      input.threadIds,
+      input.restore === true ? input.projectId : undefined,
+    );
     // Decided here, not from the client's possibly older snapshot.
     const threadIds =
       input.restore === true && existingIds.length > 0
         ? yield* unfiledThreadIds(existingIds)
         : existingIds;
     if (threadIds.length === 0) {
-      return yield* new ThreadTopicError({ message: "A topic needs at least one thread." });
+      // Topics outlive their threads, so Undo of a disband brings back an empty one.
+      if (input.restore !== true) {
+        return yield* new ThreadTopicError({ message: "A topic needs at least one thread." });
+      }
+      const live = yield* sql`
+        SELECT 1 FROM projection_projects
+        WHERE project_id = ${input.projectId} AND deleted_at IS NULL
+      `;
+      if (live.length === 0) {
+        return yield* new ThreadTopicError({ message: "That project no longer exists." });
+      }
     }
     yield* requireProjectThreads(threadIds, input.projectId);
     const [existing] = yield* findTopic(input.topicId).pipe(
@@ -513,6 +533,31 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const countByProject: TopicService["Service"]["countByProject"] = sql<{
+    readonly projectId: ProjectId;
+    readonly count: number;
+  }>`
+    SELECT project_id AS "projectId", COUNT(*) AS count
+    FROM atelier_thread_topics GROUP BY project_id
+  `.pipe(
+    Effect.map((rows) => new Map(rows.map((row) => [row.projectId, row.count]))),
+    Effect.mapError(failed("Could not count topics.")),
+  );
+
+  const deleteProjectTopics: TopicService["Service"]["deleteProjectTopics"] = Effect.fn(
+    "TopicService.deleteProjectTopics",
+  )(function* (projectId) {
+    yield* commit(
+      Effect.gen(function* () {
+        yield* sql`
+          DELETE FROM atelier_thread_topic_members
+          WHERE topic_id IN (SELECT id FROM atelier_thread_topics WHERE project_id = ${projectId})
+        `;
+        yield* sql`DELETE FROM atelier_thread_topics WHERE project_id = ${projectId}`;
+      }),
+    );
+  });
+
   const stream: TopicService["Service"]["stream"] = Stream.callback<
     ThreadTopicsSnapshot,
     ThreadTopicError
@@ -536,6 +581,8 @@ const make = Effect.gen(function* () {
     titlesByThread,
     assignByTitle,
     placeLaunchedThread,
+    countByProject,
+    deleteProjectTopics,
   });
 });
 

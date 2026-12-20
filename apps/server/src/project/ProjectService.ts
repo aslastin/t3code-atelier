@@ -42,6 +42,7 @@ import {
 } from "../orchestration-v2/ProjectCommands.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import { VcsPluginDrivers } from "../plugins/VcsPluginDrivers.ts";
+import { TopicService } from "../topics/TopicService.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
 import { planThreadDeletion } from "../orchestration-v2/ThreadDeletion.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -169,7 +170,7 @@ export class ProjectService extends Context.Service<
     >;
     readonly update: (input: ProjectUpdateInput) => Effect.Effect<Project, ProjectServiceError>;
     readonly removalPreview: () => Effect.Effect<
-      ReadonlyArray<ProjectRemovalPreviewEntry>,
+      ReadonlyArray<Omit<ProjectRemovalPreviewEntry, "topicCount">>,
       ProjectOperationError
     >;
     /**
@@ -232,6 +233,8 @@ export const make = Effect.gen(function* () {
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const fileSystem = yield* FileSystem.FileSystem;
   const pluginDrivers = yield* Effect.serviceOption(VcsPluginDrivers);
+  // Atelier fork: absent only where a test builds the service without topics.
+  const topics = yield* Effect.serviceOption(TopicService);
   const path = yield* Path.Path;
   const isManagedWorktreePath = yield* makeIsManagedWorktreePath;
   const isWorktreeContainer = yield* makeIsWorktreeContainer.pipe(
@@ -1000,6 +1003,16 @@ export const make = Effect.gen(function* () {
       );
       if (isFirstDelete) {
         yield* clearProjectSettingsOverrides(projectId);
+      }
+      // Atelier fork: on every attempt, so a retried removal finishes what a failed one left.
+      if (Option.isSome(topics)) {
+        yield* topics.value
+          .deleteProjectTopics(projectId)
+          .pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning(`Failed to delete topics of deleted project ${projectId}.`, cause),
+            ),
+          );
       }
       yield* projectEnrichment.invalidate([existing.value.workspaceRoot]);
       return yield* readCommitted(projectId);

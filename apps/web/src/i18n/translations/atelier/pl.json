@@ -16,6 +16,7 @@
   "07378643835aa143": "Nie udało się przenieść tematu",
   "079f907f073b1e8f": ["Wyników: ", ["results"], "+"],
   "079fb7e887ddc2e6": "Checkout w osobnym worktree",
+  "090ff15621efd270": ["Nowy wątek w ", ["project"], " / ", ["topic"]],
   "091c47e8914736da": ["„", ["name"], "” nie jest prawidłową nazwą."],
   "0b01f0b933bdfd48": "Zaimportuj folder wtyczki hosta z serwera",
   "0ddce12c67044cf0": [
@@ -311,6 +312,18 @@
     ["folder"],
     ". Wybierz inną gałąź bazową albo uruchom skrypt konfiguracji i agenta z katalogu głównego worktree."
   ],
+  "b709470c975311fd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " temat"],
+        "few": [["count"], " tematy"],
+        "many": [["count"], " tematów"],
+        "other": [["count"], " tematów"]
+      }
+    ]
+  ],
   "b746ff89419e03ef": "Nowy folder",
   "b82b421c9d4bb5df": "Niedostępne w tej kompilacji",
   "bbf1676f2bdcc6ea": ["Nie udało się utworzyć ", ["name"]],
@@ -342,6 +355,7 @@
     ["path"],
     "” są nadal otwarte. Utwórz go ponownie, aby je zachować, albo wybierz inną nazwę."
   ],
+  "c866557a59b503a2": "Tematy tych wpisów też zostaną usunięte.",
   "cb5738a1850c1d64": "Ta grupa zawiera różne foldery tego samego repozytorium.",
   "cddd0cb13a1019e1": "Wybierz wysiłek rozumowania",
   "ce32502f815b9e51": "Nie udało się wdrożyć planu.",
@@ -494,6 +508,25 @@
   "e83ce8ccaea76781": "Checkout w tym repozytorium",
   "eb79ef09e6e0de7d": ["Nie udało się zmienić nazwy ", ["name"]],
   "ec52df7d53cb74c6": ["Nie udało się usunąć ", ["name"]],
+  "f0135432ad5bccdd": [
+    "Nowy wątek w",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        " / ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
+  ],
   "f1e1dc74eb233c16": "Plan",
   "f2f874d5c11aee61": ["Usunąć folder „", ["path"], "”?"],
   "f60847c78bc56ccd": [

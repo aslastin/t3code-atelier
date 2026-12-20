@@ -84,6 +84,18 @@
     ["folder"],
     ". Wybierz inną gałąź bazową albo uruchom skrypt konfiguracji i agenta z katalogu głównego worktree."
   ],
+  "b709470c975311fd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " temat"],
+        "few": [["count"], " tematy"],
+        "many": [["count"], " tematów"],
+        "other": [["count"], " tematów"]
+      }
+    ]
+  ],
   "b9aec805064734b0": "Checkout wymaga uprawnień do zapisu w kontroli wersji.",
   "be672089e88e2f9f": "Folder projektu się zmienił. Przejrzyj usuwanie ponownie.",
   "c635d79fb4a2449d": [
@@ -97,6 +109,7 @@
       }
     ]
   ],
+  "c866557a59b503a2": "Tematy tych wpisów też zostaną usunięte.",
   "cb5738a1850c1d64": "Ta grupa zawiera różne foldery tego samego repozytorium.",
   "cd1abb3d8c14bcfb": "Usuwa rozpoznane informacje o autorstwie agentów z komunikatów scalenia i squasha na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje automatyczne scalanie. Nie obejmuje kolejek scalania, scalania stosów i istniejących commitów. Na hoście wtyczki, który tworzy commit scalenia z opisu, są pomijane w opisie pull requestów otwieranych przez T3 Code.",
   "ce32502f815b9e51": "Nie udało się wdrożyć planu.",
