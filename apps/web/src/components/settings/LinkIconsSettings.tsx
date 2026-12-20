@@ -101,6 +101,7 @@ export function LinkIconsSettings() {
     null;
   const allEnvironments = choice === ALL_ENVIRONMENTS && connected.length > 1;
   const targets = allEnvironments ? connected : shown === null ? [] : [shown];
+  const targetIds = targets.map((entry) => entry.environmentId);
   const writableIds = useEnvironmentsWithScope(targets, AuthSettingsWriteScope);
   const writable =
     targets.length > 0 && targets.every((entry) => writableIds.has(entry.environmentId));
@@ -123,21 +124,37 @@ export function LinkIconsSettings() {
   const [dialog, setDialog] = useState<{
     readonly editing: LinkIconRule | null;
     readonly key: number;
+    /** Pinned when the dialog opens, so a disconnect cannot send its save elsewhere. */
+    readonly environmentId: EnvironmentId | null;
+    readonly targetIds: ReadonlyArray<EnvironmentId>;
   } | null>(null);
   const [dialogCount, setDialogCount] = useState(0);
   const openDialog = (editing: LinkIconRule | null) => {
-    setDialog({ editing, key: dialogCount });
+    setDialog({
+      editing,
+      key: dialogCount,
+      environmentId,
+      targetIds,
+    });
     setDialogCount(dialogCount + 1);
   };
+  const dialogRules =
+    connected.find((entry) => entry.environmentId === dialog?.environmentId)?.serverConfig?.settings
+      ?.linkIcons ?? [];
   const [busyPattern, setBusyPattern] = useState<string | null>(null);
 
   /** Runs on every environment the section targets; true only when all of them took it. */
-  const run = async (command: LinkIconCommand): Promise<boolean> => {
-    const environmentTargets = targets;
+  const run = async (
+    command: LinkIconCommand,
+    targetIds: ReadonlyArray<EnvironmentId>,
+  ): Promise<boolean> => {
+    const environmentTargets = connected.filter((entry) => targetIds.includes(entry.environmentId));
     const failures: string[] = [];
     let saved = 0;
-    if (environmentTargets.length === 0) {
+    if (targetIds.length === 0) {
       failures.push(gt`No environment is connected.`);
+    } else if (environmentTargets.length < targetIds.length) {
+      failures.push(gt`An environment disconnected. Nothing was saved there.`);
     }
     await Promise.all(
       environmentTargets.map(async ({ environmentId: id, label }) => {
@@ -193,7 +210,7 @@ export function LinkIconsSettings() {
 
   const remove = async (pattern: string) => {
     setBusyPattern(pattern);
-    await run({ kind: "remove", pattern });
+    await run({ kind: "remove", pattern }, targetIds);
     setBusyPattern(null);
   };
 
@@ -373,10 +390,10 @@ export function LinkIconsSettings() {
             // A save that ends after its dialog closed must not close a newer one.
             if (!open) setDialog((current) => (current?.key === dialog.key ? null : current));
           }}
-          environmentId={environmentId}
+          environmentId={dialog.environmentId}
           editing={dialog.editing}
-          rules={rules}
-          onSave={(input) => run({ kind: "save", input })}
+          rules={dialogRules}
+          onSave={(input) => run({ kind: "save", input }, dialog.targetIds)}
         />
       ) : null}
     </>

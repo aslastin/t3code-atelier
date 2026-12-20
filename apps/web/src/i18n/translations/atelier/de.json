@@ -327,6 +327,7 @@
   "81d2c06155fb5f1e": "Projekteinträge entfernen",
   "8212823b1e1f8f2a": "Datei auswählen…",
   "829a550dd795943b": "Berechtigung verweigert",
+  "8346426c13d598cd": "Eine Umgebung wurde getrennt. Dort wurde nichts gespeichert.",
   "839a31bdffa43a3b": ["„", ["name"], "“ existiert bereits."],
   "84aa3caef6396824": "Keine passenden geänderten Dateien. Hier werden nur geänderte Dateien durchsucht.",
   "85e54785ad23f0a9": [
@@ -367,6 +368,7 @@
     ". Klicke zum Beenden."
   ],
   "a4d4fdba04ce2f8f": "Link-Symbol hinzufügen",
+  "a5882e8823b84371": "Dieses Bild ist beschädigt und kann nicht angezeigt werden.",
   "a64ade5445ccefde": "Host-Plugin-Ordner von diesem Rechner importieren",
   "a66de0b3490a239b": ["Denkaufwand für ", ["model"]],
   "a6d879ad8b42a885": "Ganze Website",

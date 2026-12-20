@@ -291,6 +291,7 @@
   "81d2c06155fb5f1e": "Usuń wpisy projektu",
   "8212823b1e1f8f2a": "Wybierz plik…",
   "829a550dd795943b": "Brak uprawnień",
+  "8346426c13d598cd": "Środowisko zostało rozłączone. Nic w nim nie zapisano.",
   "839a31bdffa43a3b": ["„", ["name"], "” już istnieje."],
   "84aa3caef6396824": "Brak pasujących zmienionych plików. Przeszukiwane są tu tylko zmienione pliki.",
   "85e54785ad23f0a9": [
@@ -333,6 +334,7 @@
     ". Kliknij, aby zatrzymać."
   ],
   "a4d4fdba04ce2f8f": "Dodaj ikonę linku",
+  "a5882e8823b84371": "Ten obraz jest uszkodzony i nie można go wyświetlić.",
   "a64ade5445ccefde": "Zaimportuj folder wtyczki hosta z tego komputera",
   "a66de0b3490a239b": ["Wysiłek rozumowania dla ", ["model"]],
   "a6d879ad8b42a885": "Cała witryna",

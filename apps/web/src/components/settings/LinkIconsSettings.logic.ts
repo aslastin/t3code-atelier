@@ -7,6 +7,8 @@ import {
 
 // Atelier fork: what the Link icons settings show and accept.
 
+const SCHEME_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//iu;
+
 export type LinkIconProbeResult =
   | { readonly kind: "empty" }
   | { readonly kind: "invalid" }
@@ -20,7 +22,7 @@ export function probeLinkIcon(
 ): LinkIconProbeResult {
   const text = input.trim();
   if (text === "") return { kind: "empty" };
-  const href = text.includes("://") ? text : `https://${text}`;
+  const href = SCHEME_PATTERN.test(text) ? text : `https://${text}`;
   if (/\s/u.test(text) || linkIconLinkParts(href) === null) return { kind: "invalid" };
   const rule = matchLinkIconRule(rules, href);
   return rule === null ? { kind: "none" } : { kind: "match", rule };

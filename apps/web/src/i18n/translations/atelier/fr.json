@@ -326,6 +326,7 @@
   "81d2c06155fb5f1e": "Supprimer les entrées de projet",
   "8212823b1e1f8f2a": "Choisir un fichier…",
   "829a550dd795943b": "Autorisation refusée",
+  "8346426c13d598cd": "Un environnement s’est déconnecté. Rien n’y a été enregistré.",
   "839a31bdffa43a3b": ["« ", ["name"], " » existe déjà."],
   "84aa3caef6396824": "Aucun fichier modifié correspondant. Seuls les fichiers modifiés sont recherchés ici.",
   "85e54785ad23f0a9": [
@@ -368,6 +369,7 @@
     ". Cliquez pour arrêter."
   ],
   "a4d4fdba04ce2f8f": "Ajouter une icône de lien",
+  "a5882e8823b84371": "Cette image est endommagée et ne peut pas être affichée.",
   "a64ade5445ccefde": "Importer un dossier de plugin d’hôte depuis cette machine",
   "a66de0b3490a239b": ["Effort de raisonnement pour ", ["model"]],
   "a6d879ad8b42a885": "Site entier",

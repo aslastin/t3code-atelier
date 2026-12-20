@@ -315,6 +315,7 @@
   "81d2c06155fb5f1e": "Remove project entries",
   "8212823b1e1f8f2a": "Choose file…",
   "829a550dd795943b": "Permission denied",
+  "8346426c13d598cd": "An environment disconnected. Nothing was saved there.",
   "839a31bdffa43a3b": ["'", ["name"], "' already exists."],
   "84aa3caef6396824": "No matching changed files. Only changed files are searched here.",
   "85e54785ad23f0a9": [
@@ -353,6 +354,7 @@
   "a10f746165723dba": "New thread in topic",
   "a2f55fd6e5261285": ["Watching: the agent wakes when ", ["events"], ". Click to stop."],
   "a4d4fdba04ce2f8f": "Add link icon",
+  "a5882e8823b84371": "This image is damaged and can't be shown.",
   "a64ade5445ccefde": "Import a host plugin folder from this machine",
   "a66de0b3490a239b": ["Reasoning effort for ", ["model"]],
   "a6d879ad8b42a885": "Whole site",

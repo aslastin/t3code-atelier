@@ -25,7 +25,7 @@ const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0
   "base64",
 );
 const svg = Buffer.from(
-  '<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>',
+  '<?xml version="1.0"?>\n<?xml-stylesheet href="icon.css"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>',
 ).toString("base64");
 
 const listIcons = Effect.gen(function* () {

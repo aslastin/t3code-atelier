@@ -322,6 +322,7 @@
   "81d2c06155fb5f1e": "Remover entradas de projeto",
   "8212823b1e1f8f2a": "Escolher arquivo…",
   "829a550dd795943b": "Permissão negada",
+  "8346426c13d598cd": "Um ambiente foi desconectado. Nada foi salvo nele.",
   "839a31bdffa43a3b": ["“", ["name"], "” já existe."],
   "84aa3caef6396824": "Nenhum arquivo alterado correspondente. Aqui, apenas os arquivos alterados são pesquisados.",
   "85e54785ad23f0a9": [
@@ -364,6 +365,7 @@
     ". Clique para parar."
   ],
   "a4d4fdba04ce2f8f": "Adicionar ícone de link",
+  "a5882e8823b84371": "Esta imagem está danificada e não pode ser exibida.",
   "a64ade5445ccefde": "Importar uma pasta de plugin de host desta máquina",
   "a66de0b3490a239b": ["Esforço de raciocínio de ", ["model"]],
   "a6d879ad8b42a885": "Site inteiro",

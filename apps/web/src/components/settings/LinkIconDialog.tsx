@@ -84,7 +84,7 @@ export function LinkIconDialog({
   const [pattern, setPattern] = useState(editing?.pattern ?? "");
   const [image, setImage] = useState<ChosenImage | null>(null);
   const [keepsSavedIcon, setKeepsSavedIcon] = useState(editing !== null);
-  const [problem, setProblem] = useState<"type" | "size" | null>(null);
+  const [problem, setProblem] = useState<"type" | "size" | "unreadable" | null>(null);
   const [dragging, setDragging] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -99,7 +99,7 @@ export function LinkIconDialog({
 
   const shownImageUrl = useRef<string | null>(null);
   const replaceImage = (next: ChosenImage | null) => {
-    if (image !== null) URL.revokeObjectURL(image.url);
+    if (shownImageUrl.current !== null) URL.revokeObjectURL(shownImageUrl.current);
     shownImageUrl.current = next?.url ?? null;
     setImage(next);
   };
@@ -116,12 +116,27 @@ export function LinkIconDialog({
     onOpenChange(false);
   };
 
-  const choose = (file: File | null) => {
-    if (file === null) return;
+  const latestChoice = useRef(0);
+  const choose = async (file: File | null) => {
+    if (file === null || saving) return;
+    const choice = ++latestChoice.current;
     const fileProblem = linkIconFileProblem(file);
     setProblem(fileProblem);
     if (fileProblem !== null) return;
-    replaceImage({ file, url: URL.createObjectURL(file) });
+    const url = URL.createObjectURL(file);
+    // A damaged file would replace a working icon with a broken one, so it must render first.
+    const probe = new Image();
+    probe.src = url;
+    const readable = await probe.decode().then(
+      () => true,
+      () => false,
+    );
+    if (choice !== latestChoice.current || !readable) {
+      URL.revokeObjectURL(url);
+      if (choice === latestChoice.current) setProblem("unreadable");
+      return;
+    }
+    replaceImage({ file, url });
     setKeepsSavedIcon(false);
   };
 
@@ -149,13 +164,13 @@ export function LinkIconDialog({
     const file = imageFile(event.clipboardData.files);
     if (file === null) return;
     event.preventDefault();
-    choose(file);
+    void choose(file);
   };
 
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
     setDragging(false);
-    choose(imageFile(event.dataTransfer.files));
+    void choose(imageFile(event.dataTransfer.files));
   };
 
   const iconPreview = (className: string, fallback: ReactNode) =>
@@ -288,6 +303,7 @@ export function LinkIconDialog({
                       type="button"
                       variant="outline"
                       size="xs"
+                      disabled={saving}
                       onClick={() => fileInputRef.current?.click()}
                     >
                       <T>Choose file…</T>
@@ -297,6 +313,7 @@ export function LinkIconDialog({
                         type="button"
                         variant="ghost-muted"
                         size="xs"
+                        disabled={saving}
                         onClick={() => {
                           replaceImage(null);
                           setKeepsSavedIcon(false);
@@ -316,6 +333,8 @@ export function LinkIconDialog({
                       <T>This image is larger than 256 KB.</T>
                     ) : problem === "type" ? (
                       <T>This file is not a PNG, SVG, ICO, WebP or GIF image.</T>
+                    ) : problem === "unreadable" ? (
+                      <T>This image is damaged and can't be shown.</T>
                     ) : (
                       <T>
                         PNG, SVG, ICO, WebP or GIF, up to 256 KB. In a browser, right-click a site's
@@ -330,7 +349,7 @@ export function LinkIconDialog({
                     className="hidden"
                     aria-label={gt`Choose an icon file`}
                     onChange={(event) => {
-                      choose(event.target.files?.[0] ?? null);
+                      void choose(event.target.files?.[0] ?? null);
                       event.target.value = "";
                     }}
                   />

@@ -22,8 +22,8 @@ import { linkIconsDir } from "./linkIconsDir.ts";
 
 // Atelier fork: the user's own icons for links, stored as files beside the settings.
 
-const SVG_START =
-  /^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*(?:<!DOCTYPE[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/iu;
+// Processing instructions (`<?xml …?>`, `<?xml-stylesheet …?>`), comments and a doctype may precede the root.
+const SVG_START = /^\s*(?:(?:<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>)\s*)*<svg[\s>]/iu;
 
 /** The type the bytes are, read from the bytes so a misnamed file cannot change how it is served. */
 function linkIconExtension(bytes: Uint8Array): LinkIconExtension | null {
@@ -34,7 +34,7 @@ function linkIconExtension(bytes: Uint8Array): LinkIconExtension | null {
   if (startsWith(ascii("GIF87a")) || startsWith(ascii("GIF89a"))) return "gif";
   if (startsWith(ascii("RIFF")) && startsWith(ascii("WEBP"), 8)) return "webp";
   if (startsWith([0x00, 0x00, 0x01, 0x00]) && bytes.length > 6) return "ico";
-  // TextDecoder drops a leading byte order mark. The whole file: comments may precede the root.
+  // TextDecoder drops a leading byte order mark. The whole file: a long prelude may precede the root.
   const text = new TextDecoder().decode(bytes);
   return SVG_START.test(text) ? "svg" : null;
 }
@@ -140,49 +140,56 @@ const make = Effect.gen(function* () {
     const pattern = parsed.canonical;
     const replaced =
       input.replacePattern === undefined ? null : canonicalPattern(input.replacePattern);
+    // Uninterruptible: a client that drops mid-save must not leave a written file or a stale one.
     return yield* lock.withPermits(1)(
-      Effect.gen(function* () {
-        const current = yield* readRules(pattern);
-        const previous =
-          current.find((rule) => canonicalPattern(rule.pattern) === replaced) ??
-          current.find((rule) => canonicalPattern(rule.pattern) === pattern);
-        const file =
-          input.image === undefined ? previous?.file : yield* writeImage(pattern, input.image.data);
-        if (file === undefined) {
-          return yield* new LinkIconError({ reason: "image-required", pattern });
-        }
-        const replacedPatterns = new Set(replaced === null ? [pattern] : [pattern, replaced]);
-        const next = replaceLinkIconRule(current, replacedPatterns, { pattern, file });
-        const rules = yield* writeRules(pattern, next).pipe(
-          Effect.tapError(() =>
-            file === previous?.file
-              ? Effect.void
-              : fs.remove(path.join(dir, file), { force: true }).pipe(Effect.ignore),
-          ),
-        );
-        yield* deleteDropped(
-          current.filter((rule) => replacedPatterns.has(canonicalPattern(rule.pattern))),
-          rules,
-        );
-        return { rules };
-      }),
+      Effect.uninterruptible(
+        Effect.gen(function* () {
+          const current = yield* readRules(pattern);
+          const previous =
+            current.find((rule) => canonicalPattern(rule.pattern) === replaced) ??
+            current.find((rule) => canonicalPattern(rule.pattern) === pattern);
+          const file =
+            input.image === undefined
+              ? previous?.file
+              : yield* writeImage(pattern, input.image.data);
+          if (file === undefined) {
+            return yield* new LinkIconError({ reason: "image-required", pattern });
+          }
+          const replacedPatterns = new Set(replaced === null ? [pattern] : [pattern, replaced]);
+          const next = replaceLinkIconRule(current, replacedPatterns, { pattern, file });
+          const rules = yield* writeRules(pattern, next).pipe(
+            Effect.tapError(() =>
+              file === previous?.file
+                ? Effect.void
+                : fs.remove(path.join(dir, file), { force: true }).pipe(Effect.ignore),
+            ),
+          );
+          yield* deleteDropped(
+            current.filter((rule) => replacedPatterns.has(canonicalPattern(rule.pattern))),
+            rules,
+          );
+          return { rules };
+        }),
+      ),
     );
   });
 
   const remove = Effect.fn("LinkIcons.remove")(function* (input: LinkIconRemoveInput) {
     const pattern = canonicalPattern(input.pattern);
     return yield* lock.withPermits(1)(
-      Effect.gen(function* () {
-        const current = yield* readRules(pattern);
-        const dropped = current.filter((rule) => canonicalPattern(rule.pattern) === pattern);
-        if (dropped.length === 0) return { rules: current };
-        const rules = yield* writeRules(
-          pattern,
-          current.filter((rule) => !dropped.includes(rule)),
-        );
-        yield* deleteDropped(dropped, rules);
-        return { rules };
-      }),
+      Effect.uninterruptible(
+        Effect.gen(function* () {
+          const current = yield* readRules(pattern);
+          const dropped = current.filter((rule) => canonicalPattern(rule.pattern) === pattern);
+          if (dropped.length === 0) return { rules: current };
+          const rules = yield* writeRules(
+            pattern,
+            current.filter((rule) => !dropped.includes(rule)),
+          );
+          yield* deleteDropped(dropped, rules);
+          return { rules };
+        }),
+      ),
     );
   });
 
