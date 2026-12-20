@@ -1070,13 +1070,14 @@ function PullRequestCodeTab({
     !diffQuery.isPending &&
     diffQuery.error === null;
   const loadNextSlice = () => {
-    if (nextCursor === null) return;
+    if (!canLoadNextSlice) return;
     setSliceState((previous) => ({ ...previous, cursor: nextCursor }));
   };
   const codeViewScroll = useCodeViewScrollRestore(
     scopeKey,
     loadedSlices.length > 0 && nextCursor === null,
-    canLoadNextSlice ? loadNextSlice : null,
+    // A slice in flight can still load, so the saved line waits for it; a failed one cannot.
+    nextCursor !== null && diffQuery.error === null ? loadNextSlice : null,
   );
   const attachCodeView = useStableCallback(
     (handle: CodeViewHandle<ReviewAnnotationGroup, undefined> | null) => {
