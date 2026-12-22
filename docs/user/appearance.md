@@ -112,16 +112,53 @@ With several environments, set the rules in each, or pick **All environments** i
 **Export** downloads `link-icons.zip` with the rules of the environment the list shows.
 **Import** takes such an archive, or a folder, and shows every rule with its icon before anything is saved.
 
-- A set may hold a `manifest.json` that pairs each `match` with an image file next to it:
-
-  ```json
-  { "version": 1, "rules": [{ "match": "example.com/x", "file": "example.com_x.png" }] }
-  ```
-
-- Without a manifest, each image becomes a rule for the host in its name: `github.com.png` covers `github.com`.
-  Wildcards and paths need a manifest.
 - Import only adds rules and never deletes the ones the set lacks.
   For a site that already has a rule, choose **Keep existing** (the default) or **Replace existing**.
 - A rule is skipped, with its reason, when its image is too large or damaged, its `match` is not a site or a page, or its file is missing or outside the set.
-  A file is outside the set when its path is absolute, contains `..`, or is a symbolic link.
 - In **All environments**, the import saves to every connected environment, and each one keeps or replaces its own rules.
+
+### Set format
+
+A set is a `.zip` archive or a folder that holds images and, optionally, a `manifest.json`.
+To build one by hand, start from an exported set and edit it.
+
+```text
+link-icons/
+├── manifest.json
+├── site.svg
+├── subdomains.png
+└── pages/
+    └── x.svg
+```
+
+```json
+{
+  "version": 1,
+  "rules": [
+    { "match": "example.com", "file": "site.svg" },
+    { "match": "*.example.com", "file": "subdomains.png" },
+    { "match": "example.com/x", "file": "pages/x.svg" }
+  ]
+}
+```
+
+- `version` must be `1`.
+- Each rule has a `match` and a `file`.
+  `match` is written the same way as in **Add icon**: `example.com`, `*.example.com` or `example.com/x`.
+  A full link such as `https://example.com/x?tab=1` also works and keeps only the host and the path.
+- `file` is a path relative to the folder that holds `manifest.json`, with `/` between folders.
+  The image type comes from the file's content, so the name does not matter.
+- When two rules name the same site or page, the first one in the list wins and the later one is skipped.
+- A file is outside the set, and its rule is skipped, when its path is absolute, contains `..`, or is a symbolic link.
+  Files whose names start with a dot, and the `__MACOSX` folder that macOS adds to archives, are not part of the set.
+
+The set's root is the folder that holds `manifest.json`, so the archive may wrap the set in a folder of its own.
+If the archive holds several manifests, the one closest to the top is used, and nothing outside its folder is read.
+
+Without a manifest, each PNG, SVG, ICO, WebP or GIF file becomes a rule for the host in its name, in any folder: `github.com.png` covers `github.com`.
+Such a rule covers the host only.
+Wildcards and paths need a manifest: an exported `_.example.com.png` means `*.example.com` only together with the export's manifest.
+
+Each image is held to the same limits as in **Add icon**: PNG, SVG, ICO, WebP or GIF, up to 256 KB.
+A set holds at most 1,000 files and folders and 64 MB unpacked, and `manifest.json` at most 1,000 rules and 1 MB.
+A set past these limits is refused as a whole, and so is an encrypted archive, a manifest that is not valid JSON in this format, or an archive where two files have the same path.
