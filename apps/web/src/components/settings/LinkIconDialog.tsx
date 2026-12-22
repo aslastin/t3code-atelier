@@ -26,7 +26,11 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
-import { LINK_ICON_FILE_ACCEPT, linkIconFileProblem } from "./LinkIconsSettings.logic";
+import {
+  imageDecodes,
+  LINK_ICON_FILE_ACCEPT,
+  linkIconFileProblem,
+} from "./LinkIconsSettings.logic";
 
 // Atelier fork: add or edit one link icon rule.
 
@@ -124,13 +128,7 @@ export function LinkIconDialog({
     setProblem(fileProblem);
     if (fileProblem !== null) return;
     const url = URL.createObjectURL(file);
-    // A damaged file would replace a working icon with a broken one, so it must render first.
-    const probe = new Image();
-    probe.src = url;
-    const readable = await probe.decode().then(
-      () => true,
-      () => false,
-    );
+    const readable = await imageDecodes(url);
     if (choice !== latestChoice.current || !readable) {
       URL.revokeObjectURL(url);
       if (choice === latestChoice.current) setProblem("unreadable");

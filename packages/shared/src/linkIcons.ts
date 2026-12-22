@@ -1,5 +1,7 @@
 // Atelier fork: which of the user's link icon rules gives a link its icon.
 
+import type { LinkIconExtension } from "@t3tools/contracts";
+
 export interface LinkIconPatternParts {
   /** `*.host`: the host's subdomains, not the host itself. */
   readonly wildcard: boolean;
@@ -62,7 +64,8 @@ export function parseLinkIconPattern(input: string): LinkIconPatternParts | null
     return null;
   }
   const host = trimHost(url.hostname);
-  if (host === "") return null;
+  // Chromium percent-encodes what a host may not hold (a space becomes %20); Node rejects it.
+  if (host === "" || host.includes("%")) return null;
   const path = trimPath(url.pathname);
   return { wildcard, host, path, canonical: `${wildcard ? "*." : ""}${host}${path}` };
 }
@@ -132,4 +135,21 @@ export function matchLinkIconRule<R>(
     if (covers(rule, link) && (best === null || moreSpecific(rule, best))) best = rule;
   }
   return best?.rule ?? null;
+}
+
+// Processing instructions (`<?xml …?>`, `<?xml-stylesheet …?>`), comments and a doctype may precede the root.
+const SVG_START = /^\s*(?:(?:<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>)\s*)*<svg[\s>]/iu;
+
+/** The type the bytes are, read from the bytes so a misnamed file cannot change how it is served. */
+export function linkIconExtension(bytes: Uint8Array): LinkIconExtension | null {
+  const startsWith = (prefix: ReadonlyArray<number>, offset = 0) =>
+    prefix.every((byte, index) => bytes[offset + index] === byte);
+  const ascii = (text: string) => Array.from(text, (character) => character.charCodeAt(0));
+  if (startsWith([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "png";
+  if (startsWith(ascii("GIF87a")) || startsWith(ascii("GIF89a"))) return "gif";
+  if (startsWith(ascii("RIFF")) && startsWith(ascii("WEBP"), 8)) return "webp";
+  if (startsWith([0x00, 0x00, 0x01, 0x00]) && bytes.length > 6) return "ico";
+  // TextDecoder drops a leading byte order mark. The whole file: a long prelude may precede the root.
+  const text = new TextDecoder().decode(bytes);
+  return SVG_START.test(text) ? "svg" : null;
 }

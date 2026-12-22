@@ -28,5 +28,17 @@ export function createLinkIconEnvironmentAtoms<R, E>(
       scheduler,
       concurrency,
     }),
+    importRules: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:link-icons:import",
+      tag: WS_METHODS.linkIconsImport,
+      scheduler,
+      concurrency,
+    }),
+    exportRules: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:link-icons:export",
+      tag: WS_METHODS.linkIconsExport,
+      scheduler,
+      concurrency,
+    }),
   };
 }

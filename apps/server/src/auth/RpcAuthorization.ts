@@ -196,6 +196,9 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.threadTopicsMutate]: AuthOrchestrationOperateScope,
   [WS_METHODS.linkIconsSave]: AuthSettingsWriteScope,
   [WS_METHODS.linkIconsRemove]: AuthSettingsWriteScope,
+  [WS_METHODS.linkIconsImport]: AuthSettingsWriteScope,
+  // The rules are in the server config; the images are assets any reader can load.
+  [WS_METHODS.linkIconsExport]: AuthOrchestrationReadScope,
   [WS_METHODS.pluginsList]: AuthOrchestrationReadScope,
   // A plugin's commands run on this machine, as an update's do.
   [WS_METHODS.pluginsImport]: AuthEnvironmentMaintainScope,

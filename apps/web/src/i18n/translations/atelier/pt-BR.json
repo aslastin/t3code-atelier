@@ -1,5 +1,17 @@
 {
   "009a00b1e69add10": "Mostrar mais arquivos",
+  "00d97685a349c513": [
+    "De ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " para ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "02041ea8d63decfd": [["host"], " não consegue buscar com: ", ["options"]],
   "02381dbe8c2cd1c4": [
     "Este turno não tem checkpoint, então suas alterações não podem ser exibidas nem revertidas:",
@@ -16,13 +28,16 @@
   "05b852f385346e80": "A solicitação foi interrompida.",
   "05d1de4c4f408b59": "Esta imagem tem mais de 256 KB.",
   "06652d47f77acdea": "Um nome não pode ser . ou .. nem conter / ou \\.",
+  "06a02feb5095b8c5": "Mesmo site de uma regra anterior",
   "06b12f9da2e84499": ["O controle de versão não conseguiu renomear “", ["name"], "”."],
   "07378643835aa143": "Não foi possível mover o tópico",
   "079f907f073b1e8f": [["results"], "+ resultados"],
   "079fb7e887ddc2e6": "Fazer checkout em um worktree separado",
   "090ff15621efd270": ["Nova thread em ", ["project"], " / ", ["topic"]],
+  "0911351926af1159": "Escolher um arquivo de ícones de links",
   "091c47e8914736da": ["“", ["name"], "” não é um nome válido."],
   "0b01f0b933bdfd48": "Importar uma pasta de plugin de host do servidor",
+  "0b1016d2e7284a8b": "Alguns ícones de links ficaram de fora",
   "0ddce12c67044cf0": [
     [
       "count",
@@ -35,6 +50,7 @@
   ],
   "0fa6b530fbd06e1d": "Automática",
   "0fe448e0ac90d76c": "Copiar erro completo",
+  "10b9bea1ea0b75f5": "Ícones de links não exportados",
   "13937ba040ea8a27": "Não foi possível alterar a cor do tópico",
   "1499142ea86a5946": "Excluir…",
   "14e49dd36e6716a0": "Dissolver tópico",
@@ -44,10 +60,19 @@
   "17b69a2adf135cab": "Escolha uma pasta no ambiente para o qual o plugin será importado.",
   "194e0b3767edae58": "Aqui, apenas os arquivos alterados são pesquisados.",
   "1aa5a1aad1c91585": "A busca de arquivos não está disponível nesta pasta. Digite pelo menos duas letras para encontrar threads ou modelos.",
+  "1ab6438bca289a5f": "manifest.json não é um manifesto de ícones de links: ele precisa de \"version\": 1 e de uma lista de regras.",
   "1e5dc37a5e67547a": "Buscando nos arquivos publicados…",
   "1e73fa71a2da0c8e": "Enviar telemetria",
   "1f190833cb8cefd1": "Escolher pasta…",
   "2132f2061e15bec6": "Desativado por T3CODE_TELEMETRY_ENABLED",
+  "21ca92ade311b7a2": [
+    "O arquivo ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " está fora do conjunto"
+  ],
   "240cc2ab1faa91c8": "Cor do tópico",
   "25f579c5af0af5fd": [
     "Não se aplica a ",
@@ -55,10 +80,23 @@
     ": o plugin não informa como o host escreve os commits de merge."
   ],
   "263396f3f6b954de": "A cópia instalada é excluída. Até você importar o plugin novamente, os repositórios que ele atendia ficam sem host, então não é possível criar nem encontrar pull requests neles, e os links dele abrem como qualquer outro link.",
+  "2674b52a76df7e9e": "Dois arquivos do conjunto têm o mesmo caminho, então não está claro qual usar.",
   "2742ead8db1abc1f": "Não foi possível criar a pasta",
   "288681fe2c7311b9": "Seleção de telemetria salva",
   "2889f2e0e6a4eeb8": "Servidor incompatível",
   "28fd13c048c5b965": "Não foi possível renomear",
+  "29832af0c1174684": [
+    "Da pasta ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " para ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "298ff7a5cf4e2568": "Indisponível",
   "2a26733f6e496013": "A busca de arquivos não está disponível nesta pasta. Abra as pastas para navegar por ela.",
   "2b3a6fa38b7152bc": "URL do link",
@@ -99,6 +137,7 @@
   "3548f499be8c0d65": "O conteúdo dela será excluído permanentemente.",
   "35d652db0ca3d47e": "Remover entradas de projeto",
   "36f4cf0ee0a2a1aa": "A busca de texto não está disponível nesta pasta.",
+  "3765f3c8e4a91eb3": "Com manifest.json ou só imagens",
   "38d397b646140662": [
     "Nenhum resultado até agora. ",
     ["files"],
@@ -113,16 +152,20 @@
     ],
     "."
   ],
+  "3a5c7dfe814ed315": "Baixar link-icons.zip",
   "3a67610943fe5398": [
     "Mostre seu próprio ícone ao lado de links para um site ou parte dele. A regra mais específica vence. As alterações aqui valem para todos os ambientes conectados; a lista mostra ",
     ["environment"],
     "."
   ],
   "3a894335c33d54d6": "Discuta e refine um plano antes de implementá-lo.",
+  "3b19dde06c55c799": "nada para importar",
+  "3b3c4053fcdeef6d": [["count"], " mantidos"],
   "3cb76044316b3a30": ["Branch do ", ["vcs"], ": ", ["branch"]],
   "3e03e56b3141e088": "Há mais resultados. Refine a busca para vê-los.",
   "3e087edec0384974": ["Não foi possível buscar as branches que começam com \"", ["prefix"], "\""],
   "41308c1371fcebf1": ["Nova thread em ", ["topic"]],
+  "41a73cbcdacfabd6": "Nenhum ícone de link nesta pasta",
   "4270fc3cd9ef2dd6": "Rastreamento do T3 Connect (Axiom)",
   "42faacf37a744865": "Cole ou digite um link",
   "43be27943d6051ae": "Já existe uma regra para isso. Salvar substitui o ícone dela.",
@@ -138,16 +181,35 @@
     ]
   ],
   "4449b5b1ba0e0bd1": "SDK do OpenTelemetry desativado",
+  "465e35b9eafb92f1": ["Não é possível importar ", ["name"]],
   "47946fb38aef9d4f": "Plugin de host importado",
+  "487b20655f0f786b": [
+    "Adicione um ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": "manifest.json"
+    },
+    " ou imagens com o nome de um site, como ",
+    {
+      "t": "span",
+      "i": 2,
+      "c": "github.com.png"
+    },
+    "."
+  ],
   "49ac88cedfad62e7": "Nenhuma regra corresponde. É usado o ícone do próprio site ou um globo.",
   "4a0cd0445a0c69ac": "Não foi possível importar o plugin de host",
   "4af1d85dae897b19": "Tópicos agrupam as threads de um projeto na barra lateral.",
   "4b96387639accb63": "Ambiente dos ícones de links",
+  "4cc5324cb7ba4466": [["count"], " novos"],
   "4e0f945d8e12bf85": "Não foi possível dissolver o tópico",
   "4ef46ed2cc2492d1": "Esta ação não pode ser desfeita.",
+  "4f6e8fad49283de0": "Escolher uma pasta de ícones de links",
   "4f9df4566037c288": ["Mover para tópico (", ["count"], ")"],
   "501973843381082c": ["Verificar ", ["plugin"], " novamente"],
   "5256af71b54ff47b": "Ícones de links",
+  "526599aa941ba8e7": "A regra não indica nenhum arquivo",
   "53dcde095caaa460": "Importar uma pasta de plugin de VCS do servidor",
   "54bc8de3370b488b": [
     {
@@ -158,18 +220,28 @@
   ],
   "54e0f46bd479198d": "Não foi possível adicionar a thread ao tópico",
   "54fafae149aa12fe": "Não foi possível alterar o modo.",
+  "5561b14649aef116": "Regras que já existem",
   "55eca7057749a42a": ["Aplica-se a ", ["scope"]],
   "55fdd5050fb0bf92": "Revisar entradas",
   "568cedbf0bd304e1": "Não foi possível criar o tópico",
   "580b28ceaf4280ca": "Você pode testar os endpoints quando a exportação OTLP estiver ativa.",
   "590caa418ab2f944": "Apenas meu receptor OpenTelemetry",
+  "5a0fde2e18aec8ce": "O conjunto tem mais de 64 MB, ou o arquivo se expande demais.",
   "5b547c9f4c0c1cd1": "Refinar",
   "5c14fa8d1550c95e": "Falha ao desfazer a dissolução",
   "5c2f9e25d88bbc02": "Remover do tópico",
   "5d3ba10f8a218b92": "Buscando nos arquivos publicados…",
   "5d68ada53dbbb735": "Um nome não pode ter mais de 255 caracteres.",
+  "5e319128a9cd9766": "A imagem tem mais de 256 KB",
   "5eb44d71f4211ddf": "Bloqueado pelas configurações do aplicativo para computador",
   "5ec42e2ef9127766": "Ainda não há ícones de links. Adicione um para um site ou uma página.",
+  "5f36aea4f06d3c95": [
+    "Importar ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "5fac20f8b008b3bc": [
     "Buscando branches que começam com \"",
     {
@@ -241,15 +313,21 @@
       }
     ]
   ],
+  "664fbf71731c72fe": "Não é um site nem uma página",
   "677cd573eb6c464e": "Bloqueado pela política da organização",
   "67e4f470a455ad23": ["Filtrar por ", ["project"]],
+  "68aeb0aae745e840": [["count"], " substituem"],
   "68eb09e354d987b6": "Aqui, apenas os arquivos alterados são pesquisados.",
+  "6b163a8eee6afff4": "Pasta…",
   "6cdd95372b521d4f": "Todos os subdomínios",
   "6dcfba38c6a353d3": "Digite um host como example.com, com um caminho opcional.",
   "6e2b976790364e8b": "Envie rastros, métricas e logs para um receptor HTTP OTLP. As variáveis de ambiente têm prioridade sobre essas configurações.",
+  "6efc140781e43d62": "Um ambiente foi desconectado. Nada foi importado nele.",
   "6fa856fb64e9f888": "O que enviar",
+  "707d9eac53295465": "Arquivo (.zip)…",
   "709f9fbfb87c567b": "Implementar em uma nova conversa",
   "718eac4d4cd9a673": "Abrir a conversa de implementação",
+  "7285e43b8e026fd6": "O arquivo contém um manifest.json cujo caminho sai do arquivo.",
   "730a45706f65e0e6": ["Esforço de raciocínio ", ["effort"], ". Alterar"],
   "734aa7bb9eba6859": [
     ["results"],
@@ -282,6 +360,7 @@
     ]
   ],
   "759a5adbe0bd3205": "/path/to/plugin",
+  "7636ce3ad9b2a8b7": "Nada para importar",
   "76878525651bfd9f": "Não foi possível renomear o tópico",
   "76b454848a3d223d": [
     "Solte uma imagem, cole-a com ",
@@ -303,6 +382,7 @@
     }
   ],
   "7a77756c5ff1fbaf": "favicon ícone link regra correspondência teste verificar",
+  "7bbb3a1e04c77935": "Regras que já existem",
   "7e194b1b9e22d0e8": [
     "Um host, ",
     {
@@ -325,10 +405,13 @@
   "7f454e9e201d3aa3": "Outra alteração ainda está em andamento",
   "81c2adb6e7fb1520": "o branch entra em conflito",
   "81d2c06155fb5f1e": "Remover entradas de projeto",
+  "821037a80db914bd": "Importar ícones de links",
   "8212823b1e1f8f2a": "Escolher arquivo…",
   "829a550dd795943b": "Permissão negada",
+  "8322e484448eb9c1": "Substituir existentes",
   "8346426c13d598cd": "Um ambiente foi desconectado. Nada foi salvo nele.",
   "839a31bdffa43a3b": ["“", ["name"], "” já existe."],
+  "844249ed1e26f2c2": [["count"], " substituídos"],
   "84aa3caef6396824": "Nenhum arquivo alterado correspondente. Aqui, apenas os arquivos alterados são pesquisados.",
   "85e54785ad23f0a9": [
     "Configurando",
@@ -359,11 +442,17 @@
   "927e5024e9ea13af": "Abrir a versão atual",
   "94010f59ab0903b4": "Não foi possível criar o arquivo",
   "94b9053f8b2370e6": "Remover também os projetos aninhados",
+  "96bfaccca3df57e8": "A importação só adiciona regras. As regras que não estão no conjunto continuam como estão.",
+  "98175af82da39582": "todos os ambientes conectados",
+  "983e6938a6768c95": "Ícones de links importados só em parte",
   "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect rastros métricas logs",
   "992f93b3fd82a9a0": "Importar plugin de VCS",
+  "9bcb01813a7d3498": "Manter existentes",
   "9ed828d2a99dba84": "Esta conexão não pode importar plugins de host.",
   "9eeaae73ad040c06": "Digite um endereço da web, como t3.codes ou localhost:3000",
+  "a081b8e05862842f": "Já existe, a sua continua",
   "a10f746165723dba": "Nova thread no tópico",
+  "a257b07bd1b2c335": "substitui",
   "a2f55fd6e5261285": [
     "Acompanhando: o agente é ativado quando ",
     ["events"],
@@ -371,6 +460,7 @@
   ],
   "a4d4fdba04ce2f8f": "Adicionar ícone de link",
   "a5882e8823b84371": "Esta imagem está danificada e não pode ser exibida.",
+  "a593a89f1e12b3fc": "Não é uma imagem válida",
   "a64ade5445ccefde": "Importar uma pasta de plugin de host desta máquina",
   "a66de0b3490a239b": ["Esforço de raciocínio de ", ["model"]],
   "a6d879ad8b42a885": "Site inteiro",
@@ -378,9 +468,11 @@
   "a8765978f0d9d507": ", trabalhando",
   "a8e7657bba2fd321": ["Usar ", ["plugin"]],
   "a8ec77c4c78c5f3f": "O controle de versão deste repositório não consegue fazer isso pelo T3 Code.",
+  "a9ce0ff8bf7382cb": "Ícones de links não importados",
   "aba29e77e52bca46": "Excluir",
   "abd047ef4673d81d": ", pronto",
   "abfbe1da0fe8e505": "favicon ícone site url domínio host caminho imagem personalizada",
+  "add11f8bb3db17d3": "Nenhum ícone de link neste arquivo",
   "adf86e0284fec94f": [
     "Plugin de VCS. Checkpoints: ",
     {
@@ -389,11 +481,13 @@
     }
   ],
   "af7051a84b6e174f": "O ambiente desativou todos os exportadores de sinais OTLP",
+  "b006f8e7be7bd229": "Ícones de links importados",
   "b058b0a693959368": "Plugin de VCS. Sem checkpoints: os turnos em seus repositórios não podem ser comparados nem revertidos.",
   "b05d834f36f999a7": "Seu plugin de VCS não tem um comando de renomear, então talvez você precise registrar a renomeação por conta própria.",
   "b0ad5413e2969273": ["Desativado por ", ["variable"]],
   "b1953c763fb37b7b": ["Não foi possível alterar “", ["name"], "”."],
   "b35f603c01d77a51": "Atualize o servidor T3 Code deste ambiente para implementar planos.",
+  "b3dd865a998ef4bb": "Exportar",
   "b447d6cc43e835b5": "Ativado",
   "b44d617a5c51815d": "Novo tópico…",
   "b4510dba1d8cddc9": [
@@ -412,6 +506,20 @@
     ["folder"],
     ". Escolha outra branch base ou execute o script de configuração e o agente a partir da raiz do worktree."
   ],
+  "b6be4d2ba3c44935": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": "github.com.png"
+    },
+    " vira",
+    " ",
+    {
+      "t": "span",
+      "i": 2,
+      "c": "github.com"
+    }
+  ],
   "b709470c975311fd": [
     [
       "count",
@@ -429,6 +537,25 @@
   "bcf3c948d32fd15c": "Erro completo copiado",
   "bdba67d62b8c976f": "Adicionar ícone",
   "be672089e88e2f9f": "A pasta do projeto mudou. Revise novamente as entradas que serão removidas.",
+  "be72492b65cce079": [
+    "O arquivo ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " não está no conjunto"
+  ],
+  "bed3671c65dfa868": [
+    [
+      "count",
+      "plural",
+      {
+        "many": [["count"], " ícones de links importados"],
+        "one": [["count"], " ícone de link importado"],
+        "other": [["count"], " ícones de links importados"]
+      }
+    ]
+  ],
   "bfa96e14545c2da1": "O ícone deve ser uma imagem PNG, SVG, ICO, WebP ou GIF.",
   "c0aaa8d21498241a": "Não foi possível importar o plugin de VCS",
   "c17bab118c5414a3": [
@@ -448,6 +575,7 @@
   "c1e7cb9a45a9336a": "Mostre seu próprio ícone ao lado de links para um site ou parte dele. A regra mais específica vence. As regras valem para links nas threads deste ambiente, em todos os dispositivos.",
   "c29ec2de3a12ef89": "Renomear tópico",
   "c2f4ba6e9a633026": "Esta conexão não pode importar plugins de VCS.",
+  "c3d1a8d7368dde48": "Não foi possível ler os arquivos.",
   "c3f232dde5df8094": "Mostrar todos os projetos",
   "c49b7faea27aa156": "Computador a configurar",
   "c5ba9811325b8389": "Nenhum resultado nos arquivos alterados pesquisados. A pesquisa atingiu o limite.",
@@ -469,8 +597,10 @@
     ["path"],
     "' ainda estão abertas. Crie-o novamente para mantê-las ou escolha outro nome."
   ],
+  "c84353c3141b497d": "O arquivo está criptografado.",
   "c866557a59b503a2": "Os tópicos dessas entradas também são excluídos.",
   "cb5738a1850c1d64": "Este grupo contém pastas diferentes do mesmo repositório.",
+  "cc6f76cf9427ef96": [["count"], " ignorados"],
   "cddd0cb13a1019e1": "Escolher esforço de raciocínio",
   "ce32502f815b9e51": "Não foi possível implementar o plano.",
   "ce82374503ae15c8": [
@@ -512,6 +642,7 @@
   "d2cc50b309f22861": "Concluir tópico",
   "d2fc7f216d9cea79": "Modo de planejamento",
   "d3443c548d11c03a": "Implementações do plano",
+  "d447a6494e9d60f2": "novo",
   "d4b217dffd9608c7": "Não foi possível criar",
   "d4b38f1ecfccb9c6": [
     ["environment"],
@@ -572,6 +703,8 @@
     ],
     " Um snapshot nativo abrange o repositório inteiro, então os turnos deles não têm checkpoints. Adicione changed-files aos checkpoints do plugin."
   ],
+  "db785b131c8d9637": "a sua fica",
+  "dc47ab1179030fbe": "pasta",
   "dcd578579bd20063": "Selecionado · envio pausado",
   "dd49d48098488b1d": "Raiz do worktree",
   "dd88aececcd49181": "Nenhum ambiente está conectado.",
@@ -621,6 +754,7 @@
   "e30b840393c5dc4c": "Importar",
   "e4b569c25ebab2fa": "Ícone de link não excluído",
   "e5fb4af0b410c741": "Aguarde a conclusão da clonagem do repositório antes de remover este projeto.",
+  "e63e0c9dffeb8f41": "O conjunto tem mais de 1.000 arquivos.",
   "e68633b6b4cd4451": "Ícone de link salvo só em alguns ambientes",
   "e81aaf5a1522b202": [
     "Este arquivo abre em ",
@@ -634,6 +768,7 @@
   "e8c70486a6eb05a2": [["environment"], " (este dispositivo)"],
   "eb79ef09e6e0de7d": ["Não foi possível renomear ", ["name"]],
   "ec52df7d53cb74c6": ["Não foi possível excluir ", ["name"]],
+  "ed072549762a3d78": "ignorado",
   "f0135432ad5bccdd": [
     "Nova thread em",
     " ",
@@ -678,6 +813,15 @@
       "v": "v"
     }
   ],
+  "f8903ec20c579f30": [
+    "Os status são comparados com ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Os outros ambientes mantêm ou substituem as próprias regras da mesma forma."
+  ],
+  "f96cb02ccb837b6a": "Nenhum ícone de link adicionado ou substituído",
   "f99d3d6582daae9b": "Shift-clique ou Shift+Enter para selecionar vários",
   "f9d3262e4af5fe37": "Manifesto inválido",
   "f9e5e843410e00fb": "Não foi possível esquecer as branches buscadas",
@@ -696,5 +840,6 @@
   ],
   "fbecd088fa73cff9": "Importar",
   "fd880ff4f0edc102": ["Acompanhando: o agente é ativado quando ", ["events"]],
-  "fdb6ecfc6978df4c": "Remove as linhas de crédito de agentes reconhecidas das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes. Em um host de plugin que escreve o commit de merge a partir da descrição, eles ficam de fora da descrição dos pull requests que o T3 Code abre."
+  "fdb6ecfc6978df4c": "Remove as linhas de crédito de agentes reconhecidas das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes. Em um host de plugin que escreve o commit de merge a partir da descrição, eles ficam de fora da descrição dos pull requests que o T3 Code abre.",
+  "ffd2357b752deefa": ["Os arquivos de imagem estão faltando: ", ["patterns"]]
 }

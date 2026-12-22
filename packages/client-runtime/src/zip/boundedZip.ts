@@ -77,7 +77,14 @@ export async function boundedZip(
   if (entries.length > maxEntries) throw new ZipError({ code: "archive-too-many-entries" });
   const files = new Map<
     string,
-    { bytes: Uint8Array<ArrayBuffer>; date: Date; directory: boolean }
+    {
+      bytes: Uint8Array<ArrayBuffer>;
+      date: Date;
+      directory: boolean;
+      symlink: boolean;
+      /** The name as the archive wrote it; JSZip resolves `..` and leading `/` in the key. */
+      originalName: string;
+    }
   >();
   let total = 0;
   let markup = 0;
@@ -147,7 +154,16 @@ export async function boundedZip(
       content.set(chunk, offset);
       offset += chunk.length;
     }
-    files.set(entry.name, { bytes: content, date: entry.date, directory: entry.dir });
+    files.set(entry.name, {
+      bytes: content,
+      date: entry.date,
+      directory: entry.dir,
+      // JSZip reports Unix modes only for archives made on Unix; S_IFLNK is 0o120000.
+      symlink:
+        typeof entry.unixPermissions === "number" &&
+        (entry.unixPermissions & 0o170000) === 0o120000,
+      originalName: entry.unsafeOriginalName ?? entry.name,
+    });
   }
   return files;
 }
