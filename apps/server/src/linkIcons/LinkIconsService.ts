@@ -1,13 +1,16 @@
 import {
   LINK_ICON_MAX_BYTES,
   LinkIconError,
-  type LinkIconExtension,
+  type LinkIconExportResult,
+  type LinkIconImportInput,
+  type LinkIconImportOutcome,
+  type LinkIconImportResult,
   type LinkIconMutationResult,
   type LinkIconRemoveInput,
   type LinkIconRule,
   type LinkIconSaveInput,
 } from "@t3tools/contracts";
-import { parseLinkIconPattern } from "@t3tools/shared/linkIcons";
+import { linkIconExtension, parseLinkIconPattern } from "@t3tools/shared/linkIcons";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -21,23 +24,6 @@ import * as ServerSettings from "../serverSettings.ts";
 import { linkIconsDir } from "./linkIconsDir.ts";
 
 // Atelier fork: the user's own icons for links, stored as files beside the settings.
-
-// Processing instructions (`<?xml …?>`, `<?xml-stylesheet …?>`), comments and a doctype may precede the root.
-const SVG_START = /^\s*(?:(?:<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>)\s*)*<svg[\s>]/iu;
-
-/** The type the bytes are, read from the bytes so a misnamed file cannot change how it is served. */
-function linkIconExtension(bytes: Uint8Array): LinkIconExtension | null {
-  const startsWith = (prefix: ReadonlyArray<number>, offset = 0) =>
-    prefix.every((byte, index) => bytes[offset + index] === byte);
-  const ascii = (text: string) => Array.from(text, (character) => character.charCodeAt(0));
-  if (startsWith([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "png";
-  if (startsWith(ascii("GIF87a")) || startsWith(ascii("GIF89a"))) return "gif";
-  if (startsWith(ascii("RIFF")) && startsWith(ascii("WEBP"), 8)) return "webp";
-  if (startsWith([0x00, 0x00, 0x01, 0x00]) && bytes.length > 6) return "ico";
-  // TextDecoder drops a leading byte order mark. The whole file: a long prelude may precede the root.
-  const text = new TextDecoder().decode(bytes);
-  return SVG_START.test(text) ? "svg" : null;
-}
 
 const canonicalPattern = (pattern: string) =>
   parseLinkIconPattern(pattern)?.canonical ?? pattern.trim();
@@ -73,6 +59,15 @@ export class LinkIconsService extends Context.Service<
     readonly remove: (
       input: LinkIconRemoveInput,
     ) => Effect.Effect<LinkIconMutationResult, LinkIconError>;
+    /**
+     * Adds a set of rules in one settings write and never removes a rule the set lacks. A rule
+     * whose pattern exists is kept unless `replaceExisting`; a rule that fails a check is skipped.
+     */
+    readonly importRules: (
+      input: LinkIconImportInput,
+    ) => Effect.Effect<LinkIconImportResult, LinkIconError>;
+    /** Every rule with its image; a rule whose file cannot be read is listed as missing. */
+    readonly exportRules: Effect.Effect<LinkIconExportResult, LinkIconError>;
   }
 >()("t3/linkIcons/LinkIconsService") {}
 
@@ -193,7 +188,96 @@ const make = Effect.gen(function* () {
     );
   });
 
-  return LinkIconsService.of({ save, remove });
+  const importRules = Effect.fn("LinkIcons.importRules")(function* (input: LinkIconImportInput) {
+    return yield* lock.withPermits(1)(
+      Effect.uninterruptible(
+        Effect.gen(function* () {
+          const current = yield* readRules("");
+          const existing = new Set(current.map((rule) => canonicalPattern(rule.pattern)));
+          const seen = new Set<string>();
+          const added: LinkIconRule[] = [];
+          const outcomes: LinkIconImportOutcome[] = [];
+          const removeAdded = Effect.forEach(
+            added,
+            (rule) => fs.remove(path.join(dir, rule.file), { force: true }).pipe(Effect.ignore),
+            { discard: true },
+          );
+          for (const entry of input.rules) {
+            const parsed = parseLinkIconPattern(entry.pattern);
+            if (parsed === null) {
+              outcomes.push({
+                pattern: entry.pattern,
+                outcome: "skipped",
+                reason: "invalid-pattern",
+              });
+              continue;
+            }
+            const pattern = parsed.canonical;
+            if (seen.has(pattern)) {
+              outcomes.push({ pattern, outcome: "skipped", reason: "duplicate-pattern" });
+              continue;
+            }
+            seen.add(pattern);
+            const replaces = existing.has(pattern);
+            if (replaces && !input.replaceExisting) {
+              outcomes.push({ pattern, outcome: "kept" });
+              continue;
+            }
+            const written = yield* writeImage(pattern, entry.image.data).pipe(
+              Effect.map((file) => ({ file, reason: null })),
+              Effect.catchIf(
+                (error) => error.reason !== "not-saved",
+                (error) => Effect.succeed({ file: null, reason: error.reason }),
+              ),
+              Effect.tapError(() => removeAdded),
+            );
+            if (written.file === null) {
+              outcomes.push({ pattern, outcome: "skipped", reason: written.reason });
+              continue;
+            }
+            added.push({ pattern, file: written.file });
+            outcomes.push({ pattern, outcome: replaces ? "replaced" : "added" });
+          }
+          if (added.length === 0) return { rules: current, outcomes };
+          const next = added.reduce(
+            (rules, rule) => replaceLinkIconRule(rules, new Set([rule.pattern]), rule),
+            current,
+          );
+          const rules = yield* writeRules("", next).pipe(Effect.tapError(() => removeAdded));
+          const replacedPatterns = new Set(added.map((rule) => rule.pattern));
+          yield* deleteDropped(
+            current.filter((rule) => replacedPatterns.has(canonicalPattern(rule.pattern))),
+            rules,
+          );
+          return { rules, outcomes };
+        }),
+      ),
+    );
+  });
+
+  const exportRules = lock
+    .withPermits(1)(
+      Effect.gen(function* () {
+        const current = yield* readRules("");
+        const rules: Array<{ pattern: string; image: { data: string } }> = [];
+        const missing: string[] = [];
+        for (const rule of current) {
+          const bytes = yield* fs
+            .readFile(path.join(dir, rule.file))
+            .pipe(Effect.orElseSucceed(() => null));
+          if (bytes === null) missing.push(rule.pattern);
+          else
+            rules.push({
+              pattern: rule.pattern,
+              image: { data: Buffer.from(bytes).toString("base64") },
+            });
+        }
+        return { rules, missing };
+      }),
+    )
+    .pipe(Effect.withSpan("LinkIcons.exportRules"));
+
+  return LinkIconsService.of({ save, remove, importRules, exportRules });
 });
 
 export const layer = Layer.effect(LinkIconsService, make);

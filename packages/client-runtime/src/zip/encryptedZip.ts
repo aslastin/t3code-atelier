@@ -33,7 +33,13 @@ export async function readEncryptedZip(
   });
   const files = new Map<
     string,
-    { bytes: Uint8Array<ArrayBuffer>; date: Date; directory: boolean }
+    {
+      bytes: Uint8Array<ArrayBuffer>;
+      date: Date;
+      directory: boolean;
+      symlink: boolean;
+      originalName: string;
+    }
   >();
   let total = 0;
   let markup = 0;
@@ -68,6 +74,8 @@ export async function readEncryptedZip(
         bytes: content,
         date: dosDateInUtc(Number(entry.rawLastModDate)),
         directory: entry.directory,
+        symlink: entry.symlink,
+        originalName: entry.filename,
       });
     }
     return files;

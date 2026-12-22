@@ -512,6 +512,9 @@ import {
 } from "./threadTopics.ts";
 import {
   LinkIconError,
+  LinkIconExportResult,
+  LinkIconImportInput,
+  LinkIconImportResult,
   LinkIconMutationResult,
   LinkIconRemoveInput,
   LinkIconSaveInput,
@@ -826,6 +829,8 @@ export const WS_METHODS = {
   // Atelier fork: link icons.
   linkIconsSave: "linkIcons.save",
   linkIconsRemove: "linkIcons.remove",
+  linkIconsImport: "linkIcons.import",
+  linkIconsExport: "linkIcons.export",
 
   // Atelier fork: VCS plugins.
   pluginsList: "plugins.list",
@@ -1847,6 +1852,19 @@ const WsLinkIconsSaveRpc = Rpc.make(WS_METHODS.linkIconsSave, {
 const WsLinkIconsRemoveRpc = Rpc.make(WS_METHODS.linkIconsRemove, {
   payload: LinkIconRemoveInput,
   success: LinkIconMutationResult,
+  error: Schema.Union([LinkIconError, EnvironmentAuthorizationError]),
+});
+
+// A set of icons, split by the client into calls of at most LINK_ICON_IMPORT_MAX_RULES.
+const WsLinkIconsImportRpc = Rpc.make(WS_METHODS.linkIconsImport, {
+  payload: LinkIconImportInput,
+  success: LinkIconImportResult,
+  error: Schema.Union([LinkIconError, EnvironmentAuthorizationError]),
+});
+
+const WsLinkIconsExportRpc = Rpc.make(WS_METHODS.linkIconsExport, {
+  payload: Schema.Struct({}),
+  success: LinkIconExportResult,
   error: Schema.Union([LinkIconError, EnvironmentAuthorizationError]),
 });
 
@@ -3038,6 +3056,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeThreadTopicsRpc,
   WsLinkIconsSaveRpc,
   WsLinkIconsRemoveRpc,
+  WsLinkIconsImportRpc,
+  WsLinkIconsExportRpc,
   WsPluginsListRpc,
   WsPluginsImportRpc,
   WsPluginsRemoveRpc,

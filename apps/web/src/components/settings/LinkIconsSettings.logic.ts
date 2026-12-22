@@ -1,4 +1,8 @@
-import { LINK_ICON_MAX_BYTES, type LinkIconRule } from "@t3tools/contracts";
+import {
+  LINK_ICON_IMPORT_MAX_RULES,
+  LINK_ICON_MAX_BYTES,
+  type LinkIconRule,
+} from "@t3tools/contracts";
 import {
   type CompiledLinkIconRule,
   linkIconLinkParts,
@@ -50,4 +54,69 @@ export function linkIconFileProblem(file: {
   if (!ACCEPTED_TYPES.has(file.type) && !ACCEPTED_EXTENSIONS.test(file.name)) return "type";
   if (file.size === 0) return "type";
   return file.size > LINK_ICON_MAX_BYTES ? "size" : null;
+}
+
+/** Whether the browser can show the image; a damaged file must not replace a working icon. */
+export function imageDecodes(url: string): Promise<boolean> {
+  const probe = new Image();
+  probe.src = url;
+  return probe.decode().then(
+    () => true,
+    () => false,
+  );
+}
+
+/** Base64 characters one import call may carry, so no single message grows large. */
+const IMPORT_BATCH_CHARS = 4 * 1024 * 1024;
+
+/** Splits a set into import calls by rule count and by payload size. */
+export function linkIconImportBatches<R extends { readonly image: { readonly data: string } }>(
+  rules: ReadonlyArray<R>,
+  maxRules = LINK_ICON_IMPORT_MAX_RULES,
+  maxChars = IMPORT_BATCH_CHARS,
+): ReadonlyArray<ReadonlyArray<R>> {
+  const batches: R[][] = [];
+  let batch: R[] = [];
+  let chars = 0;
+  for (const rule of rules) {
+    if (
+      batch.length > 0 &&
+      (batch.length >= maxRules || chars + rule.image.data.length > maxChars)
+    ) {
+      batches.push(batch);
+      batch = [];
+      chars = 0;
+    }
+    batch.push(rule);
+    chars += rule.image.data.length;
+  }
+  if (batch.length > 0) batches.push(batch);
+  return batches;
+}
+
+export type LinkIconImportStatus = "new" | "replaces" | "keeps" | "skipped";
+
+/** What importing a rule does to rules that have its pattern. */
+export function linkIconImportStatus(
+  rule: { readonly pattern: string | null; readonly skip: unknown },
+  existing: ReadonlySet<string>,
+  replaceExisting: boolean,
+): LinkIconImportStatus {
+  if (rule.skip !== null || rule.pattern === null) return "skipped";
+  if (!existing.has(rule.pattern)) return "new";
+  return replaceExisting ? "replaces" : "keeps";
+}
+
+/**
+ * Rules an import sends. Statuses compare with one environment; with several, a rule that one
+ * keeps may be new in another, so every rule that passed the checks goes and each server decides.
+ */
+export function linkIconImportCount(
+  statuses: ReadonlyArray<LinkIconImportStatus>,
+  severalEnvironments: boolean,
+): number {
+  return statuses.filter(
+    (status) =>
+      status === "new" || status === "replaces" || (severalEnvironments && status === "keeps"),
+  ).length;
 }

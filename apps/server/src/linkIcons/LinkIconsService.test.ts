@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
+import { LINK_ICON_MAX_BYTES } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -99,6 +100,79 @@ describe("LinkIconsService", () => {
       expect((yield* (yield* ServerSettings.ServerSettingsService).getSettings).linkIcons).toEqual(
         [],
       );
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("imports a set: adds, keeps or replaces existing rules and skips bad ones", () =>
+    Effect.gen(function* () {
+      const linkIcons = yield* LinkIcons.LinkIconsService;
+      yield* linkIcons.save({ pattern: "example.com", image: { data: png } });
+      const before = yield* linkIcons.save({
+        pattern: "untouched.example.com",
+        image: { data: png },
+      });
+      const tooLarge = Buffer.alloc(LINK_ICON_MAX_BYTES + 1, 0x20).toString("base64");
+      const set = [
+        { pattern: "Example.com/", image: { data: svg } },
+        { pattern: "*.example.org", image: { data: svg } },
+        { pattern: "*.EXAMPLE.org/", image: { data: png } },
+        { pattern: "a*b.example.org", image: { data: png } },
+        { pattern: "big.example.org", image: { data: tooLarge } },
+        { pattern: "html.example.org", image: { data: Buffer.from("<html/>").toString("base64") } },
+      ];
+
+      const kept = yield* linkIcons.importRules({ rules: set, replaceExisting: false });
+      expect(kept.outcomes).toEqual([
+        { pattern: "example.com", outcome: "kept" },
+        { pattern: "*.example.org", outcome: "added" },
+        { pattern: "*.example.org", outcome: "skipped", reason: "duplicate-pattern" },
+        { pattern: "a*b.example.org", outcome: "skipped", reason: "invalid-pattern" },
+        { pattern: "big.example.org", outcome: "skipped", reason: "image-too-large" },
+        { pattern: "html.example.org", outcome: "skipped", reason: "image-type" },
+      ]);
+      expect(kept.rules.map((rule) => rule.pattern)).toEqual([
+        "example.com",
+        "untouched.example.com",
+        "*.example.org",
+      ]);
+      expect(kept.rules.slice(0, 2)).toEqual(before.rules);
+
+      const replaced = yield* linkIcons.importRules({
+        rules: set.slice(0, 1),
+        replaceExisting: true,
+      });
+      expect(replaced.outcomes).toEqual([{ pattern: "example.com", outcome: "replaced" }]);
+      expect(replaced.rules.map((rule) => rule.pattern)).toEqual(kept.rules.map((r) => r.pattern));
+      expect(replaced.rules[0]!.file).toMatch(/\.svg$/);
+      // The replaced rule's file is gone; no file is left without a rule.
+      expect(yield* listIcons).toEqual(replaced.rules.map((rule) => rule.file).toSorted());
+
+      const nothing = yield* linkIcons.importRules({ rules: set.slice(3), replaceExisting: true });
+      expect(nothing.rules).toEqual(replaced.rules);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("exports every rule with its image, and lists a rule whose file is gone", () =>
+    Effect.gen(function* () {
+      const linkIcons = yield* LinkIcons.LinkIconsService;
+      yield* linkIcons.save({ pattern: "example.com", image: { data: png } });
+      const saved = yield* linkIcons.save({ pattern: "example.com/x", image: { data: svg } });
+      const exported = yield* linkIcons.exportRules;
+      expect(exported).toEqual({
+        rules: [
+          { pattern: "example.com", image: { data: png } },
+          { pattern: "example.com/x", image: { data: svg } },
+        ],
+        missing: [],
+      });
+
+      const fs = yield* FileSystem.FileSystem;
+      const dir = linkIconsDir((yield* ServerConfig.ServerConfig).stateDir, yield* Path.Path);
+      yield* fs.remove((yield* Path.Path).join(dir, saved.rules[1]!.file));
+      expect(yield* linkIcons.exportRules).toEqual({
+        rules: [{ pattern: "example.com", image: { data: png } }],
+        missing: ["example.com/x"],
+      });
     }).pipe(Effect.provide(layerTest)),
   );
 });

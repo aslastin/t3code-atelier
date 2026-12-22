@@ -3999,6 +3999,9 @@ export const layerWsRpc = (
           linkIcons?.save(input) ?? linkIconsMissing(input.pattern),
         [WS_METHODS.linkIconsRemove]: (input) =>
           linkIcons?.remove(input) ?? linkIconsMissing(input.pattern),
+        [WS_METHODS.linkIconsImport]: (input) =>
+          linkIcons?.importRules(input) ?? linkIconsMissing(""),
+        [WS_METHODS.linkIconsExport]: () => linkIcons?.exportRules ?? linkIconsMissing(""),
         // The list names the projects a plugin leaves without checkpoints.
         [WS_METHODS.pluginsList]: () => withProjectLookup(plugins.list),
         [WS_METHODS.pluginsImport]: (input) =>

@@ -1,5 +1,17 @@
 {
   "009a00b1e69add10": "Show more files",
+  "00d97685a349c513": [
+    "From ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " to ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "02041ea8d63decfd": [["host"], " cannot search with: ", ["options"]],
   "02381dbe8c2cd1c4": [
     "No checkpoint for this turn, so its changes cannot be shown or rolled back:",
@@ -16,13 +28,16 @@
   "05b852f385346e80": "The request was interrupted.",
   "05d1de4c4f408b59": "This image is larger than 256 KB.",
   "06652d47f77acdea": "A name can't be . or .. or contain / or \\.",
+  "06a02feb5095b8c5": "Same site as an earlier rule",
   "06b12f9da2e84499": ["Version control could not rename '", ["name"], "'."],
   "07378643835aa143": "Could not move topic",
   "079f907f073b1e8f": [["results"], "+ results"],
   "079fb7e887ddc2e6": "Check out in a separate worktree",
   "090ff15621efd270": ["New thread in ", ["project"], " / ", ["topic"]],
+  "0911351926af1159": "Choose a link icon archive",
   "091c47e8914736da": ["'", ["name"], "' is not a valid name."],
   "0b01f0b933bdfd48": "Import a host plugin folder from the server",
+  "0b1016d2e7284a8b": "Some link icons were left out",
   "0ddce12c67044cf0": [
     [
       "count",
@@ -35,6 +50,7 @@
   ],
   "0fa6b530fbd06e1d": "Automatic",
   "0fe448e0ac90d76c": "Copy full error",
+  "10b9bea1ea0b75f5": "Link icons not exported",
   "13937ba040ea8a27": "Could not change topic color",
   "1499142ea86a5946": "Delete…",
   "14e49dd36e6716a0": "Disband topic",
@@ -44,10 +60,19 @@
   "17b69a2adf135cab": "Choose a folder in the environment the plugin is imported into.",
   "194e0b3767edae58": "Only changed files are searched here.",
   "1aa5a1aad1c91585": "File search isn't available in this folder. Type two or more letters to find threads or models.",
+  "1ab6438bca289a5f": "manifest.json is not a link icon manifest: it needs \"version\": 1 and a list of rules.",
   "1e5dc37a5e67547a": "Searching published files…",
   "1e73fa71a2da0c8e": "Send telemetry",
   "1f190833cb8cefd1": "Choose folder…",
   "2132f2061e15bec6": "Disabled by T3CODE_TELEMETRY_ENABLED",
+  "21ca92ade311b7a2": [
+    "File ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " is outside the set"
+  ],
   "240cc2ab1faa91c8": "Topic color",
   "25f579c5af0af5fd": [
     "Does not apply to ",
@@ -55,10 +80,23 @@
     ": its plugin does not say how the host writes merge commits."
   ],
   "263396f3f6b954de": "Its installed copy is deleted. Until you import the plugin again, the repositories it served have no host, so pull requests cannot be created or found there, and its links open like any other link.",
+  "2674b52a76df7e9e": "Two files in the set have the same path, so it is unclear which one to use.",
   "2742ead8db1abc1f": "Couldn't create a folder",
   "288681fe2c7311b9": "Telemetry choice saved",
   "2889f2e0e6a4eeb8": "Incompatible server",
   "28fd13c048c5b965": "Couldn't rename",
+  "29832af0c1174684": [
+    "From the folder ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " to ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "298ff7a5cf4e2568": "Unavailable",
   "2a26733f6e496013": "File search isn't available in this folder. Open folders to browse it.",
   "2b3a6fa38b7152bc": "Link URL",
@@ -99,6 +137,7 @@
   "3548f499be8c0d65": "Its contents will be permanently deleted.",
   "35d652db0ca3d47e": "Remove project entries",
   "36f4cf0ee0a2a1aa": "Text search isn't available in this folder.",
+  "3765f3c8e4a91eb3": "With manifest.json, or images only",
   "38d397b646140662": [
     "No results so far. ",
     ["files"],
@@ -113,16 +152,20 @@
     ],
     " not read yet."
   ],
+  "3a5c7dfe814ed315": "Download link-icons.zip",
   "3a67610943fe5398": [
     "Show your own icon next to links to a site or a part of it. The most specific rule wins. Changes here apply to every connected environment; the list shows ",
     ["environment"],
     "."
   ],
   "3a894335c33d54d6": "Discuss and refine a plan before implementing it.",
+  "3b19dde06c55c799": "nothing to import",
+  "3b3c4053fcdeef6d": [["count"], " kept"],
   "3cb76044316b3a30": [["vcs"], " branch: ", ["branch"]],
   "3e03e56b3141e088": "More results match. Narrow the search to see them.",
   "3e087edec0384974": ["Could not fetch branches starting with \"", ["prefix"], "\""],
   "41308c1371fcebf1": ["New thread in ", ["topic"]],
+  "41a73cbcdacfabd6": "No link icons in this folder",
   "4270fc3cd9ef2dd6": "T3 Connect tracing (Axiom)",
   "42faacf37a744865": "Paste or type a link",
   "43be27943d6051ae": "A rule for this already exists. Saving replaces its icon.",
@@ -139,16 +182,35 @@
     ]
   ],
   "4449b5b1ba0e0bd1": "OpenTelemetry SDK disabled",
+  "465e35b9eafb92f1": ["Can't import ", ["name"]],
   "47946fb38aef9d4f": "Host plugin imported",
+  "487b20655f0f786b": [
+    "Add a ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": "manifest.json"
+    },
+    ", or images named after a site, such as ",
+    {
+      "t": "span",
+      "i": 2,
+      "c": "github.com.png"
+    },
+    "."
+  ],
   "49ac88cedfad62e7": "No rule matches. The site's own icon is used, or a globe.",
   "4a0cd0445a0c69ac": "Could not import the host plugin",
   "4af1d85dae897b19": "Topics group a project's threads in the sidebar.",
   "4b96387639accb63": "Environment for link icons",
+  "4cc5324cb7ba4466": [["count"], " new"],
   "4e0f945d8e12bf85": "Could not disband topic",
   "4ef46ed2cc2492d1": "This can't be undone.",
+  "4f6e8fad49283de0": "Choose a folder of link icons",
   "4f9df4566037c288": ["Move to topic (", ["count"], ")"],
   "501973843381082c": ["Re-check ", ["plugin"]],
   "5256af71b54ff47b": "Link icons",
+  "526599aa941ba8e7": "The rule names no file",
   "53dcde095caaa460": "Import a VCS plugin folder from the server",
   "54bc8de3370b488b": [
     {
@@ -159,18 +221,28 @@
   ],
   "54e0f46bd479198d": "Could not add the thread to its topic",
   "54fafae149aa12fe": "Could not change mode.",
+  "5561b14649aef116": "Rules that already exist",
   "55eca7057749a42a": ["Applies to ", ["scope"]],
   "55fdd5050fb0bf92": "Review entries",
   "568cedbf0bd304e1": "Could not create topic",
   "580b28ceaf4280ca": "Endpoint tests are available when OTLP export is active.",
   "590caa418ab2f944": "Only my OpenTelemetry receiver",
+  "5a0fde2e18aec8ce": "The set is larger than 64 MB, or its archive expands too much.",
   "5b547c9f4c0c1cd1": "Refine",
   "5c14fa8d1550c95e": "Failed to undo disband",
   "5c2f9e25d88bbc02": "Remove from topic",
   "5d3ba10f8a218b92": "Searching published files…",
   "5d68ada53dbbb735": "A name can't be longer than 255 characters.",
+  "5e319128a9cd9766": "Image is larger than 256 KB",
   "5eb44d71f4211ddf": "Blocked by desktop settings",
   "5ec42e2ef9127766": "No link icons yet. Add one for a site or a page.",
+  "5f36aea4f06d3c95": [
+    "Import ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "5fac20f8b008b3bc": [
     "Fetching branches starting with \"",
     {
@@ -242,15 +314,21 @@
       }
     ]
   ],
+  "664fbf71731c72fe": "Not a site or a page",
   "677cd573eb6c464e": "Blocked by managed policy",
   "67e4f470a455ad23": ["Filter by ", ["project"]],
+  "68aeb0aae745e840": [["count"], " replace"],
   "68eb09e354d987b6": "Only changed files are searched here.",
+  "6b163a8eee6afff4": "Folder…",
   "6cdd95372b521d4f": "All subdomains",
   "6dcfba38c6a353d3": "Enter a host such as example.com, with an optional path.",
   "6e2b976790364e8b": "Send traces, metrics, and logs to an OTLP HTTP receiver. Environment variables override these settings.",
+  "6efc140781e43d62": "An environment disconnected. Nothing was imported there.",
   "6fa856fb64e9f888": "What to send",
+  "707d9eac53295465": "Archive (.zip)…",
   "709f9fbfb87c567b": "Implement in a new thread",
   "718eac4d4cd9a673": "Open implementation thread",
+  "7285e43b8e026fd6": "The archive has a manifest.json whose path leaves the archive.",
   "730a45706f65e0e6": ["Reasoning effort ", ["effort"], ". Change"],
   "734aa7bb9eba6859": [
     ["results"],
@@ -275,6 +353,7 @@
     ]
   ],
   "759a5adbe0bd3205": "/path/to/plugin",
+  "7636ce3ad9b2a8b7": "Nothing to import",
   "76878525651bfd9f": "Could not rename topic",
   "76b454848a3d223d": [
     "Drop an image, paste it with ",
@@ -296,6 +375,7 @@
     }
   ],
   "7a77756c5ff1fbaf": "favicon link icon rule match test",
+  "7bbb3a1e04c77935": "Rules that already exist",
   "7e194b1b9e22d0e8": [
     "A host, ",
     {
@@ -318,10 +398,13 @@
   "7f454e9e201d3aa3": "Another change is still running",
   "81c2adb6e7fb1520": "the branch conflicts",
   "81d2c06155fb5f1e": "Remove project entries",
+  "821037a80db914bd": "Import link icons",
   "8212823b1e1f8f2a": "Choose file…",
   "829a550dd795943b": "Permission denied",
+  "8322e484448eb9c1": "Replace existing",
   "8346426c13d598cd": "An environment disconnected. Nothing was saved there.",
   "839a31bdffa43a3b": ["'", ["name"], "' already exists."],
+  "844249ed1e26f2c2": [["count"], " replaced"],
   "84aa3caef6396824": "No matching changed files. Only changed files are searched here.",
   "85e54785ad23f0a9": [
     "Setting up",
@@ -352,14 +435,21 @@
   "927e5024e9ea13af": "Open current version",
   "94010f59ab0903b4": "Couldn't create a file",
   "94b9053f8b2370e6": "Also remove nested projects",
+  "96bfaccca3df57e8": "Import only adds rules. Rules that are not in the set stay as they are.",
+  "98175af82da39582": "all connected environments",
+  "983e6938a6768c95": "Link icons imported only in part",
   "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect traces metrics logs",
   "992f93b3fd82a9a0": "Import VCS plugin",
+  "9bcb01813a7d3498": "Keep existing",
   "9ed828d2a99dba84": "This connection cannot import host plugins.",
   "9eeaae73ad040c06": "Enter a web address, like t3.codes or localhost:3000",
+  "a081b8e05862842f": "Already exists, yours stays",
   "a10f746165723dba": "New thread in topic",
+  "a257b07bd1b2c335": "replaces",
   "a2f55fd6e5261285": ["Watching: the agent wakes when ", ["events"], ". Click to stop."],
   "a4d4fdba04ce2f8f": "Add link icon",
   "a5882e8823b84371": "This image is damaged and can't be shown.",
+  "a593a89f1e12b3fc": "Not a valid image",
   "a64ade5445ccefde": "Import a host plugin folder from this machine",
   "a66de0b3490a239b": ["Reasoning effort for ", ["model"]],
   "a6d879ad8b42a885": "Whole site",
@@ -367,9 +457,11 @@
   "a8765978f0d9d507": ", working",
   "a8e7657bba2fd321": ["Use ", ["plugin"]],
   "a8ec77c4c78c5f3f": "This repository's version control cannot do this from T3 Code.",
+  "a9ce0ff8bf7382cb": "Link icons not imported",
   "aba29e77e52bca46": "Delete",
   "abd047ef4673d81d": ", done",
   "abfbe1da0fe8e505": "favicon site icon url domain host path custom image",
+  "add11f8bb3db17d3": "No link icons in this archive",
   "adf86e0284fec94f": [
     "VCS plugin. Checkpoints: ",
     {
@@ -378,11 +470,13 @@
     }
   ],
   "af7051a84b6e174f": "All OTLP signal exporters are disabled by the environment",
+  "b006f8e7be7bd229": "Link icons imported",
   "b058b0a693959368": "VCS plugin. No checkpoints: turns in its repositories cannot be diffed or rolled back.",
   "b05d834f36f999a7": "Your VCS plugin has no rename command, so you may need to record the rename yourself.",
   "b0ad5413e2969273": ["Disabled by ", ["variable"]],
   "b1953c763fb37b7b": ["'", ["name"], "' could not be changed."],
   "b35f603c01d77a51": "Update this environment's T3 Code server to implement plans.",
+  "b3dd865a998ef4bb": "Export",
   "b447d6cc43e835b5": "On",
   "b44d617a5c51815d": "New topic…",
   "b4510dba1d8cddc9": [
@@ -401,6 +495,20 @@
     ["folder"],
     ". Choose another base branch, or run the setup script and agent from the worktree root."
   ],
+  "b6be4d2ba3c44935": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": "github.com.png"
+    },
+    " becomes",
+    " ",
+    {
+      "t": "span",
+      "i": 2,
+      "c": "github.com"
+    }
+  ],
   "b709470c975311fd": [
     [
       "count",
@@ -418,6 +526,24 @@
   "bcf3c948d32fd15c": "Copied full error",
   "bdba67d62b8c976f": "Add icon",
   "be672089e88e2f9f": "The project folder changed. Review the removal again.",
+  "be72492b65cce079": [
+    "File ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " is not in the set"
+  ],
+  "bed3671c65dfa868": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Imported ", ["count"], " link icon"],
+        "other": ["Imported ", ["count"], " link icons"]
+      }
+    ]
+  ],
   "bfa96e14545c2da1": "The icon must be a PNG, SVG, ICO, WebP or GIF image.",
   "c0aaa8d21498241a": "Could not import the VCS plugin",
   "c17bab118c5414a3": [
@@ -437,6 +563,7 @@
   "c1e7cb9a45a9336a": "Show your own icon next to links to a site or a part of it. The most specific rule wins. Rules apply to links in this environment's threads, on every device.",
   "c29ec2de3a12ef89": "Rename topic",
   "c2f4ba6e9a633026": "This connection cannot import VCS plugins.",
+  "c3d1a8d7368dde48": "The files could not be read.",
   "c3f232dde5df8094": "Show all projects",
   "c49b7faea27aa156": "Computer to set up",
   "c5ba9811325b8389": "No results in the changed files searched. The search stopped at its limit.",
@@ -458,8 +585,10 @@
     ["path"],
     "' are still open. Create it again to keep them, or choose another name."
   ],
+  "c84353c3141b497d": "The archive is encrypted.",
   "c866557a59b503a2": "Topics of these entries are deleted too.",
   "cb5738a1850c1d64": "This group contains different folders of the same repository.",
+  "cc6f76cf9427ef96": [["count"], " skipped"],
   "cddd0cb13a1019e1": "Choose reasoning effort",
   "ce32502f815b9e51": "Could not implement plan.",
   "ce82374503ae15c8": [
@@ -502,6 +631,7 @@
   "d2cc50b309f22861": "Settle topic",
   "d2fc7f216d9cea79": "Plan mode",
   "d3443c548d11c03a": "Plan implementations",
+  "d447a6494e9d60f2": "new",
   "d4b217dffd9608c7": "Couldn't create",
   "d4b38f1ecfccb9c6": [
     ["environment"],
@@ -562,6 +692,8 @@
     ],
     " A native snapshot covers the whole repository, so their turns get no checkpoints. Add changed-files to the plugin's checkpoints."
   ],
+  "db785b131c8d9637": "keeps yours",
+  "dc47ab1179030fbe": "folder",
   "dcd578579bd20063": "Selected · sending paused",
   "dd49d48098488b1d": "Worktree root",
   "dd88aececcd49181": "No environment is connected.",
@@ -612,6 +744,7 @@
   "e30b840393c5dc4c": "Import",
   "e4b569c25ebab2fa": "Link icon not deleted",
   "e5fb4af0b410c741": "Wait for the repository to finish cloning before removing this project.",
+  "e63e0c9dffeb8f41": "The set has more than 1,000 files.",
   "e68633b6b4cd4451": "Link icon saved on some environments",
   "e81aaf5a1522b202": [
     "This file opens on ",
@@ -625,6 +758,7 @@
   "e8c70486a6eb05a2": [["environment"], " (this device)"],
   "eb79ef09e6e0de7d": ["Couldn't rename ", ["name"]],
   "ec52df7d53cb74c6": ["Couldn't delete ", ["name"]],
+  "ed072549762a3d78": "skipped",
   "f0135432ad5bccdd": [
     "New thread in",
     " ",
@@ -669,6 +803,15 @@
       "v": "v"
     }
   ],
+  "f8903ec20c579f30": [
+    "Statuses compare with ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Other environments keep or replace their own rules the same way."
+  ],
+  "f96cb02ccb837b6a": "No link icons added or replaced",
   "f99d3d6582daae9b": "Shift-click or Shift+Enter to select several",
   "f9d3262e4af5fe37": "Invalid manifest",
   "f9e5e843410e00fb": "Could not forget fetched branches",
@@ -687,5 +830,6 @@
   ],
   "fbecd088fa73cff9": "Import",
   "fd880ff4f0edc102": ["Watching: the agent wakes when ", ["events"]],
-  "fdb6ecfc6978df4c": "Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits. On a plugin host that writes the merge commit from the description, they are left out of the description of pull requests T3 Code opens."
+  "fdb6ecfc6978df4c": "Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits. On a plugin host that writes the merge commit from the description, they are left out of the description of pull requests T3 Code opens.",
+  "ffd2357b752deefa": ["Their image files are missing: ", ["patterns"]]
 }
