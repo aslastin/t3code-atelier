@@ -85,6 +85,7 @@ Each finished fork feature is numbered here, in the order it was finished.
     The size is remembered on this device, and double-clicking an edge restores the default.
 16. **[Link icons](./docs/user/appearance.md#link-icons).** In Settings → Appearance, set your own icon for a site, all of its subdomains, or a part of it, and links to it in messages and the composer show that icon.
     The most specific rule wins, each environment keeps its own rules, and a change shows at once on links already on screen.
+    Export an environment's rules as a `.zip`, and import a set from a `.zip` or a folder, with a preview that keeps or replaces your existing rules.
 
 ### Plan mode
 
