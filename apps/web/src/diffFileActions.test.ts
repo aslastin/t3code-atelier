@@ -23,6 +23,7 @@ describe("openDiffFilePrimaryAction", () => {
       filePath: "frontend/Dockerfile",
       activeCwd: "/repo/frontend",
       repositoryRoot: "/repo",
+      line: 600,
       openInEditor,
     });
 
@@ -31,6 +32,7 @@ describe("openDiffFilePrimaryAction", () => {
     ).toMatchObject({
       isOpen: true,
       activeSurfaceId: "file:Dockerfile",
+      surfaces: [{ id: "file:Dockerfile", revealLine: 600 }],
     });
     expect(openInEditor).not.toHaveBeenCalled();
   });
@@ -42,11 +44,13 @@ describe("openDiffFilePrimaryAction", () => {
       threadRef: null,
       filePath: "notes/report.txt:12",
       activeCwd: "/work/tracked",
+      line: 40,
       openInEditor,
     });
 
     expect(openInEditor).toHaveBeenCalledExactlyOnceWith("/work/tracked/notes/report.txt:12", {
       exactPath: true,
+      line: 40,
     });
   });
 
