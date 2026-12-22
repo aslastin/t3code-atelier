@@ -242,6 +242,7 @@ import {
   markdownImageCopy,
 } from "./chat/ChatMarkdownMedia";
 import { MarkdownExternalLinkContent } from "./chat/MarkdownExternalLink";
+import { LinkIconEnvironmentContext } from "./linkIcons/LinkIconEnvironmentContext";
 import { MarkdownFileLink } from "./chat/MarkdownFileLink";
 import { canUseMarkdownFileShellActions } from "./chat/MarkdownFileLink.logic";
 import { handleMarkdownFragmentClick } from "./chat/markdownFragments";
@@ -2389,6 +2390,10 @@ function ChatMarkdown({
     insights: renderInsights && text.includes("★ Insight"),
   });
   const blocks = streamingBlocks ?? [text];
+  // Markdown nested in a chip of a thread's composer names no environment; it keeps the thread's.
+  const outerLinkIconEnvironmentId = use(LinkIconEnvironmentContext);
+  const linkIconEnvironmentId =
+    props.threadRef?.environmentId ?? props.environmentId ?? outerLinkIconEnvironmentId;
 
   return (
     <Root
@@ -2405,16 +2410,18 @@ function ChatMarkdown({
       onCopy={handleCopy}
     >
       <ChatMarkdownRendererContext value={componentState}>
-        {blocks.map((source, index) => (
-          <MarkdownSource
-            // oxlint-disable-next-line react/no-array-index-key -- streamed blocks only change at the end
-            key={index}
-            text={source}
-            markdown={markdown}
-            // Every block before the last is finished, so its parse can be reused.
-            cache={!props.isStreaming || index < blocks.length - 1}
-          />
-        ))}
+        <LinkIconEnvironmentContext value={linkIconEnvironmentId}>
+          {blocks.map((source, index) => (
+            <MarkdownSource
+              // oxlint-disable-next-line react/no-array-index-key -- streamed blocks only change at the end
+              key={index}
+              text={source}
+              markdown={markdown}
+              // Every block before the last is finished, so its parse can be reused.
+              cache={!props.isStreaming || index < blocks.length - 1}
+            />
+          ))}
+        </LinkIconEnvironmentContext>
       </ChatMarkdownRendererContext>
       {localMediaPreview ? (
         <ExpandedImageDialog preview={localMediaPreview} onClose={closeLocalMediaPreview} />

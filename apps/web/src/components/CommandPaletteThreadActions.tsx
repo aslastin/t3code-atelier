@@ -3,6 +3,7 @@ import {
   ArchiveIcon,
   CheckIcon,
   CircleCheckIcon,
+  CircleDashedIcon,
   ClockIcon,
   CopyIcon,
   FolderIcon,
@@ -18,6 +19,7 @@ import {
   MonitorUpIcon,
   PinIcon,
   PinOffIcon,
+  PlusIcon,
   RefreshCwIcon,
   SquareArrowDownLeftIcon,
   SquareArrowOutUpRightIcon,
@@ -32,7 +34,15 @@ import {
   type CommandPaletteActionItem,
   type CommandPaletteSubmenuItem,
 } from "./CommandPalette.logic";
-import { isTopicMenuId } from "../hooks/useThreadTopicMenu";
+import {
+  isTopicMenuId,
+  NEW_TOPIC_ID,
+  REMOVE_FROM_TOPIC_ID,
+  topicIdOfMenuId,
+} from "../hooks/useThreadTopicMenu";
+import { useThreadTopicIndexes } from "../state/threadTopics";
+import { TOPIC_COLOR_MENU_ID, topicColorOfMenuId } from "./sidebar/topicColorMenu";
+import { ThreadTopicMark } from "./ThreadTopicMark";
 import { THREAD_ACTION_SHORTCUTS } from "./threadActionMenu.logic";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -72,7 +82,15 @@ export function useCommandPaletteThreadActions(input: {
   readonly projectCwd: string | null;
 }): Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> {
   const { readMenu } = useThreadActionMenu({ ...input, canShareWithGuest: false });
-  const menu = readMenu();
+  const topicIndexes = useThreadTopicIndexes();
+  const topicIndex = input.threadRef ? topicIndexes.get(input.threadRef.environmentId) : undefined;
+  const threadTopicId = input.threadRef
+    ? topicIndex?.topicIdByThreadId.get(input.threadRef.threadId)
+    : undefined;
+  const threadTopic =
+    threadTopicId === undefined ? undefined : topicIndex?.topicById.get(threadTopicId);
+  // Rows show the topic's mark in each color, so the menu's swatch images go unused.
+  const menu = readMenu(undefined, { topicSwatches: false });
   if (!menu) return [];
 
   const toPaletteItem = (
@@ -80,11 +98,40 @@ export function useCommandPaletteThreadActions(input: {
   ): CommandPaletteActionItem | CommandPaletteSubmenuItem | null => {
     if (SKIPPED.has(item.id)) return null;
     const Icon = item.icon ? ICONS[item.icon] : undefined;
+    // Atelier fork: a "Move to topic" destination shows its topic's mark, and its other rows
+    // take icons too, so their titles line up. "Topic color" rows show the mark in each color.
+    const topicId = topicIdOfMenuId(item.id);
+    const pickedColor = topicColorOfMenuId(item.id);
+    const colorMark =
+      threadTopic === undefined
+        ? null
+        : item.id === TOPIC_COLOR_MENU_ID
+          ? threadTopic
+          : pickedColor === undefined
+            ? null
+            : { id: threadTopic.id, color: pickedColor };
+    const TopicActionIcon =
+      item.id === NEW_TOPIC_ID
+        ? PlusIcon
+        : item.id === REMOVE_FROM_TOPIC_ID
+          ? CircleDashedIcon
+          : undefined;
     const shared = {
       value: `thread-action:${item.id}`,
       searchTerms: [...(SEARCH_TERMS[item.id] ?? [])],
       title: item.label,
-      icon: Icon ? <Icon className={ITEM_ICON_CLASS} /> : null,
+      icon: colorMark ? (
+        <ThreadTopicMark topic={colorMark} className="size-4" />
+      ) : topicId ? (
+        <ThreadTopicMark
+          topic={{ id: topicId, color: topicIndex?.topicById.get(topicId)?.color ?? null }}
+          className="size-4"
+        />
+      ) : TopicActionIcon ? (
+        <TopicActionIcon className={ITEM_ICON_CLASS} />
+      ) : Icon ? (
+        <Icon className={ITEM_ICON_CLASS} />
+      ) : null,
       ...(item.detail ? { description: item.detail } : {}),
       ...(item.disabled ? { disabled: true } : {}),
     };

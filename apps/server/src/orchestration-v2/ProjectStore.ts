@@ -105,7 +105,7 @@ export class ProjectStoreV2 extends Context.Service<
       projectId: ProjectId,
     ) => Effect.Effect<Option.Option<OrchestrationProjectShell>, ProjectStoreV2Error>;
     readonly listRemovalRows: () => Effect.Effect<
-      ReadonlyArray<Omit<ProjectRemovalPreviewEntry, "resolvedWorkspaceRoot">>,
+      ReadonlyArray<Omit<ProjectRemovalPreviewEntry, "resolvedWorkspaceRoot" | "topicCount">>,
       ProjectStoreV2Error
     >;
     readonly listShells: (options?: {

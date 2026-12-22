@@ -160,6 +160,7 @@ describe("project removal confirmation", () => {
         workspaceRoot: project.workspaceRoot,
         resolvedWorkspaceRoot: project.workspaceRoot,
         threadCount: 1,
+        topicCount: 0,
       }));
   }
 

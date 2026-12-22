@@ -325,7 +325,7 @@ import {
   toggleSidebarScopeItem,
   topicScopeKey,
 } from "./Sidebar.topicScope.logic";
-import { listedSidebarTopicKeys, useSidebarTopicScope } from "./sidebar/SidebarTopicScope";
+import { useSidebarTopicScope } from "./sidebar/SidebarTopicScope";
 import {
   SidebarDragBoundary,
   SidebarSectionHeader,
@@ -632,7 +632,9 @@ function useSidebarThreads(input: {
             sidebarFolderExpansionKeys(folder.group),
           );
           const arranged =
-            collapsed || arrangeTopics === null ? null : arrangeTopics(folder.threads);
+            collapsed || arrangeTopics === null
+              ? null
+              : arrangeTopics(folder.threads, folder.group.projectKey);
           // Atelier fork: a topic lists all its threads; the preview counts those without one.
           const loose = arranged?.looseThreads ?? folder.threads;
           const showAll = !collapsed && showAllFolderKeys.has(folder.group.projectKey);
@@ -1322,21 +1324,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
   // Atelier fork: a thread's topic for its row and hover card.
-  const topicTitleOf = (thread: EnvironmentThreadShell) => {
+  const topicOf = (thread: EnvironmentThreadShell) => {
     const index = topicIndexes.get(thread.environmentId);
-    return index ? (threadTopicOf(index, thread)?.title ?? null) : null;
+    return index ? threadTopicOf(index, thread) : null;
   };
   // Atelier fork: the project filter lists topics under their project.
-  const readListedTopicKeys = useStableCallback(() =>
-    listedSidebarTopicKeys(threads, delegatedUnderParent, topicIndexes),
-  );
   const pickTopicScope = useStableCallback((pick: SidebarScopePick) =>
     setScopeSelection(pickSidebarScopeItem(pick)),
   );
   const topicScopeMenu = {
     scope: topicScope,
     indexes: topicIndexes,
-    readListedTopicKeys,
     onPick: pickTopicScope,
     onToggle: toggleScopeItem,
   };
@@ -1442,7 +1440,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
-  const topicLayout = useSidebarTopicLayout(boringSidebarEnabled, routeRowThreadKey);
+  const topicLayout = useSidebarTopicLayout(
+    boringSidebarEnabled,
+    routeRowThreadKey,
+    topicScope.topicByKey,
+  );
   const {
     pinnedThreads,
     draggableThreadKeys,
@@ -3377,7 +3379,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               }),
               [
                 ...buildTopicMenuItems([thread]).map(
-                  ({ icon: _icon, separatorBefore: _separator, ...item }) => item,
+                  ({ icon: _icon, iconImage: _iconImage, separatorBefore: _separator, ...item }) =>
+                    item,
                 ),
                 ...threadTopicFilterItem,
               ],
@@ -3804,7 +3807,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         projectIconFallbacks={projectIconFallbacksByKey.get(
                           `${thread.environmentId}:${thread.projectId}`,
                         )}
-                        topicTitle={topicTitleOf(thread)}
+                        topicId={topicOf(thread)?.id ?? null}
+                        topicTitle={topicOf(thread)?.title ?? null}
+                        topicColor={topicOf(thread)?.color ?? null}
                         projectDisplayName={
                           projectDisplayNameByKey.get(
                             `${thread.environmentId}:${thread.projectId}`,
@@ -4035,7 +4040,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           environmentMachine={
                             environmentMachineById.get(thread.environmentId) ?? "server"
                           }
-                          topicTitle={topicTitleOf(thread)}
+                          topicId={topicOf(thread)?.id ?? null}
+                          topicTitle={topicOf(thread)?.title ?? null}
+                          topicColor={topicOf(thread)?.color ?? null}
                           // Folder topics already name it; slim rows have no project line.
                           topicOnCard={!boringSidebarEnabled && isCard}
                           project={

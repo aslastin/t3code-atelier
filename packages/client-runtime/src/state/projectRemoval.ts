@@ -106,6 +106,16 @@ export function removalEntryDetail(environment: string, count: number) {
   )}`;
 }
 
+// Atelier fork: a removed project's topics are deleted with it.
+export const projectTopicsRemovalNotice = msg("Topics of these entries are deleted too.");
+
+export function removalEntryTopics(count: number) {
+  return msg`${plural(
+    { count },
+    { one: part`${{ count }} topic`, other: part`${{ count }} topics` },
+  )}`;
+}
+
 export function planProjectRemoval<
   Member extends RemovalMember,
   Thread extends RemovalThread,
@@ -173,6 +183,7 @@ export function planProjectRemoval<
       member,
       threads: byProject.get(key)!,
       threadCount: row.threadCount,
+      topicCount: row.topicCount,
       expectedFolder: {
         workspaceRoot: row.workspaceRoot,
         resolvedWorkspaceRoot: row.resolvedWorkspaceRoot,

@@ -39,6 +39,7 @@ const topic = (id: string, orderKey: string, projectId = project) => ({
   projectId,
   title: id,
   orderKey,
+  color: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
 });
@@ -77,6 +78,20 @@ describe("arrangeFolderTopics", () => {
     expect(arranged.topics.map((block) => ids(block.threads))).toEqual([["t4"], ["t1", "t3"]]);
     expect(ids(arranged.looseThreads)).toEqual(["t2", "moved"]);
     expect(ids(arranged.threads)).toEqual(["t4", "t1", "t3", "t2", "moved"]);
+  });
+
+  it("gives a kept topic a block without active threads, in manual order", () => {
+    const indexes = new Map([[env, indexThreadTopics(snapshot)]]);
+    const empty = indexes.get(env)!.topicById.get(ThreadTopicId.make("empty"))!;
+    const arranged = arrangeFolderTopics({
+      threads: [thread("t1"), thread("t2")],
+      indexes,
+      isCollapsed: () => false,
+      keptTopics: [{ environmentId: env, topic: empty }],
+    });
+    expect(arranged.topics.map((block) => block.topic.id)).toEqual(["empty", "later"]);
+    expect(ids(arranged.topics[0]!.threads)).toEqual([]);
+    expect(ids(arranged.threads)).toEqual(["t1", "t2"]);
   });
 
   it("hides every thread of a closed topic", () => {

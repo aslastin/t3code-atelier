@@ -9,6 +9,7 @@ import {
   ProviderInstanceId,
   RuntimeRequestId,
   ThreadId,
+  ThreadTopicId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -36,6 +37,7 @@ import { planThreadDeletion } from "../orchestration-v2/ThreadDeletion.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectSettingsOverrideSweep from "../provider/ProjectSettingsOverrideSweep.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as TopicService from "../topics/TopicService.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as ProjectEnrichmentService from "./ProjectEnrichmentService.ts";
 import * as ProjectFaviconResolver from "./ProjectFaviconResolver.ts";
@@ -681,5 +683,35 @@ it.effect("force-deletes a project without reading its threads' finished-run his
         [requestId],
       );
     }).pipe(Effect.provide(layerServices));
+  }).pipe(Effect.provide(layerDatabase)),
+);
+
+// Atelier fork: topics go with their project.
+it.effect("deletes a removed project's topics", () =>
+  Effect.gen(function* () {
+    const projectId = ProjectId.make("project:with-topics");
+    const threadId = ThreadId.make("thread:in-topic");
+    yield* seedProject(projectId);
+    yield* TestClock.setTime(Date.parse("2026-09-04T12:00:00.000Z"));
+
+    yield* Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      yield* eventSink.write({ events: [nativeThreadCreated(projectId, threadId)] });
+      const topics = yield* TopicService.TopicService;
+      yield* topics.mutate({
+        type: "topic.create",
+        topicId: ThreadTopicId.make("topic:auth"),
+        projectId,
+        title: "Auth",
+        threadIds: [threadId],
+      });
+      const service = yield* ProjectService.make;
+      yield* service.delete({
+        commandId: CommandId.make("command:delete-with-topics"),
+        projectId,
+        force: true,
+      });
+      assert.deepEqual(yield* topics.snapshot, { topics: [], memberships: [] });
+    }).pipe(Effect.provide(TopicService.layer.pipe(Layer.provideMerge(layerServices))));
   }).pipe(Effect.provide(layerDatabase)),
 );

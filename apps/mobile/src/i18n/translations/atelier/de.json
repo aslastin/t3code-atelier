@@ -82,6 +82,16 @@
     ["folder"],
     " nicht. Wähle einen anderen Basisbranch oder führe das Setup-Skript und den Agenten im Stammverzeichnis des Worktrees aus."
   ],
+  "b709470c975311fd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Thema"],
+        "other": [["count"], " Themen"]
+      }
+    ]
+  ],
   "b9aec805064734b0": "Zum Auschecken ist Schreibzugriff auf die Versionsverwaltung nötig.",
   "be672089e88e2f9f": "Der Projektordner hat sich geändert. Prüfe die Auswahl erneut.",
   "c635d79fb4a2449d": [
@@ -94,6 +104,7 @@
       }
     ]
   ],
+  "c866557a59b503a2": "Die Themen dieser Einträge werden ebenfalls gelöscht.",
   "cb5738a1850c1d64": "Diese Gruppe enthält verschiedene Ordner desselben Repositorys.",
   "cd1abb3d8c14bcfb": "Erkannte Agenten-Credits aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits. Bei einem Plugin-Host, der den Merge-Commit aus der Beschreibung schreibt, bleiben sie aus der Beschreibung von Pull-Requests weg, die T3 Code öffnet.",
   "ce32502f815b9e51": "Der Plan konnte nicht umgesetzt werden.",

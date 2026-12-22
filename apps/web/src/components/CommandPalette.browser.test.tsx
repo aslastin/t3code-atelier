@@ -1,4 +1,8 @@
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import {
+  indexThreadTopics,
+  type ThreadTopicIndex,
+} from "@t3tools/client-runtime/state/thread-topics";
+import { EnvironmentId, ProjectId, ThreadId, ThreadTopicId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -10,12 +14,14 @@ import { removeLocalStorageItem } from "../hooks/useLocalStorage";
 import { makeThreadFixture } from "../test-fixtures";
 import type { Project, Thread } from "../types";
 import { CommandPalette } from "./CommandPalette";
+import { topicDraftSlot } from "./Sidebar.topics.logic";
 
 const entities = vi.hoisted(() => ({
   projects: [] as ReadonlyArray<Project>,
   threads: [] as ReadonlyArray<Thread>,
   activeThread: undefined as Thread | undefined,
   handleNewThread: vi.fn(async () => undefined),
+  topicIndexes: new Map() as ReadonlyMap<EnvironmentId, ThreadTopicIndex>,
 }));
 vi.mock("../state/server", async (original) => {
   const actual = await original<typeof import("../state/server")>();
@@ -42,6 +48,10 @@ vi.mock("../hooks/useHandleNewThread", async (original) => {
     }),
   };
 });
+vi.mock("../state/threadTopics", async (original) => ({
+  ...(await original<typeof import("../state/threadTopics")>()),
+  useThreadTopicIndexes: () => entities.topicIndexes,
+}));
 vi.mock("../state/entities", async (original) => ({
   ...(await original<typeof import("../state/entities")>()),
   useProjects: () => entities.projects,
@@ -56,6 +66,7 @@ function setup(state: Partial<typeof entities> = {}) {
   entities.projects = state.projects ?? [];
   entities.threads = state.threads ?? [];
   entities.activeThread = state.activeThread;
+  entities.topicIndexes = state.topicIndexes ?? new Map();
   entities.handleNewThread.mockClear();
 }
 
@@ -184,6 +195,73 @@ describe("CommandPalette open intents", () => {
         environmentId: EnvironmentId.make("local"),
         projectId: ProjectId.make("lima"),
       }),
+    );
+  });
+
+  it("starts a thread in a project's topic from New thread in..., found by the topic's name", async () => {
+    const environmentId = EnvironmentId.make("local");
+    const billing = ThreadTopicId.make("billing");
+    setup({
+      projects: [makeProject("server"), makeProject("lima")],
+      topicIndexes: new Map([
+        [
+          environmentId,
+          indexThreadTopics({
+            topics: [
+              {
+                id: billing,
+                projectId: ProjectId.make("server"),
+                title: "Billing",
+                orderKey: "a",
+                color: null,
+                createdAt: "2026-03-01T00:00:00.000Z",
+                updatedAt: "2026-03-01T00:00:00.000Z",
+              },
+            ],
+            // A topic without threads is still a place to start one.
+            memberships: [],
+          }),
+        ],
+      ]),
+    });
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+
+    openCommandPalette({ open: "new-thread-in" });
+    await userEvent.fill(page.getByPlaceholder("Search..."), "bill");
+    await expect.element(page.getByRole("option", { name: /lima/ })).not.toBeInTheDocument();
+    await page.getByRole("option", { name: "server / Billing" }).click();
+
+    await vi.waitFor(() =>
+      expect(entities.handleNewThread).toHaveBeenCalledWith(
+        { environmentId, projectId: ProjectId.make("server") },
+        { draftSlot: topicDraftSlot(billing) },
+      ),
+    );
+
+    // Inside one of the topic's threads, the root list offers the topic next to its project.
+    entities.handleNewThread.mockClear();
+    entities.activeThread = makeThreadFixture({
+      id: ThreadId.make("invoice"),
+      environmentId,
+      projectId: ProjectId.make("server"),
+    });
+    entities.topicIndexes = new Map([
+      [
+        environmentId,
+        indexThreadTopics({
+          topics: [...entities.topicIndexes.get(environmentId)!.topicById.values()],
+          memberships: [{ threadId: ThreadId.make("invoice"), topicId: billing }],
+        }),
+      ],
+    ]);
+    // No query, so the submenu's own rows stay out of the list.
+    openCommandPalette();
+    await page.getByRole("option", { name: /^New thread in server \/ Billing/ }).click();
+    await vi.waitFor(() =>
+      expect(entities.handleNewThread).toHaveBeenCalledWith(
+        { environmentId, projectId: ProjectId.make("server") },
+        { draftSlot: topicDraftSlot(billing) },
+      ),
     );
   });
 

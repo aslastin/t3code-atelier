@@ -16,5 +16,7 @@ export const layerNoTopics = Layer.succeed(
     titlesByThread: () => Effect.succeed(new Map()),
     assignByTitle: () => Effect.void,
     placeLaunchedThread: () => Effect.void,
+    countByProject: Effect.succeed(new Map()),
+    deleteProjectTopics: () => Effect.void,
   }),
 );

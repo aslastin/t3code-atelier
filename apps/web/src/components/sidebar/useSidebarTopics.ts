@@ -32,7 +32,9 @@ import {
   sidebarTopicKey,
   topicDraftSlot,
 } from "../Sidebar.topics.logic";
+import type { SidebarScopeTopic } from "../Sidebar.topicScope.logic";
 import { type SidebarTopicHeaderBlock, useSidebarTopicRename } from "./SidebarTopicHeader";
+import { topicColorMenuItem, topicColorOfMenuId } from "./topicColorMenu";
 
 // Atelier fork: topic actions for the boring sidebar.
 
@@ -49,8 +51,15 @@ export function withTopicMenuItemsAfter<T extends string>(
 
 export const TOPIC_FILTER_MENU_ID = "topic:filter";
 
-/** Topic blocks for boring sidebar folders; null while topics do not apply. */
-export function useSidebarTopicLayout(enabled: boolean, routeThreadKey: string | null) {
+/**
+ * Topic blocks for boring sidebar folders; null while topics do not apply. Topics the filter
+ * picked keep their block without active threads, so they can still start one.
+ */
+export function useSidebarTopicLayout(
+  enabled: boolean,
+  routeThreadKey: string | null,
+  pickedTopics: ReadonlyMap<string, SidebarScopeTopic>,
+) {
   const indexes = useThreadTopicIndexes();
   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
   const setProjectExpanded = useUiStateStore((store) => store.setProjectExpanded);
@@ -79,8 +88,13 @@ export function useSidebarTopicLayout(enabled: boolean, routeThreadKey: string |
     setProjectExpanded(sidebarTopicExpansionKey(topicKey), isCollapsed(topicKey));
   });
   const arrange = active
-    ? (threads: readonly EnvironmentThreadShell[]) =>
-        arrangeFolderTopics({ threads, indexes, isCollapsed })
+    ? (threads: readonly EnvironmentThreadShell[], projectKey: string) =>
+        arrangeFolderTopics({
+          threads,
+          indexes,
+          isCollapsed,
+          keptTopics: [...pickedTopics.values()].filter((topic) => topic.projectKey === projectKey),
+        })
     : null;
   return { arrange, toggleTopic };
 }
@@ -132,6 +146,10 @@ export function useSidebarTopicActions(input: {
                 icon: "pencil",
                 disabled: !canOperate,
               },
+              topicColorMenuItem(block.topic, {
+                label: m(msg({ context: "menu item, opens a topic's color choices" })`Color`),
+                disabled: !canOperate,
+              }),
               {
                 id: "settle",
                 label: m(msg("Settle topic")),
@@ -145,7 +163,16 @@ export function useSidebarTopicActions(input: {
             source,
           ),
         );
-        if (clicked._tag === "Failure") return;
+        if (clicked._tag === "Failure" || clicked.value === null) return;
+        const color = topicColorOfMenuId(clicked.value);
+        if (color !== undefined) {
+          void mutateTopics(
+            block.environmentId,
+            { type: "topic.setColor", topicId: block.topic.id, color },
+            m(msg("Could not change topic color")),
+          );
+          return;
+        }
         switch (clicked.value) {
           case "new-thread":
             startThreadInTopic(block);

@@ -26,6 +26,11 @@ Each finished fork feature is numbered here, in the order it was finished.
    most urgent thread status. Agents can file threads under a topic too. The sidebar's project
    filter also picks topics, and No topic, under each project. The ungrouped sidebar and the chat
    header name a thread's topic next to its project.
+   Each topic's `#` mark takes its own color, kept across renames, so threads of one topic stand out in a mixed list.
+   **Color** in a topic header's menu, or **Topic color** in the menu of a thread filed under it, picks the mark's color, Gray to mute it or Automatic to go back.
+   A topic stays until you disband it, even with no threads left, and picking it in the filter shows its header so you can start a thread there.
+   **New thread in…** in the command palette lists each project's topics as `project / topic`.
+   Removing a project deletes its topics, and the removal dialog counts them.
 3. **[Plan mode](#plan-mode).** Refine a proposal, then implement it in the current thread or a new thread in the same checkout.
 4. **Reasoning effort in model mentions.** Picking a model in the composer's `@` menu lists its
    reasoning levels in the same menu, and the chip reads **Model · Level**. Click the level to
@@ -78,6 +83,9 @@ Each finished fork feature is numbered here, in the order it was finished.
     imported from there.
 15. **Resizable project content search.** Drag an edge or a corner of the project content search to make it larger, up to the window minus a margin, while it stays centered.
     The size is remembered on this device, and double-clicking an edge restores the default.
+16. **[Link icons](./docs/user/appearance.md#link-icons).** In Settings → Appearance, set your own icon for a site, all of its subdomains, or a part of it, and links to it in messages and the composer show that icon.
+    The most specific rule wins, each environment keeps its own rules, and a change shows at once on links already on screen.
+    Export an environment's rules as a `.zip`, and import a set from a `.zip` or a folder, with a preview that keeps or replaces your existing rules.
 
 ### Plan mode
 

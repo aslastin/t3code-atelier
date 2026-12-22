@@ -73,6 +73,9 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.projectCloneCancel]: AuthSourceControlWriteScope,
   [WS_METHODS.projectCloneRetry]: AuthSourceControlWriteScope,
   [WS_METHODS.threadTopicsMutate]: AuthOrchestrationOperateScope,
+  [WS_METHODS.linkIconsSave]: AuthSettingsWriteScope,
+  [WS_METHODS.linkIconsRemove]: AuthSettingsWriteScope,
+  [WS_METHODS.linkIconsImport]: AuthSettingsWriteScope,
   // A plugin's commands run on the server, as an update's do.
   [WS_METHODS.pluginsImport]: AuthEnvironmentMaintainScope,
   [WS_METHODS.pluginsRemove]: AuthEnvironmentMaintainScope,

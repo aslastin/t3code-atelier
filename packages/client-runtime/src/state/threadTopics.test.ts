@@ -29,6 +29,7 @@ function snapshot(title: string): ThreadTopicsSnapshot {
         projectId: ProjectId.make("project-1"),
         title,
         orderKey: "a0",
+        color: null,
         createdAt: "2026-12-01T00:00:00.000Z",
         updatedAt: "2026-12-01T00:00:00.000Z",
       },

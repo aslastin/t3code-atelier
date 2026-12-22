@@ -19,6 +19,8 @@ import {
   removalServerUpdateNotice,
   projectRemovalNotice,
   removalEntryDetail,
+  removalEntryTopics,
+  projectTopicsRemovalNotice,
   removeEntriesLabel,
 } from "@t3tools/client-runtime/state/projects";
 import {
@@ -371,7 +373,7 @@ function ProjectOverviewContent(props: {
     void removeEntries(selectedEntries).finally(finishRemoval);
   };
   const removalRows = (entries: RemovalPlan["entries"]) =>
-    entries.map(({ member, threadCount }) => (
+    entries.map(({ member, threadCount, topicCount }) => (
       <View key={`${member.environmentId}:${member.id}`}>
         <Text className="text-base text-foreground" selectable>
           {member.workspaceRoot}
@@ -383,6 +385,7 @@ function ProjectOverviewContent(props: {
               threadCount,
             ),
           )}
+          {topicCount > 0 && ` · ${m(removalEntryTopics(topicCount))}`}
         </Text>
       </View>
     ));
@@ -564,6 +567,9 @@ function ProjectOverviewContent(props: {
             contentContainerClassName="gap-4 p-5 pb-10"
           >
             <Text className="text-base text-foreground-muted">{m(projectRemovalNotice)}</Text>
+            {selectedEntries.some((entry) => entry.topicCount > 0) && (
+              <Text className="text-base text-foreground">{m(projectTopicsRemovalNotice)}</Text>
+            )}
             {removal.differentRepositoryFolders && (
               <Text className="text-base text-foreground">
                 {m(differentRepositoryFoldersNotice)}

@@ -91,3 +91,37 @@ Place a JPEG, PNG, or WebP file (up to 16 MB) next to a published theme file wit
 ```
 
 Delete the image file to remove it.
+
+## Link icons
+
+Links in messages and in the composer show the site's icon.
+For a site the icon service does not know, such as a host behind a VPN or a login, add your own in **Settings → Appearance → Link icons** (web and desktop).
+
+- **Add icon** takes a site or a page and an image: drop it, paste it with ⌘V after "Copy image" in a browser, or choose a PNG, SVG, ICO, WebP or GIF file up to 256 KB.
+- `example.com` covers that host only, `*.example.com` covers its subdomains but not `example.com`, and `example.com/x` covers `/x` and the pages under it, but not `/xyz`.
+- The most specific rule wins: an exact host before `*.`, then the longer path.
+  The order of the list does not matter.
+- Your icon replaces the built-in GitHub and plugin icons for the links it covers.
+- **Check a link** shows which rule gives a link its icon.
+
+Rules belong to an environment: links in a thread use the rules of the thread's environment, on every device connected to it.
+With several environments, set the rules in each, or pick **All environments** in the settings scope to add a rule to every connected one.
+
+### Share a set of icons
+
+**Export** downloads `link-icons.zip` with the rules of the environment the list shows.
+**Import** takes such an archive, or a folder, and shows every rule with its icon before anything is saved.
+
+- A set may hold a `manifest.json` that pairs each `match` with an image file next to it:
+
+  ```json
+  { "version": 1, "rules": [{ "match": "example.com/x", "file": "example.com_x.png" }] }
+  ```
+
+- Without a manifest, each image becomes a rule for the host in its name: `github.com.png` covers `github.com`.
+  Wildcards and paths need a manifest.
+- Import only adds rules and never deletes the ones the set lacks.
+  For a site that already has a rule, choose **Keep existing** (the default) or **Replace existing**.
+- A rule is skipped, with its reason, when its image is too large or damaged, its `match` is not a site or a page, or its file is missing or outside the set.
+  A file is outside the set when its path is absolute, contains `..`, or is a symbolic link.
+- In **All environments**, the import saves to every connected environment, and each one keeps or replaces its own rules.

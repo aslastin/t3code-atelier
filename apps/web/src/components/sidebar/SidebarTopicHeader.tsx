@@ -1,7 +1,7 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { type ContextMenuSource, THREAD_TOPIC_TITLE_MAX_LENGTH } from "@t3tools/contracts";
-import { ChevronDownIcon, HashIcon, PlusIcon } from "lucide-react";
+import { ChevronDownIcon, PlusIcon } from "lucide-react";
 import { msg, useGT, useMessages } from "gt-react";
 import {
   type DragEvent as ReactDragEvent,
@@ -17,6 +17,7 @@ import { contextMenuSourceOf } from "../../contextMenuSource";
 import { useUiStateStore } from "../../uiStateStore";
 import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { type SidebarTopicBlock, sidebarTopicRowId } from "../Sidebar.topics.logic";
+import { ThreadTopicMark } from "../ThreadTopicMark";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -123,7 +124,7 @@ export const SidebarTopicHeader = memo(function SidebarTopicHeader(props: {
     >
       {renaming ? (
         <div className="flex h-7 w-full items-center gap-2 ps-9 pe-(--sidebar-row-content-inset)">
-          <HashIcon aria-hidden className="size-3 shrink-0 text-sidebar-muted-foreground" />
+          <ThreadTopicMark topic={block.topic} className="size-3" />
           <TopicRenameInput
             title={title}
             onCommit={(next) => {
@@ -165,7 +166,7 @@ export const SidebarTopicHeader = memo(function SidebarTopicHeader(props: {
           }}
           className="flex h-7 w-full cursor-pointer items-center gap-2 rounded-(--control-radius) ps-9 pe-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
-          <HashIcon aria-hidden className="size-3 shrink-0 text-sidebar-muted-foreground" />
+          <ThreadTopicMark topic={block.topic} className="size-3" />
           {/* Leaves room for the New thread button, so it never covers the ellipsis. */}
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-sidebar-foreground/80 group-hover/topic:pe-5 group-has-[[data-sidebar-action-for]:focus]/topic:pe-5 pointer-coarse:pe-5">
             {title}

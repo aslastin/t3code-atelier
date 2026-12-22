@@ -119,8 +119,6 @@ export function SidebarProjectScopeMenu({
   });
   const [popupMounted, setPopupMounted] = useState(false);
   const hasPopupContent = menuState.open || popupMounted;
-  // Atelier fork: topics with an active thread, read as the menu opens so its rows hold still.
-  const [listedTopicKeys, setListedTopicKeys] = useState(EMPTY_STRING_SET);
   const baseFilter = ComboboxPrimitive.useFilter();
   const { canPinProjectGroup, toggleProjectGroupPin } = useProjectPin();
   const combobox = useVirtualizedCombobox();
@@ -173,7 +171,6 @@ export function SidebarProjectScopeMenu({
   const topicRows = hasPopupContent
     ? sidebarTopicScopeMenuRows({
         topics,
-        listedTopicKeys,
         projectKeys: orderedKeys,
         shownProjectKeys: filteredProjectKeys,
         groupByKey: projectGroupByScopeKey,
@@ -257,7 +254,6 @@ export function SidebarProjectScopeMenu({
         if (open) {
           suppressNextScopeChangeRef.current = false;
           setPopupMounted(true);
-          setListedTopicKeys(topics.readListedTopicKeys());
         }
         if (!open) combobox.clearHighlight();
         dispatchMenu({ type: "open-changed", open });
@@ -437,11 +433,11 @@ export function SidebarProjectScopeMenu({
                   {/* Indents the topic under its project. */}
                   <span aria-hidden className="w-2 shrink-0" />
                   <ProjectScopeRowIcon isSelected={isSelected}>
-                    <SidebarTopicScopeIcon noTopic={topic.noTopic} />
+                    <SidebarTopicScopeIcon topic={topic.topic} />
                   </ProjectScopeRowIcon>
                   <span
                     className="min-w-0 truncate text-sm"
-                    dir={topic.noTopic ? undefined : textDirection(label)}
+                    dir={topic.topic === null ? undefined : textDirection(label)}
                   >
                     {label}
                   </span>

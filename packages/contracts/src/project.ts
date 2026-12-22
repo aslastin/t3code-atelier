@@ -249,6 +249,8 @@ export const ProjectRemovalPreviewEntry = Schema.Struct({
   ...ProjectRemovalFolder.fields,
   projectId: ProjectId,
   threadCount: NonNegativeInt,
+  // Atelier fork: topics go with their project.
+  topicCount: NonNegativeInt,
 });
 export type ProjectRemovalPreviewEntry = typeof ProjectRemovalPreviewEntry.Type;
 

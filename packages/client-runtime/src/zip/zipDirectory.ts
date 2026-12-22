@@ -76,5 +76,5 @@ export function checkZipDirectory(bytes: ArrayBuffer, entryLimit = 2048) {
       46 + nameLength + view.getUint16(offset + 30, true) + view.getUint16(offset + 32, true);
     if (offset > directoryEnd) throw new ZipError({ code: "zip-directory-damaged" });
   }
-  return { encrypted };
+  return { encrypted, records };
 }

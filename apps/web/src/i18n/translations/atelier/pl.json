@@ -1,5 +1,17 @@
 {
   "009a00b1e69add10": "Pokaż więcej plików",
+  "00d97685a349c513": [
+    "Z ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " do ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "02041ea8d63decfd": [["host"], " nie obsługuje wyszukiwania z opcjami: ", ["options"]],
   "02381dbe8c2cd1c4": [
     "Ta tura nie ma checkpointu, więc jej zmian nie można pokazać ani cofnąć:",
@@ -9,15 +21,23 @@
       "v": "v"
     }
   ],
+  "0254bf90c0870516": "Wklej link, aby zobaczyć, która reguła nadaje mu ikonę.",
   "03e4fbcef0214307": "Nazwa tematu",
   "045baca1f9d6480a": ["Folder „", ["name"], "” nie jest pusty."],
+  "04fcaf48622ca569": "Kolor",
+  "05b852f385346e80": "Żądanie zostało przerwane.",
+  "05d1de4c4f408b59": "Ten obraz jest większy niż 256 KB.",
   "06652d47f77acdea": "Nazwa nie może być . ani .. ani zawierać / lub \\.",
+  "06a02feb5095b8c5": "Ta sama witryna co we wcześniejszej regule",
   "06b12f9da2e84499": ["System kontroli wersji nie mógł zmienić nazwy „", ["name"], "”."],
   "07378643835aa143": "Nie udało się przenieść tematu",
   "079f907f073b1e8f": ["Wyników: ", ["results"], "+"],
   "079fb7e887ddc2e6": "Checkout w osobnym worktree",
+  "090ff15621efd270": ["Nowy wątek w ", ["project"], " / ", ["topic"]],
+  "0911351926af1159": "Wybierz archiwum ikon linków",
   "091c47e8914736da": ["„", ["name"], "” nie jest prawidłową nazwą."],
   "0b01f0b933bdfd48": "Zaimportuj folder wtyczki hosta z serwera",
+  "0b1016d2e7284a8b": "Pominięto niektóre ikony linków",
   "0ddce12c67044cf0": [
     [
       "count",
@@ -30,7 +50,10 @@
       }
     ]
   ],
+  "0fa6b530fbd06e1d": "Automatyczny",
   "0fe448e0ac90d76c": "Kopiuj pełny błąd",
+  "10b9bea1ea0b75f5": "Nie wyeksportowano ikon linków",
+  "13937ba040ea8a27": "Nie udało się zmienić koloru tematu",
   "1499142ea86a5946": "Usuń…",
   "14e49dd36e6716a0": "Rozwiąż temat",
   "16328e32fe1e13fc": "Dyskusja o planie",
@@ -39,23 +62,47 @@
   "17b69a2adf135cab": "Wybierz folder w środowisku, do którego importowana jest wtyczka.",
   "194e0b3767edae58": "Przeszukiwane są tu tylko zmienione pliki.",
   "1aa5a1aad1c91585": "Wyszukiwanie plików nie jest dostępne w tym folderze. Wpisz co najmniej dwie litery, aby znaleźć wątki lub modele.",
+  "1ab6438bca289a5f": "manifest.json nie jest manifestem ikon linków: potrzebuje \"version\": 1 i listy reguł.",
   "1e5dc37a5e67547a": "Wyszukiwanie w opublikowanych plikach…",
   "1e73fa71a2da0c8e": "Wysyłaj telemetrię",
   "1f190833cb8cefd1": "Wybierz folder…",
   "2132f2061e15bec6": "Wyłączone przez T3CODE_TELEMETRY_ENABLED",
+  "21ca92ade311b7a2": [
+    "Plik ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " jest poza zestawem"
+  ],
+  "240cc2ab1faa91c8": "Kolor tematu",
   "25f579c5af0af5fd": [
     "Nie dotyczy ",
     ["hosts"],
     ": wtyczka nie podaje, jak host tworzy commity scalenia."
   ],
   "263396f3f6b954de": "Zainstalowana kopia zostanie usunięta. Dopóki nie zaimportujesz wtyczki ponownie, obsługiwane przez nią repozytoria nie mają hosta, więc nie można tam tworzyć ani znajdować pull requestów, a jej linki otwierają się jak każdy inny link.",
+  "2674b52a76df7e9e": "Dwa pliki w zestawie mają tę samą ścieżkę, więc nie wiadomo, którego użyć.",
   "2742ead8db1abc1f": "Nie udało się utworzyć folderu",
   "288681fe2c7311b9": "Zapisano wybór telemetrii",
   "2889f2e0e6a4eeb8": "Niekompatybilny serwer",
   "28fd13c048c5b965": "Nie udało się zmienić nazwy",
+  "29832af0c1174684": [
+    "Z folderu ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " do ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "298ff7a5cf4e2568": "Niedostępna",
   "2a26733f6e496013": "Wyszukiwanie plików nie jest dostępne w tym folderze. Otwieraj foldery, aby je przeglądać.",
   "2b3a6fa38b7152bc": "Adres URL linku",
+  "2e028af1917594d6": "To środowisko nie ma ikony dla tej reguły. Wybierz ikonę.",
   "2e2993e2c00931d2": "Composer: Wstaw link",
   "2e771e6edf32653a": [
     "Części zmian z tej tury nie można pokazać ani cofnąć:",
@@ -65,6 +112,7 @@
       "v": "v"
     }
   ],
+  "2e806e9e571b53b0": "To nie jest link.",
   "2ef5ddec84b1c89f": "Bez tematu",
   "2f534072153fe558": "Wyłączona",
   "30b15e03a81eedf7": "Mój odbiornik OpenTelemetry",
@@ -91,18 +139,29 @@
   "3548f499be8c0d65": "Jego zawartość zostanie trwale usunięta.",
   "35d652db0ca3d47e": "Usuń wpisy projektu",
   "36f4cf0ee0a2a1aa": "Wyszukiwanie tekstu nie jest dostępne w tym folderze.",
+  "3765f3c8e4a91eb3": "Z manifest.json lub same obrazy",
   "38d397b646140662": [
     "Na razie brak wyników. Nieprzeczytanych zmienionych plików: ",
     ["files"],
     "."
   ],
+  "3a5c7dfe814ed315": "Pobierz link-icons.zip",
+  "3a67610943fe5398": [
+    "Pokazuj własną ikonę obok linków do witryny lub jej części. Wygrywa najbardziej szczegółowa reguła. Zmiany wprowadzone tutaj dotyczą każdego połączonego środowiska; lista pokazuje ",
+    ["environment"],
+    "."
+  ],
   "3a894335c33d54d6": "Omów i dopracuj plan przed jego wdrożeniem.",
+  "3b19dde06c55c799": "nic do zaimportowania",
+  "3b3c4053fcdeef6d": ["zachowane: ", ["count"]],
   "3cb76044316b3a30": ["Gałąź ", ["vcs"], ": ", ["branch"]],
   "3e03e56b3141e088": "Pasuje więcej wyników. Zawęź wyszukiwanie, aby je zobaczyć.",
   "3e087edec0384974": ["Nie udało się pobrać gałęzi zaczynających się od „", ["prefix"], "”"],
   "41308c1371fcebf1": ["Nowy wątek w ", ["topic"]],
+  "41a73cbcdacfabd6": "Brak ikon linków w tym folderze",
   "4270fc3cd9ef2dd6": "Śledzenie T3 Connect (Axiom)",
   "42faacf37a744865": "Wklej lub wpisz link",
+  "43be27943d6051ae": "Reguła dla tego adresu już istnieje. Zapisanie zastąpi jej ikonę.",
   "4421add30153d1af": "Wtyczka hosta. Jej pull requesty otwierają się w przeglądarce.",
   "44338636e6ccad44": [
     "Rozwiązano ",
@@ -118,27 +177,67 @@
     ]
   ],
   "4449b5b1ba0e0bd1": "SDK OpenTelemetry wyłączone",
+  "465e35b9eafb92f1": ["Nie można zaimportować ", ["name"]],
   "47946fb38aef9d4f": "Zaimportowano wtyczkę hosta",
+  "487b20655f0f786b": [
+    "Dodaj ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": "manifest.json"
+    },
+    " albo obrazy nazwane od witryny, np. ",
+    {
+      "t": "span",
+      "i": 2,
+      "c": "github.com.png"
+    },
+    "."
+  ],
+  "49ac88cedfad62e7": "Żadna reguła nie pasuje. Używana jest ikona samej witryny albo globus.",
   "4a0cd0445a0c69ac": "Nie udało się zaimportować wtyczki hosta",
   "4af1d85dae897b19": "Tematy grupują wątki projektu w panelu bocznym.",
+  "4b96387639accb63": "Środowisko ikon linków",
+  "4cc5324cb7ba4466": ["nowe: ", ["count"]],
   "4e0f945d8e12bf85": "Nie udało się rozwiązać tematu",
   "4ef46ed2cc2492d1": "Tej operacji nie można cofnąć.",
+  "4f6e8fad49283de0": "Wybierz folder ikon linków",
   "4f9df4566037c288": ["Przenieś do tematu (", ["count"], ")"],
   "501973843381082c": ["Sprawdź ponownie ", ["plugin"]],
+  "5256af71b54ff47b": "Ikony linków",
+  "526599aa941ba8e7": "Reguła nie wskazuje pliku",
   "53dcde095caaa460": "Zaimportuj folder wtyczki VCS z serwera",
+  "54bc8de3370b488b": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " i strony pod nim"
+  ],
   "54e0f46bd479198d": "Nie udało się dodać wątku do jego tematu",
   "54fafae149aa12fe": "Nie udało się zmienić trybu.",
+  "5561b14649aef116": "Reguły, które już istnieją",
   "55eca7057749a42a": ["Dotyczy: ", ["scope"]],
   "55fdd5050fb0bf92": "Przejrzyj wpisy",
   "568cedbf0bd304e1": "Nie udało się utworzyć tematu",
   "580b28ceaf4280ca": "Testy punktów końcowych są dostępne, gdy eksport OTLP jest aktywny.",
   "590caa418ab2f944": "Tylko mój odbiornik OpenTelemetry",
+  "5a0fde2e18aec8ce": "Zestaw ma ponad 64 MB albo jego archiwum za bardzo się rozpakowuje.",
   "5b547c9f4c0c1cd1": "Dopracuj",
   "5c14fa8d1550c95e": "Nie udało się cofnąć rozwiązania",
   "5c2f9e25d88bbc02": "Usuń z tematu",
   "5d3ba10f8a218b92": "Wyszukiwanie w opublikowanych plikach…",
   "5d68ada53dbbb735": "Nazwa nie może być dłuższa niż 255 znaków.",
+  "5e319128a9cd9766": "Obraz ma ponad 256 KB",
   "5eb44d71f4211ddf": "Zablokowane przez ustawienia desktopa",
+  "5ec42e2ef9127766": "Brak ikon linków. Dodaj ikonę dla witryny lub strony.",
+  "5f36aea4f06d3c95": [
+    "Importuj ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "5fac20f8b008b3bc": [
     "Pobieranie gałęzi zaczynających się od „",
     {
@@ -147,6 +246,7 @@
     },
     "”…"
   ],
+  "5ffe56745214b977": "Wybierz plik ikony",
   "601219255136c9a0": "Zmieniono nazwę, ale zmian nie zapisano",
   "605713e181f14b03": [
     "Ostatni błąd w ",
@@ -184,15 +284,24 @@
     },
     "”"
   ],
+  "63d6503f085fb851": "Ten plik nie jest obrazem PNG, SVG, ICO, WebP ani GIF.",
   "64e73bb31257a09a": "Otwórz dyskusję o planie",
   "6528682445ceb9df": ["Wyników: ", ["results"], ", zmienionych plików: ", ["files"]],
+  "664fbf71731c72fe": "To nie witryna ani strona",
   "677cd573eb6c464e": "Zablokowane przez zarządzaną politykę",
   "67e4f470a455ad23": ["Filtruj według ", ["project"]],
+  "68aeb0aae745e840": ["zastępuje: ", ["count"]],
   "68eb09e354d987b6": "Przeszukiwane są tu tylko zmienione pliki.",
+  "6b163a8eee6afff4": "Folder…",
+  "6cdd95372b521d4f": "Wszystkie subdomeny",
+  "6dcfba38c6a353d3": "Wpisz hosta, np. example.com, opcjonalnie ze ścieżką.",
   "6e2b976790364e8b": "Wysyłaj trace'y, metryki i logi do odbiornika OTLP HTTP. Zmienne środowiskowe mają pierwszeństwo przed tymi ustawieniami.",
+  "6efc140781e43d62": "Środowisko zostało rozłączone. Nic do niego nie zaimportowano.",
   "6fa856fb64e9f888": "Co wysyłać",
+  "707d9eac53295465": "Archiwum (.zip)…",
   "709f9fbfb87c567b": "Wdróż w nowym wątku",
   "718eac4d4cd9a673": "Otwórz wątek wdrożenia",
+  "7285e43b8e026fd6": "Archiwum zawiera manifest.json, którego ścieżka wychodzi poza archiwum.",
   "730a45706f65e0e6": ["Wysiłek rozumowania ", ["effort"], ". Zmień"],
   "734aa7bb9eba6859": ["Wyników: ", ["results"]],
   "7498579ca2966928": [
@@ -220,10 +329,41 @@
     ]
   ],
   "759a5adbe0bd3205": "/ścieżka/do/wtyczki",
+  "7636ce3ad9b2a8b7": "Nic do zaimportowania",
   "76878525651bfd9f": "Nie udało się zmienić nazwy tematu",
+  "76b454848a3d223d": [
+    "Upuść obraz, wklej go za pomocą ",
+    {
+      "t": "Kbd",
+      "i": 1,
+      "c": "⌘V"
+    },
+    " albo"
+  ],
+  "779e636a691a3427": "Zobacz",
   "7827714f8d90cc16": ["Opublikowane na ", ["host"]],
   "784c3610a57a03aa": "Wybierz dostawcę, który obsługuje tryb Plan, albo przełącz na Buduj.",
+  "78ead0c9f9de1c5d": [
+    "Reguła ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "7a77756c5ff1fbaf": "favicon ikona linku reguła dopasowanie test sprawdź",
+  "7bbb3a1e04c77935": "Reguły, które już istnieją",
+  "7e194b1b9e22d0e8": [
+    "Host, ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": "*."
+    },
+    "host dla jego subdomen i opcjonalna ścieżka. Możesz wkleić cały link."
+  ],
   "7e2f12e1289c27f4": "Zaimportuj folder wtyczki VCS z tego komputera",
+  "7e736580b944b13b": "Sprawdź link",
+  "7e8b97dc2c7876f8": "To nie jest witryna ani strona.",
   "7e9ea16b085c41e4": [
     "Checkout jest na gałęzi ",
     ["actual"],
@@ -234,8 +374,13 @@
   "7f454e9e201d3aa3": "Inna zmiana jest jeszcze w toku",
   "81c2adb6e7fb1520": "gałąź wejdzie w konflikt",
   "81d2c06155fb5f1e": "Usuń wpisy projektu",
+  "821037a80db914bd": "Importuj ikony linków",
+  "8212823b1e1f8f2a": "Wybierz plik…",
   "829a550dd795943b": "Brak uprawnień",
+  "8322e484448eb9c1": "Zastąp istniejące",
+  "8346426c13d598cd": "Środowisko zostało rozłączone. Nic w nim nie zapisano.",
   "839a31bdffa43a3b": ["„", ["name"], "” już istnieje."],
+  "844249ed1e26f2c2": ["zastąpione: ", ["count"]],
   "84aa3caef6396824": "Brak pasujących zmienionych plików. Przeszukiwane są tu tylko zmienione pliki.",
   "85e54785ad23f0a9": [
     "Konfigurowanie",
@@ -258,29 +403,45 @@
     ". Używane jest pierwsze połączone środowisko z tego wyboru, z pierwszeństwem dla środowiska głównego."
   ],
   "8c7449feb01c7824": ", potrzebuje Ciebie",
+  "8d35f89d7af3accd": "Edytuj ikonę linku",
+  "8e7be3aa4686533d": "Ikona może mieć najwyżej 256 KB.",
   "8e8d0a7a4ef00c31": ["„", ["name"], "” już nie istnieje."],
   "8e999a3e77c6d9cc": "Nowy plik",
   "8f22fa9d102c45bc": ["Aktywne kanały: ", ["count"]],
   "927e5024e9ea13af": "Otwórz bieżącą wersję",
   "94010f59ab0903b4": "Nie udało się utworzyć pliku",
   "94b9053f8b2370e6": "Usuń także projekty zagnieżdżone",
+  "96bfaccca3df57e8": "Import tylko dodaje reguły. Reguły spoza zestawu pozostają bez zmian.",
+  "98175af82da39582": "wszystkie połączone środowiska",
+  "983e6938a6768c95": "Ikony linków zaimportowano tylko częściowo",
   "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect trace'y metryki logi",
   "992f93b3fd82a9a0": "Importuj wtyczkę VCS",
+  "9bcb01813a7d3498": "Zachowaj istniejące",
   "9ed828d2a99dba84": "To połączenie nie może importować wtyczek hosta.",
   "9eeaae73ad040c06": "Wpisz adres internetowy, na przykład t3.codes lub localhost:3000",
+  "a081b8e05862842f": "Już istnieje, twoja zostaje",
   "a10f746165723dba": "Nowy wątek w temacie",
+  "a257b07bd1b2c335": "zastępuje",
   "a2f55fd6e5261285": [
     "Obserwacja: agent budzi się, gdy ",
     ["events"],
     ". Kliknij, aby zatrzymać."
   ],
+  "a4d4fdba04ce2f8f": "Dodaj ikonę linku",
+  "a5882e8823b84371": "Ten obraz jest uszkodzony i nie można go wyświetlić.",
+  "a593a89f1e12b3fc": "Nieprawidłowy obraz",
   "a64ade5445ccefde": "Zaimportuj folder wtyczki hosta z tego komputera",
   "a66de0b3490a239b": ["Wysiłek rozumowania dla ", ["model"]],
+  "a6d879ad8b42a885": "Cała witryna",
   "a731cd5884db1089": "Zainstalowana kopia zostanie usunięta, a jej repozytoria przestaną być wykrywane, dopóki nie zaimportujesz wtyczki ponownie. Do tego czasu są zwykłymi folderami, więc wyszukiwanie plików i drzewo plików mogą odczytać każdy plik w nich, co w dużym lub zamontowanym repozytorium bywa powolne. Zamiast tego wyłącz ją, aby pozostała zainstalowana, a jej repozytoria nie były odczytywane.",
   "a8765978f0d9d507": ", pracuje",
   "a8e7657bba2fd321": ["Używaj ", ["plugin"]],
   "a8ec77c4c78c5f3f": "System kontroli wersji tego repozytorium nie pozwala zrobić tego z T3 Code.",
+  "a9ce0ff8bf7382cb": "Nie zaimportowano ikon linków",
+  "aba29e77e52bca46": "Usuń",
   "abd047ef4673d81d": ", gotowe",
+  "abfbe1da0fe8e505": "favicon ikona witryny strony url domena host ścieżka własny obraz",
+  "add11f8bb3db17d3": "Brak ikon linków w tym archiwum",
   "adf86e0284fec94f": [
     "Wtyczka VCS. Checkpointy: ",
     {
@@ -289,11 +450,13 @@
     }
   ],
   "af7051a84b6e174f": "Wszystkie eksportery sygnałów OTLP są wyłączone przez środowisko",
+  "b006f8e7be7bd229": "Zaimportowano ikony linków",
   "b058b0a693959368": "Wtyczka VCS. Brak checkpointów: dla tur w jej repozytoriach nie można pokazać diff ani ich cofnąć.",
   "b05d834f36f999a7": "Twoja wtyczka VCS nie ma polecenia zmiany nazwy, więc być może trzeba zapisać tę zmianę samodzielnie.",
   "b0ad5413e2969273": ["Wyłączone przez ", ["variable"]],
   "b1953c763fb37b7b": ["Nie udało się zmienić „", ["name"], "”."],
   "b35f603c01d77a51": "Zaktualizuj serwer T3 Code tego środowiska, aby wdrażać plany.",
+  "b3dd865a998ef4bb": "Eksportuj",
   "b447d6cc43e835b5": "Włączone",
   "b44d617a5c51815d": "Nowy temat…",
   "b4510dba1d8cddc9": [
@@ -304,6 +467,7 @@
     },
     " ponownie"
   ],
+  "b4f838e43b571b99": "Witryna lub strona",
   "b62eb5c868574c4f": [
     "Ten checkout gałęzi ",
     ["branch"],
@@ -311,15 +475,66 @@
     ["folder"],
     ". Wybierz inną gałąź bazową albo uruchom skrypt konfiguracji i agenta z katalogu głównego worktree."
   ],
+  "b6be4d2ba3c44935": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": "github.com.png"
+    },
+    " staje się",
+    " ",
+    {
+      "t": "span",
+      "i": 2,
+      "c": "github.com"
+    }
+  ],
+  "b709470c975311fd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " temat"],
+        "few": [["count"], " tematy"],
+        "many": [["count"], " tematów"],
+        "other": [["count"], " tematów"]
+      }
+    ]
+  ],
   "b746ff89419e03ef": "Nowy folder",
   "b82b421c9d4bb5df": "Niedostępne w tej kompilacji",
+  "bbc71d4e155306b7": "pasuje do linku",
   "bbf1676f2bdcc6ea": ["Nie udało się utworzyć ", ["name"]],
   "bcf3c948d32fd15c": "Skopiowano pełny błąd",
+  "bdba67d62b8c976f": "Dodaj ikonę",
   "be672089e88e2f9f": "Folder projektu się zmienił. Przejrzyj usuwanie ponownie.",
+  "be72492b65cce079": [
+    "Pliku ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " nie ma w zestawie"
+  ],
+  "bed3671c65dfa868": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Zaimportowano ", ["count"], " ikony linków"],
+        "many": ["Zaimportowano ", ["count"], " ikon linków"],
+        "one": ["Zaimportowano ", ["count"], " ikonę linku"],
+        "other": ["Zaimportowano ", ["count"], " ikony linku"]
+      }
+    ]
+  ],
+  "bfa96e14545c2da1": "Ikona musi być obrazem PNG, SVG, ICO, WebP lub GIF.",
   "c0aaa8d21498241a": "Nie udało się zaimportować wtyczki VCS",
   "c17bab118c5414a3": ["Wyników: ", ["results"], "+, zmienionych plików: ", ["files"]],
+  "c1e7cb9a45a9336a": "Pokazuj własną ikonę obok linków do witryny lub jej części. Wygrywa najbardziej szczegółowa reguła. Reguły dotyczą linków w wątkach tego środowiska, na każdym urządzeniu.",
   "c29ec2de3a12ef89": "Zmień nazwę tematu",
   "c2f4ba6e9a633026": "To połączenie nie może importować wtyczek VCS.",
+  "c3d1a8d7368dde48": "Nie udało się odczytać plików.",
   "c3f232dde5df8094": "Pokaż wszystkie projekty",
   "c49b7faea27aa156": "Komputer do skonfigurowania",
   "c5ba9811325b8389": "Brak wyników w przeszukanych zmienionych plikach. Wyszukiwanie zatrzymało się na limicie.",
@@ -342,7 +557,10 @@
     ["path"],
     "” są nadal otwarte. Utwórz go ponownie, aby je zachować, albo wybierz inną nazwę."
   ],
+  "c84353c3141b497d": "Archiwum jest zaszyfrowane.",
+  "c866557a59b503a2": "Tematy tych wpisów też zostaną usunięte.",
   "cb5738a1850c1d64": "Ta grupa zawiera różne foldery tego samego repozytorium.",
+  "cc6f76cf9427ef96": ["pominięte: ", ["count"]],
   "cddd0cb13a1019e1": "Wybierz wysiłek rozumowania",
   "ce32502f815b9e51": "Nie udało się wdrożyć planu.",
   "ce82374503ae15c8": [
@@ -367,6 +585,7 @@
   "d2cc50b309f22861": "Dokończ temat",
   "d2fc7f216d9cea79": "Tryb planowania",
   "d3443c548d11c03a": "Wdrożenia planu",
+  "d447a6494e9d60f2": "nowa",
   "d4b217dffd9608c7": "Nie udało się utworzyć",
   "d4b38f1ecfccb9c6": [
     ["environment"],
@@ -384,7 +603,9 @@
   ],
   "d55bbaddb06e72cc": "W tym checkoucie brakuje folderu projektu. Używany jest katalog główny worktree.",
   "d61ff311ccbafdb3": "Konfiguracja worktree wstrzymana",
+  "d63264d3c9aa3692": "Nie zapisano ikony linku",
   "d6ba3863a4422eb6": "Jej migawki obejmują całe repozytorium, a ten projekt jest jego podfolderem, więc dla tur tutaj nie można pokazać diff ani ich cofnąć. Dodaj changed-files do wtyczki albo otwórz jako projekt katalog główny repozytorium.",
+  "d6eb1d15ed08f3d9": "Link do sprawdzenia",
   "d78c25db3cb329d1": "Wdróż",
   "d8408a1a5cfc66f8": [
     [
@@ -397,6 +618,7 @@
     ]
   ],
   "d93a08c9a5d1e55f": "Zmieniono nazwę na dysku",
+  "d9891abdf1b77b07": "Połącz środowisko, aby zmienić ikony linków.",
   "da14810cdb42cce6": "Powrót do modeli",
   "da5d4992002a21f3": "Analityka produktu T3 (PostHog)",
   "daaf8282db542112": "Ten plik jest duży. Pokazano tylko jego początek.",
@@ -442,8 +664,19 @@
     ],
     " Natywna migawka obejmuje całe repozytorium, więc ich tury nie dostają checkpointów. Dodaj changed-files do checkpointów wtyczki."
   ],
+  "db785b131c8d9637": "twoja zostaje",
+  "dc47ab1179030fbe": "folder",
   "dcd578579bd20063": "Wybrane · wysyłanie wstrzymane",
   "dd49d48098488b1d": "Katalog główny worktree",
+  "dd88aececcd49181": "Żadne środowisko nie jest połączone.",
+  "de03f942b73960c8": [
+    "Subdomeny, ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " i strony pod nim"
+  ],
   "de49f75fe6f7590e": "Oczekiwanie na ustawienia powłoki",
   "def383efd924765d": "Użyj katalogu głównego worktree",
   "df2f85d3803eb9ca": [
@@ -482,7 +715,10 @@
   ],
   "e17e88edd77c6bc8": "Rozwiń środowisko, aby skonfigurować jego odbiornik OpenTelemetry.",
   "e30b840393c5dc4c": "Importuj",
+  "e4b569c25ebab2fa": "Nie usunięto ikony linku",
   "e5fb4af0b410c741": "Poczekaj na zakończenie klonowania repozytorium, zanim usuniesz ten projekt.",
+  "e63e0c9dffeb8f41": "Zestaw ma ponad 1000 plików.",
+  "e68633b6b4cd4451": "Ikonę linku zapisano tylko w niektórych środowiskach",
   "e81aaf5a1522b202": [
     "Ten plik otwiera się na ",
     {
@@ -492,10 +728,32 @@
     "."
   ],
   "e83ce8ccaea76781": "Checkout w tym repozytorium",
+  "e8c70486a6eb05a2": [["environment"], " (to urządzenie)"],
   "eb79ef09e6e0de7d": ["Nie udało się zmienić nazwy ", ["name"]],
   "ec52df7d53cb74c6": ["Nie udało się usunąć ", ["name"]],
+  "ed072549762a3d78": "pominięta",
+  "f0135432ad5bccdd": [
+    "Nowy wątek w",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        " / ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
+  ],
   "f1e1dc74eb233c16": "Plan",
   "f2f874d5c11aee61": ["Usunąć folder „", ["path"], "”?"],
+  "f30e5475389cc9fe": "PNG, SVG, ICO, WebP lub GIF, do 256 KB. W przeglądarce kliknij prawym przyciskiem ikonę witryny i wybierz „Kopiuj obraz”.",
   "f60847c78bc56ccd": [
     "Cofnięto rozwiązanie ",
     [
@@ -520,6 +778,15 @@
       "v": "v"
     }
   ],
+  "f8903ec20c579f30": [
+    "Stany porównano z ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Inne środowiska zachowują lub zastępują własne reguły w ten sam sposób."
+  ],
+  "f96cb02ccb837b6a": "Nie dodano ani nie zastąpiono żadnej ikony linku",
   "f99d3d6582daae9b": "Shift+klik lub Shift+Enter, aby zaznaczyć kilka",
   "f9d3262e4af5fe37": "Nieprawidłowy manifest",
   "f9e5e843410e00fb": "Nie udało się zapomnieć pobranych gałęzi",
@@ -540,5 +807,6 @@
   ],
   "fbecd088fa73cff9": "Importuj",
   "fd880ff4f0edc102": ["Obserwowanie: agent budzi się, gdy ", ["events"]],
-  "fdb6ecfc6978df4c": "Usuwa rozpoznane linie wkładu agenta z wiadomości merge i squash na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje auto-merge. Nie obejmuje kolejek merge, stack merge ani istniejących commitów. Na hoście wtyczki, który tworzy commit scalenia z opisu, są pomijane w opisie pull requestów otwieranych przez T3 Code."
+  "fdb6ecfc6978df4c": "Usuwa rozpoznane linie wkładu agenta z wiadomości merge i squash na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje auto-merge. Nie obejmuje kolejek merge, stack merge ani istniejących commitów. Na hoście wtyczki, który tworzy commit scalenia z opisu, są pomijane w opisie pull requestów otwieranych przez T3 Code.",
+  "ffd2357b752deefa": ["Brakuje ich plików obrazów: ", ["patterns"]]
 }

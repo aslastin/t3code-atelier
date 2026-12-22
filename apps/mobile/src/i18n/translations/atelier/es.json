@@ -86,6 +86,16 @@
     ["folder"],
     ". Elige otra rama base o ejecuta el script de configuración y el agente desde la raíz del worktree."
   ],
+  "b709470c975311fd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tema"],
+        "other": [["count"], " temas"]
+      }
+    ]
+  ],
   "b9aec805064734b0": "Hacer checkout requiere acceso de escritura al control de versiones.",
   "be672089e88e2f9f": "La carpeta del proyecto ha cambiado. Vuelve a revisar las entradas que vas a eliminar.",
   "c635d79fb4a2449d": [
@@ -98,6 +108,7 @@
       }
     ]
   ],
+  "c866557a59b503a2": "También se eliminan los temas de estas entradas.",
   "cb5738a1850c1d64": "Este grupo contiene distintas carpetas del mismo repositorio.",
   "cd1abb3d8c14bcfb": "Quita los créditos de agentes reconocidos de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes. En un host de plugin que escribe el commit de fusión a partir de la descripción, se omiten de la descripción de los pull requests que abre T3 Code.",
   "ce32502f815b9e51": "No se pudo implementar el plan.",

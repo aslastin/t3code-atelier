@@ -26,6 +26,7 @@ const topic = (id: string, projectId: ProjectId, orderKey: string) => ({
   projectId,
   title: id,
   orderKey,
+  color: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
 });
@@ -223,7 +224,6 @@ describe("buildSidebarScopeMenuItems", () => {
       groupByKey: new Map(groups.map((group) => [group.projectKey, group])),
       scope: resolve(selection),
       indexes,
-      listedTopicKeys: new Set([payments, styles]),
       query,
       matches,
       noTopicLabel: "No topic",
@@ -236,7 +236,6 @@ describe("buildSidebarScopeMenuItems", () => {
       groupByKey: new Map(groups.map((group) => [group.projectKey, group])),
       scope: resolve({ projectKeys: [], topicKeys: [] }),
       indexes,
-      listedTopicKeys: new Set(),
       query: "",
       matches,
       noTopicLabel: "No topic",
@@ -247,17 +246,18 @@ describe("buildSidebarScopeMenuItems", () => {
     ]);
   });
 
-  it("lists the topics of projects in the filter: listed ones, picked ones, and No topic", () => {
+  it("lists every topic of projects in the filter, then No topic", () => {
     expect(build({ projectKeys: [], topicKeys: [] })).toEqual([
       "All projects",
       "app",
       "web",
       "legacy",
     ]);
-    // auth has no active thread, so it shows only once picked.
+    // A topic stays listed whether or not it has active threads, so it can be picked again.
     expect(build({ projectKeys: ["app"], topicKeys: [] })).toEqual([
       "All projects",
       "app",
+      "  auth",
       "  payments",
       "  No topic",
       "web",
@@ -272,20 +272,6 @@ describe("buildSidebarScopeMenuItems", () => {
       "web",
       "legacy",
     ]);
-    // No topic stays while the project has topics, though none has an active thread.
-    expect(
-      buildSidebarScopeMenuItems({
-        projectItems,
-        shownValues: new Set(projectItems.map((item) => item.value)),
-        groupByKey: new Map(groups.map((group) => [group.projectKey, group])),
-        scope: resolve({ projectKeys: ["app"], topicKeys: [] }),
-        indexes,
-        listedTopicKeys: new Set(),
-        query: "",
-        matches,
-        noTopicLabel: "No topic",
-      }).map((item) => item.label),
-    ).toEqual(["All projects", "app", "No topic", "web", "legacy"]);
     // A project in an environment without topics never lists any.
     expect(build({ projectKeys: ["legacy"], topicKeys: [] })).toEqual([
       "All projects",
@@ -297,7 +283,12 @@ describe("buildSidebarScopeMenuItems", () => {
 
   it("finds topics by name in every project while searching", () => {
     expect(build({ projectKeys: [], topicKeys: [] }, "sty")).toEqual(["  styles"]);
-    expect(build({ projectKeys: [], topicKeys: [] }, "a")).toEqual(["app", "  payments", "legacy"]);
+    expect(build({ projectKeys: [], topicKeys: [] }, "a")).toEqual([
+      "app",
+      "  auth",
+      "  payments",
+      "legacy",
+    ]);
   });
 });
 

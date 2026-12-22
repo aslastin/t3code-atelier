@@ -14,10 +14,16 @@ export const ensureTopicTables = Effect.fn("TopicSchema.ensureTopicTables")(func
       project_id TEXT NOT NULL,
       title TEXT NOT NULL,
       order_key TEXT NOT NULL,
+      color TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     )
   `;
+  // CREATE TABLE IF NOT EXISTS leaves a table from an older build without later columns.
+  const columns = yield* sql<{ readonly name: string }>`PRAGMA table_info(atelier_thread_topics)`;
+  if (!columns.some((column) => column.name === "color")) {
+    yield* sql`ALTER TABLE atelier_thread_topics ADD COLUMN color TEXT`;
+  }
   yield* sql`
     CREATE INDEX IF NOT EXISTS atelier_thread_topics_project_idx
     ON atelier_thread_topics(project_id, order_key)

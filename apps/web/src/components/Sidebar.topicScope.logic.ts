@@ -315,13 +315,14 @@ export type SidebarScopeMenuItem =
       readonly projectKey: string;
       /** The project's name, shown while searching, when rows leave their project. */
       readonly projectLabel: string | null;
-      readonly noTopic: boolean;
+      /** Null for "No topic". */
+      readonly topic: ThreadTopic | null;
     };
 
 /**
  * The filter menu's rows: the shown project rows, each followed by its topic rows. Without a
- * query, a project in the filter lists its topics with active threads, the picked ones, and
- * "No topic". A query lists the topics it matches in every project.
+ * query, a project in the filter lists all its topics and "No topic". A query lists the topics
+ * it matches in every project.
  */
 export function buildSidebarScopeMenuItems(input: {
   /** Rows without a project ("All projects" and action rows), then projects, in menu order. */
@@ -331,8 +332,6 @@ export function buildSidebarScopeMenuItems(input: {
   readonly groupByKey: ReadonlyMap<string, ScopeGroup>;
   readonly scope: SidebarTopicScope;
   readonly indexes: ReadonlyMap<EnvironmentId, ThreadTopicIndex>;
-  /** Topic keys with an active thread. */
-  readonly listedTopicKeys: ReadonlySet<string>;
   readonly query: string;
   readonly matches: (label: string, query: string) => boolean;
   readonly noTopicLabel: string;
@@ -358,11 +357,10 @@ export function buildSidebarScopeMenuItems(input: {
     }
     if (query.length === 0 && !input.scope.projectKeys.includes(group.projectKey)) continue;
     const projectTopics = sidebarScopeTopicsOf(group, input.indexes) ?? [];
-    const topics = projectTopics.filter(
-      (topic) =>
-        (input.listedTopicKeys.has(topic.key) || picked.has(topic.key)) &&
-        (query.length === 0 || input.matches(topic.topic.title, query)),
-    );
+    const topics =
+      query.length === 0
+        ? projectTopics
+        : projectTopics.filter((topic) => input.matches(topic.topic.title, query));
     const projectLabel = query.length === 0 ? null : item.label;
     for (const topic of topics) {
       items.push({
@@ -371,11 +369,10 @@ export function buildSidebarScopeMenuItems(input: {
         label: topic.topic.title,
         projectKey: group.projectKey,
         projectLabel,
-        noTopic: false,
+        topic: topic.topic,
       });
     }
     const noTopicKey = noTopicScopeKey(group.projectKey);
-    // Shown while the project has topics, even ones without active threads to list.
     if (query.length === 0 && (projectTopics.length > 0 || picked.has(noTopicKey))) {
       items.push({
         kind: "topic",
@@ -383,29 +380,11 @@ export function buildSidebarScopeMenuItems(input: {
         label: input.noTopicLabel,
         projectKey: group.projectKey,
         projectLabel,
-        noTopic: true,
+        topic: null,
       });
     }
   }
   return items;
-}
-
-/** Topic keys of the threads, for the filter menu's topic rows. */
-export function collectSidebarTopicKeys(
-  threads: ReadonlyArray<{
-    readonly environmentId: EnvironmentId;
-    readonly id: ThreadId;
-    readonly projectId: ProjectId;
-  }>,
-  indexes: ReadonlyMap<EnvironmentId, ThreadTopicIndex>,
-): ReadonlySet<string> {
-  const keys = new Set<string>();
-  for (const thread of threads) {
-    const index = indexes.get(thread.environmentId);
-    const topic = index ? threadTopicOf(index, thread) : null;
-    if (topic !== null) keys.add(topicScopeKey(thread.environmentId, topic.id));
-  }
-  return keys;
 }
 
 /** The filter's picks for its button's label: whole projects by name, topics under theirs. */

@@ -1,5 +1,17 @@
 {
   "009a00b1e69add10": "Visa fler filer",
+  "00d97685a349c513": [
+    "Från ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " till ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "02041ea8d63decfd": [["host"], " kan inte söka med: ", ["options"]],
   "02381dbe8c2cd1c4": [
     "Den här turen har ingen kontrollpunkt, så dess ändringar kan inte visas eller återställas:",
@@ -9,15 +21,23 @@
       "v": "v"
     }
   ],
+  "0254bf90c0870516": "Klistra in en länk för att se vilken regel som ger den dess ikon.",
   "03e4fbcef0214307": "Ämnesnamn",
   "045baca1f9d6480a": ["Mappen ”", ["name"], "” är inte tom."],
+  "04fcaf48622ca569": "Färg",
+  "05b852f385346e80": "Begäran avbröts.",
+  "05d1de4c4f408b59": "Bilden är större än 256 KB.",
   "06652d47f77acdea": "Ett namn kan inte vara . eller .. eller innehålla / eller \\.",
+  "06a02feb5095b8c5": "Samma webbplats som en tidigare regel",
   "06b12f9da2e84499": ["Versionshanteringen kunde inte byta namn på ”", ["name"], "”."],
   "07378643835aa143": "Det gick inte att flytta ämnet",
   "079f907f073b1e8f": [["results"], "+ resultat"],
   "079fb7e887ddc2e6": "Checka ut i en separat worktree",
+  "090ff15621efd270": ["Ny tråd i ", ["project"], " / ", ["topic"]],
+  "0911351926af1159": "Välj ett arkiv med länkikoner",
   "091c47e8914736da": ["”", ["name"], "” är inte ett giltigt namn."],
   "0b01f0b933bdfd48": "Importera en värdpluginmapp från servern",
+  "0b1016d2e7284a8b": "Vissa länkikoner kom inte med",
   "0ddce12c67044cf0": [
     [
       "count",
@@ -28,7 +48,10 @@
       }
     ]
   ],
+  "0fa6b530fbd06e1d": "Automatisk",
   "0fe448e0ac90d76c": "Kopiera hela felet",
+  "10b9bea1ea0b75f5": "Länkikonerna exporterades inte",
+  "13937ba040ea8a27": "Det gick inte att ändra ämnets färg",
   "1499142ea86a5946": "Ta bort…",
   "14e49dd36e6716a0": "Upplös ämne",
   "16328e32fe1e13fc": "Plandiskussion",
@@ -37,23 +60,47 @@
   "17b69a2adf135cab": "Välj en mapp i miljön som pluginet importeras till.",
   "194e0b3767edae58": "Här söks bara ändrade filer.",
   "1aa5a1aad1c91585": "Filsökning är inte tillgänglig i den här mappen. Skriv minst två bokstäver för att hitta trådar eller modeller.",
+  "1ab6438bca289a5f": "manifest.json är inget manifest för länkikoner: det behöver \"version\": 1 och en lista med regler.",
   "1e5dc37a5e67547a": "Söker i publicerade filer…",
   "1e73fa71a2da0c8e": "Skicka telemetri",
   "1f190833cb8cefd1": "Välj mapp…",
   "2132f2061e15bec6": "Avstängt via T3CODE_TELEMETRY_ENABLED",
+  "21ca92ade311b7a2": [
+    "Filen ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ligger utanför samlingen"
+  ],
+  "240cc2ab1faa91c8": "Ämnets färg",
   "25f579c5af0af5fd": [
     "Gäller inte ",
     ["hosts"],
     ": pluginet anger inte hur värden skriver merge-commits."
   ],
   "263396f3f6b954de": "Den installerade kopian tas bort. Tills du importerar pluginet igen har de repositoryn det betjänade ingen värd, så pull requests kan varken skapas eller hittas där, och dess länkar öppnas som vilken annan länk som helst.",
+  "2674b52a76df7e9e": "Två filer i samlingen har samma sökväg, så det är oklart vilken som ska användas.",
   "2742ead8db1abc1f": "Det gick inte att skapa mappen",
   "288681fe2c7311b9": "Telemetrivalet har sparats",
   "2889f2e0e6a4eeb8": "Inkompatibel server",
   "28fd13c048c5b965": "Det gick inte att byta namn",
+  "29832af0c1174684": [
+    "Från mappen ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " till ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "298ff7a5cf4e2568": "Inte tillgänglig",
   "2a26733f6e496013": "Filsökning är inte tillgänglig i den här mappen. Öppna mappar för att bläddra i den.",
   "2b3a6fa38b7152bc": "Länkens URL",
+  "2e028af1917594d6": "Den här miljön har ingen ikon för regeln. Välj en.",
   "2e2993e2c00931d2": "Inmatningsfält: infoga länk",
   "2e771e6edf32653a": [
     "Vissa av den här turens ändringar kan inte visas eller återställas:",
@@ -63,6 +110,7 @@
       "v": "v"
     }
   ],
+  "2e806e9e571b53b0": "Inte en länk.",
   "2ef5ddec84b1c89f": "Inget ämne",
   "2f534072153fe558": "Avstängd",
   "30b15e03a81eedf7": "Min OpenTelemetry-mottagare",
@@ -89,6 +137,7 @@
   "3548f499be8c0d65": "Dess innehåll tas bort permanent.",
   "35d652db0ca3d47e": "Ta bort projektposter",
   "36f4cf0ee0a2a1aa": "Textsökning är inte tillgänglig i den här mappen.",
+  "3765f3c8e4a91eb3": "Med manifest.json eller bara bilder",
   "38d397b646140662": [
     "Inga resultat hittills. ",
     ["files"],
@@ -103,13 +152,23 @@
     ],
     "."
   ],
+  "3a5c7dfe814ed315": "Ladda ned link-icons.zip",
+  "3a67610943fe5398": [
+    "Visa en egen ikon bredvid länkar till en webbplats eller en del av den. Den mest specifika regeln vinner. Ändringar här gäller alla anslutna miljöer; listan visar ",
+    ["environment"],
+    "."
+  ],
   "3a894335c33d54d6": "Diskutera och förfina en plan innan den genomförs.",
+  "3b19dde06c55c799": "inget att importera",
+  "3b3c4053fcdeef6d": [["count"], " behålls"],
   "3cb76044316b3a30": [["vcs"], "-gren: ", ["branch"]],
   "3e03e56b3141e088": "Det finns fler resultat. Begränsa sökningen för att se dem.",
   "3e087edec0384974": ["Det gick inte att hämta grenar som börjar med ”", ["prefix"], "”"],
   "41308c1371fcebf1": ["Ny tråd i ", ["topic"]],
+  "41a73cbcdacfabd6": "Inga länkikoner i den här mappen",
   "4270fc3cd9ef2dd6": "Spårning för T3 Connect (Axiom)",
   "42faacf37a744865": "Klistra in eller skriv en länk",
+  "43be27943d6051ae": "Det finns redan en regel för detta. Om du sparar ersätts dess ikon.",
   "4421add30153d1af": "Värdplugin. Dess pull requests öppnas i webbläsaren.",
   "44338636e6ccad44": [
     [
@@ -122,27 +181,67 @@
     ]
   ],
   "4449b5b1ba0e0bd1": "OpenTelemetry SDK är avstängt",
+  "465e35b9eafb92f1": ["Det går inte att importera ", ["name"]],
   "47946fb38aef9d4f": "Värdplugin importerat",
+  "487b20655f0f786b": [
+    "Lägg till en ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": "manifest.json"
+    },
+    " eller bilder som heter som en webbplats, till exempel ",
+    {
+      "t": "span",
+      "i": 2,
+      "c": "github.com.png"
+    },
+    "."
+  ],
+  "49ac88cedfad62e7": "Ingen regel matchar. Webbplatsens egen ikon används, eller en jordglob.",
   "4a0cd0445a0c69ac": "Det gick inte att importera värdpluginet",
   "4af1d85dae897b19": "Ämnen grupperar ett projekts trådar i sidofältet.",
+  "4b96387639accb63": "Miljö för länkikoner",
+  "4cc5324cb7ba4466": [["count"], " nya"],
   "4e0f945d8e12bf85": "Det gick inte att upplösa ämnet",
   "4ef46ed2cc2492d1": "Det går inte att ångra.",
+  "4f6e8fad49283de0": "Välj en mapp med länkikoner",
   "4f9df4566037c288": ["Flytta till ämne (", ["count"], ")"],
   "501973843381082c": ["Kontrollera ", ["plugin"], " igen"],
+  "5256af71b54ff47b": "Länkikoner",
+  "526599aa941ba8e7": "Regeln anger ingen fil",
   "53dcde095caaa460": "Importera en VCS-pluginmapp från servern",
+  "54bc8de3370b488b": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " och sidor under den"
+  ],
   "54e0f46bd479198d": "Det gick inte att lägga till tråden i dess ämne",
   "54fafae149aa12fe": "Det gick inte att byta läge.",
+  "5561b14649aef116": "Regler som redan finns",
   "55eca7057749a42a": ["Gäller ", ["scope"]],
   "55fdd5050fb0bf92": "Granska poster",
   "568cedbf0bd304e1": "Det gick inte att skapa ämnet",
   "580b28ceaf4280ca": "Slutpunkter kan testas när OTLP-exporten är aktiv.",
   "590caa418ab2f944": "Endast min OpenTelemetry-mottagare",
+  "5a0fde2e18aec8ce": "Samlingen är större än 64 MB, eller så packas arkivet upp för mycket.",
   "5b547c9f4c0c1cd1": "Förfina",
   "5c14fa8d1550c95e": "Det gick inte att ångra upplösningen",
   "5c2f9e25d88bbc02": "Ta bort från ämne",
   "5d3ba10f8a218b92": "Söker i publicerade filer…",
   "5d68ada53dbbb735": "Ett namn får inte vara längre än 255 tecken.",
+  "5e319128a9cd9766": "Bilden är större än 256 KB",
   "5eb44d71f4211ddf": "Blockerat av skrivbordsappens inställningar",
+  "5ec42e2ef9127766": "Inga länkikoner än. Lägg till en för en webbplats eller en sida.",
+  "5f36aea4f06d3c95": [
+    "Importera ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "5fac20f8b008b3bc": [
     "Hämtar grenar som börjar med ”",
     {
@@ -151,6 +250,7 @@
     },
     "”…"
   ],
+  "5ffe56745214b977": "Välj en ikonfil",
   "601219255136c9a0": "Namnet ändrades, men ändringarna sparades inte",
   "605713e181f14b03": [
     "Senaste felet i ",
@@ -188,6 +288,7 @@
     },
     "”"
   ],
+  "63d6503f085fb851": "Filen är inte en PNG-, SVG-, ICO-, WebP- eller GIF-bild.",
   "64e73bb31257a09a": "Öppna plandiskussionen",
   "6528682445ceb9df": [
     ["results"],
@@ -203,13 +304,21 @@
       }
     ]
   ],
+  "664fbf71731c72fe": "Varken webbplats eller sida",
   "677cd573eb6c464e": "Blockerat av organisationens policy",
   "67e4f470a455ad23": ["Filtrera efter ", ["project"]],
+  "68aeb0aae745e840": [["count"], " ersätter"],
   "68eb09e354d987b6": "Här söks bara ändrade filer.",
+  "6b163a8eee6afff4": "Mapp…",
+  "6cdd95372b521d4f": "Alla underdomäner",
+  "6dcfba38c6a353d3": "Ange en värd som example.com, med en valfri sökväg.",
   "6e2b976790364e8b": "Skicka spår, mätvärden och loggar till en OTLP-mottagare över HTTP. Miljövariabler har företräde framför dessa inställningar.",
+  "6efc140781e43d62": "En miljö kopplades från. Inget importerades där.",
   "6fa856fb64e9f888": "Vad ska skickas?",
+  "707d9eac53295465": "Arkiv (.zip)…",
   "709f9fbfb87c567b": "Implementera i en ny tråd",
   "718eac4d4cd9a673": "Öppna implementationstråden",
+  "7285e43b8e026fd6": "Arkivet innehåller en manifest.json vars sökväg leder ut ur arkivet.",
   "730a45706f65e0e6": ["Resonemangsnivå ", ["effort"], ". Ändra"],
   "734aa7bb9eba6859": [["results"], " resultat"],
   "7498579ca2966928": [
@@ -223,10 +332,41 @@
     ]
   ],
   "759a5adbe0bd3205": "/path/to/plugin",
+  "7636ce3ad9b2a8b7": "Inget att importera",
   "76878525651bfd9f": "Det gick inte att byta namn på ämnet",
+  "76b454848a3d223d": [
+    "Släpp en bild, klistra in den med ",
+    {
+      "t": "Kbd",
+      "i": 1,
+      "c": "⌘V"
+    },
+    " eller"
+  ],
+  "779e636a691a3427": "Se",
   "7827714f8d90cc16": ["Publicerat på ", ["host"]],
   "784c3610a57a03aa": "Välj en leverantör som stöder Plan eller byt till Build.",
+  "78ead0c9f9de1c5d": [
+    "Regel ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "7a77756c5ff1fbaf": "favicon länkikon ikon regel matchning test kontrollera",
+  "7bbb3a1e04c77935": "Regler som redan finns",
+  "7e194b1b9e22d0e8": [
+    "En värd, ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": "*."
+    },
+    "värd för dess underdomäner och en valfri sökväg. Du kan klistra in en hel länk."
+  ],
   "7e2f12e1289c27f4": "Importera en VCS-pluginmapp från den här datorn",
+  "7e736580b944b13b": "Kontrollera en länk",
+  "7e8b97dc2c7876f8": "Det här är varken en webbplats eller en sida.",
   "7e9ea16b085c41e4": [
     "Den aktiva grenen är ",
     ["actual"],
@@ -237,8 +377,13 @@
   "7f454e9e201d3aa3": "En annan ändring pågår fortfarande",
   "81c2adb6e7fb1520": "grenen får konflikter",
   "81d2c06155fb5f1e": "Ta bort projektposter",
+  "821037a80db914bd": "Importera länkikoner",
+  "8212823b1e1f8f2a": "Välj fil…",
   "829a550dd795943b": "Behörighet saknas",
+  "8322e484448eb9c1": "Ersätt befintliga",
+  "8346426c13d598cd": "En miljö kopplades från. Inget sparades där.",
   "839a31bdffa43a3b": ["”", ["name"], "” finns redan."],
+  "844249ed1e26f2c2": [["count"], " ersatta"],
   "84aa3caef6396824": "Inga matchande ändrade filer. Här söks bara ändrade filer.",
   "85e54785ad23f0a9": [
     "Konfigurerar",
@@ -261,25 +406,41 @@
     ". Den första anslutna miljön i urvalet används. Den primära miljön har företräde om den ingår och är ansluten."
   ],
   "8c7449feb01c7824": ", behöver dig",
+  "8d35f89d7af3accd": "Redigera länkikon",
+  "8e7be3aa4686533d": "Ikonen får vara högst 256 KB.",
   "8e8d0a7a4ef00c31": ["”", ["name"], "” finns inte längre."],
   "8e999a3e77c6d9cc": "Ny fil",
   "8f22fa9d102c45bc": ["Aktiva kanaler: ", ["count"]],
   "927e5024e9ea13af": "Öppna aktuell version",
   "94010f59ab0903b4": "Det gick inte att skapa filen",
   "94b9053f8b2370e6": "Ta även bort underordnade projekt",
+  "96bfaccca3df57e8": "Importen lägger bara till regler. Regler som inte finns i samlingen lämnas som de är.",
+  "98175af82da39582": "alla anslutna miljöer",
+  "983e6938a6768c95": "Länkikonerna importerades bara delvis",
   "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect spår mätvärden loggar",
   "992f93b3fd82a9a0": "Importera VCS-plugin",
+  "9bcb01813a7d3498": "Behåll befintliga",
   "9ed828d2a99dba84": "Den här anslutningen kan inte importera värdplugins.",
   "9eeaae73ad040c06": "Ange en webbadress, till exempel t3.codes eller localhost:3000",
+  "a081b8e05862842f": "Finns redan, din behålls",
   "a10f746165723dba": "Ny tråd i ämnet",
+  "a257b07bd1b2c335": "ersätter",
   "a2f55fd6e5261285": ["Bevakar: agenten vaknar när ", ["events"], ". Klicka för att sluta."],
+  "a4d4fdba04ce2f8f": "Lägg till länkikon",
+  "a5882e8823b84371": "Den här bilden är skadad och kan inte visas.",
+  "a593a89f1e12b3fc": "Ingen giltig bild",
   "a64ade5445ccefde": "Importera en värdpluginmapp från den här datorn",
   "a66de0b3490a239b": ["Resonemangsnivå för ", ["model"]],
+  "a6d879ad8b42a885": "Hela webbplatsen",
   "a731cd5884db1089": "Den installerade kopian tas bort, och dess repositoryn identifieras inte längre förrän du importerar pluginet igen. Fram till dess är de vanliga mappar, så filsökningen och filträdet kan läsa varje fil i dem, vilket kan gå långsamt i ett stort eller monterat repository. Stäng av det i stället för att behålla det installerat och låta dess repositoryn vara olästa.",
   "a8765978f0d9d507": ", arbetar",
   "a8e7657bba2fd321": ["Använd ", ["plugin"]],
   "a8ec77c4c78c5f3f": "Det här förrådets versionshantering kan inte göra detta från T3 Code.",
+  "a9ce0ff8bf7382cb": "Länkikonerna importerades inte",
+  "aba29e77e52bca46": "Ta bort",
   "abd047ef4673d81d": ", klar",
+  "abfbe1da0fe8e505": "favicon webbplatsikon ikon url domän värd host sökväg egen bild",
+  "add11f8bb3db17d3": "Inga länkikoner i det här arkivet",
   "adf86e0284fec94f": [
     "VCS-plugin. Kontrollpunkter: ",
     {
@@ -288,11 +449,13 @@
     }
   ],
   "af7051a84b6e174f": "Miljön har inaktiverat export av alla OTLP-signaler",
+  "b006f8e7be7bd229": "Länkikonerna importerades",
   "b058b0a693959368": "VCS-plugin. Inga kontrollpunkter: turer i dess förråd kan inte jämföras eller återställas.",
   "b05d834f36f999a7": "Ditt VCS-plugin saknar ett kommando för att byta namn, så du kan behöva registrera namnbytet själv.",
   "b0ad5413e2969273": ["Inaktiverad av ", ["variable"]],
   "b1953c763fb37b7b": ["Det gick inte att ändra ”", ["name"], "”."],
   "b35f603c01d77a51": "Uppdatera miljöns T3 Code-server för att genomföra planer.",
+  "b3dd865a998ef4bb": "Exportera",
   "b447d6cc43e835b5": "På",
   "b44d617a5c51815d": "Nytt ämne…",
   "b4510dba1d8cddc9": [
@@ -303,6 +466,7 @@
     },
     " igen"
   ],
+  "b4f838e43b571b99": "Webbplats eller sida",
   "b62eb5c868574c4f": [
     "Den här utcheckningen av ",
     ["branch"],
@@ -310,11 +474,56 @@
     ["folder"],
     ". Välj en annan basgren eller kör installationsskriptet och agenten från arbetsträdets rot."
   ],
+  "b6be4d2ba3c44935": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": "github.com.png"
+    },
+    " blir",
+    " ",
+    {
+      "t": "span",
+      "i": 2,
+      "c": "github.com"
+    }
+  ],
+  "b709470c975311fd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ämne"],
+        "other": [["count"], " ämnen"]
+      }
+    ]
+  ],
   "b746ff89419e03ef": "Ny mapp",
   "b82b421c9d4bb5df": "Inte tillgängligt i den här versionen",
+  "bbc71d4e155306b7": "matchar länken",
   "bbf1676f2bdcc6ea": ["Det gick inte att skapa ", ["name"]],
   "bcf3c948d32fd15c": "Hela felet kopierat",
+  "bdba67d62b8c976f": "Lägg till ikon",
   "be672089e88e2f9f": "Projektmappen har ändrats. Granska borttagningen igen.",
+  "be72492b65cce079": [
+    "Filen ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " finns inte i samlingen"
+  ],
+  "bed3671c65dfa868": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " länkikon importerades"],
+        "other": [["count"], " länkikoner importerades"]
+      }
+    ]
+  ],
+  "bfa96e14545c2da1": "Ikonen måste vara en PNG-, SVG-, ICO-, WebP- eller GIF-bild.",
   "c0aaa8d21498241a": "Det gick inte att importera VCS-pluginet",
   "c17bab118c5414a3": [
     ["results"],
@@ -330,8 +539,10 @@
       }
     ]
   ],
+  "c1e7cb9a45a9336a": "Visa en egen ikon bredvid länkar till en webbplats eller en del av den. Den mest specifika regeln vinner. Reglerna gäller länkar i den här miljöns trådar, på alla enheter.",
   "c29ec2de3a12ef89": "Byt namn på ämne",
   "c2f4ba6e9a633026": "Den här anslutningen kan inte importera VCS-plugins.",
+  "c3d1a8d7368dde48": "Filerna kunde inte läsas.",
   "c3f232dde5df8094": "Visa alla projekt",
   "c49b7faea27aa156": "Dator att konfigurera",
   "c5ba9811325b8389": "Inga resultat i de ändrade filer som söktes igenom. Sökningen nådde sin gräns.",
@@ -353,7 +564,10 @@
     ["path"],
     "' är fortfarande öppna. Skapa den igen för att behålla dem, eller välj ett annat namn."
   ],
+  "c84353c3141b497d": "Arkivet är krypterat.",
+  "c866557a59b503a2": "Ämnena för dessa poster tas också bort.",
   "cb5738a1850c1d64": "Den här gruppen innehåller olika mappar i samma kodförråd.",
+  "cc6f76cf9427ef96": [["count"], " hoppades över"],
   "cddd0cb13a1019e1": "Välj resonemangsnivå",
   "ce32502f815b9e51": "Det gick inte att implementera planen.",
   "ce82374503ae15c8": [
@@ -386,6 +600,7 @@
   "d2cc50b309f22861": "Markera ämnet som klart",
   "d2fc7f216d9cea79": "Planeringsläge",
   "d3443c548d11c03a": "Plangenomföranden",
+  "d447a6494e9d60f2": "ny",
   "d4b217dffd9608c7": "Det gick inte att skapa",
   "d4b38f1ecfccb9c6": [
     ["environment"],
@@ -401,7 +616,9 @@
   ],
   "d55bbaddb06e72cc": "Projektmappen saknas i denna utcheckning. Arbetskatalogens rot används.",
   "d61ff311ccbafdb3": "Konfigurationen av arbetsträdet är pausad",
+  "d63264d3c9aa3692": "Länkikonen sparades inte",
   "d6ba3863a4422eb6": "Dess ögonblicksbilder omfattar hela repot, och det här projektet är en undermapp i det, så turer här kan varken visas som diff eller återställas. Lägg till changed-files i pluginet eller öppna repots rot som projekt.",
+  "d6eb1d15ed08f3d9": "Länk att kontrollera",
   "d78c25db3cb329d1": "Implementera",
   "d8408a1a5cfc66f8": [
     [
@@ -414,6 +631,7 @@
     ]
   ],
   "d93a08c9a5d1e55f": "Namnet ändrades på disken",
+  "d9891abdf1b77b07": "Anslut en miljö för att ändra länkikoner.",
   "da14810cdb42cce6": "Tillbaka till modellerna",
   "da5d4992002a21f3": "Produktanalys för T3 (PostHog)",
   "daaf8282db542112": "Filen är stor. Bara början visas.",
@@ -443,8 +661,19 @@
     ],
     " En inbyggd ögonblicksbild omfattar hela repot, så deras turer får inga kontrollpunkter. Lägg till changed-files i pluginets checkpoints."
   ],
+  "db785b131c8d9637": "din behålls",
+  "dc47ab1179030fbe": "mapp",
   "dcd578579bd20063": "Vald · sändningen är pausad",
   "dd49d48098488b1d": "Arbetsträdets rot",
+  "dd88aececcd49181": "Ingen miljö är ansluten.",
+  "de03f942b73960c8": [
+    "Underdomäner, ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " och sidor under den"
+  ],
   "de49f75fe6f7590e": "Väntar på skalinställningar",
   "def383efd924765d": "Använd arbetsträdets rot",
   "df2f85d3803eb9ca": [
@@ -481,7 +710,10 @@
   ],
   "e17e88edd77c6bc8": "Fäll ut en miljö för att konfigurera dess OpenTelemetry-mottagare.",
   "e30b840393c5dc4c": "Importera",
+  "e4b569c25ebab2fa": "Länkikonen togs inte bort",
   "e5fb4af0b410c741": "Vänta tills kloningen av kodförrådet är klar innan du tar bort projektet.",
+  "e63e0c9dffeb8f41": "Samlingen har fler än 1 000 filer.",
+  "e68633b6b4cd4451": "Länkikonen sparades bara i vissa miljöer",
   "e81aaf5a1522b202": [
     "Den här filen öppnas på ",
     {
@@ -491,10 +723,32 @@
     "."
   ],
   "e83ce8ccaea76781": "Checka ut i det här repot",
+  "e8c70486a6eb05a2": [["environment"], " (den här enheten)"],
   "eb79ef09e6e0de7d": ["Det gick inte att byta namn på ", ["name"]],
   "ec52df7d53cb74c6": ["Det gick inte att ta bort ", ["name"]],
+  "ed072549762a3d78": "hoppas över",
+  "f0135432ad5bccdd": [
+    "Ny tråd i",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        " / ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
+  ],
   "f1e1dc74eb233c16": "Planera",
   "f2f874d5c11aee61": ["Ta bort mappen ”", ["path"], "”?"],
+  "f30e5475389cc9fe": "PNG, SVG, ICO, WebP eller GIF, högst 256 KB. Högerklicka på en webbplats ikon i webbläsaren och välj ”Kopiera bild”.",
   "f60847c78bc56ccd": [
     "Upplösning ångrad: ",
     [
@@ -517,6 +771,15 @@
       "v": "v"
     }
   ],
+  "f8903ec20c579f30": [
+    "Statusen jämförs med ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Andra miljöer behåller eller ersätter sina egna regler på samma sätt."
+  ],
+  "f96cb02ccb837b6a": "Inga länkikoner lades till eller ersattes",
   "f99d3d6582daae9b": "Skift-klicka eller Skift+Retur för att välja flera",
   "f9d3262e4af5fe37": "Ogiltigt manifest",
   "f9e5e843410e00fb": "Det gick inte att ta bort hämtade grenar",
@@ -535,5 +798,6 @@
   ],
   "fbecd088fa73cff9": "Importera",
   "fd880ff4f0edc102": ["Bevakar: agenten vaknar när ", ["events"]],
-  "fdb6ecfc6978df4c": "Ta bort igenkända agentrader för medförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits. Hos en pluginvärd som skriver merge-commiten utifrån beskrivningen utelämnas de från beskrivningen av pull requests som T3 Code öppnar."
+  "fdb6ecfc6978df4c": "Ta bort igenkända agentrader för medförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits. Hos en pluginvärd som skriver merge-commiten utifrån beskrivningen utelämnas de från beskrivningen av pull requests som T3 Code öppnar.",
+  "ffd2357b752deefa": ["Deras bildfiler saknas: ", ["patterns"]]
 }

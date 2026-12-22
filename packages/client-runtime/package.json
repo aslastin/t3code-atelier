@@ -473,6 +473,10 @@
       "types": "./src/state/threadTopics.ts",
       "default": "./src/state/threadTopics.ts"
     },
+    "./state/link-icons": {
+      "types": "./src/state/linkIcons.ts",
+      "default": "./src/state/linkIcons.ts"
+    },
     "./state/terminal": {
       "types": "./src/state/terminal.ts",
       "default": "./src/state/terminal.ts"

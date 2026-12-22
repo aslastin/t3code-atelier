@@ -102,8 +102,11 @@ export async function disbandTopic(block: {
   readonly environmentId: EnvironmentId;
   readonly topic: ThreadTopic;
 }) {
-  const { environmentId, topic } = block;
-  const members = topicMembers(readThreadTopicIndexes().get(environmentId), topic.id);
+  const { environmentId } = block;
+  const index = readThreadTopicIndexes().get(environmentId);
+  // The block is from when the menu opened; another client may have renamed or recolored it since.
+  const topic = index?.topicById.get(block.topic.id) ?? block.topic;
+  const members = topicMembers(index, topic.id);
   const claim = ThreadUndo.begin("topic-disband", block.key);
   const result = await mutateTopics(
     environmentId,
@@ -133,6 +136,7 @@ export async function disbandTopic(block: {
             threadIds: members,
             orderKey: topic.orderKey,
             restore: true,
+            color: topic.color,
           },
         },
         { reportFailure: false },
