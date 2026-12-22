@@ -115,7 +115,7 @@ it("drags a folder thread out of its topic onto the folder", async () => {
   expect(folder.element().hasAttribute("data-topic-drop-target")).toBe(false);
 });
 
-it("moves the open thread to a topic from the chat header menu in the ungrouped sidebar", async () => {
+it("files the open thread under a topic and colors it from the chat header menu in the ungrouped sidebar", async () => {
   await page.viewport(1400, 900);
   const thread = threadWithHistory("header", 1);
   using _environment = installFakeEnvironment([thread], { capabilities: { threadTopics: true } });
@@ -155,6 +155,33 @@ it("moves the open thread to a topic from the chat header menu in the ungrouped 
     expect(topics.mutations).toEqual([
       { type: "topic.assign", threadIds: [thread.id], topicId: ThreadTopicId.make("topic-auth") },
     ]);
+  });
+
+  // This sidebar has no topic headers, so the thread's menu colors its topic.
+  await topics.emit({
+    topics: [
+      {
+        id: ThreadTopicId.make("topic-auth"),
+        projectId: PROJECT_ID,
+        title: "Auth",
+        orderKey: "n",
+        color: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+    ],
+    memberships: [{ threadId: thread.id, topicId: ThreadTopicId.make("topic-auth") }],
+  });
+  await page.getByRole("button", { name: `Thread actions for ${thread.title}` }).click();
+  await page.getByRole("menuitem", { name: "Topic color" }).click();
+  await expect.element(page.getByRole("menuitemradio", { name: "Automatic" })).toBeChecked();
+  await page.getByRole("menuitemradio", { name: "Rose" }).click();
+  await vi.waitFor(() => {
+    expect(topics.mutations.at(-1)).toEqual({
+      type: "topic.setColor",
+      topicId: ThreadTopicId.make("topic-auth"),
+      color: "rose",
+    });
   });
 });
 

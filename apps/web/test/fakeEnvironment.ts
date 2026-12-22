@@ -47,6 +47,7 @@ import { APP_VERSION } from "~/branding";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import type * as Scope from "effect/Scope";
 import * as Schema from "effect/Schema";
@@ -714,10 +715,15 @@ export function answerRpc(method: string, handler: (input: never) => unknown): D
 }
 
 /** Atelier fork: serves thread topics pushed with `emit` and records topic changes. */
+// The socket outlives a test, so the app's first topic subscription serves every later test too.
+// The latest snapshot replays to a subscriber that joins after it was sent.
+const threadTopicSnapshots = Effect.runSync(PubSub.unbounded<ThreadTopicsSnapshot>({ replay: 1 }));
+
 export function answerThreadTopics() {
-  const queue = Effect.runSync(Queue.unbounded<ThreadTopicsSnapshot>());
   const mutations: ThreadTopicMutation[] = [];
-  const subscription = answerRpc(WS_METHODS.subscribeThreadTopics, () => Stream.fromQueue(queue));
+  const subscription = answerRpc(WS_METHODS.subscribeThreadTopics, () =>
+    Stream.fromPubSub(threadTopicSnapshots),
+  );
   const mutate = answerRpc(WS_METHODS.threadTopicsMutate, (mutation: ThreadTopicMutation) =>
     Effect.sync(() => {
       mutations.push(mutation);
@@ -725,7 +731,8 @@ export function answerThreadTopics() {
   );
   return {
     mutations,
-    emit: (snapshot: ThreadTopicsSnapshot) => Effect.runPromise(Queue.offer(queue, snapshot)),
+    emit: (snapshot: ThreadTopicsSnapshot) =>
+      Effect.runPromise(PubSub.publish(threadTopicSnapshots, snapshot)),
     [Symbol.dispose]: () => {
       subscription[Symbol.dispose]();
       mutate[Symbol.dispose]();

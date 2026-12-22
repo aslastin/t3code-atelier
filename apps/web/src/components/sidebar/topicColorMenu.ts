@@ -9,13 +9,14 @@ import {
   type ThreadTopicColorSource,
 } from "../../threadTopicColor";
 
-// Atelier fork: Color in a topic header's menu.
+// Atelier fork: a topic's color, in its header's menu and in the menu of a thread filed under it.
 
 const SWATCH_PIXELS = 32;
-const AUTOMATIC_ID = "color:automatic";
-const COLOR_PREFIX = "color:";
+export const TOPIC_COLOR_MENU_ID = "topic:color";
+const COLOR_PREFIX = "topic:color:";
+const AUTOMATIC_ID = "topic:color:automatic";
 
-export type TopicColorMenuId = `color:${string}`;
+export type TopicColorMenuId = `topic:color${string}`;
 
 // Swatch fills ignore the theme, so each color rasterizes once per session.
 const swatchByColor = new Map<ProjectIconColor, string | null>();
@@ -59,12 +60,12 @@ function swatchOf(color: ProjectIconColor) {
 /** Automatic, then the project icon colors; the topic's current choice is checked. */
 export function topicColorMenuItem(
   topic: ThreadTopicColorSource,
-  disabled: boolean,
+  input: { readonly label: string; readonly disabled: boolean },
 ): ContextMenuItem<TopicColorMenuId> {
   return {
-    id: "color:menu",
-    label: m(msg({ context: "menu item, opens a topic's color choices" })`Color`),
-    disabled,
+    id: TOPIC_COLOR_MENU_ID,
+    label: input.label,
+    disabled: input.disabled,
     ...swatchOf(threadTopicColor(topic)),
     children: [
       {

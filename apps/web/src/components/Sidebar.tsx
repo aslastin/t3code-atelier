@@ -3379,7 +3379,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               }),
               [
                 ...buildTopicMenuItems([thread]).map(
-                  ({ icon: _icon, separatorBefore: _separator, ...item }) => item,
+                  ({ icon: _icon, iconImage: _iconImage, separatorBefore: _separator, ...item }) =>
+                    item,
                 ),
                 ...threadTopicFilterItem,
               ],

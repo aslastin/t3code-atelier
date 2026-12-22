@@ -6,6 +6,7 @@ import {
   AuthOrchestrationOperateScope,
   type ContextMenuItem,
   type EnvironmentId,
+  type ProjectIconColor,
   type ProjectId,
   type ThreadId,
   ThreadTopicId,
@@ -13,14 +14,16 @@ import {
 import { msg } from "gt-react";
 
 import { sharedTopicProject } from "../components/Sidebar.topics.logic";
+import { topicColorMenuItem, topicColorOfMenuId } from "../components/sidebar/topicColorMenu";
 import { requestTopicName } from "../components/TopicNameDialog";
 import { m } from "../i18n/messages";
 import { assignThreadsToTopic, mutateTopics } from "../lib/threadTopicActions";
 import { randomUUID } from "../lib/utils";
 import { readEnvironmentScope } from "../state/session";
-import { useThreadTopicIndexes } from "../state/threadTopics";
+import { readThreadTopicIndexes, useThreadTopicIndexes } from "../state/threadTopics";
 
-// Atelier fork: "Move to topic" in thread menus: the sidebar, the chat header and the palette.
+// Atelier fork: "Move to topic" and "Topic color" in thread menus: the sidebar, the chat header
+// and the palette.
 
 interface TopicThread {
   readonly environmentId: EnvironmentId;
@@ -75,13 +78,36 @@ async function createTopicFromThreads(threads: readonly TopicThread[], onCommit:
   );
 }
 
-/** Runs a "Move to topic" choice; `onCommit` runs once it is confirmed, not when cancelled. */
+function setSharedTopicColor(
+  threads: readonly TopicThread[],
+  color: ProjectIconColor | null,
+  onCommit: () => void,
+) {
+  const project = sharedTopicProject(threads);
+  if (project === null) return;
+  const index = readThreadTopicIndexes().get(project.environmentId);
+  if (index === undefined) return;
+  const topicIds = new Set(threads.map((thread) => threadTopicOf(index, thread)?.id));
+  const [topicId] = topicIds;
+  if (topicIds.size !== 1 || topicId === undefined) return;
+  onCommit();
+  void mutateTopics(
+    project.environmentId,
+    { type: "topic.setColor", topicId, color },
+    m(msg("Could not change topic color")),
+  );
+}
+
+/** Runs a topic choice; `onCommit` runs once it is confirmed, not when cancelled. */
 export async function runThreadTopicMenuAction(
   id: TopicMenuId,
   threads: readonly TopicThread[],
   onCommit: () => void = () => {},
 ) {
-  if (id === NEW_TOPIC_ID) {
+  const color = topicColorOfMenuId(id);
+  if (color !== undefined) {
+    setSharedTopicColor(threads, color, onCommit);
+  } else if (id === NEW_TOPIC_ID) {
     await createTopicFromThreads(threads, onCommit);
   } else if (id === REMOVE_FROM_TOPIC_ID) {
     onCommit();
@@ -92,7 +118,7 @@ export async function runThreadTopicMenuAction(
   }
 }
 
-/** Builds "Move to topic" for one thread or a selection; empty where topics do not apply. */
+/** Builds the topic items for one thread or a selection; empty where topics do not apply. */
 export function useThreadTopicMenu() {
   const indexes = useThreadTopicIndexes();
   return (threads: readonly TopicThread[]): ReadonlyArray<ContextMenuItem<TopicMenuId>> => {
@@ -107,6 +133,8 @@ export function useThreadTopicMenu() {
     const currentTopicIds = new Set(threads.map((thread) => threadTopicOf(index, thread)?.id));
     const sharedTopicId = currentTopicIds.size === 1 ? [...currentTopicIds][0] : undefined;
     const anyInTopic = [...currentTopicIds].some((topicId) => topicId !== undefined);
+    const sharedTopic =
+      sharedTopicId === undefined ? undefined : index.topicById.get(sharedTopicId);
     return [
       {
         id: MOVE_TO_TOPIC_ID,
@@ -141,6 +169,15 @@ export function useThreadTopicMenu() {
             : []),
         ],
       },
+      // The flat sidebar has no topic headers, so a topic's threads also carry its color.
+      ...(sharedTopic
+        ? [
+            topicColorMenuItem(sharedTopic, {
+              label: m(msg("Topic color")),
+              disabled: !canOperate,
+            }),
+          ]
+        : []),
     ];
   };
 }

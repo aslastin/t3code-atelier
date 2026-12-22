@@ -41,6 +41,7 @@ import {
   topicIdOfMenuId,
 } from "../hooks/useThreadTopicMenu";
 import { useThreadTopicIndexes } from "../state/threadTopics";
+import { TOPIC_COLOR_MENU_ID, topicColorOfMenuId } from "./sidebar/topicColorMenu";
 import { ThreadTopicMark } from "./ThreadTopicMark";
 import { THREAD_ACTION_SHORTCUTS } from "./threadActionMenu.logic";
 
@@ -83,6 +84,11 @@ export function useCommandPaletteThreadActions(input: {
   const { readMenu } = useThreadActionMenu({ ...input, canShareWithGuest: false });
   const topicIndexes = useThreadTopicIndexes();
   const topicIndex = input.threadRef ? topicIndexes.get(input.threadRef.environmentId) : undefined;
+  const threadTopicId = input.threadRef
+    ? topicIndex?.topicIdByThreadId.get(input.threadRef.threadId)
+    : undefined;
+  const threadTopic =
+    threadTopicId === undefined ? undefined : topicIndex?.topicById.get(threadTopicId);
   const menu = readMenu();
   if (!menu) return [];
 
@@ -92,8 +98,17 @@ export function useCommandPaletteThreadActions(input: {
     if (SKIPPED.has(item.id)) return null;
     const Icon = item.icon ? ICONS[item.icon] : undefined;
     // Atelier fork: a "Move to topic" destination shows its topic's mark, and its other rows
-    // take icons too, so their titles line up.
+    // take icons too, so their titles line up. "Topic color" rows show the mark in each color.
     const topicId = topicIdOfMenuId(item.id);
+    const pickedColor = topicColorOfMenuId(item.id);
+    const colorMark =
+      threadTopic === undefined
+        ? null
+        : item.id === TOPIC_COLOR_MENU_ID
+          ? threadTopic
+          : pickedColor === undefined
+            ? null
+            : { id: threadTopic.id, color: pickedColor };
     const TopicActionIcon =
       item.id === NEW_TOPIC_ID
         ? PlusIcon
@@ -104,7 +119,9 @@ export function useCommandPaletteThreadActions(input: {
       value: `thread-action:${item.id}`,
       searchTerms: [...(SEARCH_TERMS[item.id] ?? [])],
       title: item.label,
-      icon: topicId ? (
+      icon: colorMark ? (
+        <ThreadTopicMark topic={colorMark} className="size-4" />
+      ) : topicId ? (
         <ThreadTopicMark
           topic={{ id: topicId, color: topicIndex?.topicById.get(topicId)?.color ?? null }}
           className="size-4"

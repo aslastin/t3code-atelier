@@ -146,7 +146,10 @@ export function useSidebarTopicActions(input: {
                 icon: "pencil",
                 disabled: !canOperate,
               },
-              topicColorMenuItem(block.topic, !canOperate),
+              topicColorMenuItem(block.topic, {
+                label: m(msg({ context: "menu item, opens a topic's color choices" })`Color`),
+                disabled: !canOperate,
+              }),
               {
                 id: "settle",
                 label: m(msg("Settle topic")),
