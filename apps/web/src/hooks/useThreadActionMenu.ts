@@ -147,7 +147,11 @@ export function useThreadActionMenu(input: {
   });
 
   /** The thread's menu as of now, and a runner for its actions. Null until the thread loads. */
-  const readMenu = (shortcutLabel?: ThreadActionMenuState["shortcutLabel"]) => {
+  // Atelier fork: `topicSwatches: false` skips the color swatch images a palette does not draw.
+  const readMenu = (
+    shortcutLabel?: ThreadActionMenuState["shortcutLabel"],
+    options?: { readonly topicSwatches?: boolean },
+  ) => {
     if (threadRef === null) return null;
     const thread = readThreadShell(threadRef);
     if (!thread) return null;
@@ -195,7 +199,11 @@ export function useThreadActionMenu(input: {
       canTurnIntoProject: canTurnThreadIntoProject(threadRef),
       ...(shortcutLabel ? { shortcutLabel } : {}),
     });
-    const items = withTopicMenuItems(actionItems, buildTopicMenuItems([thread]), "rename");
+    const items = withTopicMenuItems(
+      actionItems,
+      buildTopicMenuItems([thread], { swatches: options?.topicSwatches !== false }),
+      "rename",
+    );
     const run = async (action: ThreadMenuId) => {
       const api = readLocalApi();
       if (!api) return;

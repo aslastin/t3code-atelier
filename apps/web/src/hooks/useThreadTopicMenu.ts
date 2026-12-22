@@ -121,7 +121,10 @@ export async function runThreadTopicMenuAction(
 /** Builds the topic items for one thread or a selection; empty where topics do not apply. */
 export function useThreadTopicMenu() {
   const indexes = useThreadTopicIndexes();
-  return (threads: readonly TopicThread[]): ReadonlyArray<ContextMenuItem<TopicMenuId>> => {
+  return (
+    threads: readonly TopicThread[],
+    options?: { readonly swatches?: boolean },
+  ): ReadonlyArray<ContextMenuItem<TopicMenuId>> => {
     const project = sharedTopicProject(threads);
     if (project === null) return [];
     // Absent for servers without topics; the sentinel until the first snapshot lists them.
@@ -175,6 +178,7 @@ export function useThreadTopicMenu() {
             topicColorMenuItem(sharedTopic, {
               label: m(msg("Topic color")),
               disabled: !canOperate,
+              ...(options?.swatches === false ? { swatches: false } : {}),
             }),
           ]
         : []),

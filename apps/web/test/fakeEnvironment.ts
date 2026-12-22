@@ -714,11 +714,11 @@ export function answerRpc(method: string, handler: (input: never) => unknown): D
   };
 }
 
-/** Atelier fork: serves thread topics pushed with `emit` and records topic changes. */
 // The socket outlives a test, so the app's first topic subscription serves every later test too.
 // The latest snapshot replays to a subscriber that joins after it was sent.
 const threadTopicSnapshots = Effect.runSync(PubSub.unbounded<ThreadTopicsSnapshot>({ replay: 1 }));
 
+/** Atelier fork: serves thread topics pushed with `emit` and records topic changes. */
 export function answerThreadTopics() {
   const mutations: ThreadTopicMutation[] = [];
   const subscription = answerRpc(WS_METHODS.subscribeThreadTopics, () =>

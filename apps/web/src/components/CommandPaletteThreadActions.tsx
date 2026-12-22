@@ -89,7 +89,8 @@ export function useCommandPaletteThreadActions(input: {
     : undefined;
   const threadTopic =
     threadTopicId === undefined ? undefined : topicIndex?.topicById.get(threadTopicId);
-  const menu = readMenu();
+  // Rows show the topic's mark in each color, so the menu's swatch images go unused.
+  const menu = readMenu(undefined, { topicSwatches: false });
   if (!menu) return [];
 
   const toPaletteItem = (

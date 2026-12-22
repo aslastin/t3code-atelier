@@ -51,7 +51,7 @@ function swatchImage(color: ProjectIconColor, swatchClassName: string): string |
   return image;
 }
 
-function swatchOf(color: ProjectIconColor) {
+function swatchImageOf(color: ProjectIconColor) {
   const option = PROJECT_ICON_COLORS.find((candidate) => candidate.value === color);
   const image = option ? swatchImage(color, option.swatchClassName) : null;
   return image === null ? {} : { iconImage: image };
@@ -60,8 +60,14 @@ function swatchOf(color: ProjectIconColor) {
 /** Automatic, then the project icon colors; the topic's current choice is checked. */
 export function topicColorMenuItem(
   topic: ThreadTopicColorSource,
-  input: { readonly label: string; readonly disabled: boolean },
+  input: {
+    readonly label: string;
+    readonly disabled: boolean;
+    /** False where the menu renders its own icons, as the command palette does. */
+    readonly swatches?: boolean;
+  },
 ): ContextMenuItem<TopicColorMenuId> {
+  const swatchOf = input.swatches === false ? () => ({}) : swatchImageOf;
   return {
     id: TOPIC_COLOR_MENU_ID,
     label: input.label,
