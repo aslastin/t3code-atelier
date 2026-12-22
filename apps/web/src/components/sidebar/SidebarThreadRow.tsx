@@ -37,6 +37,7 @@ import {
   type ContextMenuSource,
   type EnvironmentId,
   type EnvironmentMachineKind,
+  type ProjectIconColor,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 
@@ -312,6 +313,7 @@ function SidebarThreadTooltip({
   projectDisplayName,
   topicId,
   topicTitle,
+  topicColor,
   environmentLabel,
   environmentMachine,
   providerEntry,
@@ -330,6 +332,7 @@ function SidebarThreadTooltip({
   projectDisplayName: string | null;
   topicId: string | null;
   topicTitle: string | null;
+  topicColor: ProjectIconColor | null;
   environmentLabel: string | null;
   environmentMachine: EnvironmentMachineKind;
   providerEntry: SidebarProviderEntry | null;
@@ -388,7 +391,7 @@ function SidebarThreadTooltip({
         {/* Atelier fork: the whole topic name, which the row may truncate. */}
         {topicId && topicTitle ? (
           <div className="flex min-w-0 items-start gap-2">
-            <ThreadTopicMark topicId={topicId} className="mt-0.5 size-3" />
+            <ThreadTopicMark topic={{ id: topicId, color: topicColor }} className="mt-0.5 size-3" />
             <div className="min-w-0 wrap-break-word text-foreground/75">{topicTitle}</div>
           </div>
         ) : null}
@@ -742,6 +745,7 @@ type SidebarThreadRowProps = {
   // Atelier fork: the thread's topic, for the hover card, and on the card when `topicOnCard`.
   topicId?: string | null;
   topicTitle?: string | null;
+  topicColor?: ProjectIconColor | null;
   topicOnCard?: boolean;
   providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
   timestampFormat: TimestampFormat;
@@ -1065,6 +1069,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       projectDisplayName={props.projectDisplayName}
       topicId={props.topicId ?? null}
       topicTitle={props.topicTitle ?? null}
+      topicColor={props.topicColor ?? null}
       environmentLabel={props.environmentLabel}
       environmentMachine={props.environmentMachine}
       providerEntry={providerEntry}
@@ -1609,7 +1614,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               ·
             </span>
             <span className="flex min-w-0 items-center gap-0.5">
-              <ThreadTopicMark topicId={props.topicId} className="size-3" />
+              <ThreadTopicMark
+                topic={{ id: props.topicId, color: props.topicColor ?? null }}
+                className="size-3"
+              />
               <span className="min-w-0 truncate">{props.topicTitle}</span>
             </span>
           </span>
@@ -2319,6 +2327,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
   projectDisplayName: string | null;
   topicId?: string | null;
   topicTitle?: string | null;
+  topicColor?: ProjectIconColor | null;
   environmentLabel: string | null;
   environmentMachine: EnvironmentMachineKind;
   providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
@@ -2429,6 +2438,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
             projectDisplayName={props.projectDisplayName}
             topicId={props.topicId ?? null}
             topicTitle={props.topicTitle ?? null}
+            topicColor={props.topicColor ?? null}
             environmentLabel={props.environmentLabel}
             environmentMachine={props.environmentMachine}
             providerEntry={providerEntry}

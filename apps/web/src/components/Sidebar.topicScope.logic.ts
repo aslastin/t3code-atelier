@@ -316,7 +316,7 @@ export type SidebarScopeMenuItem =
       /** The project's name, shown while searching, when rows leave their project. */
       readonly projectLabel: string | null;
       /** Null for "No topic". */
-      readonly topicId: ThreadTopicId | null;
+      readonly topic: ThreadTopic | null;
     };
 
 /**
@@ -369,7 +369,7 @@ export function buildSidebarScopeMenuItems(input: {
         label: topic.topic.title,
         projectKey: group.projectKey,
         projectLabel,
-        topicId: topic.topic.id,
+        topic: topic.topic,
       });
     }
     const noTopicKey = noTopicScopeKey(group.projectKey);
@@ -380,7 +380,7 @@ export function buildSidebarScopeMenuItems(input: {
         label: input.noTopicLabel,
         projectKey: group.projectKey,
         projectLabel,
-        topicId: null,
+        topic: null,
       });
     }
   }

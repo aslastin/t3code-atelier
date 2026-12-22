@@ -433,11 +433,11 @@ export function SidebarProjectScopeMenu({
                   {/* Indents the topic under its project. */}
                   <span aria-hidden className="w-2 shrink-0" />
                   <ProjectScopeRowIcon isSelected={isSelected}>
-                    <SidebarTopicScopeIcon topicId={topic.topicId} />
+                    <SidebarTopicScopeIcon topic={topic.topic} />
                   </ProjectScopeRowIcon>
                   <span
                     className="min-w-0 truncate text-sm"
-                    dir={topic.topicId === null ? undefined : textDirection(label)}
+                    dir={topic.topic === null ? undefined : textDirection(label)}
                   >
                     {label}
                   </span>

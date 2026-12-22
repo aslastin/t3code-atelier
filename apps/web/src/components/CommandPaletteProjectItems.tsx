@@ -143,7 +143,7 @@ export function buildNewThreadInTopicItems(input: {
       searchTerms: [topic.title, title],
       title,
       ...(description ? { description } : {}),
-      icon: <ThreadTopicMark topicId={topic.id} className="size-4" />,
+      icon: <ThreadTopicMark topic={topic} className="size-4" />,
       run: () => input.runTopic(environmentId, topic),
     };
   });

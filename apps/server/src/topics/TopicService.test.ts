@@ -226,6 +226,72 @@ describe("TopicService", () => {
     ),
   );
 
+  it.effect(
+    "keeps a topic's color through a disband's Undo, and adds the column to old tables",
+    () =>
+      withDatabase(
+        Effect.gen(function* () {
+          yield* seed;
+          const sql = yield* SqlClient.SqlClient;
+          // The table as builds before topic colors made it.
+          yield* sql`
+          CREATE TABLE atelier_thread_topics (
+            id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            order_key TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          )
+        `;
+          yield* sql`
+          INSERT INTO atelier_thread_topics (id, project_id, title, order_key, created_at, updated_at)
+          VALUES ('old', ${projectA}, 'Old', 'a0', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')
+        `;
+          yield* withService(
+            Effect.gen(function* () {
+              const topics = yield* TopicService.TopicService;
+              const colorOf = (snapshot: ThreadTopicsSnapshot, id: string) =>
+                snapshot.topics.find((topic) => topic.id === id)?.color;
+              assert.strictEqual(colorOf(yield* topics.snapshot, "old"), null);
+
+              yield* topics.mutate({
+                type: "topic.setColor",
+                topicId: topicId("old"),
+                color: "rose",
+              });
+              const colored = (yield* topics.snapshot).topics.find((topic) => topic.id === "old")!;
+              assert.strictEqual(colored.color, "rose");
+
+              yield* topics.mutate({ type: "topic.disband", topicId: topicId("old") });
+              yield* topics.mutate({
+                type: "topic.create",
+                topicId: topicId("old"),
+                projectId: projectA,
+                title: colored.title,
+                threadIds: [],
+                orderKey: colored.orderKey,
+                restore: true,
+                color: colored.color,
+              });
+              assert.strictEqual(colorOf(yield* topics.snapshot, "old"), "rose");
+
+              yield* topics.mutate({
+                type: "topic.setColor",
+                topicId: topicId("old"),
+                color: null,
+              });
+              assert.strictEqual(colorOf(yield* topics.snapshot, "old"), null);
+              const missing = yield* Effect.exit(
+                topics.mutate({ type: "topic.setColor", topicId: topicId("gone"), color: "red" }),
+              );
+              assert.isTrue(Exit.isFailure(missing));
+            }),
+          );
+        }),
+      ),
+  );
+
   it.effect("refuses threads of another project", () =>
     withDatabase(
       withService(

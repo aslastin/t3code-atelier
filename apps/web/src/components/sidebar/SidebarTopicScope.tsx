@@ -12,6 +12,7 @@ import {
 import { useUiStateStore } from "../../uiStateStore";
 import { draftTopicId } from "../Sidebar.topics.logic";
 import { ThreadTopicMark } from "../ThreadTopicMark";
+import type { ThreadTopicColorSource } from "../../threadTopicColor";
 import {
   buildSidebarScopeMenuItems,
   createSidebarTopicScopeMatcher,
@@ -177,11 +178,11 @@ export function describeSidebarTopicScope(
   }).join(", ");
 }
 
-export function SidebarTopicScopeIcon(props: { topicId: string | null }) {
-  return props.topicId === null ? (
+export function SidebarTopicScopeIcon(props: { topic: ThreadTopicColorSource | null }) {
+  return props.topic === null ? (
     <CircleDashedIcon className="size-4 shrink-0 text-muted-foreground" />
   ) : (
-    <ThreadTopicMark topicId={props.topicId} className="size-4" />
+    <ThreadTopicMark topic={props.topic} className="size-4" />
   );
 }
 
