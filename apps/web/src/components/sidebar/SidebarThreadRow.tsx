@@ -1602,17 +1602,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "projectName":
         if (!props.projectDisplayName) return null;
         return props.topicOnCard && props.topicId && props.topicTitle ? (
-          // Atelier fork: a long project name leaves room for the topic's start.
+          // Atelier fork: the shorter of project and topic stays whole; two long ones split the room.
           <span
             className={cn(
-              "flex items-center gap-1 font-normal text-secondary-label text-xs",
+              "grid grid-cols-[minmax(0,max-content)_minmax(0,max-content)] items-center gap-1.5 font-normal text-secondary-label text-xs",
               sidebarRowItemFlexClassName(token, titleStretches),
             )}
           >
-            <span className="max-w-[45%] shrink-0 truncate">{props.projectDisplayName}</span>
-            <span aria-hidden className="shrink-0">
-              ·
-            </span>
+            <span className="truncate">{props.projectDisplayName}</span>
             <span className="flex min-w-0 items-center gap-0.5">
               <ThreadTopicMark
                 topic={{ id: props.topicId, color: props.topicColor ?? null }}
