@@ -1,5 +1,4 @@
-import type { EnvironmentId, LinkIconRule } from "@t3tools/contracts";
-import { parseLinkIconPattern } from "@t3tools/shared/linkIcons";
+import type { EnvironmentId, LinkIcon } from "@t3tools/contracts";
 import { GlobeIcon, TriangleAlertIcon } from "lucide-react";
 import { T, useGT, Var } from "gt-react";
 import { useState } from "react";
@@ -18,18 +17,18 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
-import type { LinkIconSetRule, LinkIconSetSkip } from "./linkIconSet";
-import { PatternCoverage, PatternText } from "./LinkIconPatternText";
+import type { LinkIconSetIcon, LinkIconSetSkip } from "./linkIconSet";
+import { PatternText } from "./LinkIconPatternText";
 import {
   linkIconImportCount,
+  linkIconImportPlans,
   type LinkIconImportStatus,
-  linkIconImportStatus,
 } from "./LinkIconsSettings.logic";
 
 // Atelier fork: what importing a set of link icons will do, before anything is saved.
 
-export interface LinkIconImportItem extends LinkIconSetRule {
-  /** An object URL of the image, for rules that pass every check. */
+export interface LinkIconImportItem extends LinkIconSetIcon {
+  /** An object URL of the image, for icons that pass every check. */
   readonly url: string | null;
 }
 
@@ -37,6 +36,32 @@ export interface LinkIconImportSource {
   readonly name: string;
   readonly folder: boolean;
   readonly items: ReadonlyArray<LinkIconImportItem>;
+}
+
+function MiniIcon({
+  environmentId,
+  icon,
+  faded = false,
+}: {
+  environmentId: EnvironmentId | null;
+  icon: LinkIcon;
+  faded?: boolean;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-grid size-4 shrink-0 place-items-center rounded-sm border bg-muted align-middle",
+        faded && "opacity-55",
+      )}
+    >
+      <LinkIconImage
+        environmentId={environmentId}
+        file={icon.file}
+        className="size-3"
+        fallback={<GlobeIcon className="size-3 text-muted-foreground" />}
+      />
+    </span>
+  );
 }
 
 function Tile({ url, faded = false }: { url: string; faded?: boolean }) {
@@ -59,10 +84,12 @@ function SkipReason({ skip, file }: { skip: LinkIconSetSkip; file: string }) {
     case "image-type":
       return <T>Not a valid image</T>;
     case "invalid-pattern":
-      return <T>Not a site or a page</T>;
+      return <T>No site or page in it is valid</T>;
+    case "too-many-patterns":
+      return <T>More than 100 sites and pages</T>;
     case "file-missing":
       return file === "" ? (
-        <T>The rule names no file</T>
+        <T>The icon names no file</T>
       ) : (
         <T>
           File <Var>{file}</Var> is not in the set
@@ -75,7 +102,7 @@ function SkipReason({ skip, file }: { skip: LinkIconSetSkip; file: string }) {
         </T>
       );
     case "duplicate":
-      return <T>Same site as an earlier rule</T>;
+      return <T>Every site or page is in an earlier icon</T>;
   }
 }
 
@@ -89,9 +116,9 @@ export function LinkIconImportDialog({
   onImport,
 }: {
   source: LinkIconImportSource;
-  /** Where the icons of existing rules are read from. */
+  /** Where the images of existing icons are read from. */
   environmentId: EnvironmentId | null;
-  existing: ReadonlyArray<LinkIconRule>;
+  existing: ReadonlyArray<LinkIcon>;
   /** The environment the import saves to, or every connected one. */
   destination: string;
   /** With several destinations, the environment the statuses compare with. */
@@ -102,28 +129,21 @@ export function LinkIconImportDialog({
   const gt = useGT();
   const [replaceExisting, setReplaceExisting] = useState(false);
   const [importing, setImporting] = useState(false);
-  const existingByPattern = new Map(
-    existing.flatMap((rule) => {
-      const pattern = parseLinkIconPattern(rule.pattern)?.canonical;
-      return pattern === undefined ? [] : [[pattern, rule] as const];
-    }),
-  );
-  const existingPatterns = new Set(existingByPattern.keys());
-  const rows = source.items.map((item) => ({
-    item,
-    status: linkIconImportStatus(item, existingPatterns, replaceExisting),
-  }));
+  const { plans, emptied } = linkIconImportPlans(source.items, existing, replaceExisting);
+  const rows = source.items.map((item, index) => ({ item, plan: plans[index]! }));
   const count = (status: LinkIconImportStatus) =>
-    rows.filter((row) => row.status === status).length;
+    rows.filter((row) => row.plan.status === status).length;
   const added = count("new");
   const replaced = count("replaces");
   const kept = count("keeps");
   const skipped = count("skipped");
   const toImport = linkIconImportCount(
-    rows.map((row) => row.status),
+    rows.map((row) => row.plan.status),
     comparedWith !== null,
   );
-  const conflicts = rows.some((row) => row.status === "keeps" || row.status === "replaces");
+  const conflicts = rows.some((row) =>
+    row.plan.sites.some((site) => site.status === "stays" || site.status === "moves"),
+  );
 
   const submit = async () => {
     if (toImport === 0 || importing) return;
@@ -176,17 +196,17 @@ export function LinkIconImportDialog({
                   <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
                     <T>
                       Statuses compare with <Var>{comparedWith}</Var>. Other environments keep or
-                      replace their own rules the same way.
+                      replace their own icons the same way.
                     </T>
                   </p>
                 ) : null}
                 {conflicts || comparedWith !== null ? (
                   <div className="flex flex-wrap items-center gap-2.5">
                     <span className="text-xs font-medium">
-                      <T>Rules that already exist</T>
+                      <T>Sites and pages that already have an icon</T>
                     </span>
                     <ToggleGroup
-                      aria-label={gt`Rules that already exist`}
+                      aria-label={gt`Sites and pages that already have an icon`}
                       variant="segmented"
                       value={[replaceExisting ? "replace" : "keep"]}
                       disabled={importing}
@@ -206,78 +226,112 @@ export function LinkIconImportDialog({
                   </div>
                 ) : null}
                 <div className="divide-y rounded-xl border">
-                  {rows.map(({ item, status }, index) => {
-                    const current =
-                      item.pattern === null ? undefined : existingByPattern.get(item.pattern);
+                  {rows.map(({ item, plan }, index) => {
+                    const { status } = plan;
                     return (
-                      // oxlint-disable-next-line react/no-array-index-key -- A set may repeat a match; its order is fixed.
-                      <div key={index} className="flex items-center gap-2.5 px-3 py-2">
+                      // oxlint-disable-next-line react/no-array-index-key -- A set may repeat an icon; its order is fixed.
+                      <div key={index} className="flex items-start gap-2.5 px-3 py-2">
                         {status === "skipped" || item.url === null ? (
                           <div className="grid size-7 shrink-0 place-items-center rounded-md border border-dashed text-muted-foreground">
                             <TriangleAlertIcon className="size-3.5" aria-hidden />
                           </div>
-                        ) : current !== undefined ? (
-                          <span className="flex shrink-0 items-center gap-1">
-                            <div
-                              className={cn(
-                                "grid size-7 shrink-0 place-items-center rounded-md border bg-muted",
-                                status === "replaces" && "opacity-55",
-                              )}
-                            >
-                              <LinkIconImage
-                                environmentId={environmentId}
-                                file={current.file}
-                                className="size-4"
-                                fallback={<GlobeIcon className="size-4 text-muted-foreground" />}
-                              />
-                            </div>
-                            <span className="text-2xs text-muted-foreground" aria-hidden>
-                              {status === "replaces" ? "→" : "·"}
-                            </span>
-                            <Tile url={item.url} faded={status === "keeps"} />
-                          </span>
                         ) : (
-                          <Tile url={item.url} />
+                          <Tile url={item.url} faded={status === "keeps"} />
                         )}
-                        <div className={cn("min-w-0 flex-1", status === "skipped" && "opacity-80")}>
-                          {item.pattern === null ? (
-                            <span className="font-mono text-sm break-all text-muted-foreground">
-                              {item.match === "" ? item.file : item.match}
+                        <div className="grid min-w-0 flex-1 gap-0.5 pt-1">
+                          {item.patterns.length === 0 ? (
+                            <span className="font-mono text-sm text-muted-foreground">
+                              {item.file}
                             </span>
-                          ) : (
-                            <PatternText pattern={item.pattern} />
-                          )}
-                          <p
-                            className={cn(
-                              "text-xs",
-                              status === "skipped"
-                                ? "text-destructive-foreground"
-                                : "text-muted-foreground",
-                            )}
-                          >
-                            {item.skip !== null ? (
+                          ) : null}
+                          {item.patterns.map((entry, at) => {
+                            const site = plan.sites[at]!;
+                            const dim =
+                              status !== "skipped" &&
+                              (site.status === "stays" || site.status === "skipped");
+                            return (
+                              <div
+                                // oxlint-disable-next-line react/no-array-index-key -- A set may repeat a site; its order is fixed.
+                                key={at}
+                                className="flex min-w-0 flex-wrap items-baseline gap-x-2"
+                              >
+                                <span className={cn(dim && "line-through opacity-50")}>
+                                  {entry.pattern === null ? (
+                                    <span className="font-mono text-sm break-all text-muted-foreground">
+                                      {entry.match === "" ? '""' : entry.match}
+                                    </span>
+                                  ) : (
+                                    <PatternText pattern={entry.pattern} />
+                                  )}
+                                </span>
+                                {status === "skipped" ? null : entry.skip === "invalid-pattern" ? (
+                                  <span className="text-xs text-destructive-foreground">
+                                    <T>Not a site or a page</T>
+                                  </span>
+                                ) : entry.skip === "duplicate" ? (
+                                  <span className="text-xs text-destructive-foreground">
+                                    <T>Same as in an earlier icon</T>
+                                  </span>
+                                ) : site.status === "stays" && site.owner !== null ? (
+                                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                                    <T>
+                                      stays with yours{" "}
+                                      <Var>
+                                        <MiniIcon environmentId={environmentId} icon={site.owner} />
+                                      </Var>
+                                    </T>
+                                  </span>
+                                ) : site.status === "moves" && site.owner !== null ? (
+                                  <span className="inline-flex items-center gap-1 text-xs text-warning-foreground">
+                                    {emptied.has(site.owner) ? (
+                                      <T>
+                                        moves from{" "}
+                                        <Var>
+                                          <MiniIcon
+                                            environmentId={environmentId}
+                                            icon={site.owner}
+                                            faded
+                                          />
+                                        </Var>{" "}
+                                        · that icon has no other site and is deleted
+                                      </T>
+                                    ) : (
+                                      <T>
+                                        moves from{" "}
+                                        <Var>
+                                          <MiniIcon
+                                            environmentId={environmentId}
+                                            icon={site.owner}
+                                            faded
+                                          />
+                                        </Var>
+                                      </T>
+                                    )}
+                                  </span>
+                                ) : null}
+                              </div>
+                            );
+                          })}
+                          {item.skip !== null ? (
+                            <p className="text-xs text-destructive-foreground">
                               <SkipReason skip={item.skip} file={item.file} />
-                            ) : status === "keeps" ? (
-                              <T>Already exists, yours stays</T>
-                            ) : item.pattern !== null ? (
-                              <PatternCoverage pattern={item.pattern} />
-                            ) : null}
-                          </p>
+                            </p>
+                          ) : null}
                         </div>
                         {status === "new" ? (
-                          <Badge variant="success">
+                          <Badge variant="success" className="mt-1">
                             <T>new</T>
                           </Badge>
                         ) : status === "replaces" ? (
-                          <Badge variant="warning">
+                          <Badge variant="warning" className="mt-1">
                             <T>replaces</T>
                           </Badge>
                         ) : status === "keeps" ? (
-                          <Badge variant="secondary">
+                          <Badge variant="secondary" className="mt-1">
                             <T>keeps yours</T>
                           </Badge>
                         ) : (
-                          <Badge variant="error">
+                          <Badge variant="error" className="mt-1">
                             <T>skipped</T>
                           </Badge>
                         )}
@@ -286,7 +340,10 @@ export function LinkIconImportDialog({
                   })}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  <T>Import only adds rules. Rules that are not in the set stay as they are.</T>
+                  <T>
+                    Import only adds icons. With Replace existing, a site or page moves to the
+                    imported icon; an icon left without sites is deleted.
+                  </T>
                 </p>
               </>
             )}

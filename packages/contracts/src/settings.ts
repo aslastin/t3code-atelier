@@ -28,7 +28,7 @@ import {
 import { canonicalJsonDigest } from "./canonicalDigest.ts";
 import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
 import { UsageModelFilter } from "./usage.ts";
-import { LinkIconRule } from "./linkIcons.ts";
+import { LinkIconSetting } from "./linkIcons.ts";
 import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
 import { containsSecretReference, SettingsSecretValue } from "./settingsSecretValue.ts";
 import {
@@ -1747,8 +1747,8 @@ export const ServerSettings = Schema.Struct({
   mcpServers: McpServers.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /** Skill names hidden from every agent on this environment. */
   disabledSkills: DisabledSkills.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
-  /** Atelier fork: icons for links to a site or a part of it. Only the link icon service writes it. */
-  linkIcons: Schema.Array(LinkIconRule).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  /** Atelier fork: icons for links to sites or parts of them. Only the link icon service writes it. */
+  linkIcons: Schema.Array(LinkIconSetting).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
 });
 export type ServerSettings = typeof ServerSettings.Type;
 
@@ -2417,7 +2417,7 @@ export const ServerSettingsPatch = Schema.Struct({
    */
   mcpServers: Schema.optionalKey(Schema.Record(McpServerName, Schema.NullOr(McpServerConfig))),
   disabledSkills: Schema.optionalKey(DisabledSkills),
-  linkIcons: Schema.optionalKey(Schema.Array(LinkIconRule)),
+  linkIcons: Schema.optionalKey(Schema.Array(LinkIconSetting)),
 });
 export type ServerSettingsPatch = typeof ServerSettingsPatch.Type;
 

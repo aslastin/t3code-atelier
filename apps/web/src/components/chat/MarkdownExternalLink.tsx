@@ -9,7 +9,7 @@ import {
   sourceControlClientsAtom,
 } from "@t3tools/client-runtime/source-control-clients";
 
-import { matchLinkIconRule } from "@t3tools/shared/linkIcons";
+import { matchLinkIcon } from "@t3tools/shared/linkIcons";
 
 import { cn } from "../../lib/utils";
 import { sourceControlIcon } from "../../sourceControlPresentation";
@@ -55,7 +55,7 @@ export const MarkdownLinkFavicon = memo(function MarkdownLinkFavicon({
   const linkIconRules = useAtomValue(
     environmentId === null ? EMPTY_LINK_ICON_RULES_ATOM : linkIconRulesAtom(environmentId),
   );
-  const linkIconRule = matchLinkIconRule(linkIconRules, href ?? `https://${host}`);
+  const linkIcon = matchLinkIcon(linkIconRules, href ?? `https://${host}`)?.icon ?? null;
   // A host plugin's icon appears when its environment connects or the plugin is imported.
   const clients = useAtomValue(sourceControlClientsAtom);
   const brandIcon = sourceControlHostIcon(host, href, clients);
@@ -79,12 +79,12 @@ export const MarkdownLinkFavicon = memo(function MarkdownLinkFavicon({
   );
   return (
     <span className="ms-[0.25em] me-[0.2em]" aria-hidden>
-      {linkIconRule === null ? (
+      {linkIcon === null ? (
         builtInIcon
       ) : (
         <LinkIconImage
           environmentId={environmentId}
-          file={linkIconRule.file}
+          file={linkIcon.file}
           className={cn(MARKDOWN_LINK_FAVICON_CLASS_NAME, "rounded-sm")}
           fallback={builtInIcon}
         />

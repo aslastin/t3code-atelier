@@ -3996,12 +3996,12 @@ export const layerWsRpc = (
         [WS_METHODS.threadTopicsMutate]: (mutation) => topics.mutate(mutation),
         [WS_METHODS.subscribeThreadTopics]: () => topics.stream,
         [WS_METHODS.linkIconsSave]: (input) =>
-          linkIcons?.save(input) ?? linkIconsMissing(input.pattern),
+          linkIcons?.save(input) ?? linkIconsMissing(input.patterns[0]!),
         [WS_METHODS.linkIconsRemove]: (input) =>
-          linkIcons?.remove(input) ?? linkIconsMissing(input.pattern),
+          linkIcons?.remove(input) ?? linkIconsMissing(input.patterns[0]!),
         [WS_METHODS.linkIconsImport]: (input) =>
-          linkIcons?.importRules(input) ?? linkIconsMissing(""),
-        [WS_METHODS.linkIconsExport]: () => linkIcons?.exportRules ?? linkIconsMissing(""),
+          linkIcons?.importIcons(input) ?? linkIconsMissing(""),
+        [WS_METHODS.linkIconsExport]: () => linkIcons?.exportIcons ?? linkIconsMissing(""),
         // The list names the projects a plugin leaves without checkpoints.
         [WS_METHODS.pluginsList]: () => withProjectLookup(plugins.list),
         [WS_METHODS.pluginsImport]: (input) =>

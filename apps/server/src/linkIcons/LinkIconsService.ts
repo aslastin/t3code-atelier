@@ -1,5 +1,6 @@
 import {
   LINK_ICON_MAX_BYTES,
+  type LinkIcon,
   LinkIconError,
   type LinkIconExportResult,
   type LinkIconImportInput,
@@ -7,7 +8,6 @@ import {
   type LinkIconImportResult,
   type LinkIconMutationResult,
   type LinkIconRemoveInput,
-  type LinkIconRule,
   type LinkIconSaveInput,
 } from "@t3tools/contracts";
 import { linkIconExtension, parseLinkIconPattern } from "@t3tools/shared/linkIcons";
@@ -28,46 +28,42 @@ import { linkIconsDir } from "./linkIconsDir.ts";
 const canonicalPattern = (pattern: string) =>
   parseLinkIconPattern(pattern)?.canonical ?? pattern.trim();
 
-/** Rules with `rule` in place of the rules it replaces, keeping the first one's place. */
-function replaceLinkIconRule(
-  rules: ReadonlyArray<LinkIconRule>,
-  replaced: ReadonlySet<string>,
-  rule: LinkIconRule,
-): ReadonlyArray<LinkIconRule> {
-  const next: LinkIconRule[] = [];
-  let placed = false;
-  for (const current of rules) {
-    if (!replaced.has(canonicalPattern(current.pattern))) {
-      next.push(current);
-    } else if (!placed) {
-      next.push(rule);
-      placed = true;
-    }
-  }
-  if (!placed) next.push(rule);
-  return next;
+/** The index of the icon that holds each site or page. */
+function patternOwners(icons: ReadonlyArray<LinkIcon>): Map<string, number> {
+  const owners = new Map<string, number>();
+  icons.forEach((icon, index) => {
+    for (const pattern of icon.patterns) owners.set(canonicalPattern(pattern), index);
+  });
+  return owners;
 }
 
 export class LinkIconsService extends Context.Service<
   LinkIconsService,
   {
-    /** Adds a rule, or replaces the one at `replacePattern` or at the same pattern. */
+    /**
+     * Adds an icon, or gives the icon that holds the first of `editing` the new sites and pages.
+     * A site or page that another icon holds is refused.
+     */
     readonly save: (
       input: LinkIconSaveInput,
     ) => Effect.Effect<LinkIconMutationResult, LinkIconError>;
-    /** Removes the rule and its file. Removing a rule that is not there changes nothing. */
+    /**
+     * Removes sites and pages from whichever icons hold them; an icon left with none is deleted
+     * with its file. Removing what is not there changes nothing.
+     */
     readonly remove: (
       input: LinkIconRemoveInput,
     ) => Effect.Effect<LinkIconMutationResult, LinkIconError>;
     /**
-     * Adds a set of rules in one settings write and never removes a rule the set lacks. A rule
-     * whose pattern exists is kept unless `replaceExisting`; a rule that fails a check is skipped.
+     * Adds a set of icons in one settings write and never removes an icon the set lacks. A site
+     * or page another icon holds stays there unless `replaceExisting`; then it moves, and an icon
+     * left with none is deleted. An icon that fails a check is skipped.
      */
-    readonly importRules: (
+    readonly importIcons: (
       input: LinkIconImportInput,
     ) => Effect.Effect<LinkIconImportResult, LinkIconError>;
-    /** Every rule with its image; a rule whose file cannot be read is listed as missing. */
-    readonly exportRules: Effect.Effect<LinkIconExportResult, LinkIconError>;
+    /** Every icon with its image; the sites of an icon whose file cannot be read are missing. */
+    readonly exportIcons: Effect.Effect<LinkIconExportResult, LinkIconError>;
   }
 >()("t3/linkIcons/LinkIconsService") {}
 
@@ -81,32 +77,35 @@ const make = Effect.gen(function* () {
   const lock = yield* Semaphore.make(1);
   const dir = linkIconsDir(config.stateDir, path);
 
-  const readRules = (pattern: string) =>
+  const readIcons = (pattern: string) =>
     settings.getSettings.pipe(
       Effect.map((current) => current.linkIcons),
       Effect.mapError((cause) => new LinkIconError({ reason: "not-saved", pattern, cause })),
     );
 
-  const writeRules = (pattern: string, rules: ReadonlyArray<LinkIconRule>) =>
-    settings.updateSettings({ linkIcons: rules }).pipe(
+  const writeIcons = (pattern: string, icons: ReadonlyArray<LinkIcon>) =>
+    settings.updateSettings({ linkIcons: icons }).pipe(
       Effect.map((saved) => saved.linkIcons),
       Effect.mapError((cause) => new LinkIconError({ reason: "not-saved", pattern, cause })),
     );
 
+  const removeFiles = (files: ReadonlyArray<string>) =>
+    Effect.forEach(
+      files,
+      (file) => fs.remove(path.join(dir, file), { force: true }).pipe(Effect.ignore),
+      { discard: true },
+    );
+
   /**
-   * Deletes the files of `dropped` rules that no saved rule names. Only these: the directory may
+   * Deletes the files of `dropped` icons that no saved icon names. Only these: the directory may
    * hold other files, and settings read as defaults after a bad edit must not cost every icon.
    */
   const deleteDropped = Effect.fn("LinkIcons.deleteDropped")(function* (
-    dropped: ReadonlyArray<LinkIconRule>,
-    rules: ReadonlyArray<LinkIconRule>,
+    dropped: ReadonlyArray<string>,
+    icons: ReadonlyArray<LinkIcon>,
   ) {
-    const kept = new Set(rules.map((rule) => rule.file));
-    yield* Effect.forEach(
-      dropped.filter((rule) => !kept.has(rule.file)),
-      (rule) => fs.remove(path.join(dir, rule.file), { force: true }).pipe(Effect.ignore),
-      { discard: true },
-    );
+    const kept = new Set(icons.map((icon) => icon.file));
+    yield* removeFiles(dropped.filter((file) => !kept.has(file)));
   });
 
   const writeImage = Effect.fn("LinkIcons.writeImage")(function* (pattern: string, data: string) {
@@ -128,102 +127,133 @@ const make = Effect.gen(function* () {
   });
 
   const save = Effect.fn("LinkIcons.save")(function* (input: LinkIconSaveInput) {
-    const parsed = parseLinkIconPattern(input.pattern);
-    if (parsed === null) {
-      return yield* new LinkIconError({ reason: "invalid-pattern", pattern: input.pattern });
+    const patterns: string[] = [];
+    for (const entry of input.patterns) {
+      const parsed = parseLinkIconPattern(entry);
+      if (parsed === null) {
+        return yield* new LinkIconError({ reason: "invalid-pattern", pattern: entry });
+      }
+      if (patterns.includes(parsed.canonical)) {
+        return yield* new LinkIconError({
+          reason: "duplicate-pattern",
+          pattern: parsed.canonical,
+        });
+      }
+      patterns.push(parsed.canonical);
     }
-    const pattern = parsed.canonical;
-    const replaced =
-      input.replacePattern === undefined ? null : canonicalPattern(input.replacePattern);
+    const first = patterns[0]!;
     // Uninterruptible: a client that drops mid-save must not leave a written file or a stale one.
     return yield* lock.withPermits(1)(
       Effect.uninterruptible(
         Effect.gen(function* () {
-          const current = yield* readRules(pattern);
-          const previous =
-            current.find((rule) => canonicalPattern(rule.pattern) === replaced) ??
-            current.find((rule) => canonicalPattern(rule.pattern) === pattern);
-          const file =
-            input.image === undefined
-              ? previous?.file
-              : yield* writeImage(pattern, input.image.data);
-          if (file === undefined) {
-            return yield* new LinkIconError({ reason: "image-required", pattern });
+          const current = yield* readIcons(first);
+          const owners = patternOwners(current);
+          const editedIndex =
+            (input.editing ?? [])
+              .map((pattern) => owners.get(canonicalPattern(pattern)))
+              .find((index) => index !== undefined) ?? -1;
+          for (const pattern of patterns) {
+            const owner = owners.get(pattern);
+            if (owner !== undefined && owner !== editedIndex) {
+              return yield* new LinkIconError({
+                reason: "pattern-taken",
+                pattern,
+                takenBy: current[owner]!.patterns[0]!,
+              });
+            }
           }
-          const replacedPatterns = new Set(replaced === null ? [pattern] : [pattern, replaced]);
-          const next = replaceLinkIconRule(current, replacedPatterns, { pattern, file });
-          const rules = yield* writeRules(pattern, next).pipe(
-            Effect.tapError(() =>
-              file === previous?.file
-                ? Effect.void
-                : fs.remove(path.join(dir, file), { force: true }).pipe(Effect.ignore),
-            ),
+          const previous = editedIndex < 0 ? undefined : current[editedIndex];
+          const file =
+            input.image === undefined ? previous?.file : yield* writeImage(first, input.image.data);
+          if (file === undefined) {
+            return yield* new LinkIconError({ reason: "image-required", pattern: first });
+          }
+          const icon = { patterns, file };
+          const next =
+            previous === undefined
+              ? [...current, icon]
+              : current.map((entry, index) => (index === editedIndex ? icon : entry));
+          const icons = yield* writeIcons(first, next).pipe(
+            Effect.tapError(() => (file === previous?.file ? Effect.void : removeFiles([file]))),
           );
-          yield* deleteDropped(
-            current.filter((rule) => replacedPatterns.has(canonicalPattern(rule.pattern))),
-            rules,
-          );
-          return { rules };
+          if (previous !== undefined && previous.file !== file) {
+            yield* deleteDropped([previous.file], icons);
+          }
+          return { icons };
         }),
       ),
     );
   });
 
   const remove = Effect.fn("LinkIcons.remove")(function* (input: LinkIconRemoveInput) {
-    const pattern = canonicalPattern(input.pattern);
+    const removed = new Set(input.patterns.map(canonicalPattern));
+    const first = input.patterns[0]!;
     return yield* lock.withPermits(1)(
       Effect.uninterruptible(
         Effect.gen(function* () {
-          const current = yield* readRules(pattern);
-          const dropped = current.filter((rule) => canonicalPattern(rule.pattern) === pattern);
-          if (dropped.length === 0) return { rules: current };
-          const rules = yield* writeRules(
-            pattern,
-            current.filter((rule) => !dropped.includes(rule)),
-          );
-          yield* deleteDropped(dropped, rules);
-          return { rules };
+          const current = yield* readIcons(first);
+          const next: LinkIcon[] = [];
+          const dropped: string[] = [];
+          let changed = false;
+          for (const icon of current) {
+            const patterns = icon.patterns.filter(
+              (pattern) => !removed.has(canonicalPattern(pattern)),
+            );
+            if (patterns.length === icon.patterns.length) {
+              next.push(icon);
+              continue;
+            }
+            changed = true;
+            if (patterns.length === 0) dropped.push(icon.file);
+            else next.push({ patterns, file: icon.file });
+          }
+          if (!changed) return { icons: current };
+          const icons = yield* writeIcons(first, next);
+          yield* deleteDropped(dropped, icons);
+          return { icons };
         }),
       ),
     );
   });
 
-  const importRules = Effect.fn("LinkIcons.importRules")(function* (input: LinkIconImportInput) {
+  const importIcons = Effect.fn("LinkIcons.importIcons")(function* (input: LinkIconImportInput) {
     return yield* lock.withPermits(1)(
       Effect.uninterruptible(
         Effect.gen(function* () {
-          const current = yield* readRules("");
-          const existing = new Set(current.map((rule) => canonicalPattern(rule.pattern)));
+          const current = yield* readIcons("");
+          const owners = patternOwners(current);
+          // Sites and pages that move from an existing icon to an imported one.
+          const moved = new Set<string>();
           const seen = new Set<string>();
-          const added: LinkIconRule[] = [];
+          const added: LinkIcon[] = [];
           const outcomes: LinkIconImportOutcome[] = [];
-          const removeAdded = Effect.forEach(
-            added,
-            (rule) => fs.remove(path.join(dir, rule.file), { force: true }).pipe(Effect.ignore),
-            { discard: true },
-          );
-          for (const entry of input.rules) {
-            const parsed = parseLinkIconPattern(entry.pattern);
-            if (parsed === null) {
-              outcomes.push({
-                pattern: entry.pattern,
-                outcome: "skipped",
-                reason: "invalid-pattern",
-              });
+          const removeAdded = Effect.suspend(() => removeFiles(added.map((icon) => icon.file)));
+          for (const entry of input.icons) {
+            const valid: string[] = [];
+            let reason: "invalid-pattern" | "duplicate-pattern" = "invalid-pattern";
+            for (const pattern of entry.patterns) {
+              const canonical = parseLinkIconPattern(pattern)?.canonical;
+              if (canonical === undefined) continue;
+              if (seen.has(canonical)) {
+                reason = "duplicate-pattern";
+                continue;
+              }
+              seen.add(canonical);
+              valid.push(canonical);
+            }
+            if (valid.length === 0) {
+              outcomes.push({ patterns: [], outcome: "skipped", reason });
               continue;
             }
-            const pattern = parsed.canonical;
-            if (seen.has(pattern)) {
-              outcomes.push({ pattern, outcome: "skipped", reason: "duplicate-pattern" });
+            const taken = valid.filter((pattern) => owners.has(pattern));
+            const patterns = input.replaceExisting
+              ? valid
+              : valid.filter((pattern) => !owners.has(pattern));
+            if (patterns.length === 0) {
+              outcomes.push({ patterns: [], outcome: "kept" });
               continue;
             }
-            seen.add(pattern);
-            const replaces = existing.has(pattern);
-            if (replaces && !input.replaceExisting) {
-              outcomes.push({ pattern, outcome: "kept" });
-              continue;
-            }
-            const written = yield* writeImage(pattern, entry.image.data).pipe(
+            const written = yield* writeImage(patterns[0]!, entry.image.data).pipe(
               Effect.map((file) => ({ file, reason: null })),
               Effect.catchIf(
                 (error) => error.reason !== "not-saved",
@@ -232,52 +262,58 @@ const make = Effect.gen(function* () {
               Effect.tapError(() => removeAdded),
             );
             if (written.file === null) {
-              outcomes.push({ pattern, outcome: "skipped", reason: written.reason });
+              outcomes.push({ patterns: [], outcome: "skipped", reason: written.reason });
               continue;
             }
-            added.push({ pattern, file: written.file });
-            outcomes.push({ pattern, outcome: replaces ? "replaced" : "added" });
+            added.push({ patterns, file: written.file });
+            const replaces = input.replaceExisting && taken.length > 0;
+            if (replaces) for (const pattern of taken) moved.add(pattern);
+            outcomes.push({ patterns, outcome: replaces ? "replaced" : "added" });
           }
-          if (added.length === 0) return { rules: current, outcomes };
-          const next = added.reduce(
-            (rules, rule) => replaceLinkIconRule(rules, new Set([rule.pattern]), rule),
-            current,
+          if (added.length === 0) return { icons: current, outcomes };
+          const kept: LinkIcon[] = [];
+          const dropped: string[] = [];
+          for (const icon of current) {
+            const patterns = icon.patterns.filter(
+              (pattern) => !moved.has(canonicalPattern(pattern)),
+            );
+            if (patterns.length === icon.patterns.length) kept.push(icon);
+            else if (patterns.length === 0) dropped.push(icon.file);
+            else kept.push({ patterns, file: icon.file });
+          }
+          const icons = yield* writeIcons("", [...kept, ...added]).pipe(
+            Effect.tapError(() => removeAdded),
           );
-          const rules = yield* writeRules("", next).pipe(Effect.tapError(() => removeAdded));
-          const replacedPatterns = new Set(added.map((rule) => rule.pattern));
-          yield* deleteDropped(
-            current.filter((rule) => replacedPatterns.has(canonicalPattern(rule.pattern))),
-            rules,
-          );
-          return { rules, outcomes };
+          yield* deleteDropped(dropped, icons);
+          return { icons, outcomes };
         }),
       ),
     );
   });
 
-  const exportRules = lock
+  const exportIcons = lock
     .withPermits(1)(
       Effect.gen(function* () {
-        const current = yield* readRules("");
-        const rules: Array<{ pattern: string; image: { data: string } }> = [];
+        const current = yield* readIcons("");
+        const icons: Array<{ patterns: ReadonlyArray<string>; image: { data: string } }> = [];
         const missing: string[] = [];
-        for (const rule of current) {
+        for (const icon of current) {
           const bytes = yield* fs
-            .readFile(path.join(dir, rule.file))
+            .readFile(path.join(dir, icon.file))
             .pipe(Effect.orElseSucceed(() => null));
-          if (bytes === null) missing.push(rule.pattern);
+          if (bytes === null) missing.push(...icon.patterns);
           else
-            rules.push({
-              pattern: rule.pattern,
+            icons.push({
+              patterns: icon.patterns,
               image: { data: Buffer.from(bytes).toString("base64") },
             });
         }
-        return { rules, missing };
+        return { icons, missing };
       }),
     )
-    .pipe(Effect.withSpan("LinkIcons.exportRules"));
+    .pipe(Effect.withSpan("LinkIcons.exportIcons"));
 
-  return LinkIconsService.of({ save, remove, importRules, exportRules });
+  return LinkIconsService.of({ save, remove, importIcons, exportIcons });
 });
 
 export const layer = Layer.effect(LinkIconsService, make);

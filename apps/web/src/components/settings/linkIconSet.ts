@@ -1,7 +1,7 @@
 import { boundedZip } from "@t3tools/client-runtime/zip/bounded-zip";
 import { checkZipDirectory } from "@t3tools/client-runtime/zip/directory";
 import { isZipError } from "@t3tools/client-runtime/zip/error";
-import { LINK_ICON_MAX_BYTES, LinkIconPattern } from "@t3tools/contracts";
+import { LINK_ICON_MAX_BYTES, LINK_ICON_MAX_PATTERNS, LinkIconPattern } from "@t3tools/contracts";
 import { linkIconExtension, parseLinkIconPattern } from "@t3tools/shared/linkIcons";
 import JSZip from "jszip";
 import * as Schema from "effect/Schema";
@@ -44,15 +44,22 @@ export type LinkIconSetSkip =
   | "image-too-large"
   | "image-type"
   | "invalid-pattern"
+  | "too-many-patterns"
   | "file-missing"
   | "file-outside"
   | "duplicate";
 
-export interface LinkIconSetRule {
-  /** `match` as the set wrote it. */
+export interface LinkIconSetPattern {
+  /** The entry of `match` as the set wrote it. */
   readonly match: string;
   /** The canonical pattern, or null when `match` is not a site or a page. */
   readonly pattern: string | null;
+  /** Why this site or page is left out while the icon may still be imported. */
+  readonly skip: "invalid-pattern" | "duplicate" | null;
+}
+
+export interface LinkIconSetIcon {
+  readonly patterns: ReadonlyArray<LinkIconSetPattern>;
   /** The file as the set named it. */
   readonly file: string;
   readonly bytes: Uint8Array | null;
@@ -179,26 +186,34 @@ export function readLinkIconFolder(
   );
 }
 
-async function imageRule(
-  match: string,
+async function imageIcon(
+  patterns: ReadonlyArray<LinkIconSetPattern>,
   file: string,
   entry: LinkIconSetEntry,
-  pattern: string | null,
-): Promise<LinkIconSetRule> {
-  const rule = { match, pattern, file };
-  if (pattern === null) return { ...rule, bytes: null, skip: "invalid-pattern" };
-  if (entry.size > LINK_ICON_MAX_BYTES) return { ...rule, bytes: null, skip: "image-too-large" };
+): Promise<LinkIconSetIcon> {
+  const icon = { patterns, file };
+  if (entry.size > LINK_ICON_MAX_BYTES) return { ...icon, bytes: null, skip: "image-too-large" };
   const bytes = await entry.read();
   if (bytes.byteLength > LINK_ICON_MAX_BYTES) {
-    return { ...rule, bytes: null, skip: "image-too-large" };
+    return { ...icon, bytes: null, skip: "image-too-large" };
   }
-  if (linkIconExtension(bytes) === null) return { ...rule, bytes: null, skip: "image-type" };
-  return { ...rule, bytes, skip: null };
+  if (linkIconExtension(bytes) === null) return { ...icon, bytes: null, skip: "image-type" };
+  return { ...icon, bytes, skip: null };
 }
 
 function canonical(match: string): string | null {
   const parsed = parseLinkIconPattern(match)?.canonical ?? null;
   return parsed !== null && isLinkIconPattern(parsed) ? parsed : null;
+}
+
+function setPattern(match: string, pattern = canonical(match)): LinkIconSetPattern {
+  return { match, pattern, skip: pattern === null ? "invalid-pattern" : null };
+}
+
+/** `match` as a string or a list of strings; anything else is a site that is not one. */
+function manifestPatterns(match: unknown): ReadonlyArray<LinkIconSetPattern> {
+  const entries = Array.isArray(match) ? match : [match];
+  return entries.map((entry) => setPattern(typeof entry === "string" ? entry : ""));
 }
 
 async function manifestRules(entry: LinkIconSetEntry): Promise<ReadonlyArray<unknown>> {
@@ -224,37 +239,54 @@ async function manifestRules(entry: LinkIconSetEntry): Promise<ReadonlyArray<unk
 }
 
 /**
- * The rules of a set, with the bytes of each one that passes the checks a manual upload gets,
- * except decoding, which needs a browser. A rule's file is only ever looked up among `entries`.
+ * A site or page an earlier icon of the set has is left out of a later one. An icon is skipped
+ * when none of its sites is left, or when it lists more than an icon may hold.
+ */
+function dropDuplicates(icons: ReadonlyArray<LinkIconSetIcon>): ReadonlyArray<LinkIconSetIcon> {
+  const seen = new Set<string>();
+  return icons.map((icon) => {
+    if (icon.patterns.length > LINK_ICON_MAX_PATTERNS) {
+      return { ...icon, bytes: null, skip: icon.skip ?? "too-many-patterns" };
+    }
+    const patterns = icon.patterns.map((entry) => {
+      if (entry.skip !== null || entry.pattern === null) return entry;
+      if (seen.has(entry.pattern)) return { ...entry, skip: "duplicate" as const };
+      if (icon.skip === null) seen.add(entry.pattern);
+      return entry;
+    });
+    if (icon.skip !== null) return { ...icon, patterns };
+    if (patterns.some((entry) => entry.skip === null)) return { ...icon, patterns };
+    const skip = patterns.some((entry) => entry.skip === "duplicate")
+      ? "duplicate"
+      : "invalid-pattern";
+    return { ...icon, patterns, bytes: null, skip };
+  });
+}
+
+/**
+ * The icons of a set, with the bytes of each one that passes the checks a manual upload gets,
+ * except decoding, which needs a browser. An icon's file is only ever looked up among `entries`.
  */
 export async function readLinkIconSet(
   entries: ReadonlyMap<string, LinkIconSetEntry>,
-): Promise<{ readonly manifest: boolean; readonly rules: ReadonlyArray<LinkIconSetRule> }> {
+): Promise<{ readonly manifest: boolean; readonly icons: ReadonlyArray<LinkIconSetIcon> }> {
   const manifest = entries.get(MANIFEST);
   if (manifest?.symlink === true) throw new LinkIconSetError({ code: "manifest-outside" });
-  const rules: LinkIconSetRule[] = [];
+  const icons: LinkIconSetIcon[] = [];
   if (manifest !== undefined) {
     for (const item of await manifestRules(manifest)) {
-      const match =
-        typeof item === "object" &&
-        item !== null &&
-        "match" in item &&
-        typeof item.match === "string"
-          ? item.match
-          : "";
-      const file =
-        typeof item === "object" && item !== null && "file" in item && typeof item.file === "string"
-          ? item.file
-          : "";
-      const rule = { match, pattern: canonical(match), file, bytes: null };
+      const record = typeof item === "object" && item !== null ? item : {};
+      const patterns = manifestPatterns("match" in record ? record.match : undefined);
+      const file = "file" in record && typeof record.file === "string" ? record.file : "";
       const path = file === "" ? "" : insidePath(file);
       const entry = path === null || path === "" ? undefined : entries.get(path);
+      const icon = { patterns, file, bytes: null };
       if (path === null || entry?.symlink === true) {
-        rules.push({ ...rule, skip: "file-outside" });
+        icons.push({ ...icon, skip: "file-outside" });
       } else if (entry === undefined || path === MANIFEST) {
-        rules.push({ ...rule, skip: rule.pattern === null ? "invalid-pattern" : "file-missing" });
+        icons.push({ ...icon, skip: "file-missing" });
       } else {
-        rules.push(await imageRule(match, file, entry, rule.pattern));
+        icons.push(await imageIcon(patterns, file, entry));
       }
     }
   } else {
@@ -266,26 +298,18 @@ export async function readLinkIconSet(
       const pattern = canonical(match);
       // A host in a file name: wildcards and paths need a manifest.
       const host = pattern !== null && !pattern.includes("/") && !pattern.startsWith("*.");
-      rules.push(
+      const patterns = [setPattern(match, host ? pattern : null)];
+      icons.push(
         entry.symlink
-          ? { match, pattern, file: path, bytes: null, skip: "file-outside" }
-          : await imageRule(match, path, entry, host ? pattern : null),
+          ? { patterns, file: path, bytes: null, skip: "file-outside" }
+          : await imageIcon(patterns, path, entry),
       );
     }
   }
-  const seen = new Set<string>();
-  return {
-    manifest: manifest !== undefined,
-    rules: rules.map((rule) => {
-      if (rule.skip !== null || rule.pattern === null) return rule;
-      if (seen.has(rule.pattern)) return { ...rule, bytes: null, skip: "duplicate" };
-      seen.add(rule.pattern);
-      return rule;
-    }),
-  };
+  return { manifest: manifest !== undefined, icons: dropDuplicates(icons) };
 }
 
-/** A readable file name for a rule's image; names stay unique ignoring case. */
+/** A readable file name for an icon's image; names stay unique ignoring case. */
 function exportFileName(pattern: string, extension: string, used: Set<string>): string {
   const base =
     pattern
@@ -301,18 +325,19 @@ function exportFileName(pattern: string, extension: string, used: Set<string>): 
   }
 }
 
-/** `link-icons.zip`: one image per rule and a manifest.json that names them. */
+/** `link-icons.zip`: one image per icon and a manifest.json that lists each icon's sites. */
 export async function writeLinkIconSet(
-  rules: ReadonlyArray<{ readonly pattern: string; readonly bytes: Uint8Array }>,
+  icons: ReadonlyArray<{ readonly patterns: ReadonlyArray<string>; readonly bytes: Uint8Array }>,
 ): Promise<Uint8Array> {
   const zip = new JSZip();
   const used = new Set([MANIFEST]);
   const manifest = {
     version: 1,
-    rules: rules.map((rule) => {
-      const file = exportFileName(rule.pattern, linkIconExtension(rule.bytes) ?? "png", used);
-      zip.file(file, rule.bytes);
-      return { match: rule.pattern, file };
+    rules: icons.map((icon) => {
+      const name = icon.patterns[0] ?? "icon";
+      const file = exportFileName(name, linkIconExtension(icon.bytes) ?? "png", used);
+      zip.file(file, icon.bytes);
+      return { match: icon.patterns, file };
     }),
   };
   zip.file(MANIFEST, `${JSON.stringify(manifest, null, 2)}\n`);

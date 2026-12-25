@@ -1,7 +1,7 @@
-import type { EnvironmentId, LinkIconRule, LinkIconSaveInput } from "@t3tools/contracts";
+import type { EnvironmentId, LinkIcon, LinkIconSaveInput } from "@t3tools/contracts";
 import { parseLinkIconPattern } from "@t3tools/shared/linkIcons";
-import { ImageIcon } from "lucide-react";
-import { T, useGT } from "gt-react";
+import { GlobeIcon, ImageIcon, PlusIcon, XIcon } from "lucide-react";
+import { part, plural, T, useGT, Var } from "gt-react";
 import {
   type ClipboardEvent,
   type DragEvent,
@@ -26,13 +26,18 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { PatternCoverage, PatternText } from "./LinkIconPatternText";
 import {
+  checkLinkIconSites,
   imageDecodes,
   LINK_ICON_FILE_ACCEPT,
+  type LinkIconSiteCheck,
   linkIconFileProblem,
+  splitPastedSites,
 } from "./LinkIconsSettings.logic";
 
-// Atelier fork: add or edit one link icon rule.
+// Atelier fork: add or edit one link icon and its sites and pages.
 
 interface ChosenImage {
   readonly file: File;
@@ -57,11 +62,22 @@ function imageFile(files: FileList | null | undefined): File | null {
   return Array.from(files ?? []).find((file) => file.type.startsWith("image/")) ?? null;
 }
 
-/** A link the preview shows: a page under the pattern, or a subdomain for `*.`. */
-function previewLink(pattern: string): string {
-  const parsed = parseLinkIconPattern(pattern);
+/** A link the preview shows: a page under the pattern, a subdomain for `*.`, `a` for `*`. */
+function previewLink(pattern: string | undefined): string {
+  const parsed = pattern === undefined ? null : parseLinkIconPattern(pattern);
   if (parsed === null) return "example.com/page";
-  return `${parsed.wildcard ? `docs.${parsed.host}` : parsed.host}${parsed.path}`;
+  const path = parsed.segments.map((segment) => `/${segment === "*" ? "a" : segment}`).join("");
+  return `${parsed.wildcard ? `docs.${parsed.host}` : parsed.host}${path}`;
+}
+
+/** A pasted whole link keeps only its host and path; anything else stays as typed. */
+function pastedSite(text: string): string {
+  return SCHEME_PATTERN.test(text) ? (parseLinkIconPattern(text)?.canonical ?? text) : text;
+}
+
+interface SiteRow {
+  readonly id: number;
+  readonly value: string;
 }
 
 export function LinkIconDialog({
@@ -69,37 +85,63 @@ export function LinkIconDialog({
   onOpenChange,
   environmentId,
   editing,
-  rules,
+  icons,
   onSave,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Where the icon of the rule being edited is read from. */
+  /** Where the images of the icon being edited and of other icons are read from. */
   environmentId: EnvironmentId | null;
-  /** The rule being edited, or null to add one. */
-  editing: LinkIconRule | null;
-  rules: ReadonlyArray<LinkIconRule>;
+  /** The icon being edited, or null to add one. */
+  editing: LinkIcon | null;
+  icons: ReadonlyArray<LinkIcon>;
   onSave: (input: LinkIconSaveInput) => Promise<boolean>;
 }) {
   const gt = useGT();
   const formId = useId();
-  const patternId = useId();
+  const sitesId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [pattern, setPattern] = useState(editing?.pattern ?? "");
+  const initialSites = editing?.patterns ?? [""];
+  const nextRowId = useRef(initialSites.length);
+  const makeRow = (value: string): SiteRow => ({ id: nextRowId.current++, value });
+  const [rows, setRows] = useState<ReadonlyArray<SiteRow>>(() =>
+    initialSites.map((value, id) => ({ id, value })),
+  );
+  const [focusRow, setFocusRow] = useState<number | null>(null);
   const [image, setImage] = useState<ChosenImage | null>(null);
   const [keepsSavedIcon, setKeepsSavedIcon] = useState(editing !== null);
   const [problem, setProblem] = useState<"type" | "size" | "unreadable" | null>(null);
   const [dragging, setDragging] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const parsed = parseLinkIconPattern(pattern);
-  const editedPattern = editing === null ? null : parseLinkIconPattern(editing.pattern)?.canonical;
-  const duplicate =
-    parsed !== null &&
-    parsed.canonical !== editedPattern &&
-    rules.some((rule) => parseLinkIconPattern(rule.pattern)?.canonical === parsed.canonical);
+  const checks = checkLinkIconSites(
+    rows.map((row) => row.value),
+    icons,
+    editing,
+  );
+  const patterns = checks.flatMap((check) => (check.kind === "ok" ? [check.pattern] : []));
+  const problems = checks.filter((check) => check.kind !== "ok" && check.kind !== "empty").length;
   const hasIcon = image !== null || keepsSavedIcon;
-  const canSave = parsed !== null && hasIcon && !saving;
+  const canSave = patterns.length > 0 && problems === 0 && hasIcon && !saving;
+
+  const setRow = (id: number, value: string) =>
+    setRows((current) => current.map((row) => (row.id === id ? { ...row, value } : row)));
+  const addRow = () => {
+    const row = makeRow("");
+    setRows((current) => [...current, row]);
+    setFocusRow(row.id);
+  };
+  const removeRow = (id: number) =>
+    setRows((current) => (current.length > 1 ? current.filter((row) => row.id !== id) : current));
+  const pasteRows = (id: number, parts: ReadonlyArray<string>) => {
+    const added = parts.slice(1).map((part) => makeRow(pastedSite(part)));
+    setRows((current) =>
+      current.flatMap((row) =>
+        row.id === id ? [{ ...row, value: pastedSite(parts[0]!) }, ...added] : [row],
+      ),
+    );
+    if (added.length > 0) setFocusRow(added.at(-1)!.id);
+  };
 
   const shownImageUrl = useRef<string | null>(null);
   const replaceImage = (next: ChosenImage | null) => {
@@ -112,7 +154,7 @@ export function LinkIconDialog({
     () => () => {
       if (shownImageUrl.current !== null) URL.revokeObjectURL(shownImageUrl.current);
     },
-    [],
+    [shownImageUrl],
   );
 
   const close = () => {
@@ -148,10 +190,8 @@ export function LinkIconDialog({
       return;
     }
     const saved = await onSave({
-      pattern: parsed.canonical,
-      ...(editing === null || editedPattern === parsed.canonical
-        ? {}
-        : { replacePattern: editing.pattern }),
+      patterns,
+      ...(editing === null ? {} : { editing: editing.patterns }),
       ...(data === undefined ? {} : { image: { data } }),
     });
     setSaving(false);
@@ -185,7 +225,7 @@ export function LinkIconDialog({
       fallback
     );
 
-  const sampleLink = previewLink(pattern);
+  const sampleLink = previewLink(patterns[0]);
   const sample = (tone: "light" | "dark") => (
     <div
       className={cn(
@@ -230,42 +270,97 @@ export function LinkIconDialog({
             }}
           >
             <div className="grid gap-1.5">
-              <Label htmlFor={patternId}>
-                <T>Site or page</T>
+              <Label id={sitesId}>
+                <T>Sites and pages</T>
               </Label>
-              <Input
-                id={patternId}
-                font="mono"
-                placeholder="example.com/docs"
-                spellCheck={false}
-                autoComplete="off"
-                value={pattern}
-                autoFocus
-                onChange={(event) => setPattern(event.target.value)}
-                onPaste={(event) => {
-                  const text = event.clipboardData.getData("text/plain").trim();
-                  const pasted = SCHEME_PATTERN.test(text) ? parseLinkIconPattern(text) : null;
-                  if (pasted === null) return;
-                  // A whole link keeps only its host and path.
-                  event.preventDefault();
-                  setPattern(pasted.canonical);
-                }}
-              />
+              <div className="grid gap-1.5" role="group" aria-labelledby={sitesId}>
+                {rows.map((row, index) => {
+                  const check = checks[index]!;
+                  const bad = check.kind !== "ok" && check.kind !== "empty";
+                  const only = rows.length === 1;
+                  const removeButton = (
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost-muted"
+                      disabled={only || saving}
+                      aria-label={gt`Remove ${{ site: row.value.trim() || gt`this line` }}`}
+                      onClick={() => removeRow(row.id)}
+                    >
+                      <XIcon />
+                    </Button>
+                  );
+                  return (
+                    <div key={row.id} className="grid grid-cols-[1fr_auto] items-start gap-x-1">
+                      <Input
+                        font="mono"
+                        size="sm"
+                        placeholder="example.com/docs"
+                        spellCheck={false}
+                        autoComplete="off"
+                        aria-label={gt`Site or page ${{ number: index + 1 }}`}
+                        aria-invalid={bad || undefined}
+                        value={row.value}
+                        autoFocus={focusRow === null ? index === 0 : focusRow === row.id}
+                        onChange={(event) => setRow(row.id, event.target.value)}
+                        onPaste={(event) => {
+                          const text = event.clipboardData.getData("text/plain").trim();
+                          const parts = splitPastedSites(text);
+                          // Several sites fill several lines; a whole link keeps its host and path.
+                          if (parts.length < 2 && !SCHEME_PATTERN.test(text)) return;
+                          if (parts.length === 0) return;
+                          event.preventDefault();
+                          pasteRows(row.id, parts);
+                        }}
+                      />
+                      {only ? (
+                        <SharedTooltipTrigger
+                          render={<span className="inline-flex" tabIndex={0} />}
+                          label={
+                            editing === null ? (
+                              <T>An icon needs at least one site or page.</T>
+                            ) : (
+                              <T>
+                                An icon needs at least one site or page. To remove the icon, use{" "}
+                                <b>Delete</b> in the list.
+                              </T>
+                            )
+                          }
+                        >
+                          {removeButton}
+                        </SharedTooltipTrigger>
+                      ) : (
+                        removeButton
+                      )}
+                      <SiteCheckText
+                        check={check}
+                        value={row.value}
+                        environmentId={environmentId}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+              <div>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost-muted"
+                  disabled={saving}
+                  onClick={addRow}
+                >
+                  <PlusIcon />
+                  <T>Add site or page</T>
+                </Button>
+              </div>
               <p className="text-xs text-muted-foreground">
-                {pattern.trim() !== "" && parsed === null ? (
-                  <span className="text-destructive-foreground">
-                    <T>Enter a host such as example.com, with an optional path.</T>
-                  </span>
-                ) : duplicate ? (
-                  <span className="text-warning-foreground">
-                    <T>A rule for this already exists. Saving replaces its icon.</T>
-                  </span>
-                ) : (
-                  <T>
-                    A host, <span className="font-mono text-warning">*.</span>host for its
-                    subdomains, and an optional path. You can paste a whole link.
-                  </T>
-                )}
+                <T>
+                  A host, <span className="font-mono text-warning">*.</span>host for its subdomains,
+                  and an optional path. In a path, <span className="font-mono text-warning">*</span>{" "}
+                  stands for one part:{" "}
+                  <Var>{<PatternText pattern="github.com/*/issues" className="text-xs" />}</Var>.
+                  You can paste whole links.
+                </T>
               </p>
             </div>
             <div className="grid gap-1.5">
@@ -333,6 +428,14 @@ export function LinkIconDialog({
                       <T>This file is not a PNG, SVG, ICO, WebP or GIF image.</T>
                     ) : problem === "unreadable" ? (
                       <T>This image is damaged and can't be shown.</T>
+                    ) : editing !== null && patterns.length > 1 ? (
+                      gt`${plural(
+                        { count: patterns.length },
+                        {
+                          one: part`A new image changes the icon for its ${{ count: patterns.length }} site or page.`,
+                          other: part`A new image changes the icon for all ${{ count: patterns.length }} sites and pages.`,
+                        },
+                      )}`
                     ) : (
                       <T>
                         PNG, SVG, ICO, WebP or GIF, up to 256 KB. In a browser, right-click a site's
@@ -365,7 +468,26 @@ export function LinkIconDialog({
             </div>
           </form>
         </DialogPanel>
-        <DialogFooter variant="bare">
+        <DialogFooter variant="bare" className="sm:items-center">
+          {problems > 0 ? (
+            <p className="text-xs text-destructive-foreground sm:me-auto">
+              {editing === null
+                ? gt`${plural(
+                    { count: problems },
+                    {
+                      one: part`Fix ${{ count: problems }} site or page to add the icon.`,
+                      other: part`Fix ${{ count: problems }} sites or pages to add the icon.`,
+                    },
+                  )}`
+                : gt`${plural(
+                    { count: problems },
+                    {
+                      one: part`Fix ${{ count: problems }} site or page to save the icon.`,
+                      other: part`Fix ${{ count: problems }} sites or pages to save the icon.`,
+                    },
+                  )}`}
+            </p>
+          ) : null}
           <Button variant="outline" onClick={close}>
             <T>Cancel</T>
           </Button>
@@ -375,5 +497,55 @@ export function LinkIconDialog({
         </DialogFooter>
       </DialogPopup>
     </Dialog>
+  );
+}
+
+function SiteCheckText({
+  check,
+  value,
+  environmentId,
+}: {
+  check: LinkIconSiteCheck;
+  value: string;
+  environmentId: EnvironmentId | null;
+}) {
+  if (check.kind === "empty") return null;
+  if (check.kind === "ok") {
+    return (
+      <p className="col-start-1 ps-0.5 text-xs text-muted-foreground">
+        <PatternCoverage pattern={check.pattern} />
+      </p>
+    );
+  }
+  return (
+    <p className="col-start-1 ps-0.5 text-xs text-destructive-foreground">
+      {check.kind === "repeated" ? (
+        <T>This site or page is already in the list.</T>
+      ) : check.kind === "taken" ? (
+        <T>
+          Already in another icon:{" "}
+          <Var>
+            <span className="inline-flex items-center gap-1 align-middle">
+              <span className="grid size-4 place-items-center rounded-sm border bg-muted">
+                <LinkIconImage
+                  environmentId={environmentId}
+                  file={check.icon.file}
+                  className="size-3"
+                  fallback={<GlobeIcon className="size-3 text-muted-foreground" />}
+                />
+              </span>
+              <PatternText pattern={check.icon.patterns[0] ?? value} className="text-xs" />
+            </span>
+          </Var>
+          . Remove it there first.
+        </T>
+      ) : check.problem === "star-in-path" ? (
+        <T>* must be a whole part of the path, as in example.com/*/b.</T>
+      ) : check.problem === "star-in-host" ? (
+        <T>In a host, * works only at the start: *.example.com.</T>
+      ) : (
+        <T>Enter a host such as example.com, with an optional path.</T>
+      )}
+    </p>
   );
 }

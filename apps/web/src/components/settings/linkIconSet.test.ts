@@ -1,4 +1,4 @@
-import { LINK_ICON_MAX_BYTES } from "@t3tools/contracts";
+import { LINK_ICON_MAX_BYTES, LINK_ICON_MAX_PATTERNS } from "@t3tools/contracts";
 import JSZip from "jszip";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -25,31 +25,51 @@ async function zipOf(
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
 
-const manifest = (rules: ReadonlyArray<{ match: string; file: string }>) =>
+const manifest = (rules: ReadonlyArray<{ match: unknown; file: string }>) =>
   JSON.stringify({ version: 1, rules });
 
 async function readZip(files: Record<string, Uint8Array | string>, build?: (zip: JSZip) => void) {
   return readLinkIconSet(await readLinkIconZip(await zipOf(files, build)));
 }
 
-const outcome = (rules: Awaited<ReturnType<typeof readLinkIconSet>>["rules"]) =>
-  rules.map((rule) => [rule.match, rule.pattern, rule.skip]);
+type SetIcons = Awaited<ReturnType<typeof readLinkIconSet>>["icons"];
+
+/** Icons with one site, as `[match, pattern, why the icon is skipped]`. */
+const outcome = (icons: SetIcons) =>
+  icons.map((icon) => [icon.patterns[0]!.match, icon.patterns[0]!.pattern, icon.skip]);
+
+/** Every site of every icon, as `[pattern or match, why it is left out]`, then the icon's skip. */
+const sites = (icons: SetIcons) =>
+  icons.map((icon) => [
+    icon.patterns.map((entry) => [entry.pattern ?? entry.match, entry.skip]),
+    icon.skip,
+  ]);
 
 describe("link icon sets", () => {
-  it("reads back the rules and images it exported", async () => {
-    const rules = [
-      { pattern: "example.com", bytes: png(1) },
-      { pattern: "example.com/x", bytes: svg },
-      { pattern: "*.example.com", bytes: png(2) },
-      { pattern: "example.com_x", bytes: png(3) },
+  it("reads back the icons, their sites and images it exported", async () => {
+    const icons = [
+      { patterns: ["example.com", "other.org/x", "*.third.net"], bytes: png(1) },
+      { patterns: ["example.com/x"], bytes: svg },
+      { patterns: ["*.example.com", "github.com/*/issues"], bytes: png(2) },
+      { patterns: ["example.com_x"], bytes: png(3) },
     ];
-    const archive = await writeLinkIconSet(rules);
+    const archive = await writeLinkIconSet(icons);
+    const zip = await JSZip.loadAsync(archive);
+    expect(JSON.parse(await zip.file("manifest.json")!.async("string")).rules[0]).toEqual({
+      match: ["example.com", "other.org/x", "*.third.net"],
+      file: "example.com.png",
+    });
     const set = await readLinkIconSet(
       await readLinkIconZip(archive.buffer.slice(0) as ArrayBuffer),
     );
     expect(set.manifest).toBe(true);
-    expect(set.rules.map((rule) => ({ pattern: rule.pattern, bytes: rule.bytes }))).toEqual(rules);
-    expect(set.rules.map((rule) => rule.file)).toEqual([
+    expect(
+      set.icons.map((icon) => ({
+        patterns: icon.patterns.map((entry) => entry.pattern),
+        bytes: icon.bytes,
+      })),
+    ).toEqual(icons);
+    expect(set.icons.map((icon) => icon.file)).toEqual([
       "example.com.png",
       "example.com_x.svg",
       "_.example.com.png",
@@ -57,7 +77,63 @@ describe("link icon sets", () => {
     ]);
   });
 
-  it("never reads a file outside the set and skips each bad rule with its reason", async () => {
+  it("takes match as a string or a list and leaves out the sites it cannot use", async () => {
+    const set = await readZip({
+      "manifest.json": manifest([
+        { match: "example.com", file: "a.png" },
+        {
+          match: ["Example.com/", "other.org/x", "a*b.example.org", 7, "github.com/*/issues"],
+          file: "b.png",
+        },
+        { match: ["example.com", "OTHER.org/x/"], file: "c.png" },
+        { match: ["example.com/a*", "*.*.example.org"], file: "a.png" },
+        { match: [], file: "a.png" },
+        {
+          match: Array.from({ length: LINK_ICON_MAX_PATTERNS + 1 }, (_, index) => `s${index}.com`),
+          file: "a.png",
+        },
+        { match: ["late.example.org"], file: "absent.png" },
+        { match: ["late.example.org"], file: "a.png" },
+      ]),
+      "a.png": png(1),
+      "b.png": png(2),
+      "c.png": png(3),
+    });
+    expect(sites(set.icons.slice(0, 5))).toEqual([
+      [[["example.com", null]], null],
+      [
+        [
+          ["example.com", "duplicate"],
+          ["other.org/x", null],
+          ["a*b.example.org", "invalid-pattern"],
+          ["", "invalid-pattern"],
+          ["github.com/*/issues", null],
+        ],
+        null,
+      ],
+      [
+        [
+          ["example.com", "duplicate"],
+          ["other.org/x", "duplicate"],
+        ],
+        "duplicate",
+      ],
+      [
+        [
+          ["example.com/a*", "invalid-pattern"],
+          ["*.*.example.org", "invalid-pattern"],
+        ],
+        "invalid-pattern",
+      ],
+      [[], "invalid-pattern"],
+    ]);
+    expect(set.icons[5]!.skip).toBe("too-many-patterns");
+    // A skipped icon does not take its sites from a later one.
+    expect(set.icons.slice(6).map((icon) => icon.skip)).toEqual(["file-missing", null]);
+    expect(set.icons[1]!.bytes).toEqual(png(2));
+  });
+
+  it("never reads a file outside the set and skips each bad icon with its reason", async () => {
     const set = await readZip(
       {
         "icons/manifest.json": manifest([
@@ -85,7 +161,7 @@ describe("link icon sets", () => {
         zip.file("../escaped.png", png(4));
       },
     );
-    expect(outcome(set.rules)).toEqual([
+    expect(outcome(set.icons)).toEqual([
       ["a.example.com", "a.example.com", "file-outside"],
       ["b.example.com", "b.example.com", "file-outside"],
       ["c.example.com", "c.example.com", "file-outside"],
@@ -99,7 +175,7 @@ describe("link icon sets", () => {
       ["example.com", "example.com", "duplicate"],
       ["i.example.com", "i.example.com", "file-missing"],
     ]);
-    expect(set.rules[9]!.bytes).toEqual(png(2));
+    expect(set.icons[9]!.bytes).toEqual(png(2));
   });
 
   it("never uses an archive entry whose name climbs out, even one that lands on a real entry", async () => {
@@ -132,7 +208,7 @@ describe("link icon sets", () => {
     const absolute = await readZip({ "manifest.json": real, "outside.com.svg": svg }, (zip) => {
       zip.file("/abs.example.com.png", png(8));
     });
-    expect(outcome(absolute.rules)).toEqual([["outside.com", "outside.com", null]]);
+    expect(outcome(absolute.icons)).toEqual([["outside.com", "outside.com", null]]);
   });
 
   it("refuses an archive where a later entry gives a climbed one back its clean name", async () => {
@@ -165,7 +241,7 @@ describe("link icon sets", () => {
       "manifest.json": manifest([{ match: "a.com", file: "й.png".normalize("NFC") }]),
       ["й.png".normalize("NFD")]: png(1),
     });
-    expect(outcome(set.rules)).toEqual([["a.com", "a.com", null]]);
+    expect(outcome(set.icons)).toEqual([["a.com", "a.com", null]]);
   });
 
   it("takes the root from the folder that holds manifest.json and ignores archiver litter", async () => {
@@ -175,17 +251,17 @@ describe("link icon sets", () => {
       "team/.DS_Store": "x",
       "__MACOSX/team/._e.png": "x",
     });
-    expect(outcome(set.rules)).toEqual([["example.com", "example.com", null]]);
+    expect(outcome(set.icons)).toEqual([["example.com", "example.com", null]]);
   });
 
-  it("makes a host rule of each image named after a host when there is no manifest", async () => {
+  it("makes a host icon of each image named after a host when there is no manifest", async () => {
     const set = await readZip({
       "github.com.png": png(1),
       "docs/Example.COM.svg": svg,
       "_.example.org.png": png(2),
       "readme.txt": "ignored",
     });
-    expect(outcome(set.rules)).toEqual([
+    expect(outcome(set.icons)).toEqual([
       ["_.example.org", "_.example.org", null],
       ["Example.COM", "example.com", null],
       ["github.com", "github.com", null],
@@ -225,7 +301,7 @@ describe("link icon sets", () => {
     const set = await readLinkIconSet(
       readLinkIconFolder([file("icons/github.com.png", png(1)), file("icons/x.png", png(2))]),
     );
-    expect(outcome(set.rules)).toEqual([
+    expect(outcome(set.icons)).toEqual([
       ["github.com", "github.com", null],
       ["x", "x", null],
     ]);

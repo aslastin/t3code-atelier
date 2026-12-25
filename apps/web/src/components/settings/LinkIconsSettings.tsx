@@ -9,14 +9,10 @@ import {
   AuthSettingsWriteScope,
   type EnvironmentId,
   LINK_ICON_EXTENSION_MIME_TYPES,
-  type LinkIconRule,
+  type LinkIcon,
   type LinkIconSaveInput,
 } from "@t3tools/contracts";
-import {
-  compileLinkIconRules,
-  linkIconExtension,
-  parseLinkIconPattern,
-} from "@t3tools/shared/linkIcons";
+import { compileLinkIcons, linkIconExtension } from "@t3tools/shared/linkIcons";
 import * as Base64 from "effect/encoding/Base64";
 import * as Result from "effect/Result";
 import {
@@ -40,7 +36,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { toastManager } from "../ui/toast";
 import { LinkIconDialog } from "./LinkIconDialog";
-import { PatternCoverage, PatternText } from "./LinkIconPatternText";
+import { PatternText } from "./LinkIconPatternText";
 import {
   type LinkIconImportItem,
   LinkIconImportDialog,
@@ -55,7 +51,12 @@ import {
   writeLinkIconSet,
   type LinkIconSetEntry,
 } from "./linkIconSet";
-import { imageDecodes, linkIconImportBatches, probeLinkIcon } from "./LinkIconsSettings.logic";
+import {
+  imageDecodes,
+  linkIconImportBatches,
+  linkIconOwners,
+  probeLinkIcon,
+} from "./LinkIconsSettings.logic";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { usePrimaryEnvironmentId, useEnvironments } from "../../state/environments";
 import { useEnvironmentsWithScope } from "../../state/session";
@@ -68,17 +69,26 @@ import { useSearchableSetting } from "./settingsSearch";
 
 type LinkIconCommand =
   | { readonly kind: "save"; readonly input: LinkIconSaveInput }
-  | { readonly kind: "remove"; readonly pattern: string };
+  | { readonly kind: "remove"; readonly patterns: ReadonlyArray<string> };
 
-function errorReason(error: unknown): string | null {
-  return typeof error === "object" &&
-    error !== null &&
-    "_tag" in error &&
-    error._tag === "LinkIconError" &&
-    "reason" in error &&
-    typeof error.reason === "string"
-    ? error.reason
-    : null;
+function linkIconError(
+  error: unknown,
+): { readonly reason: string; readonly pattern: string; readonly takenBy: string } | null {
+  if (
+    typeof error !== "object" ||
+    error === null ||
+    !("_tag" in error) ||
+    error._tag !== "LinkIconError" ||
+    !("reason" in error) ||
+    typeof error.reason !== "string"
+  ) {
+    return null;
+  }
+  const text = (key: string) =>
+    key in error && typeof (error as Record<string, unknown>)[key] === "string"
+      ? ((error as Record<string, unknown>)[key] as string)
+      : "";
+  return { reason: error.reason, pattern: text("pattern"), takenBy: text("takenBy") };
 }
 
 const ALL_ENVIRONMENTS = "all";
@@ -95,16 +105,16 @@ function downloadFile(name: string, blob: Blob) {
 
 /** Object URLs for the images a set's preview shows; a damaged image is skipped. */
 async function previewItems(
-  rules: Awaited<ReturnType<typeof readLinkIconSet>>["rules"],
+  icons: Awaited<ReturnType<typeof readLinkIconSet>>["icons"],
 ): Promise<ReadonlyArray<LinkIconImportItem>> {
   return Promise.all(
-    rules.map(async (rule): Promise<LinkIconImportItem> => {
-      if (rule.bytes === null) return { ...rule, url: null };
-      const type = LINK_ICON_EXTENSION_MIME_TYPES[linkIconExtension(rule.bytes) ?? "png"];
-      const url = URL.createObjectURL(new Blob([rule.bytes.slice()], { type }));
-      if (await imageDecodes(url)) return { ...rule, url };
+    icons.map(async (icon): Promise<LinkIconImportItem> => {
+      if (icon.bytes === null) return { ...icon, url: null };
+      const type = LINK_ICON_EXTENSION_MIME_TYPES[linkIconExtension(icon.bytes) ?? "png"];
+      const url = URL.createObjectURL(new Blob([icon.bytes.slice()], { type }));
+      if (await imageDecodes(url)) return { ...icon, url };
       URL.revokeObjectURL(url);
-      return { ...rule, bytes: null, skip: "image-type", url: null };
+      return { ...icon, bytes: null, skip: "image-type", url: null };
     }),
   );
 }
@@ -140,19 +150,19 @@ export function LinkIconsSettings() {
               .join(", "),
           }}.`;
   const environmentId = shown?.environmentId ?? null;
-  const rules = shown?.serverConfig?.settings?.linkIcons ?? [];
+  const icons = shown?.serverConfig?.settings?.linkIcons ?? [];
   const [probe, setProbe] = useState("");
-  const probeResult = probeLinkIcon(probe, compileLinkIconRules(rules));
-  const matchedPattern = probeResult.kind === "match" ? probeResult.rule.pattern : null;
+  const probeResult = probeLinkIcon(probe, compileLinkIcons(icons));
+  const matched = probeResult.kind === "match" ? probeResult : null;
   const [dialog, setDialog] = useState<{
-    readonly editing: LinkIconRule | null;
+    readonly editing: LinkIcon | null;
     readonly key: number;
     /** Pinned when the dialog opens, so a disconnect cannot send its save elsewhere. */
     readonly environmentId: EnvironmentId | null;
     readonly targetIds: ReadonlyArray<EnvironmentId>;
   } | null>(null);
   const [dialogCount, setDialogCount] = useState(0);
-  const openDialog = (editing: LinkIconRule | null) => {
+  const openDialog = (editing: LinkIcon | null) => {
     setDialog({
       editing,
       key: dialogCount,
@@ -161,27 +171,32 @@ export function LinkIconsSettings() {
     });
     setDialogCount(dialogCount + 1);
   };
-  const dialogRules =
+  const dialogIcons =
     connected.find((entry) => entry.environmentId === dialog?.environmentId)?.serverConfig?.settings
       ?.linkIcons ?? [];
-  const [busyPattern, setBusyPattern] = useState<string | null>(null);
+  const [busyFile, setBusyFile] = useState<string | null>(null);
 
   const failureMessage = (
     result: Exclude<AtomCommandResult<unknown, unknown>, { readonly _tag: "Success" }>,
   ) => {
     const error = isAtomCommandInterrupted(result) ? null : squashAtomCommandFailure(result);
-    const reason = errorReason(error);
+    const details = linkIconError(error);
+    const reason = details?.reason ?? null;
     return error === null
       ? gt`The request was interrupted.`
       : reason === "image-required"
-        ? gt`This environment has no icon for the rule. Choose one.`
+        ? gt`This environment has no such icon. Choose an image.`
         : reason === "image-type"
           ? gt`The icon must be a PNG, SVG, ICO, WebP or GIF image.`
           : reason === "image-too-large"
             ? gt`The icon must be 256 KB or smaller.`
             : reason === "invalid-pattern"
-              ? gt`This is not a site or a page.`
-              : (thrownErrorMessage(error, m) ?? gt`The request failed.`);
+              ? gt`${{ site: details?.pattern ?? "" }} is not a site or a page.`
+              : reason === "duplicate-pattern"
+                ? gt`${{ site: details?.pattern ?? "" }} is listed twice.`
+                : reason === "pattern-taken"
+                  ? gt`${{ site: details?.pattern ?? "" }} already belongs to the icon for ${{ icon: details?.takenBy ?? "" }}.`
+                  : (thrownErrorMessage(error, m) ?? gt`The request failed.`);
   };
 
   /** Runs on every environment the section targets; true only when all of them took it. */
@@ -210,7 +225,7 @@ export function LinkIconsSettings() {
             : await runAtomCommand(
                 appAtomRegistry,
                 linkIconEnvironment.remove,
-                { environmentId: id, input: { pattern: command.pattern } },
+                { environmentId: id, input: { patterns: command.patterns } },
                 { reportFailure: false },
               );
         if (result._tag === "Success") {
@@ -287,7 +302,7 @@ export function LinkIconsSettings() {
     setReading(true);
     const opened = await read()
       .then(readLinkIconSet)
-      .then((set) => previewItems(set.rules))
+      .then((set) => previewItems(set.icons))
       .then(
         (items) => ({ items, cause: null }),
         (cause: unknown) => ({ items: null, cause }),
@@ -316,12 +331,15 @@ export function LinkIconsSettings() {
     replaceExisting: boolean,
     targetIds: ReadonlyArray<EnvironmentId>,
   ): Promise<boolean> => {
-    const rules = items.flatMap((item) =>
-      item.skip === null && item.pattern !== null && item.bytes !== null
-        ? [{ pattern: item.pattern, image: { data: Base64.encode(item.bytes) } }]
-        : [],
-    );
-    const skippedHere = items.length - rules.length;
+    const setIcons = items.flatMap((item) => {
+      const patterns = item.patterns.flatMap((entry) =>
+        entry.skip === null && entry.pattern !== null ? [entry.pattern] : [],
+      );
+      return item.skip === null && item.bytes !== null && patterns.length > 0
+        ? [{ patterns, image: { data: Base64.encode(item.bytes) } }]
+        : [];
+    });
+    const skippedHere = items.length - setIcons.length;
     const environmentTargets = connected.filter((entry) => targetIds.includes(entry.environmentId));
     const failures: string[] = [];
     const summaries: Array<{ label: string; text: string; changed: number }> = [];
@@ -332,25 +350,22 @@ export function LinkIconsSettings() {
     }
     await Promise.all(
       environmentTargets.map(async ({ environmentId: id, label, serverConfig }) => {
-        const existing = new Set(
-          (serverConfig?.settings?.linkIcons ?? []).flatMap((rule) => {
-            const pattern = parseLinkIconPattern(rule.pattern)?.canonical;
-            return pattern === undefined ? [] : [pattern];
-          }),
-        );
+        const owners = linkIconOwners(serverConfig?.settings?.linkIcons ?? []);
         // The server keeps these anyway; leaving them out saves sending their images.
-        const sent = replaceExisting ? rules : rules.filter((rule) => !existing.has(rule.pattern));
+        const sent = replaceExisting
+          ? setIcons
+          : setIcons.filter((icon) => icon.patterns.some((pattern) => !owners.has(pattern)));
         const counts = {
           added: 0,
           replaced: 0,
-          kept: rules.length - sent.length,
+          kept: setIcons.length - sent.length,
           skipped: skippedHere,
         };
         for (const batch of linkIconImportBatches(sent)) {
           const result = await runAtomCommand(
             appAtomRegistry,
-            linkIconEnvironment.importRules,
-            { environmentId: id, input: { rules: batch, replaceExisting } },
+            linkIconEnvironment.importIcons,
+            { environmentId: id, input: { icons: batch, replaceExisting } },
             { reportFailure: false },
           );
           if (result._tag !== "Success") {
@@ -415,7 +430,7 @@ export function LinkIconsSettings() {
     setExporting(true);
     const result = await runAtomCommand(
       appAtomRegistry,
-      linkIconEnvironment.exportRules,
+      linkIconEnvironment.exportIcons,
       { environmentId, input: {} },
       { reportFailure: false },
     );
@@ -428,11 +443,11 @@ export function LinkIconsSettings() {
       });
       return;
     }
-    const rules = result.value.rules.flatMap((rule) => {
-      const bytes = Base64.decode(rule.image.data);
-      return Result.isSuccess(bytes) ? [{ pattern: rule.pattern, bytes: bytes.success }] : [];
+    const exported = result.value.icons.flatMap((icon) => {
+      const bytes = Base64.decode(icon.image.data);
+      return Result.isSuccess(bytes) ? [{ patterns: icon.patterns, bytes: bytes.success }] : [];
     });
-    const archive = await writeLinkIconSet(rules);
+    const archive = await writeLinkIconSet(exported);
     downloadFile("link-icons.zip", new Blob([archive.slice()], { type: "application/zip" }));
     setExporting(false);
     if (result.value.missing.length > 0) {
@@ -444,10 +459,10 @@ export function LinkIconsSettings() {
     }
   };
 
-  const remove = async (pattern: string) => {
-    setBusyPattern(pattern);
-    await run({ kind: "remove", pattern }, targetIds);
-    setBusyPattern(null);
+  const remove = async (icon: LinkIcon) => {
+    setBusyFile(icon.file);
+    await run({ kind: "remove", patterns: icon.patterns }, targetIds);
+    setBusyFile(null);
   };
 
   const addButton = (
@@ -502,8 +517,8 @@ export function LinkIconsSettings() {
         title={gt`Link icons`}
         description={
           allEnvironments
-            ? gt`Show your own icon next to links to a site or a part of it. The most specific rule wins. Changes here apply to every connected environment; the list shows ${{ environment: shown === null ? "" : shown.label }}.`
-            : gt`Show your own icon next to links to a site or a part of it. The most specific rule wins. Rules apply to links in this environment's threads, on every device.`
+            ? gt`Show your own icon next to links to sites or parts of them. One icon can cover several sites and pages, and the most specific one wins. Changes here apply to every connected environment; the list shows ${{ environment: shown === null ? "" : shown.label }}.`
+            : gt`Show your own icon next to links to sites or parts of them. One icon can cover several sites and pages, and the most specific one wins. Icons apply to links in this environment's threads, on every device.`
         }
         headerAction={
           <div className="flex flex-wrap items-center justify-end gap-2">
@@ -540,7 +555,7 @@ export function LinkIconsSettings() {
             <Button
               size="xs"
               variant="outline"
-              disabled={rules.length === 0 || exporting}
+              disabled={icons.length === 0 || exporting}
               title={gt`Download link-icons.zip`}
               onClick={() => void exportSet()}
             >
@@ -591,35 +606,44 @@ export function LinkIconsSettings() {
           </div>
         }
       >
-        {rules.length === 0 ? (
+        {icons.length === 0 ? (
           <p className="px-3 py-3 text-xs text-muted-foreground sm:px-4">
             <T>No link icons yet. Add one for a site or a page.</T>
           </p>
         ) : (
-          rules.map((rule) => {
-            const matches = rule.pattern === matchedPattern;
+          icons.map((icon) => {
+            const matches = matched?.icon.file === icon.file;
             return (
               <div
-                key={rule.pattern}
+                key={icon.file}
                 className={cn(
-                  "group flex items-center gap-3 px-3 py-2.5 first:rounded-t-xl last:rounded-b-xl sm:px-4",
+                  "group flex items-start gap-3 px-3 py-2.5 first:rounded-t-xl last:rounded-b-xl sm:px-4",
                   matches && "bg-primary/8",
                 )}
               >
                 <div className="grid size-7 shrink-0 place-items-center rounded-md border bg-muted">
                   <LinkIconImage
                     environmentId={environmentId}
-                    file={rule.file}
+                    file={icon.file}
                     className="size-4"
                     fallback={<GlobeIcon className="size-4 text-muted-foreground" />}
                   />
                 </div>
-                <div className="min-w-0 flex-1">
-                  <PatternText pattern={rule.pattern} />
-                  <p className="text-xs text-muted-foreground">
-                    <PatternCoverage pattern={rule.pattern} />
-                  </p>
-                </div>
+                <ul className="flex min-w-0 flex-1 flex-wrap gap-x-1.5 gap-y-1 pt-0.5">
+                  {icon.patterns.map((pattern) => (
+                    <li
+                      key={pattern}
+                      className={cn(
+                        "max-w-full rounded-md border bg-background px-1.5 leading-5",
+                        matches &&
+                          matched?.pattern === pattern &&
+                          "border-primary ring-1 ring-primary",
+                      )}
+                    >
+                      <PatternText pattern={pattern} className="text-xs" />
+                    </li>
+                  ))}
+                </ul>
                 {matches ? (
                   <Badge variant="info">
                     <T>matches the link</T>
@@ -627,14 +651,14 @@ export function LinkIconsSettings() {
                 ) : null}
                 {writable ? (
                   <div className="flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
-                    <Button size="xs" variant="ghost-muted" onClick={() => openDialog(rule)}>
+                    <Button size="xs" variant="ghost-muted" onClick={() => openDialog(icon)}>
                       <T>Edit</T>
                     </Button>
                     <Button
                       size="xs"
                       variant="ghost-destructive"
-                      disabled={busyPattern === rule.pattern}
-                      onClick={() => void remove(rule.pattern)}
+                      disabled={busyFile === icon.file}
+                      onClick={() => void remove(icon)}
                     >
                       <T>Delete</T>
                     </Button>
@@ -649,7 +673,7 @@ export function LinkIconsSettings() {
       <SettingsSection
         id={searchableSetting("link-icons-check").id}
         title={gt`Check a link`}
-        description={gt`Paste a link to see which rule gives its icon.`}
+        description={gt`Paste a link to see which icon it gets and which site or page matched.`}
       >
         <div className="grid gap-2 px-3 py-3 sm:px-4">
           <Input
@@ -672,26 +696,42 @@ export function LinkIconsSettings() {
                 <>
                   <GlobeIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="text-xs text-muted-foreground">
-                    <T>No rule matches. The site's own icon is used, or a globe.</T>
+                    <T>No site or page matches. The site's own icon is used, or a globe.</T>
                   </span>
                 </>
               ) : (
                 <>
                   <LinkIconImage
                     environmentId={environmentId}
-                    file={probeResult.rule.file}
+                    file={probeResult.icon.file}
                     className="size-3.5 shrink-0 rounded-sm"
                     fallback={<GlobeIcon className="size-3.5 shrink-0 text-muted-foreground" />}
                   />
                   <span className="min-w-0">
                     <T>
-                      Rule <Var>{<PatternText pattern={probeResult.rule.pattern} />}</Var>
+                      Matches <Var>{<PatternText pattern={probeResult.pattern} />}</Var>
                     </T>
                   </span>
                 </>
               )}
             </div>
           )}
+          {probeResult.kind === "match" && probeResult.others.length > 0 ? (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+              <T>Also matches, less specific:</T>
+              {probeResult.others.map((other) => (
+                <span key={other.pattern} className="inline-flex min-w-0 items-center gap-1">
+                  <LinkIconImage
+                    environmentId={environmentId}
+                    file={other.icon.file}
+                    className="size-3 shrink-0 rounded-sm"
+                    fallback={<GlobeIcon className="size-3 shrink-0" />}
+                  />
+                  <PatternText pattern={other.pattern} className="text-xs opacity-80" />
+                </span>
+              ))}
+            </div>
+          ) : null}
         </div>
       </SettingsSection>
 
@@ -744,7 +784,7 @@ export function LinkIconsSettings() {
           }}
           environmentId={dialog.environmentId}
           editing={dialog.editing}
-          rules={dialogRules}
+          icons={dialogIcons}
           onSave={(input) => run({ kind: "save", input }, dialog.targetIds)}
         />
       ) : null}

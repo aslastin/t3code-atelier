@@ -46,14 +46,19 @@ test(
       runPromise(
         Effect.gen(function* () {
           const client = yield* rpcClient(T3_HOME, app.baseUrl ?? "");
-          yield* client["linkIcons.save"]({ pattern, image: { data: svg(color) } });
+          // `editing` makes a later save replace the icon's image instead of being refused.
+          yield* client["linkIcons.save"]({
+            patterns: [pattern],
+            editing: [pattern],
+            image: { data: svg(color) },
+          });
         }).pipe(Effect.scoped),
       );
     const remove = () =>
       runPromise(
         Effect.gen(function* () {
           const client = yield* rpcClient(T3_HOME, app.baseUrl ?? "");
-          yield* client["linkIcons.remove"]({ pattern });
+          yield* client["linkIcons.remove"]({ patterns: [pattern] });
         }).pipe(Effect.scoped),
       );
 

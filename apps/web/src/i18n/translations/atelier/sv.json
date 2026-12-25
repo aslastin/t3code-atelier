@@ -12,6 +12,7 @@
       "v": "v"
     }
   ],
+  "00ff0077afd99293": "Lägg till webbplats eller sida",
   "02041ea8d63decfd": [["host"], " kan inte söka med: ", ["options"]],
   "02381dbe8c2cd1c4": [
     "Den här turen har ingen kontrollpunkt, så dess ändringar kan inte visas eller återställas:",
@@ -21,21 +22,28 @@
       "v": "v"
     }
   ],
-  "0254bf90c0870516": "Klistra in en länk för att se vilken regel som ger den dess ikon.",
   "03e4fbcef0214307": "Ämnesnamn",
   "045baca1f9d6480a": ["Mappen ”", ["name"], "” är inte tom."],
   "04fcaf48622ca569": "Färg",
   "05b852f385346e80": "Begäran avbröts.",
   "05d1de4c4f408b59": "Bilden är större än 256 KB.",
   "06652d47f77acdea": "Ett namn kan inte vara . eller .. eller innehålla / eller \\.",
-  "06a02feb5095b8c5": "Samma webbplats som en tidigare regel",
   "06b12f9da2e84499": ["Versionshanteringen kunde inte byta namn på ”", ["name"], "”."],
   "07378643835aa143": "Det gick inte att flytta ämnet",
   "079f907f073b1e8f": [["results"], "+ resultat"],
   "079fb7e887ddc2e6": "Checka ut i en separat worktree",
+  "07ba994774deb17b": "En ikon behöver minst en webbplats eller sida.",
   "090ff15621efd270": ["Ny tråd i ", ["project"], " / ", ["topic"]],
   "0911351926af1159": "Välj ett arkiv med länkikoner",
   "091c47e8914736da": ["”", ["name"], "” är inte ett giltigt namn."],
+  "0a167be1a1878f1a": [
+    "Statusen jämförs med ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Andra miljöer behåller eller ersätter sina egna ikoner på samma sätt."
+  ],
   "0b01f0b933bdfd48": "Importera en värdpluginmapp från servern",
   "0b1016d2e7284a8b": "Vissa länkikoner kom inte med",
   "0ddce12c67044cf0": [
@@ -51,7 +59,9 @@
   "0fa6b530fbd06e1d": "Automatisk",
   "0fe448e0ac90d76c": "Kopiera hela felet",
   "10b9bea1ea0b75f5": "Länkikonerna exporterades inte",
+  "11eca95e162596cd": "Webbplatser och sidor som redan har en ikon",
   "13937ba040ea8a27": "Det gick inte att ändra ämnets färg",
+  "13f0f315e9244a20": "den här raden",
   "1499142ea86a5946": "Ta bort…",
   "14e49dd36e6716a0": "Upplös ämne",
   "16328e32fe1e13fc": "Plandiskussion",
@@ -85,6 +95,13 @@
   "288681fe2c7311b9": "Telemetrivalet har sparats",
   "2889f2e0e6a4eeb8": "Inkompatibel server",
   "28fd13c048c5b965": "Det gick inte att byta namn",
+  "2952e5d6e12398d7": [
+    "Matchar ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "29832af0c1174684": [
     "Från mappen ",
     {
@@ -100,7 +117,6 @@
   "298ff7a5cf4e2568": "Inte tillgänglig",
   "2a26733f6e496013": "Filsökning är inte tillgänglig i den här mappen. Öppna mappar för att bläddra i den.",
   "2b3a6fa38b7152bc": "Länkens URL",
-  "2e028af1917594d6": "Den här miljön har ingen ikon för regeln. Välj en.",
   "2e2993e2c00931d2": "Inmatningsfält: infoga länk",
   "2e771e6edf32653a": [
     "Vissa av den här turens ändringar kan inte visas eller återställas:",
@@ -136,6 +152,7 @@
   "34c0d5e5dc51d473": "VCS-plugin importerat",
   "3548f499be8c0d65": "Dess innehåll tas bort permanent.",
   "35d652db0ca3d47e": "Ta bort projektposter",
+  "36ddfbb6283d35c3": [["site"], " hör redan till ikonen för ", ["icon"], "."],
   "36f4cf0ee0a2a1aa": "Textsökning är inte tillgänglig i den här mappen.",
   "3765f3c8e4a91eb3": "Med manifest.json eller bara bilder",
   "38d397b646140662": [
@@ -153,12 +170,8 @@
     "."
   ],
   "3a5c7dfe814ed315": "Ladda ned link-icons.zip",
-  "3a67610943fe5398": [
-    "Visa en egen ikon bredvid länkar till en webbplats eller en del av den. Den mest specifika regeln vinner. Ändringar här gäller alla anslutna miljöer; listan visar ",
-    ["environment"],
-    "."
-  ],
   "3a894335c33d54d6": "Diskutera och förfina en plan innan den genomförs.",
+  "3a8b5ededa522425": "Den här miljön har ingen sådan ikon. Välj en bild.",
   "3b19dde06c55c799": "inget att importera",
   "3b3c4053fcdeef6d": [["count"], " behålls"],
   "3cb76044316b3a30": [["vcs"], "-gren: ", ["branch"]],
@@ -168,7 +181,6 @@
   "41a73cbcdacfabd6": "Inga länkikoner i den här mappen",
   "4270fc3cd9ef2dd6": "Spårning för T3 Connect (Axiom)",
   "42faacf37a744865": "Klistra in eller skriv en länk",
-  "43be27943d6051ae": "Det finns redan en regel för detta. Om du sparar ersätts dess ikon.",
   "4421add30153d1af": "Värdplugin. Dess pull requests öppnas i webbläsaren.",
   "44338636e6ccad44": [
     [
@@ -198,10 +210,27 @@
     },
     "."
   ],
-  "49ac88cedfad62e7": "Ingen regel matchar. Webbplatsens egen ikon används, eller en jordglob.",
   "4a0cd0445a0c69ac": "Det gick inte att importera värdpluginet",
+  "4a961ed677228068": [
+    "Underdomäner, ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " och sidor under den; * är en valfri del"
+  ],
   "4af1d85dae897b19": "Ämnen grupperar ett projekts trådar i sidofältet.",
   "4b96387639accb63": "Miljö för länkikoner",
+  "4bfb96ca561e3536": [
+    "flyttas från",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    "· den ikonen har ingen annan webbplats och tas bort"
+  ],
   "4cc5324cb7ba4466": [["count"], " nya"],
   "4e0f945d8e12bf85": "Det gick inte att upplösa ämnet",
   "4ef46ed2cc2492d1": "Det går inte att ångra.",
@@ -209,7 +238,8 @@
   "4f9df4566037c288": ["Flytta till ämne (", ["count"], ")"],
   "501973843381082c": ["Kontrollera ", ["plugin"], " igen"],
   "5256af71b54ff47b": "Länkikoner",
-  "526599aa941ba8e7": "Regeln anger ingen fil",
+  "527bb774ad168f8c": "Varje webbplats eller sida finns redan i en tidigare ikon",
+  "52ba3ed3be969bdb": [["site"], " finns med två gånger."],
   "53dcde095caaa460": "Importera en VCS-pluginmapp från servern",
   "54bc8de3370b488b": [
     {
@@ -220,7 +250,6 @@
   ],
   "54e0f46bd479198d": "Det gick inte att lägga till tråden i dess ämne",
   "54fafae149aa12fe": "Det gick inte att byta läge.",
-  "5561b14649aef116": "Regler som redan finns",
   "55eca7057749a42a": ["Gäller ", ["scope"]],
   "55fdd5050fb0bf92": "Granska poster",
   "568cedbf0bd304e1": "Det gick inte att skapa ämnet",
@@ -271,6 +300,12 @@
   "61c5f8866f4ef7a5": ["”", ["name"], "” kan inte ändras från panelen Filer."],
   "620b79b00ab670b3": [["plugin"], " kan inte skapa kontrollpunkter för turer i ", ["project"]],
   "62183573e89a9b0f": ["Sökningen på ", ["host"], " misslyckades: ", ["detail"]],
+  "623884d5acc58dfa": ["Ta bort ", ["site"]],
+  "63106fdbdc9f9e4d": [
+    "Visa en egen ikon bredvid länkar till webbplatser eller delar av dem. En ikon kan täcka flera webbplatser och sidor, och den mest specifika vinner. Ändringar här gäller alla anslutna miljöer; listan visar ",
+    ["environment"],
+    "."
+  ],
   "63610304761641ed": [
     "Det gick inte att hämta ”",
     {
@@ -304,9 +339,20 @@
       }
     ]
   ],
+  "65538749bf3239b2": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["En ny bild ändrar ikonen för dess ", ["count"], " webbplats eller sida."],
+        "other": ["En ny bild ändrar ikonen för alla ", ["count"], " webbplatser och sidor."]
+      }
+    ]
+  ],
   "664fbf71731c72fe": "Varken webbplats eller sida",
   "677cd573eb6c464e": "Blockerat av organisationens policy",
   "67e4f470a455ad23": ["Filtrera efter ", ["project"]],
+  "688fa5c7bb03db73": "Ingen webbplats eller sida i den är giltig",
   "68aeb0aae745e840": [["count"], " ersätter"],
   "68eb09e354d987b6": "Här söks bara ändrade filer.",
   "6b163a8eee6afff4": "Mapp…",
@@ -314,6 +360,15 @@
   "6dcfba38c6a353d3": "Ange en värd som example.com, med en valfri sökväg.",
   "6e2b976790364e8b": "Skicka spår, mätvärden och loggar till en OTLP-mottagare över HTTP. Miljövariabler har företräde framför dessa inställningar.",
   "6efc140781e43d62": "En miljö kopplades från. Inget importerades där.",
+  "6f63aae8ec849b2a": [
+    "Finns redan i en annan ikon:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Ta bort den där först."
+  ],
   "6fa856fb64e9f888": "Vad ska skickas?",
   "707d9eac53295465": "Arkiv (.zip)…",
   "709f9fbfb87c567b": "Implementera i en ny tråd",
@@ -343,30 +398,13 @@
     },
     " eller"
   ],
+  "772bbfef44acd4ab": "* måste vara en hel del av sökvägen, som i example.com/*/b.",
   "779e636a691a3427": "Se",
   "7827714f8d90cc16": ["Publicerat på ", ["host"]],
   "784c3610a57a03aa": "Välj en leverantör som stöder Plan eller byt till Build.",
-  "78ead0c9f9de1c5d": [
-    "Regel ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "7a77756c5ff1fbaf": "favicon länkikon ikon regel matchning test kontrollera",
-  "7bbb3a1e04c77935": "Regler som redan finns",
-  "7e194b1b9e22d0e8": [
-    "En värd, ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": "*."
-    },
-    "värd för dess underdomäner och en valfri sökväg. Du kan klistra in en hel länk."
-  ],
   "7e2f12e1289c27f4": "Importera en VCS-pluginmapp från den här datorn",
   "7e736580b944b13b": "Kontrollera en länk",
-  "7e8b97dc2c7876f8": "Det här är varken en webbplats eller en sida.",
   "7e9ea16b085c41e4": [
     "Den aktiva grenen är ",
     ["actual"],
@@ -375,10 +413,27 @@
     " eller förfina planen på den aktuella grenen."
   ],
   "7f454e9e201d3aa3": "En annan ändring pågår fortfarande",
+  "8026118db8b00c34": [
+    "stannar hos din",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "812cfcf1a3adeba4": "Ikonen anger ingen fil",
   "81c2adb6e7fb1520": "grenen får konflikter",
   "81d2c06155fb5f1e": "Ta bort projektposter",
   "821037a80db914bd": "Importera länkikoner",
   "8212823b1e1f8f2a": "Välj fil…",
+  "823b741724c54a91": [
+    "flyttas från",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "829a550dd795943b": "Behörighet saknas",
   "8322e484448eb9c1": "Ersätt befintliga",
   "8346426c13d598cd": "En miljö kopplades från. Inget sparades där.",
@@ -411,19 +466,26 @@
   "8e8d0a7a4ef00c31": ["”", ["name"], "” finns inte längre."],
   "8e999a3e77c6d9cc": "Ny fil",
   "8f22fa9d102c45bc": ["Aktiva kanaler: ", ["count"]],
+  "8ff5bee31d313a2a": [["site"], " är varken en webbplats eller en sida."],
   "927e5024e9ea13af": "Öppna aktuell version",
   "94010f59ab0903b4": "Det gick inte att skapa filen",
+  "9467689c2f01f93d": "Importen lägger bara till ikoner. Med Ersätt befintliga flyttas en webbplats eller sida till den importerade ikonen; en ikon som blir utan webbplatser tas bort.",
   "94b9053f8b2370e6": "Ta även bort underordnade projekt",
-  "96bfaccca3df57e8": "Importen lägger bara till regler. Regler som inte finns i samlingen lämnas som de är.",
+  "95781f37a9f70741": "Klistra in en länk för att se vilken ikon den får och vilken webbplats eller sida som matchade.",
+  "97441fccc6e2f4d6": "Ingen webbplats eller sida matchar. Webbplatsens egen ikon används, eller en jordglob.",
   "98175af82da39582": "alla anslutna miljöer",
   "983e6938a6768c95": "Länkikonerna importerades bara delvis",
   "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect spår mätvärden loggar",
   "992f93b3fd82a9a0": "Importera VCS-plugin",
+  "998975e9c5d758da": "Webbplatser och sidor",
   "9bcb01813a7d3498": "Behåll befintliga",
+  "9c58ff93c99e17a4": "Matchar också, mindre specifikt:",
   "9ed828d2a99dba84": "Den här anslutningen kan inte importera värdplugins.",
   "9eeaae73ad040c06": "Ange en webbadress, till exempel t3.codes eller localhost:3000",
-  "a081b8e05862842f": "Finns redan, din behålls",
+  "9fe52f323f6f7d61": "Fler än 100 webbplatser och sidor",
+  "a0eb0ee2907cf238": "I en värd fungerar * bara i början: *.example.com.",
   "a10f746165723dba": "Ny tråd i ämnet",
+  "a178d33c62de8472": "Webbplatser och sidor som redan har en ikon",
   "a257b07bd1b2c335": "ersätter",
   "a2f55fd6e5261285": ["Bevakar: agenten vaknar när ", ["events"], ". Klicka för att sluta."],
   "a4d4fdba04ce2f8f": "Lägg till länkikon",
@@ -433,6 +495,7 @@
   "a66de0b3490a239b": ["Resonemangsnivå för ", ["model"]],
   "a6d879ad8b42a885": "Hela webbplatsen",
   "a731cd5884db1089": "Den installerade kopian tas bort, och dess repositoryn identifieras inte längre förrän du importerar pluginet igen. Fram till dess är de vanliga mappar, så filsökningen och filträdet kan läsa varje fil i dem, vilket kan gå långsamt i ett stort eller monterat repository. Stäng av det i stället för att behålla det installerat och låta dess repositoryn vara olästa.",
+  "a76de7288e0fd45d": "Samma som i en tidigare ikon",
   "a8765978f0d9d507": ", arbetar",
   "a8e7657bba2fd321": ["Använd ", ["plugin"]],
   "a8ec77c4c78c5f3f": "Det här förrådets versionshantering kan inte göra detta från T3 Code.",
@@ -448,12 +511,51 @@
       "v": "v"
     }
   ],
+  "af18e4ecb058f349": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " och sidor under den; * är en valfri del"
+  ],
   "af7051a84b6e174f": "Miljön har inaktiverat export av alla OTLP-signaler",
   "b006f8e7be7bd229": "Länkikonerna importerades",
   "b058b0a693959368": "VCS-plugin. Inga kontrollpunkter: turer i dess förråd kan inte jämföras eller återställas.",
   "b05d834f36f999a7": "Ditt VCS-plugin saknar ett kommando för att byta namn, så du kan behöva registrera namnbytet själv.",
   "b0ad5413e2969273": ["Inaktiverad av ", ["variable"]],
   "b1953c763fb37b7b": ["Det gick inte att ändra ”", ["name"], "”."],
+  "b1db87af4500a080": [
+    "En värd, ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": "*."
+    },
+    "värd för dess underdomäner och en valfri sökväg. I en sökväg står ",
+    {
+      "t": "span",
+      "i": 2,
+      "c": "*"
+    },
+    " ",
+    "för en del:",
+    " ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    ". Du kan klistra in hela länkar."
+  ],
+  "b202ddda2e810a5d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Rätta ", ["count"], " webbplats eller sida för att spara ikonen."],
+        "other": ["Rätta ", ["count"], " webbplatser eller sidor för att spara ikonen."]
+      }
+    ]
+  ],
   "b35f603c01d77a51": "Uppdatera miljöns T3 Code-server för att genomföra planer.",
   "b3dd865a998ef4bb": "Exportera",
   "b447d6cc43e835b5": "På",
@@ -466,7 +568,16 @@
     },
     " igen"
   ],
-  "b4f838e43b571b99": "Webbplats eller sida",
+  "b55ff956fb334eda": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Rätta ", ["count"], " webbplats eller sida för att lägga till ikonen."],
+        "other": ["Rätta ", ["count"], " webbplatser eller sidor för att lägga till ikonen."]
+      }
+    ]
+  ],
   "b62eb5c868574c4f": [
     "Den här utcheckningen av ",
     ["branch"],
@@ -539,12 +650,21 @@
       }
     ]
   ],
-  "c1e7cb9a45a9336a": "Visa en egen ikon bredvid länkar till en webbplats eller en del av den. Den mest specifika regeln vinner. Reglerna gäller länkar i den här miljöns trådar, på alla enheter.",
   "c29ec2de3a12ef89": "Byt namn på ämne",
   "c2f4ba6e9a633026": "Den här anslutningen kan inte importera VCS-plugins.",
   "c3d1a8d7368dde48": "Filerna kunde inte läsas.",
   "c3f232dde5df8094": "Visa alla projekt",
   "c49b7faea27aa156": "Dator att konfigurera",
+  "c56c9bb6a23c5e2a": [
+    "En ikon behöver minst en webbplats eller sida. Använd",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": "Ta bort"
+    },
+    " i listan för att ta bort ikonen."
+  ],
   "c5ba9811325b8389": "Inga resultat i de ändrade filer som söktes igenom. Sökningen nådde sin gräns.",
   "c6067013fe092442": "Nytt ämne",
   "c635d79fb4a2449d": [
@@ -595,6 +715,7 @@
       }
     ]
   ],
+  "d0808b9c506cd970": "Den här webbplatsen eller sidan finns redan i listan.",
   "d111ca45caf01732": "Välj en annan gren",
   "d2a86a7658add30d": "Alla telemetrikanaler är blockerade",
   "d2cc50b309f22861": "Markera ämnet som klart",
@@ -747,6 +868,7 @@
     }
   ],
   "f1e1dc74eb233c16": "Planera",
+  "f2c895e3ea8417d2": ["Webbplats eller sida ", ["number"]],
   "f2f874d5c11aee61": ["Ta bort mappen ”", ["path"], "”?"],
   "f30e5475389cc9fe": "PNG, SVG, ICO, WebP eller GIF, högst 256 KB. Högerklicka på en webbplats ikon i webbläsaren och välj ”Kopiera bild”.",
   "f60847c78bc56ccd": [
@@ -771,19 +893,12 @@
       "v": "v"
     }
   ],
-  "f8903ec20c579f30": [
-    "Statusen jämförs med ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". Andra miljöer behåller eller ersätter sina egna regler på samma sätt."
-  ],
   "f96cb02ccb837b6a": "Inga länkikoner lades till eller ersattes",
   "f99d3d6582daae9b": "Skift-klicka eller Skift+Retur för att välja flera",
   "f9d3262e4af5fe37": "Ogiltigt manifest",
   "f9e5e843410e00fb": "Det gick inte att ta bort hämtade grenar",
   "fa10af2a4b6a7f71": ["Ändrade filer först, sedan filer på ", ["host"], "."],
+  "fa22e8a76b32c87e": "Visa en egen ikon bredvid länkar till webbplatser eller delar av dem. En ikon kan täcka flera webbplatser och sidor, och den mest specifika vinner. Ikonerna gäller länkar i den här miljöns trådar, på alla enheter.",
   "faa9acdba1dc85bb": "någon kommenterar",
   "fac5d4817b072cbf": "Försök igen när den är klar.",
   "fb2e3c35b733e308": [

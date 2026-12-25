@@ -37,19 +37,22 @@ const listIcons = Effect.gen(function* () {
 });
 
 describe("LinkIconsService", () => {
-  it.effect("keeps one file per rule through add, edit and delete", () =>
+  it.effect("keeps one file per icon through add, edit and delete", () =>
     Effect.gen(function* () {
       const linkIcons = yield* LinkIcons.LinkIconsService;
       const settings = yield* ServerSettings.ServerSettingsService;
 
       const added = yield* linkIcons.save({
-        pattern: "https://Example.com/x/?tab=1",
+        patterns: ["https://Example.com/x/?tab=1", "other.org", "*.third.net"],
         image: { data: png },
       });
-      expect(added.rules).toEqual([
-        { pattern: "example.com/x", file: expect.stringMatching(/\.png$/) },
+      expect(added.icons).toEqual([
+        {
+          patterns: ["example.com/x", "other.org", "*.third.net"],
+          file: expect.stringMatching(/\.png$/),
+        },
       ]);
-      yield* linkIcons.save({ pattern: "*.example.com", image: { data: svg } });
+      yield* linkIcons.save({ patterns: ["github.com/*/issues"], image: { data: svg } });
       expect(yield* listIcons).toHaveLength(2);
       // A file the service did not write stays through every change below.
       const fs = yield* FileSystem.FileSystem;
@@ -59,120 +62,187 @@ describe("LinkIconsService", () => {
       );
       yield* fs.writeFileString(notes, "kept");
 
-      // A new pattern keeps the icon and the rule's place; a new image replaces the old file.
-      const renamed = yield* linkIcons.save({
-        pattern: "example.com/y",
-        replacePattern: "example.com/x",
+      // New sites keep the icon's file and its place; a new image replaces the old file.
+      const edited = yield* linkIcons.save({
+        patterns: ["example.com/y", "other.org"],
+        editing: ["example.com/x", "other.org", "*.third.net"],
       });
-      expect(renamed.rules.map((rule) => rule.pattern)).toEqual(["example.com/y", "*.example.com"]);
-      expect(renamed.rules[0]!.file).toBe(added.rules[0]!.file);
-      const reimaged = yield* linkIcons.save({ pattern: "example.com/y", image: { data: svg } });
-      expect(reimaged.rules[0]!.file).toMatch(/\.svg$/);
-      expect(yield* listIcons).toEqual(reimaged.rules.map((rule) => rule.file).toSorted());
+      expect(edited.icons.map((icon) => icon.patterns)).toEqual([
+        ["example.com/y", "other.org"],
+        ["github.com/*/issues"],
+      ]);
+      expect(edited.icons[0]!.file).toBe(added.icons[0]!.file);
+      const reimaged = yield* linkIcons.save({
+        patterns: ["example.com/y", "other.org"],
+        editing: ["example.com/y", "other.org"],
+        image: { data: svg },
+      });
+      expect(reimaged.icons[0]!.file).toMatch(/\.svg$/);
+      expect(yield* listIcons).toEqual(reimaged.icons.map((icon) => icon.file).toSorted());
 
-      const removed = yield* linkIcons.remove({ pattern: "example.com/y/" });
-      expect(removed.rules.map((rule) => rule.pattern)).toEqual(["*.example.com"]);
-      expect(yield* listIcons).toEqual([removed.rules[0]!.file]);
-      // Removing a rule that is not there writes nothing and deletes nothing.
-      yield* linkIcons.remove({ pattern: "absent.example.com" });
-      expect(yield* listIcons).toEqual([removed.rules[0]!.file]);
+      // Removing one site keeps the icon; removing its last one deletes the icon and its file.
+      const one = yield* linkIcons.remove({ patterns: ["example.com/y/"] });
+      expect(one.icons.map((icon) => icon.patterns)).toEqual([
+        ["other.org"],
+        ["github.com/*/issues"],
+      ]);
+      expect(one.icons[0]!.file).toBe(reimaged.icons[0]!.file);
+      const removed = yield* linkIcons.remove({ patterns: ["other.org", "absent.example.com"] });
+      expect(removed.icons.map((icon) => icon.patterns)).toEqual([["github.com/*/issues"]]);
+      expect(yield* listIcons).toEqual([removed.icons[0]!.file]);
+      // Removing a site that is not there writes nothing and deletes nothing.
+      yield* linkIcons.remove({ patterns: ["absent.example.com"] });
+      expect(yield* listIcons).toEqual([removed.icons[0]!.file]);
       expect(yield* fs.readFileString(notes)).toBe("kept");
-      expect((yield* settings.getSettings).linkIcons).toEqual(removed.rules);
+      expect((yield* settings.getSettings).linkIcons).toEqual(removed.icons);
     }).pipe(Effect.provide(layerTest)),
   );
 
-  it.effect("refuses a rule without an image and bytes that are not one of the image types", () =>
+  it.effect("refuses a site another icon has, a repeated site, a bad pattern or image", () =>
     Effect.gen(function* () {
       const linkIcons = yield* LinkIcons.LinkIconsService;
-      const missing = yield* linkIcons.save({ pattern: "example.com" }).pipe(Effect.flip);
+      const missing = yield* linkIcons.save({ patterns: ["example.com"] }).pipe(Effect.flip);
       expect(missing.reason).toBe("image-required");
       const html = yield* linkIcons
         .save({
-          pattern: "example.com",
+          patterns: ["example.com"],
           image: { data: Buffer.from("<html><svg></svg></html>").toString("base64") },
         })
         .pipe(Effect.flip);
       expect(html.reason).toBe("image-type");
-      const pattern = yield* linkIcons
-        .save({ pattern: "a*b.example.com", image: { data: png } })
+      for (const pattern of ["a*b.example.com", "example.com/a*"]) {
+        const refused = yield* linkIcons
+          .save({ patterns: ["example.com", pattern], image: { data: png } })
+          .pipe(Effect.flip);
+        expect(refused).toMatchObject({ reason: "invalid-pattern", pattern });
+      }
+      const repeated = yield* linkIcons
+        .save({ patterns: ["example.com", "Example.com/"], image: { data: png } })
         .pipe(Effect.flip);
-      expect(pattern.reason).toBe("invalid-pattern");
-      expect((yield* (yield* ServerSettings.ServerSettingsService).getSettings).linkIcons).toEqual(
-        [],
-      );
-    }).pipe(Effect.provide(layerTest)),
-  );
+      expect(repeated).toMatchObject({ reason: "duplicate-pattern", pattern: "example.com" });
 
-  it.effect("imports a set: adds, keeps or replaces existing rules and skips bad ones", () =>
-    Effect.gen(function* () {
-      const linkIcons = yield* LinkIcons.LinkIconsService;
-      yield* linkIcons.save({ pattern: "example.com", image: { data: png } });
-      const before = yield* linkIcons.save({
-        pattern: "untouched.example.com",
+      const saved = yield* linkIcons.save({
+        patterns: ["github.com", "gitlab.com"],
         image: { data: png },
       });
-      const tooLarge = Buffer.alloc(LINK_ICON_MAX_BYTES + 1, 0x20).toString("base64");
-      const set = [
-        { pattern: "Example.com/", image: { data: svg } },
-        { pattern: "*.example.org", image: { data: svg } },
-        { pattern: "*.EXAMPLE.org/", image: { data: png } },
-        { pattern: "a*b.example.org", image: { data: png } },
-        { pattern: "big.example.org", image: { data: tooLarge } },
-        { pattern: "html.example.org", image: { data: Buffer.from("<html/>").toString("base64") } },
-      ];
-
-      const kept = yield* linkIcons.importRules({ rules: set, replaceExisting: false });
-      expect(kept.outcomes).toEqual([
-        { pattern: "example.com", outcome: "kept" },
-        { pattern: "*.example.org", outcome: "added" },
-        { pattern: "*.example.org", outcome: "skipped", reason: "duplicate-pattern" },
-        { pattern: "a*b.example.org", outcome: "skipped", reason: "invalid-pattern" },
-        { pattern: "big.example.org", outcome: "skipped", reason: "image-too-large" },
-        { pattern: "html.example.org", outcome: "skipped", reason: "image-type" },
-      ]);
-      expect(kept.rules.map((rule) => rule.pattern)).toEqual([
-        "example.com",
-        "untouched.example.com",
-        "*.example.org",
-      ]);
-      expect(kept.rules.slice(0, 2)).toEqual(before.rules);
-
-      const replaced = yield* linkIcons.importRules({
-        rules: set.slice(0, 1),
-        replaceExisting: true,
+      const taken = yield* linkIcons
+        .save({ patterns: ["example.com", "gitlab.com/"], image: { data: png } })
+        .pipe(Effect.flip);
+      expect(taken).toMatchObject({
+        reason: "pattern-taken",
+        pattern: "gitlab.com",
+        takenBy: "github.com",
       });
-      expect(replaced.outcomes).toEqual([{ pattern: "example.com", outcome: "replaced" }]);
-      expect(replaced.rules.map((rule) => rule.pattern)).toEqual(kept.rules.map((r) => r.pattern));
-      expect(replaced.rules[0]!.file).toMatch(/\.svg$/);
-      // The replaced rule's file is gone; no file is left without a rule.
-      expect(yield* listIcons).toEqual(replaced.rules.map((rule) => rule.file).toSorted());
-
-      const nothing = yield* linkIcons.importRules({ rules: set.slice(3), replaceExisting: true });
-      expect(nothing.rules).toEqual(replaced.rules);
+      // An edit may keep its own sites, but not take another icon's.
+      yield* linkIcons.save({ patterns: ["example.com"], image: { data: svg } });
+      const takenByEdit = yield* linkIcons
+        .save({ patterns: ["example.com", "github.com"], editing: ["example.com"] })
+        .pipe(Effect.flip);
+      expect(takenByEdit).toMatchObject({ reason: "pattern-taken", pattern: "github.com" });
+      const icons = (yield* (yield* ServerSettings.ServerSettingsService).getSettings).linkIcons;
+      expect(icons.map((icon) => icon.patterns)).toEqual([
+        ["github.com", "gitlab.com"],
+        ["example.com"],
+      ]);
+      expect(icons[0]).toEqual(saved.icons[0]);
+      expect(yield* listIcons).toEqual(icons.map((icon) => icon.file).toSorted());
     }).pipe(Effect.provide(layerTest)),
   );
 
-  it.effect("exports every rule with its image, and lists a rule whose file is gone", () =>
+  it.effect("imports a set: keeps or moves sites other icons have and skips bad icons", () =>
     Effect.gen(function* () {
       const linkIcons = yield* LinkIcons.LinkIconsService;
-      yield* linkIcons.save({ pattern: "example.com", image: { data: png } });
-      const saved = yield* linkIcons.save({ pattern: "example.com/x", image: { data: svg } });
-      const exported = yield* linkIcons.exportRules;
-      expect(exported).toEqual({
-        rules: [
-          { pattern: "example.com", image: { data: png } },
-          { pattern: "example.com/x", image: { data: svg } },
-        ],
-        missing: [],
-      });
+      yield* linkIcons.save({ patterns: ["example.com", "other.org/x"], image: { data: png } });
+      const before = yield* linkIcons.save({ patterns: ["github.com"], image: { data: png } });
+      const tooLarge = Buffer.alloc(LINK_ICON_MAX_BYTES + 1, 0x20).toString("base64");
+      const set = [
+        { patterns: ["Example.com/", "wiki.example.org"], image: { data: svg } },
+        { patterns: ["github.com"], image: { data: svg } },
+        {
+          patterns: ["*.example.org", "a*b.example.org", "WIKI.example.org"],
+          image: { data: svg },
+        },
+        { patterns: ["*.EXAMPLE.org/"], image: { data: png } },
+        { patterns: ["a*b.example.org"], image: { data: png } },
+        { patterns: ["big.example.org"], image: { data: tooLarge } },
+        {
+          patterns: ["html.example.org"],
+          image: { data: Buffer.from("<html/>").toString("base64") },
+        },
+      ];
 
-      const fs = yield* FileSystem.FileSystem;
-      const dir = linkIconsDir((yield* ServerConfig.ServerConfig).stateDir, yield* Path.Path);
-      yield* fs.remove((yield* Path.Path).join(dir, saved.rules[1]!.file));
-      expect(yield* linkIcons.exportRules).toEqual({
-        rules: [{ pattern: "example.com", image: { data: png } }],
-        missing: ["example.com/x"],
+      const kept = yield* linkIcons.importIcons({ icons: set, replaceExisting: false });
+      expect(kept.outcomes).toEqual([
+        { patterns: ["wiki.example.org"], outcome: "added" },
+        { patterns: [], outcome: "kept" },
+        { patterns: ["*.example.org"], outcome: "added" },
+        { patterns: [], outcome: "skipped", reason: "duplicate-pattern" },
+        { patterns: [], outcome: "skipped", reason: "invalid-pattern" },
+        { patterns: [], outcome: "skipped", reason: "image-too-large" },
+        { patterns: [], outcome: "skipped", reason: "image-type" },
+      ]);
+      expect(kept.icons.map((icon) => icon.patterns)).toEqual([
+        ["example.com", "other.org/x"],
+        ["github.com"],
+        ["wiki.example.org"],
+        ["*.example.org"],
+      ]);
+      expect(kept.icons.slice(0, 2)).toEqual(before.icons);
+
+      // Replace moves the sites; an icon left without sites goes with its file.
+      const replaced = yield* linkIcons.importIcons({
+        icons: [
+          { patterns: ["example.com", "new.example.net"], image: { data: svg } },
+          { patterns: ["github.com"], image: { data: svg } },
+        ],
+        replaceExisting: true,
       });
+      expect(replaced.outcomes).toEqual([
+        { patterns: ["example.com", "new.example.net"], outcome: "replaced" },
+        { patterns: ["github.com"], outcome: "replaced" },
+      ]);
+      expect(replaced.icons.map((icon) => icon.patterns)).toEqual([
+        ["other.org/x"],
+        ["wiki.example.org"],
+        ["*.example.org"],
+        ["example.com", "new.example.net"],
+        ["github.com"],
+      ]);
+      expect(replaced.icons[0]!.file).toBe(kept.icons[0]!.file);
+      expect(replaced.icons[4]!.file).toMatch(/\.svg$/);
+      expect(yield* listIcons).toEqual(replaced.icons.map((icon) => icon.file).toSorted());
+
+      const nothing = yield* linkIcons.importIcons({ icons: set.slice(4), replaceExisting: true });
+      expect(nothing.icons).toEqual(replaced.icons);
     }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect(
+    "exports every icon with its image, and lists the sites of one whose file is gone",
+    () =>
+      Effect.gen(function* () {
+        const linkIcons = yield* LinkIcons.LinkIconsService;
+        yield* linkIcons.save({ patterns: ["example.com", "other.org"], image: { data: png } });
+        const saved = yield* linkIcons.save({
+          patterns: ["example.com/*/b"],
+          image: { data: svg },
+        });
+        const exported = yield* linkIcons.exportIcons;
+        expect(exported).toEqual({
+          icons: [
+            { patterns: ["example.com", "other.org"], image: { data: png } },
+            { patterns: ["example.com/*/b"], image: { data: svg } },
+          ],
+          missing: [],
+        });
+
+        const fs = yield* FileSystem.FileSystem;
+        const dir = linkIconsDir((yield* ServerConfig.ServerConfig).stateDir, yield* Path.Path);
+        yield* fs.remove((yield* Path.Path).join(dir, saved.icons[1]!.file));
+        expect(yield* linkIcons.exportIcons).toEqual({
+          icons: [{ patterns: ["example.com", "other.org"], image: { data: png } }],
+          missing: ["example.com/*/b"],
+        });
+      }).pipe(Effect.provide(layerTest)),
   );
 });
