@@ -27,8 +27,12 @@ Each finished fork feature is numbered here, in the order it was finished.
    filter also picks topics, and No topic, under each project. The ungrouped sidebar and the chat
    header name a thread's topic next to its project.
    Each topic's `#` mark takes its own color, kept across renames, so threads of one topic stand out in a mixed list.
-   **Color** in a topic header's menu, or **Topic color** in the menu of a thread filed under it, picks the mark's color, Gray to mute it or Automatic to go back.
-   A topic stays until you disband it, even with no threads left, and picking it in the filter shows its header so you can start a thread there.
+   A topic's own menu opens from its header in the boring sidebar, from its row in the project filter (the **⋯** button or a right-click), and from a right-click on its name in the chat header.
+   It holds New thread in topic, Rename topic…, Color, Move up, Move down, Settle topic and Disband topic, so the ungrouped sidebar manages topics through the filter.
+   **Color** picks the mark's color, Gray to mute it or Automatic to go back.
+   A topic can be made before its threads: **+** on a project's row in the filter, or **New topic…** in a project folder's menu.
+   A topic stays until you disband it, even with no threads left.
+   A topic that never had a thread shows its header in its folder; one whose threads are all settled shows it only while the filter picks it, so you can start a thread there.
    **New thread in…** in the command palette lists each project's topics as `project / topic`.
    Removing a project deletes its topics, and the removal dialog counts them.
 3. **[Plan mode](#plan-mode).** Refine a proposal, then implement it in the current thread or a new thread in the same checkout.

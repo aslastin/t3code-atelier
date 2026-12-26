@@ -9,10 +9,10 @@ import {
   type ThreadTopicColorSource,
 } from "../../threadTopicColor";
 
-// Atelier fork: a topic's color, in its header's menu and in the menu of a thread filed under it.
+// Atelier fork: a topic's color, in the topic's menu.
 
 const SWATCH_PIXELS = 32;
-export const TOPIC_COLOR_MENU_ID = "topic:color";
+const TOPIC_COLOR_MENU_ID = "topic:color";
 const COLOR_PREFIX = "topic:color:";
 const AUTOMATIC_ID = "topic:color:automatic";
 
@@ -60,32 +60,26 @@ function swatchImageOf(color: ProjectIconColor) {
 /** Automatic, then the project icon colors; the topic's current choice is checked. */
 export function topicColorMenuItem(
   topic: ThreadTopicColorSource,
-  input: {
-    readonly label: string;
-    readonly disabled: boolean;
-    /** False where the menu renders its own icons, as the command palette does. */
-    readonly swatches?: boolean;
-  },
+  input: { readonly label: string; readonly disabled: boolean },
 ): ContextMenuItem<TopicColorMenuId> {
-  const swatchOf = input.swatches === false ? () => ({}) : swatchImageOf;
   return {
     id: TOPIC_COLOR_MENU_ID,
     label: input.label,
     disabled: input.disabled,
-    ...swatchOf(threadTopicColor(topic)),
+    ...swatchImageOf(threadTopicColor(topic)),
     children: [
       {
         id: AUTOMATIC_ID,
         label: m(msg({ context: "topic color, taken from the topic itself" })`Automatic`),
         checked: topic.color === null,
-        ...swatchOf(automaticThreadTopicColor(topic.id)),
+        ...swatchImageOf(automaticThreadTopicColor(topic.id)),
       },
       ...PROJECT_ICON_COLORS.map(({ value, label }, index) => ({
         id: `${COLOR_PREFIX}${value}` as const,
         label: typeof label === "string" ? label : m(label),
         checked: topic.color === value,
         separatorBefore: index === 0,
-        ...swatchOf(value),
+        ...swatchImageOf(value),
       })),
     ],
   };

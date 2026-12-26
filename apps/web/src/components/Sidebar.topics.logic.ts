@@ -6,6 +6,7 @@ import {
 import {
   type EnvironmentId,
   type ProjectId,
+  type ScopedProjectRef,
   type ThreadId,
   type ThreadTopic,
   ThreadTopicId,
@@ -57,10 +58,37 @@ export interface ArrangedFolderTopics<TThread> {
   readonly threads: readonly TThread[];
 }
 
+const filledTopicIdsByIndex = new WeakMap<ThreadTopicIndex, ReadonlySet<ThreadTopicId>>();
+
+function filledTopicIds(index: ThreadTopicIndex): ReadonlySet<ThreadTopicId> {
+  let filled = filledTopicIdsByIndex.get(index);
+  if (filled === undefined) {
+    filled = new Set(index.topicIdByThreadId.values());
+    filledTopicIdsByIndex.set(index, filled);
+  }
+  return filled;
+}
+
+/** Topics of the projects that no thread is filed under, settled or not: new ones, mostly. */
+export function unfilledFolderTopics(
+  projects: ReadonlyArray<ScopedProjectRef>,
+  indexes: ReadonlyMap<EnvironmentId, ThreadTopicIndex>,
+): Array<{ readonly environmentId: EnvironmentId; readonly topic: ThreadTopic }> {
+  return projects.flatMap(({ environmentId, projectId }) => {
+    const index = indexes.get(environmentId);
+    if (index === undefined) return [];
+    const topics = index.topicsByProjectId.get(projectId) ?? [];
+    if (topics.length === 0) return [];
+    const filled = filledTopicIds(index);
+    return topics.flatMap((topic) => (filled.has(topic.id) ? [] : [{ environmentId, topic }]));
+  });
+}
+
 /**
  * Splits a folder's active threads into topic blocks, in the topics' manual order, followed by
  * threads without a topic. Threads keep their input order inside each block. A topic with no
- * active thread here has no block, unless it is one of `keptTopics`.
+ * active thread here has no block, unless it is one of `keptTopics` or a topic of `projects`
+ * with no threads at all. A topic whose threads are all settled stays hidden.
  */
 export function arrangeFolderTopics<TThread extends TopicThread>(input: {
   readonly threads: readonly TThread[];
@@ -71,8 +99,11 @@ export function arrangeFolderTopics<TThread extends TopicThread>(input: {
     readonly environmentId: EnvironmentId;
     readonly topic: ThreadTopic;
   }>;
+  /** The folder's projects, whose topics without any thread get a block, so they can start one. */
+  readonly projects?: ReadonlyArray<ScopedProjectRef>;
 }): ArrangedFolderTopics<TThread> {
-  const { threads, indexes, isCollapsed, keptTopics = [] } = input;
+  const { threads, indexes, isCollapsed, projects = [] } = input;
+  const keptTopics = [...(input.keptTopics ?? []), ...unfilledFolderTopics(projects, indexes)];
   if (indexes.size === 0) return { topics: [], looseThreads: threads, threads };
   const blocks = new Map<
     string,
@@ -230,6 +261,18 @@ export function planTopicReorder(input: {
   const afterTopicId = rest[insertAt - 1] ?? null;
   const currentIndex = order.indexOf(movedId);
   return (order[currentIndex - 1] ?? null) === afterTopicId ? null : { afterTopicId };
+}
+
+/** Where Move up or Move down puts the topic; null where it cannot move that way. */
+export function planTopicStep(
+  order: readonly ThreadTopicId[],
+  topicId: ThreadTopicId,
+  direction: "up" | "down",
+): { readonly afterTopicId: ThreadTopicId | null } | null {
+  const index = order.indexOf(topicId);
+  const targetId = index === -1 ? undefined : order[direction === "up" ? index - 1 : index + 1];
+  if (targetId === undefined) return null;
+  return planTopicReorder({ order, movedId: topicId, targetId, placeAfter: direction === "down" });
 }
 
 // A topic's drafts live in their own slot of the project's drafts; the slot names the topic,

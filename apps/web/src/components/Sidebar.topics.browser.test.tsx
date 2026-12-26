@@ -11,6 +11,7 @@ import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
+import { useUiStateStore } from "~/uiStateStore";
 import {
   answerThreadTopics,
   ENVIRONMENT_ID,
@@ -115,7 +116,7 @@ it("drags a folder thread out of its topic onto the folder", async () => {
   expect(folder.element().hasAttribute("data-topic-drop-target")).toBe(false);
 });
 
-it("files the open thread under a topic and colors it from the chat header menu in the ungrouped sidebar", async () => {
+it("files the open thread under a topic from the chat header menu in the ungrouped sidebar", async () => {
   await page.viewport(1400, 900);
   const thread = threadWithHistory("header", 1);
   using _environment = installFakeEnvironment([thread], { capabilities: { threadTopics: true } });
@@ -157,7 +158,7 @@ it("files the open thread under a topic and colors it from the chat header menu 
     ]);
   });
 
-  // This sidebar has no topic headers, so the thread's menu colors its topic.
+  // A topic's color is the topic's own action, not a thread's.
   await topics.emit({
     topics: [
       {
@@ -173,16 +174,9 @@ it("files the open thread under a topic and colors it from the chat header menu 
     memberships: [{ threadId: thread.id, topicId: ThreadTopicId.make("topic-auth") }],
   });
   await page.getByRole("button", { name: `Thread actions for ${thread.title}` }).click();
-  await page.getByRole("menuitem", { name: "Topic color" }).click();
-  await expect.element(page.getByRole("menuitemradio", { name: "Automatic" })).toBeChecked();
-  await page.getByRole("menuitemradio", { name: "Rose" }).click();
-  await vi.waitFor(() => {
-    expect(topics.mutations.at(-1)).toEqual({
-      type: "topic.setColor",
-      topicId: ThreadTopicId.make("topic-auth"),
-      color: "rose",
-    });
-  });
+  await expect.element(page.getByRole("menuitem", { name: "Move to topic" })).toBeVisible();
+  expect(page.getByRole("menuitem", { name: "Topic color" }).elements()).toHaveLength(0);
+  await userEvent.keyboard("{Escape}");
 });
 
 it("finds a topic in the project filter and shows only its threads until No topic joins it", async () => {
@@ -225,7 +219,10 @@ it("finds a topic in the project filter and shows only its threads until No topi
 
   await userEvent.click(page.getByRole("combobox", { name: "Projects", exact: true }));
   await userEvent.type(page.getByPlaceholder("Search projects..."), "Auth");
-  await userEvent.click(page.getByRole("option", { name: /^Auth/ }));
+  // Tests draw without the app's styles, where a row's center can land on its buttons.
+  await userEvent.click(
+    page.getByRole("option", { name: /^Auth/ }).getByText("Auth", { exact: true }),
+  );
   const filter = page.getByRole("combobox", { name: /^Projects: .+ \/ Auth$/ });
   await expect.element(filter).toBeVisible();
   await vi.waitFor(() => expect(row(loose)).toBeNull());
@@ -241,4 +238,91 @@ it("finds a topic in the project filter and shows only its threads until No topi
   });
   await vi.waitFor(() => expect(row(loose)).not.toBeNull());
   expect(row(member)).not.toBeNull();
+});
+
+it("manages a topic from its row in the project filter, and makes an empty one", async () => {
+  await page.viewport(1400, 900);
+  // The filter persists; the case before this one leaves topics picked.
+  useUiStateStore.setState({ sidebarProjectScopeKeys: [], sidebarTopicScopeKeys: [] });
+  const member = threadWithHistory("member", 1);
+  using _environment = installFakeEnvironment([member], { capabilities: { threadTopics: true } });
+  using topics = answerThreadTopics();
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    boringSidebarEnabled: false,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${member.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const topic = (id: string, title: string, orderKey: string) => ({
+    id: ThreadTopicId.make(id),
+    projectId: PROJECT_ID,
+    title,
+    orderKey,
+    color: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  });
+  // Billing has no threads: the filter still lists it, and its menu works the same.
+  await topics.emit({
+    topics: [topic("topic-auth", "Auth", "c"), topic("topic-billing", "Billing", "n")],
+    memberships: [{ threadId: member.id, topicId: ThreadTopicId.make("topic-auth") }],
+  });
+
+  const filter = page.getByRole("combobox", { name: "Projects", exact: true });
+  await userEvent.click(filter);
+  await userEvent.type(page.getByPlaceholder("Search projects..."), "Auth");
+  await userEvent.click(page.getByRole("option", { name: /^Auth/ }), { button: "right" });
+  await expect.element(page.getByRole("menuitem", { name: "Move up" })).toBeDisabled();
+  await page.getByRole("menuitem", { name: "Move down" }).click();
+  await vi.waitFor(() => {
+    expect(topics.mutations).toEqual([
+      {
+        type: "topic.reorder",
+        topicId: ThreadTopicId.make("topic-auth"),
+        afterTopicId: ThreadTopicId.make("topic-billing"),
+      },
+    ]);
+  });
+  // Opening the menu does not pick the topic.
+  await userEvent.keyboard("{Escape}");
+  await expect.element(filter).toBeVisible();
+
+  await userEvent.click(filter);
+  await userEvent.type(page.getByPlaceholder("Search projects..."), "Billing");
+  await userEvent.hover(page.getByRole("option", { name: /^Billing/ }));
+  await userEvent.click(page.getByTitle("Topic actions for Billing"));
+  await expect.element(page.getByRole("menuitem", { name: "Move down" })).toBeDisabled();
+  await page.getByRole("menuitem", { name: "Color" }).click();
+  await page.getByRole("menuitemradio", { name: "Rose" }).click();
+  await vi.waitFor(() => {
+    expect(topics.mutations.at(-1)).toEqual({
+      type: "topic.setColor",
+      topicId: ThreadTopicId.make("topic-billing"),
+      color: "rose",
+    });
+  });
+  await userEvent.keyboard("{Escape}");
+  await expect.element(filter).toBeVisible();
+
+  await userEvent.click(filter);
+  await userEvent.hover(page.getByRole("option", { name: /^render/ }));
+  await userEvent.click(page.getByTitle("New topic in render"));
+  await userEvent.type(page.getByPlaceholder("Topic name"), "Later{Enter}");
+  await vi.waitFor(() => {
+    expect(topics.mutations.at(-1)).toEqual(
+      expect.objectContaining({
+        type: "topic.create",
+        projectId: PROJECT_ID,
+        title: "Later",
+        threadIds: [],
+      }),
+    );
+  });
 });

@@ -6,7 +6,15 @@ import type {
   ResolvedKeybindingsConfig,
 } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
-import { CheckIcon, FolderIcon, FolderPlusIcon, MinusIcon, SettingsIcon } from "lucide-react";
+import {
+  CheckIcon,
+  EllipsisIcon,
+  FolderIcon,
+  FolderPlusIcon,
+  MinusIcon,
+  PlusIcon,
+  SettingsIcon,
+} from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -18,6 +26,7 @@ import {
 
 import { useOrderWhileOpen } from "~/hooks/useOrderWhileOpen";
 import { useProjectPin } from "~/hooks/useProjectGroupUpdate";
+import { contextMenuSourceOf } from "~/contextMenuSource";
 import { shortcutLabelForCommand } from "~/keybindings";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { textDirection } from "~/textDirection";
@@ -38,6 +47,7 @@ import {
 } from "../ui/combobox";
 import { TooltipScrollDismissArea } from "../ui/tooltip";
 import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
+import type { TopicMenuTarget } from "./topicMenu";
 import {
   describeSidebarTopicScope,
   sidebarTopicScopeMenuRows,
@@ -218,6 +228,47 @@ export function SidebarProjectScopeMenu({
     onOpenProjectSettings(projectGroup);
   };
 
+  // Atelier fork: a topic row's menu, opened like a project row's settings so the pick stays.
+  const handleTopicMenu = (
+    event: ReactMouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLInputElement>,
+    target: TopicMenuTarget,
+    anchor: Element | null,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    suppressNextScopeChangeRef.current = true;
+    const isPointer = "clientX" in event && event.type !== "click";
+    const bounds = (anchor ?? event.currentTarget).getBoundingClientRect();
+    const position = isPointer
+      ? { x: event.clientX, y: event.clientY }
+      : { x: bounds.left, y: bounds.bottom };
+    const source = "clientX" in event ? contextMenuSourceOf(event) : "keyboard";
+    void topics
+      .onTopicMenu(target, position, source, {
+        onChoose: (choice) => {
+          // These leave the list: a new draft opens, or the name dialog takes focus.
+          if (choice === "new-thread" || choice === "rename") {
+            dispatchMenu({ type: "open-changed", open: false });
+          }
+        },
+      })
+      .finally(() => {
+        suppressNextScopeChangeRef.current = false;
+      });
+  };
+
+  const handleNewTopic = (
+    event: ReactMouseEvent<HTMLElement>,
+    projectRef: NonNullable<ReturnType<typeof topics.newTopicTarget>>,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    suppressNextScopeChangeRef.current = true;
+    combobox.clearHighlight();
+    dispatchMenu({ type: "open-changed", open: false });
+    void topics.onNewTopic(projectRef);
+  };
+
   const commitKeySelection = (key: string) => {
     if (key === ADD_PROJECT_SCOPE_ITEM_VALUE) {
       dispatchMenu({ type: "open-changed", open: false });
@@ -234,6 +285,7 @@ export function SidebarProjectScopeMenu({
   const listExtraData = {
     projectScopeKeys,
     topicScope,
+    topicIndexes: topics.indexes,
     showProjectEnvironments,
     primaryEnvironmentId,
     environmentMachineById,
@@ -378,7 +430,18 @@ export function SidebarProjectScopeMenu({
             if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) {
               return;
             }
-            if (project) handleProjectSettings(event, project);
+            if (project) {
+              handleProjectSettings(event, project);
+              return;
+            }
+            const topicRow = scopeKey ? topicRows?.topicByKey.get(scopeKey) : undefined;
+            if (topicRow?.topic && topicRow.environmentId) {
+              handleTopicMenu(
+                event,
+                { environmentId: topicRow.environmentId, topic: topicRow.topic },
+                document.querySelector('[role="option"][data-highlighted]'),
+              );
+            }
           }}
           onChange={(event) => {
             dispatchMenu({
@@ -419,6 +482,10 @@ export function SidebarProjectScopeMenu({
             const topic = topicRows?.topicByKey.get(key);
             if (topic) {
               const isSelected = topicScope.topicKeys.includes(key);
+              const menuTarget =
+                topic.topic !== null && topic.environmentId !== null
+                  ? { environmentId: topic.environmentId, topic: topic.topic }
+                  : null;
               return (
                 <ComboboxItem
                   key={key}
@@ -429,6 +496,9 @@ export function SidebarProjectScopeMenu({
                   value={key}
                   aria-selected={isSelected}
                   data-selected={undefined}
+                  onContextMenu={(event) => {
+                    if (menuTarget) handleTopicMenu(event, menuTarget, null);
+                  }}
                 >
                   {/* Indents the topic under its project. */}
                   <span aria-hidden className="w-2 shrink-0" />
@@ -446,12 +516,29 @@ export function SidebarProjectScopeMenu({
                       {topic.projectLabel}
                     </span>
                   ) : null}
-                  <span className="ml-auto size-7 shrink-0 sm:size-6" />
+                  {menuTarget ? (
+                    <span className="ml-auto flex shrink-0 pointer-fine:invisible pointer-fine:in-data-highlighted:visible">
+                      <Button
+                        size="icon-xs"
+                        variant="ghost-muted"
+                        tabIndex={-1}
+                        aria-hidden="true"
+                        title={gt`Topic actions for ${{ topic: label }}`}
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={(event) => handleTopicMenu(event, menuTarget, event.currentTarget)}
+                      >
+                        <EllipsisIcon className="size-3.5" />
+                      </Button>
+                    </span>
+                  ) : (
+                    <span className="ml-auto size-7 shrink-0 sm:size-6" />
+                  )}
                 </ComboboxItem>
               );
             }
             const project = projectGroupByScopeKey.get(key) ?? null;
             const isSelected = project ? projectScopeKeySet.has(key) : scopeKeys.length === 0;
+            const newTopicTarget = project ? topics.newTopicTarget(project) : null;
             return (
               <ComboboxItem
                 key={key}
@@ -508,19 +595,34 @@ export function SidebarProjectScopeMenu({
                       ) : null
                     }
                     settings={
-                      <Button
-                        size="icon-xs"
-                        variant="ghost-muted"
-                        tabIndex={-1}
-                        aria-hidden="true"
-                        title={gt`Project settings for ${{ project: project.displayName }}`}
-                        onPointerDown={(event) => event.stopPropagation()}
-                        onClick={(event) => {
-                          handleProjectSettings(event, project);
-                        }}
-                      >
-                        <SettingsIcon className="size-3.5" />
-                      </Button>
+                      <>
+                        {newTopicTarget ? (
+                          <Button
+                            size="icon-xs"
+                            variant="ghost-muted"
+                            tabIndex={-1}
+                            aria-hidden="true"
+                            title={gt`New topic in ${{ project: project.displayName }}`}
+                            onPointerDown={(event) => event.stopPropagation()}
+                            onClick={(event) => handleNewTopic(event, newTopicTarget)}
+                          >
+                            <PlusIcon className="size-3.5" />
+                          </Button>
+                        ) : null}
+                        <Button
+                          size="icon-xs"
+                          variant="ghost-muted"
+                          tabIndex={-1}
+                          aria-hidden="true"
+                          title={gt`Project settings for ${{ project: project.displayName }}`}
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={(event) => {
+                            handleProjectSettings(event, project);
+                          }}
+                        >
+                          <SettingsIcon className="size-3.5" />
+                        </Button>
+                      </>
                     }
                   />
                 ) : (

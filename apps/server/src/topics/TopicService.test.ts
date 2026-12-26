@@ -327,20 +327,81 @@ describe("TopicService", () => {
           assert.isTrue(Exit.isFailure(moved));
           assert.deepStrictEqual(membersOf(yield* topics.snapshot, "t1"), ["a1"]);
 
-          const empty = yield* Effect.exit(
-            topics.mutate({
-              type: "topic.create",
-              topicId: topicId("t2"),
-              projectId: projectA,
-              title: "Empty",
-              threadIds: [],
-            }),
-          );
-          assert.isTrue(Exit.isFailure(empty));
           const missing = yield* Effect.exit(
             topics.assignByTitle({ threadId: thread("nope"), title: null }),
           );
           assert.isTrue(Exit.isFailure(missing));
+        }),
+      ),
+    ),
+  );
+
+  it.effect("creates a topic before its threads, for a project that still exists", () =>
+    withDatabase(
+      withService(
+        Effect.gen(function* () {
+          yield* seed;
+          const topics = yield* TopicService.TopicService;
+          yield* topics.mutate({
+            type: "topic.create",
+            topicId: topicId("t1"),
+            projectId: projectA,
+            title: "Auth",
+            threadIds: [thread("a1")],
+          });
+          yield* topics.mutate({
+            type: "topic.create",
+            topicId: topicId("t2"),
+            projectId: projectA,
+            title: "Later",
+            threadIds: [],
+          });
+          const snapshot = yield* topics.snapshot;
+          assert.deepStrictEqual(titlesInOrder(snapshot, projectA), ["Auth", "Later"]);
+          assert.deepStrictEqual(membersOf(snapshot, "t2"), []);
+
+          const duplicate = yield* Effect.exit(
+            topics.mutate({
+              type: "topic.create",
+              topicId: topicId("t3"),
+              projectId: projectA,
+              title: "Later",
+              threadIds: [],
+            }),
+          );
+          assert.isTrue(Exit.isFailure(duplicate));
+          // Threads asked for that are all gone do not leave an empty topic behind.
+          const gone = yield* Effect.exit(
+            topics.mutate({
+              type: "topic.create",
+              topicId: topicId("t4"),
+              projectId: projectA,
+              title: "Gone",
+              threadIds: [thread("nope")],
+            }),
+          );
+          assert.isTrue(Exit.isFailure(gone));
+
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`
+            UPDATE projection_projects SET deleted_at = '2026-01-02T00:00:00.000Z'
+            WHERE project_id = ${projectB}
+          `;
+          const deleted = yield* Effect.exit(
+            topics.mutate({
+              type: "topic.create",
+              topicId: topicId("t5"),
+              projectId: projectB,
+              title: "Styles",
+              threadIds: [],
+            }),
+          );
+          assert.isTrue(Exit.isFailure(deleted));
+          assert.deepStrictEqual(titlesInOrder(yield* topics.snapshot, projectA), [
+            "Auth",
+            "Later",
+          ]);
+          assert.deepStrictEqual(titlesInOrder(yield* topics.snapshot, projectB), []);
         }),
       ),
     ),

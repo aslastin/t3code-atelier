@@ -23,6 +23,7 @@
     }
   ],
   "03e4fbcef0214307": "Nazwa tematu",
+  "0439a8a356dab00a": ["Nowy temat w ", ["project"]],
   "045baca1f9d6480a": ["Folder „", ["name"], "” nie jest pusty."],
   "04fcaf48622ca569": "Kolor",
   "05b852f385346e80": "Żądanie zostało przerwane.",
@@ -73,6 +74,7 @@
   "194e0b3767edae58": "Przeszukiwane są tu tylko zmienione pliki.",
   "1aa5a1aad1c91585": "Wyszukiwanie plików nie jest dostępne w tym folderze. Wpisz co najmniej dwie litery, aby znaleźć wątki lub modele.",
   "1ab6438bca289a5f": "manifest.json nie jest manifestem ikon linków: potrzebuje \"version\": 1 i listy reguł.",
+  "1b781fec549b7df9": "Przenieś w dół",
   "1e5dc37a5e67547a": "Wyszukiwanie w opublikowanych plikach…",
   "1e73fa71a2da0c8e": "Wysyłaj telemetrię",
   "1f190833cb8cefd1": "Wybierz folder…",
@@ -85,7 +87,6 @@
     },
     " jest poza zestawem"
   ],
-  "240cc2ab1faa91c8": "Kolor tematu",
   "25f579c5af0af5fd": [
     "Nie dotyczy ",
     ["hosts"],
@@ -228,6 +229,7 @@
     "· ta ikona nie ma innej witryny i zostanie usunięta"
   ],
   "4cc5324cb7ba4466": ["nowe: ", ["count"]],
+  "4ccfb7f1db701d66": "Zmień nazwę tematu…",
   "4e0f945d8e12bf85": "Nie udało się rozwiązać tematu",
   "4ef46ed2cc2492d1": "Tej operacji nie można cofnąć.",
   "4f6e8fad49283de0": "Wybierz folder ikon linków",
@@ -439,6 +441,7 @@
   "839a31bdffa43a3b": ["„", ["name"], "” już istnieje."],
   "844249ed1e26f2c2": ["zastąpione: ", ["count"]],
   "84aa3caef6396824": "Brak pasujących zmienionych plików. Przeszukiwane są tu tylko zmienione pliki.",
+  "84f6586e6a8aa1e6": "Przenieś w górę",
   "85e54785ad23f0a9": [
     "Konfigurowanie",
     " ",
@@ -648,11 +651,11 @@
   "bfa96e14545c2da1": "Ikona musi być obrazem PNG, SVG, ICO, WebP lub GIF.",
   "c0aaa8d21498241a": "Nie udało się zaimportować wtyczki VCS",
   "c17bab118c5414a3": ["Wyników: ", ["results"], "+, zmienionych plików: ", ["files"]],
-  "c29ec2de3a12ef89": "Zmień nazwę tematu",
   "c2f4ba6e9a633026": "To połączenie nie może importować wtyczek VCS.",
   "c3d1a8d7368dde48": "Nie udało się odczytać plików.",
   "c3f232dde5df8094": "Pokaż wszystkie projekty",
   "c49b7faea27aa156": "Komputer do skonfigurowania",
+  "c52db186421085d4": "Zmień nazwę tematu",
   "c56c9bb6a23c5e2a": [
     "Ikona potrzebuje co najmniej jednej witryny lub strony. Aby usunąć ikonę, użyj",
     " ",
@@ -749,6 +752,7 @@
   "da14810cdb42cce6": "Powrót do modeli",
   "da5d4992002a21f3": "Analityka produktu T3 (PostHog)",
   "daaf8282db542112": "Ten plik jest duży. Pokazano tylko jego początek.",
+  "dad60113cfd360f6": "Zmień nazwę",
   "daf12b62499104dd": ["Usunąć „", ["path"], "”?"],
   "db5df33c636166bc": [
     [
@@ -856,6 +860,7 @@
   ],
   "e83ce8ccaea76781": "Checkout w tym repozytorium",
   "e8c70486a6eb05a2": [["environment"], " (to urządzenie)"],
+  "e8cbdf5907e04cba": ["Działania tematu ", ["topic"]],
   "eb79ef09e6e0de7d": ["Nie udało się zmienić nazwy ", ["name"]],
   "ec52df7d53cb74c6": ["Nie udało się usunąć ", ["name"]],
   "ed072549762a3d78": "pominięta",

@@ -23,6 +23,7 @@
     }
   ],
   "03e4fbcef0214307": "Ämnesnamn",
+  "0439a8a356dab00a": ["Nytt ämne i ", ["project"]],
   "045baca1f9d6480a": ["Mappen ”", ["name"], "” är inte tom."],
   "04fcaf48622ca569": "Färg",
   "05b852f385346e80": "Begäran avbröts.",
@@ -71,6 +72,7 @@
   "194e0b3767edae58": "Här söks bara ändrade filer.",
   "1aa5a1aad1c91585": "Filsökning är inte tillgänglig i den här mappen. Skriv minst två bokstäver för att hitta trådar eller modeller.",
   "1ab6438bca289a5f": "manifest.json är inget manifest för länkikoner: det behöver \"version\": 1 och en lista med regler.",
+  "1b781fec549b7df9": "Flytta ned",
   "1e5dc37a5e67547a": "Söker i publicerade filer…",
   "1e73fa71a2da0c8e": "Skicka telemetri",
   "1f190833cb8cefd1": "Välj mapp…",
@@ -83,7 +85,6 @@
     },
     " ligger utanför samlingen"
   ],
-  "240cc2ab1faa91c8": "Ämnets färg",
   "25f579c5af0af5fd": [
     "Gäller inte ",
     ["hosts"],
@@ -232,6 +233,7 @@
     "· den ikonen har ingen annan webbplats och tas bort"
   ],
   "4cc5324cb7ba4466": [["count"], " nya"],
+  "4ccfb7f1db701d66": "Byt namn på ämne…",
   "4e0f945d8e12bf85": "Det gick inte att upplösa ämnet",
   "4ef46ed2cc2492d1": "Det går inte att ångra.",
   "4f6e8fad49283de0": "Välj en mapp med länkikoner",
@@ -440,6 +442,7 @@
   "839a31bdffa43a3b": ["”", ["name"], "” finns redan."],
   "844249ed1e26f2c2": [["count"], " ersatta"],
   "84aa3caef6396824": "Inga matchande ändrade filer. Här söks bara ändrade filer.",
+  "84f6586e6a8aa1e6": "Flytta upp",
   "85e54785ad23f0a9": [
     "Konfigurerar",
     " ",
@@ -650,11 +653,11 @@
       }
     ]
   ],
-  "c29ec2de3a12ef89": "Byt namn på ämne",
   "c2f4ba6e9a633026": "Den här anslutningen kan inte importera VCS-plugins.",
   "c3d1a8d7368dde48": "Filerna kunde inte läsas.",
   "c3f232dde5df8094": "Visa alla projekt",
   "c49b7faea27aa156": "Dator att konfigurera",
+  "c52db186421085d4": "Byt namn på ämne",
   "c56c9bb6a23c5e2a": [
     "En ikon behöver minst en webbplats eller sida. Använd",
     " ",
@@ -756,6 +759,7 @@
   "da14810cdb42cce6": "Tillbaka till modellerna",
   "da5d4992002a21f3": "Produktanalys för T3 (PostHog)",
   "daaf8282db542112": "Filen är stor. Bara början visas.",
+  "dad60113cfd360f6": "Byt namn",
   "daf12b62499104dd": ["Ta bort ”", ["path"], "”?"],
   "db5df33c636166bc": [
     [
@@ -845,6 +849,7 @@
   ],
   "e83ce8ccaea76781": "Checka ut i det här repot",
   "e8c70486a6eb05a2": [["environment"], " (den här enheten)"],
+  "e8cbdf5907e04cba": ["Åtgärder för ämnet ", ["topic"]],
   "eb79ef09e6e0de7d": ["Det gick inte att byta namn på ", ["name"]],
   "ec52df7d53cb74c6": ["Det gick inte att ta bort ", ["name"]],
   "ed072549762a3d78": "hoppas över",

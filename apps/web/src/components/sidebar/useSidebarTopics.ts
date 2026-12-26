@@ -1,13 +1,7 @@
-import {
-  parseScopedThreadKey,
-  scopedThreadKey,
-  scopeProjectRef,
-  scopeThreadRef,
-} from "@t3tools/client-runtime/environment";
+import { parseScopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import {
-  AuthOrchestrationOperateScope,
   type ContextMenuItem,
   type ContextMenuSource,
   type ScopedProjectRef,
@@ -19,11 +13,8 @@ import { useEffect } from "react";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { m } from "../../i18n/messages";
 import type { TopicMenuId } from "../../hooks/useThreadTopicMenu";
-import { disbandTopic, mutateTopics, reorderTopic } from "../../lib/threadTopicActions";
-import { readLocalApi } from "../../localApi";
-import { readThreadShell } from "../../state/entities";
-import { readEnvironmentScope } from "../../state/session";
-import { readThreadTopicIndexes, useThreadTopicIndexes } from "../../state/threadTopics";
+import { mutateTopics, reorderTopic } from "../../lib/threadTopicActions";
+import { useThreadTopicIndexes } from "../../state/threadTopics";
 import { useUiStateStore } from "../../uiStateStore";
 import {
   arrangeFolderTopics,
@@ -31,10 +22,11 @@ import {
   sidebarTopicExpansionKey,
   sidebarTopicKey,
   topicDraftSlot,
+  unfilledFolderTopics,
 } from "../Sidebar.topics.logic";
-import type { SidebarScopeTopic } from "../Sidebar.topicScope.logic";
+import type { SidebarTopicScope } from "../Sidebar.topicScope.logic";
 import { type SidebarTopicHeaderBlock, useSidebarTopicRename } from "./SidebarTopicHeader";
-import { topicColorMenuItem, topicColorOfMenuId } from "./topicColorMenu";
+import { registerTopicSettler, useTopicMenu } from "./topicMenu";
 
 // Atelier fork: topic actions for the boring sidebar.
 
@@ -51,14 +43,20 @@ export function withTopicMenuItemsAfter<T extends string>(
 
 export const TOPIC_FILTER_MENU_ID = "topic:filter";
 
+interface TopicFolderGroup {
+  readonly projectKey: string;
+  readonly memberProjectRefs: ReadonlyArray<ScopedProjectRef>;
+}
+
 /**
  * Topic blocks for boring sidebar folders; null while topics do not apply. Topics the filter
- * picked keep their block without active threads, so they can still start one.
+ * picked keep their block without active threads, so they can still start one, and so do
+ * topics without any thread in a folder the filter does not narrow to topics.
  */
 export function useSidebarTopicLayout(
   enabled: boolean,
   routeThreadKey: string | null,
-  pickedTopics: ReadonlyMap<string, SidebarScopeTopic>,
+  scope: SidebarTopicScope,
 ) {
   const indexes = useThreadTopicIndexes();
   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
@@ -87,16 +85,24 @@ export function useSidebarTopicLayout(
   const toggleTopic = useStableCallback((topicKey: string) => {
     setProjectExpanded(sidebarTopicExpansionKey(topicKey), isCollapsed(topicKey));
   });
+  const unfilledTopicProjects = (group: TopicFolderGroup) =>
+    scope.topicKeysByProject.has(group.projectKey) ? [] : group.memberProjectRefs;
   const arrange = active
-    ? (threads: readonly EnvironmentThreadShell[], projectKey: string) =>
+    ? (threads: readonly EnvironmentThreadShell[], group: TopicFolderGroup) =>
         arrangeFolderTopics({
           threads,
           indexes,
           isCollapsed,
-          keptTopics: [...pickedTopics.values()].filter((topic) => topic.projectKey === projectKey),
+          keptTopics: [...scope.topicByKey.values()].filter(
+            (topic) => topic.projectKey === group.projectKey,
+          ),
+          projects: unfilledTopicProjects(group),
         })
     : null;
-  return { arrange, toggleTopic };
+  /** Whether the folder shows a topic header without any active thread, so it stays listed. */
+  const hasUnfilledTopics = (group: TopicFolderGroup) =>
+    active && unfilledFolderTopics(unfilledTopicProjects(group), indexes).length > 0;
+  return { arrange, hasUnfilledTopics, toggleTopic };
 }
 
 export function useSidebarTopicActions(input: {
@@ -108,6 +114,15 @@ export function useSidebarTopicActions(input: {
   readonly startThread: (projectRef: ScopedProjectRef, draftSlot: string) => Promise<unknown>;
 }) {
   const indexes = useThreadTopicIndexes();
+  const showTopicMenu = useTopicMenu({ startThread: input.startThread });
+
+  const settleThreads = useStableCallback(input.settleThreads);
+  const isActiveThread = useStableCallback(input.isActiveThread);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lends the chat header's topic menu this sidebar's settle, as settleAndAdvance does
+  useEffect(
+    () => registerTopicSettler({ settleThreads, isActiveThread }),
+    [settleThreads, isActiveThread],
+  );
 
   const startThreadInTopic = useStableCallback((block: SidebarTopicHeaderBlock) => {
     void settlePromise(() =>
@@ -126,81 +141,16 @@ export function useSidebarTopicActions(input: {
     );
   });
 
+  // The header edits its name in place.
   const showTopicContextMenu = useStableCallback(
     (
       block: SidebarTopicHeaderBlock,
       position: { x: number; y: number },
       source: ContextMenuSource,
     ) => {
-      const api = readLocalApi();
-      if (!api) return;
-      const canOperate = readEnvironmentScope(block.environmentId, AuthOrchestrationOperateScope);
-      void (async () => {
-        const clicked = await settlePromise(() =>
-          api.contextMenu.show(
-            [
-              { id: "new-thread", label: m(msg("New thread in topic")) },
-              {
-                id: "rename",
-                label: m(msg("Rename topic")),
-                icon: "pencil",
-                disabled: !canOperate,
-              },
-              topicColorMenuItem(block.topic, {
-                label: m(msg({ context: "menu item, opens a topic's color choices" })`Color`),
-                disabled: !canOperate,
-              }),
-              {
-                id: "settle",
-                label: m(msg("Settle topic")),
-                icon: "circle-check",
-                separatorBefore: true,
-                disabled: !canOperate,
-              },
-              { id: "disband", label: m(msg("Disband topic")), disabled: !canOperate },
-            ],
-            position,
-            source,
-          ),
-        );
-        if (clicked._tag === "Failure" || clicked.value === null) return;
-        const color = topicColorOfMenuId(clicked.value);
-        if (color !== undefined) {
-          void mutateTopics(
-            block.environmentId,
-            { type: "topic.setColor", topicId: block.topic.id, color },
-            m(msg("Could not change topic color")),
-          );
-          return;
-        }
-        switch (clicked.value) {
-          case "new-thread":
-            startThreadInTopic(block);
-            return;
-          case "rename":
-            useSidebarTopicRename.setState({ renamingKey: block.key });
-            return;
-          case "settle": {
-            // Membership can change while the menu is open, here or on another client.
-            const index = readThreadTopicIndexes().get(block.environmentId);
-            const members = [...(index?.topicIdByThreadId ?? [])].flatMap(([threadId, topicId]) =>
-              topicId === block.topic.id ? [scopeThreadRef(block.environmentId, threadId)] : [],
-            );
-            // A thread that left the project keeps a stale membership until the next snapshot.
-            input.settleThreads(
-              members.filter(
-                (ref) =>
-                  input.isActiveThread(scopedThreadKey(ref)) &&
-                  readThreadShell(ref)?.projectId === block.topic.projectId,
-              ),
-            );
-            return;
-          }
-          case "disband":
-            await disbandTopic(block);
-            return;
-        }
-      })();
+      void showTopicMenu(block, position, source, {
+        onRename: () => useSidebarTopicRename.setState({ renamingKey: block.key }),
+      });
     },
   );
 
@@ -223,5 +173,6 @@ export function useSidebarTopicActions(input: {
     startThreadInTopic,
     renameTopic,
     showTopicContextMenu,
+    showTopicMenu,
   };
 }

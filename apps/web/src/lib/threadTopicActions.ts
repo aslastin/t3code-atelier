@@ -12,6 +12,7 @@ import {
 import {
   type EnvironmentId,
   type ProjectId,
+  type ScopedProjectRef,
   type ScopedThreadRef,
   type ThreadId,
   type ThreadTopic,
@@ -22,9 +23,11 @@ import { msg } from "gt-react";
 
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { draftTopicId, sharedTopicProject } from "../components/Sidebar.topics.logic";
+import { requestTopicName } from "../components/TopicNameDialog";
 import { showThreadUndoNotice } from "../hooks/showThreadUndoNotice";
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { randomUUID } from "./utils";
 import {
   readThreadTopicIndexes,
   threadTopicEnvironment,
@@ -82,6 +85,23 @@ export function assignThreadsToTopic(
     project.environmentId,
     { type: "topic.assign", threadIds: threads.map((thread) => thread.id), topicId },
     m(msg("Could not move threads")),
+  );
+}
+
+/** Asks for a name, then makes a topic with no threads in the project. */
+export async function createEmptyTopic(projectRef: ScopedProjectRef) {
+  const title = await requestTopicName();
+  if (title === null) return;
+  await mutateTopics(
+    projectRef.environmentId,
+    {
+      type: "topic.create",
+      topicId: ThreadTopicId.make(randomUUID()),
+      projectId: projectRef.projectId,
+      title,
+      threadIds: [],
+    },
+    m(msg("Could not create topic")),
   );
 }
 
