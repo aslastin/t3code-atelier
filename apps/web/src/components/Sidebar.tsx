@@ -1947,16 +1947,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const topicActions = useSidebarTopicActions({
     // Rows a folder draws whatever the filter picks: the list's own rules leave out side chats,
     // departed copies, and threads that are pinned, held in Pinned by their group, or parked.
+    // A filter can free some of those into active rows, which the drawn list adds back.
     folderThreadKeys: () =>
-      new Set(
-        partitionThreadList({
+      new Set([
+        ...partitionThreadList({
           threads,
           now: new Date().toISOString(),
           delegatedUnderParent,
           snoozeEnvironmentIds: serverConfigs,
           settlementEnvironmentIds: serverConfigs,
         }).activeThreads.map(threadShellKey),
-      ),
+        ...[...sectionByThreadKeyRef.current].flatMap(([key, section]) =>
+          section === "active" ? [key] : [],
+        ),
+      ]),
     shownTopicOrder: (block) =>
       (projectFolders ?? []).flatMap((folder) =>
         (folder.topics?.topics ?? []).flatMap((shown) =>
