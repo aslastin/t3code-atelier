@@ -109,6 +109,8 @@ export function useSidebarTopicLayout(
 export function useSidebarTopicActions(input: {
   /** Settles threads together, including ones a closed topic does not draw. */
   readonly settleThreads: (threads: readonly ScopedThreadRef[]) => void;
+  /** Threads the sidebar lists as rows of their own, whatever the filter picks. */
+  readonly listedThreadKeys: () => ReadonlySet<string>;
   /** The folder's topic headers drawn now, in order, which a header's Move up/down steps over. */
   readonly shownTopicOrder: (block: SidebarTopicHeaderBlock) => readonly ThreadTopicId[];
   /** Opens the project's draft for `draftSlot`, kept apart from its other drafts. */
@@ -118,8 +120,12 @@ export function useSidebarTopicActions(input: {
   const showTopicMenu = useTopicMenu({ startThread: input.startThread });
 
   const settleThreads = useStableCallback(input.settleThreads);
+  const listedThreadKeys = useStableCallback(input.listedThreadKeys);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lends the chat header's topic menu this sidebar's settle, as settleAndAdvance does
-  useEffect(() => registerTopicSettler({ settleThreads }), [settleThreads]);
+  useEffect(
+    () => registerTopicSettler({ settleThreads, listedThreadKeys }),
+    [settleThreads, listedThreadKeys],
+  );
 
   const startThreadInTopic = useStableCallback((block: SidebarTopicHeaderBlock) => {
     void settlePromise(() =>

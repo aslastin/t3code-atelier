@@ -42,6 +42,7 @@ import {
 import { threadTopicOf } from "@t3tools/client-runtime/state/thread-topics";
 import {
   deriveThreadListShelves,
+  filterVisibleThreadListThreads,
   partitionThreadList,
   PROJECT_FOLDER_PREVIEW_COUNT,
   resolveOlderSettledScopes,
@@ -1514,7 +1515,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       : null,
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 ||
-      (!group.archived && (group.pinned || topicLayout.hasUnfilledTopics(group))),
+      (!group.archived &&
+        (group.pinned || (!topicScopePending && topicLayout.hasUnfilledTopics(group)))),
     arrangeTopics: topicLayout.arrange,
   });
 
@@ -1944,6 +1946,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const buildTopicMenuItems = useThreadTopicMenu();
   const topicActions = useSidebarTopicActions({
+    // The list before the filter: side chats, subagents and departed copies stay out.
+    listedThreadKeys: () =>
+      new Set(
+        filterVisibleThreadListThreads(threads, { delegatedUnderParent }).map(threadShellKey),
+      ),
     shownTopicOrder: (block) =>
       (projectFolders ?? []).flatMap((folder) =>
         (folder.topics?.topics ?? []).flatMap((shown) =>

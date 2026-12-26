@@ -1,4 +1,8 @@
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  scopedThreadKey,
+  scopeProjectRef,
+  scopeThreadRef,
+} from "@t3tools/client-runtime/environment";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
@@ -83,6 +87,8 @@ function buildTopicMenu(
 interface TopicSettler {
   /** Settles threads together, as the sidebar does, moving on from the open one. */
   readonly settleThreads: (threads: readonly ScopedThreadRef[]) => void;
+  /** Threads the sidebar lists as rows of their own, whatever the filter picks. */
+  readonly listedThreadKeys: () => ReadonlySet<string>;
 }
 
 let registeredTopicSettler: TopicSettler | null = null;
@@ -102,8 +108,10 @@ function settleTopic(target: TopicMenuTarget, settler: TopicSettler) {
     topicId === target.topic.id ? [scopeThreadRef(target.environmentId, threadId)] : [],
   );
   const now = new Date().toISOString();
+  const listed = settler.listedThreadKeys();
   settler.settleThreads(
     members.filter((ref) => {
+      if (!listed.has(scopedThreadKey(ref))) return false;
       const thread = readThreadShell(ref);
       // A thread that left the project keeps a stale membership until the next snapshot.
       return (
