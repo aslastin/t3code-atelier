@@ -246,6 +246,8 @@ export function SidebarProjectScopeMenu({
     void topics
       .onTopicMenu(target, position, source, {
         onChoose: (choice) => {
+          // A choice can wait on the server, as Disband does; the next pick is the user's own.
+          suppressNextScopeChangeRef.current = false;
           // These leave the list: a new draft opens, or the name dialog takes focus.
           if (choice === "new-thread" || choice === "rename") {
             dispatchMenu({ type: "open-changed", open: false });

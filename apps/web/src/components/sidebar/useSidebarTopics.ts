@@ -6,6 +6,7 @@ import {
   type ContextMenuSource,
   type ScopedProjectRef,
   type ScopedThreadRef,
+  type ThreadTopicId,
 } from "@t3tools/contracts";
 import { msg } from "gt-react";
 import { useEffect } from "react";
@@ -108,8 +109,8 @@ export function useSidebarTopicLayout(
 export function useSidebarTopicActions(input: {
   /** Settles threads together, including ones a closed topic does not draw. */
   readonly settleThreads: (threads: readonly ScopedThreadRef[]) => void;
-  /** Whether the thread is in the active list now, read when a menu choice runs. */
-  readonly isActiveThread: (threadKey: string) => boolean;
+  /** The folder's topic headers drawn now, in order, which a header's Move up/down steps over. */
+  readonly shownTopicOrder: (block: SidebarTopicHeaderBlock) => readonly ThreadTopicId[];
   /** Opens the project's draft for `draftSlot`, kept apart from its other drafts. */
   readonly startThread: (projectRef: ScopedProjectRef, draftSlot: string) => Promise<unknown>;
 }) {
@@ -117,12 +118,8 @@ export function useSidebarTopicActions(input: {
   const showTopicMenu = useTopicMenu({ startThread: input.startThread });
 
   const settleThreads = useStableCallback(input.settleThreads);
-  const isActiveThread = useStableCallback(input.isActiveThread);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lends the chat header's topic menu this sidebar's settle, as settleAndAdvance does
-  useEffect(
-    () => registerTopicSettler({ settleThreads, isActiveThread }),
-    [settleThreads, isActiveThread],
-  );
+  useEffect(() => registerTopicSettler({ settleThreads }), [settleThreads]);
 
   const startThreadInTopic = useStableCallback((block: SidebarTopicHeaderBlock) => {
     void settlePromise(() =>
@@ -141,7 +138,8 @@ export function useSidebarTopicActions(input: {
     );
   });
 
-  // The header edits its name in place.
+  // The header edits its name in place, and moves among the headers it shows: a topic whose
+  // threads are all settled has none.
   const showTopicContextMenu = useStableCallback(
     (
       block: SidebarTopicHeaderBlock,
@@ -150,6 +148,7 @@ export function useSidebarTopicActions(input: {
     ) => {
       void showTopicMenu(block, position, source, {
         onRename: () => useSidebarTopicRename.setState({ renamingKey: block.key }),
+        order: () => input.shownTopicOrder(block),
       });
     },
   );

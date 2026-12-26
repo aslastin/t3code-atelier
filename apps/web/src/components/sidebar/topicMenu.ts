@@ -1,8 +1,4 @@
-import {
-  scopedThreadKey,
-  scopeProjectRef,
-  scopeThreadRef,
-} from "@t3tools/client-runtime/environment";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
@@ -23,7 +19,12 @@ import { readLocalApi } from "../../localApi";
 import { readThreadShell } from "../../state/entities";
 import { readEnvironmentScope } from "../../state/session";
 import { readThreadTopicIndexes } from "../../state/threadTopics";
-import { planTopicStep, sidebarTopicKey, topicDraftSlot } from "../Sidebar.topics.logic";
+import {
+  isSettleableTopicMember,
+  planTopicStep,
+  sidebarTopicKey,
+  topicDraftSlot,
+} from "../Sidebar.topics.logic";
 import { requestTopicName } from "../TopicNameDialog";
 import { topicColorMenuItem, topicColorOfMenuId, type TopicColorMenuId } from "./topicColorMenu";
 
@@ -80,15 +81,13 @@ function buildTopicMenu(
 }
 
 interface TopicSettler {
-  /** Whether the thread is in the sidebar's active list now. */
-  readonly isActiveThread: (threadKey: string) => boolean;
   /** Settles threads together, as the sidebar does, moving on from the open one. */
   readonly settleThreads: (threads: readonly ScopedThreadRef[]) => void;
 }
 
 let registeredTopicSettler: TopicSettler | null = null;
 
-/** The sidebar settles a topic's threads, as only it knows which ones it lists as active. */
+/** The sidebar settles a topic's threads, so the open one moves on as a row's Settle does. */
 export function registerTopicSettler(settler: TopicSettler): () => void {
   registeredTopicSettler = settler;
   return () => {
@@ -102,13 +101,17 @@ function settleTopic(target: TopicMenuTarget, settler: TopicSettler) {
   const members = [...(index?.topicIdByThreadId ?? [])].flatMap(([threadId, topicId]) =>
     topicId === target.topic.id ? [scopeThreadRef(target.environmentId, threadId)] : [],
   );
-  // A thread that left the project keeps a stale membership until the next snapshot.
+  const now = new Date().toISOString();
   settler.settleThreads(
-    members.filter(
-      (ref) =>
-        settler.isActiveThread(scopedThreadKey(ref)) &&
-        readThreadShell(ref)?.projectId === target.topic.projectId,
-    ),
+    members.filter((ref) => {
+      const thread = readThreadShell(ref);
+      // A thread that left the project keeps a stale membership until the next snapshot.
+      return (
+        thread !== null &&
+        thread.projectId === target.topic.projectId &&
+        isSettleableTopicMember(thread, now)
+      );
+    }),
   );
 }
 
@@ -139,6 +142,11 @@ export function useTopicMenu(input: {
       source: ContextMenuSource,
       options?: {
         readonly onRename?: () => void;
+        /**
+         * The topics Move up and Move down step over, read when the menu opens and again when
+         * a move is chosen; by default all of the project's topics in that environment.
+         */
+        readonly order?: () => readonly ThreadTopicId[];
         /** Runs once a choice is made, before the action, which may wait on a dialog. */
         readonly onChoose?: (choice: TopicMenuChoice) => void;
       },
@@ -147,7 +155,12 @@ export function useTopicMenu(input: {
       if (!api) return null;
       const { environmentId, topic } = target;
       const index = readThreadTopicIndexes().get(environmentId);
-      const order = (index?.topicsByProjectId.get(topic.projectId) ?? []).map(({ id }) => id);
+      const readOrder = () =>
+        options?.order?.() ??
+        (
+          readThreadTopicIndexes().get(environmentId)?.topicsByProjectId.get(topic.projectId) ?? []
+        ).map(({ id }) => id);
+      const order = readOrder();
       const settler = registeredTopicSettler;
       const canOperate = readEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
       const items = buildTopicMenu(index?.topicById.get(topic.id) ?? topic, { order, canOperate });
@@ -189,11 +202,7 @@ export function useTopicMenu(input: {
         case "move-up":
         case "move-down": {
           // Read again: the order can change while the menu is open.
-          const current = readThreadTopicIndexes().get(environmentId);
-          const currentOrder = (current?.topicsByProjectId.get(topic.projectId) ?? []).map(
-            ({ id }) => id,
-          );
-          const step = planTopicStep(currentOrder, topic.id, choice === "move-up" ? "up" : "down");
+          const step = planTopicStep(readOrder(), topic.id, choice === "move-up" ? "up" : "down");
           if (step !== null) reorderTopic(environmentId, topic.id, step.afterTopicId);
           break;
         }

@@ -1393,13 +1393,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     void handleNewThread(newThreadTargetOf(group));
   });
   // Atelier fork: null where that environment has no topics yet or the user cannot change them.
-  const newTopicTargetOf = useStableCallback((group: SidebarProjectSnapshot) => {
+  // The filter's rows call it while rendering, so it reads this render's topics.
+  const newTopicTargetOf = (group: SidebarProjectSnapshot) => {
     const target = newThreadTargetOf(group);
     return topicIndexes.has(target.environmentId) &&
       readEnvironmentScope(target.environmentId, AuthOrchestrationOperateScope)
       ? target
       : null;
-  });
+  };
   const handleProjectFolderContextMenu = useStableCallback(
     (
       group: SidebarProjectSnapshot,
@@ -1943,7 +1944,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const buildTopicMenuItems = useThreadTopicMenu();
   const topicActions = useSidebarTopicActions({
-    isActiveThread: (threadKey) => sectionByThreadKeyRef.current.get(threadKey) === "active",
+    shownTopicOrder: (block) =>
+      (projectFolders ?? []).flatMap((folder) =>
+        (folder.topics?.topics ?? []).flatMap((shown) =>
+          shown.environmentId === block.environmentId &&
+          shown.topic.projectId === block.topic.projectId
+            ? [shown.topic.id]
+            : [],
+        ),
+      ),
     settleThreads: (refs) => {
       const coSettlingKeys = new Set(refs.map(scopedThreadKey));
       for (const ref of refs) attemptSettle(ref, { coSettlingKeys });
