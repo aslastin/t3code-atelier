@@ -42,7 +42,6 @@ import {
 import { threadTopicOf } from "@t3tools/client-runtime/state/thread-topics";
 import {
   deriveThreadListShelves,
-  filterVisibleThreadListThreads,
   partitionThreadList,
   PROJECT_FOLDER_PREVIEW_COUNT,
   resolveOlderSettledScopes,
@@ -1946,10 +1945,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const buildTopicMenuItems = useThreadTopicMenu();
   const topicActions = useSidebarTopicActions({
-    // The list before the filter: side chats, subagents and departed copies stay out.
-    listedThreadKeys: () =>
+    // Rows a folder draws whatever the filter picks: the list's own rules leave out side chats,
+    // departed copies, and threads that are pinned, held in Pinned by their group, or parked.
+    folderThreadKeys: () =>
       new Set(
-        filterVisibleThreadListThreads(threads, { delegatedUnderParent }).map(threadShellKey),
+        partitionThreadList({
+          threads,
+          now: new Date().toISOString(),
+          delegatedUnderParent,
+          snoozeEnvironmentIds: serverConfigs,
+          settlementEnvironmentIds: serverConfigs,
+        }).activeThreads.map(threadShellKey),
       ),
     shownTopicOrder: (block) =>
       (projectFolders ?? []).flatMap((folder) =>

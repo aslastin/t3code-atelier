@@ -11,7 +11,6 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   arrangeFolderTopics,
   draftTopicId,
-  isSettleableTopicMember,
   planTopicReorder,
   planTopicStep,
   planTopicThreadDrop,
@@ -250,29 +249,6 @@ describe("planTopicStep", () => {
     expect(step("a", "up")).toBeNull();
     expect(step("c", "down")).toBeNull();
     expect(step("z", "up")).toBeNull();
-  });
-});
-
-describe("isSettleableTopicMember", () => {
-  const now = "2026-01-02T00:00:00.000Z";
-  const member = {
-    archivedAt: null,
-    hasPendingApprovals: false,
-    hasPendingUserInput: false,
-  };
-
-  it("settles what a folder draws, running or filtered out, but not pinned, snoozed or settled threads", () => {
-    expect(isSettleableTopicMember(member, now)).toBe(true);
-    expect(isSettleableTopicMember({ ...member, pinnedAt: now }, now)).toBe(false);
-    expect(isSettleableTopicMember({ ...member, settledOverride: "settled" }, now)).toBe(false);
-    expect(isSettleableTopicMember({ ...member, archivedAt: now }, now)).toBe(false);
-    expect(
-      isSettleableTopicMember({ ...member, snoozedUntil: "2026-01-03T00:00:00.000Z" }, now),
-    ).toBe(false);
-    // A snooze that has run out leaves the thread back in its folder.
-    expect(
-      isSettleableTopicMember({ ...member, snoozedUntil: "2026-01-01T00:00:00.000Z" }, now),
-    ).toBe(true);
   });
 });
 

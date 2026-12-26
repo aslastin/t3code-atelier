@@ -23,12 +23,7 @@ import { readLocalApi } from "../../localApi";
 import { readThreadShell } from "../../state/entities";
 import { readEnvironmentScope } from "../../state/session";
 import { readThreadTopicIndexes } from "../../state/threadTopics";
-import {
-  isSettleableTopicMember,
-  planTopicStep,
-  sidebarTopicKey,
-  topicDraftSlot,
-} from "../Sidebar.topics.logic";
+import { planTopicStep, sidebarTopicKey, topicDraftSlot } from "../Sidebar.topics.logic";
 import { requestTopicName } from "../TopicNameDialog";
 import { topicColorMenuItem, topicColorOfMenuId, type TopicColorMenuId } from "./topicColorMenu";
 
@@ -87,8 +82,8 @@ function buildTopicMenu(
 interface TopicSettler {
   /** Settles threads together, as the sidebar does, moving on from the open one. */
   readonly settleThreads: (threads: readonly ScopedThreadRef[]) => void;
-  /** Threads the sidebar lists as rows of their own, whatever the filter picks. */
-  readonly listedThreadKeys: () => ReadonlySet<string>;
+  /** Threads a boring sidebar folder draws, whatever the filter picks or the Working shelf holds. */
+  readonly folderThreadKeys: () => ReadonlySet<string>;
 }
 
 let registeredTopicSettler: TopicSettler | null = null;
@@ -107,19 +102,14 @@ function settleTopic(target: TopicMenuTarget, settler: TopicSettler) {
   const members = [...(index?.topicIdByThreadId ?? [])].flatMap(([threadId, topicId]) =>
     topicId === target.topic.id ? [scopeThreadRef(target.environmentId, threadId)] : [],
   );
-  const now = new Date().toISOString();
-  const listed = settler.listedThreadKeys();
+  const inFolders = settler.folderThreadKeys();
   settler.settleThreads(
-    members.filter((ref) => {
-      if (!listed.has(scopedThreadKey(ref))) return false;
-      const thread = readThreadShell(ref);
-      // A thread that left the project keeps a stale membership until the next snapshot.
-      return (
-        thread !== null &&
-        thread.projectId === target.topic.projectId &&
-        isSettleableTopicMember(thread, now)
-      );
-    }),
+    members.filter(
+      (ref) =>
+        inFolders.has(scopedThreadKey(ref)) &&
+        // A thread that left the project keeps a stale membership until the next snapshot.
+        readThreadShell(ref)?.projectId === target.topic.projectId,
+    ),
   );
 }
 

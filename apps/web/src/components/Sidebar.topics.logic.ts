@@ -1,8 +1,4 @@
 import {
-  effectiveSnoozed,
-  type ThreadSnoozeShell,
-} from "@t3tools/client-runtime/state/thread-settled";
-import {
   compareThreadTopics,
   threadTopicOf,
   type ThreadTopicIndex,
@@ -277,26 +273,6 @@ export function planTopicStep(
   const targetId = index === -1 ? undefined : order[direction === "up" ? index - 1 : index + 1];
   if (targetId === undefined) return null;
   return planTopicReorder({ order, movedId: topicId, targetId, placeAfter: direction === "down" });
-}
-
-/**
- * Whether Settle topic settles this member: a thread the boring sidebar draws in its folder,
- * so not pinned, snoozed, settled or archived, whatever the filter or the Working shelf shows.
- */
-export function isSettleableTopicMember(
-  thread: ThreadSnoozeShell & {
-    readonly archivedAt: string | null;
-    readonly pinnedAt?: string | null | undefined;
-    readonly settledOverride?: string | null | undefined;
-  },
-  now: string,
-): boolean {
-  return (
-    thread.archivedAt === null &&
-    thread.pinnedAt == null &&
-    thread.settledOverride !== "settled" &&
-    !effectiveSnoozed(thread, { now })
-  );
 }
 
 // A topic's drafts live in their own slot of the project's drafts; the slot names the topic,
