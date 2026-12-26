@@ -341,3 +341,20 @@ it.each(["chatgpt", "openai"])(
     expect(settings.speechCorrectionWord).toBe("correct");
   },
 );
+
+describe("ServerSettings.linkIcons", () => {
+  it("reads a rule saved before icons had several sites as an icon with one, and writes icons", () => {
+    const file = "0123456789abcdef0123456789abcdef.png";
+    const settings = decodeServerSettings({
+      linkIcons: [
+        { pattern: "example.com/x", file },
+        { patterns: ["other.org", "*.third.net"], file: file.replace(".png", ".svg") },
+      ],
+    });
+    expect(settings.linkIcons).toEqual([
+      { patterns: ["example.com/x"], file },
+      { patterns: ["other.org", "*.third.net"], file: file.replace(".png", ".svg") },
+    ]);
+    expect(encodeServerSettings(settings).linkIcons).toEqual(settings.linkIcons);
+  });
+});

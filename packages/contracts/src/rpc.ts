@@ -1855,7 +1855,7 @@ const WsLinkIconsRemoveRpc = Rpc.make(WS_METHODS.linkIconsRemove, {
   error: Schema.Union([LinkIconError, EnvironmentAuthorizationError]),
 });
 
-// A set of icons, split by the client into calls of at most LINK_ICON_IMPORT_MAX_RULES.
+// A set of icons, split by the client into calls of at most LINK_ICON_IMPORT_MAX_ICONS.
 const WsLinkIconsImportRpc = Rpc.make(WS_METHODS.linkIconsImport, {
   payload: LinkIconImportInput,
   success: LinkIconImportResult,

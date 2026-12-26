@@ -12,6 +12,7 @@
       "v": "v"
     }
   ],
+  "00ff0077afd99293": "Website oder Seite hinzufügen",
   "02041ea8d63decfd": [["host"], " kann nicht suchen mit: ", ["options"]],
   "02381dbe8c2cd1c4": [
     "Für diesen Turn gibt es keinen Checkpoint, daher lassen sich seine Änderungen weder anzeigen noch zurücksetzen:",
@@ -21,21 +22,28 @@
       "v": "v"
     }
   ],
-  "0254bf90c0870516": "Füge einen Link ein, um zu sehen, welche Regel sein Symbol bestimmt.",
   "03e4fbcef0214307": "Name des Themas",
   "045baca1f9d6480a": ["Der Ordner „", ["name"], "“ ist nicht leer."],
   "04fcaf48622ca569": "Farbe",
   "05b852f385346e80": "Die Anfrage wurde unterbrochen.",
   "05d1de4c4f408b59": "Dieses Bild ist größer als 256 KB.",
   "06652d47f77acdea": "Ein Name darf nicht . oder .. sein und weder / noch \\ enthalten.",
-  "06a02feb5095b8c5": "Dieselbe Website wie eine frühere Regel",
   "06b12f9da2e84499": ["Die Versionsverwaltung konnte „", ["name"], "“ nicht umbenennen."],
   "07378643835aa143": "Thema konnte nicht verschoben werden",
   "079f907f073b1e8f": [["results"], "+ Ergebnisse"],
   "079fb7e887ddc2e6": "In einem separaten Worktree auschecken",
+  "07ba994774deb17b": "Ein Symbol braucht mindestens eine Website oder Seite.",
   "090ff15621efd270": ["Neuer Thread in ", ["project"], " / ", ["topic"]],
   "0911351926af1159": "Archiv mit Link-Symbolen wählen",
   "091c47e8914736da": ["„", ["name"], "“ ist kein gültiger Name."],
+  "0a167be1a1878f1a": [
+    "Status im Vergleich mit ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Andere Umgebungen behalten oder ersetzen ihre eigenen Symbole auf dieselbe Weise."
+  ],
   "0b01f0b933bdfd48": "Host-Plugin-Ordner vom Server importieren",
   "0b1016d2e7284a8b": "Einige Link-Symbole fehlen",
   "0ddce12c67044cf0": [
@@ -51,7 +59,9 @@
   "0fa6b530fbd06e1d": "Automatisch",
   "0fe448e0ac90d76c": "Vollständigen Fehler kopieren",
   "10b9bea1ea0b75f5": "Link-Symbole nicht exportiert",
+  "11eca95e162596cd": "Websites und Seiten, die bereits ein Symbol haben",
   "13937ba040ea8a27": "Themenfarbe konnte nicht geändert werden",
+  "13f0f315e9244a20": "diese Zeile",
   "1499142ea86a5946": "Löschen…",
   "14e49dd36e6716a0": "Thema auflösen",
   "16328e32fe1e13fc": "Planbesprechung",
@@ -85,6 +95,13 @@
   "288681fe2c7311b9": "Telemetrieauswahl gespeichert",
   "2889f2e0e6a4eeb8": "Inkompatibler Server",
   "28fd13c048c5b965": "Umbenennen fehlgeschlagen",
+  "2952e5d6e12398d7": [
+    "Passt zu ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "29832af0c1174684": [
     "Aus dem Ordner ",
     {
@@ -100,7 +117,6 @@
   "298ff7a5cf4e2568": "Nicht verfügbar",
   "2a26733f6e496013": "Die Dateisuche ist in diesem Ordner nicht verfügbar. Öffne Ordner, um ihn zu durchsuchen.",
   "2b3a6fa38b7152bc": "Link-URL",
-  "2e028af1917594d6": "Diese Umgebung hat kein Symbol für die Regel. Wähle eines aus.",
   "2e2993e2c00931d2": "Eingabefeld: Link einfügen",
   "2e771e6edf32653a": [
     "Einige Änderungen dieses Turns lassen sich weder anzeigen noch zurücksetzen:",
@@ -136,6 +152,7 @@
   "34c0d5e5dc51d473": "VCS-Plugin importiert",
   "3548f499be8c0d65": "Sein Inhalt wird endgültig gelöscht.",
   "35d652db0ca3d47e": "Projekteinträge entfernen",
+  "36ddfbb6283d35c3": [["site"], " gehört bereits zum Symbol für ", ["icon"], "."],
   "36f4cf0ee0a2a1aa": "Die Textsuche ist in diesem Ordner nicht verfügbar.",
   "3765f3c8e4a91eb3": "Mit manifest.json oder nur Bilder",
   "38d397b646140662": [
@@ -153,12 +170,8 @@
     " noch nicht gelesen."
   ],
   "3a5c7dfe814ed315": "link-icons.zip herunterladen",
-  "3a67610943fe5398": [
-    "Zeige dein eigenes Symbol neben Links zu einer Website oder einem Teil davon. Die genaueste Regel gewinnt. Änderungen hier gelten für jede verbundene Umgebung; die Liste zeigt ",
-    ["environment"],
-    "."
-  ],
   "3a894335c33d54d6": "Besprich und verfeinere einen Plan vor der Umsetzung.",
+  "3a8b5ededa522425": "Diese Umgebung hat kein solches Symbol. Wähle ein Bild aus.",
   "3b19dde06c55c799": "nichts zu importieren",
   "3b3c4053fcdeef6d": [["count"], " behalten"],
   "3cb76044316b3a30": [["vcs"], "-Branch: ", ["branch"]],
@@ -172,7 +185,6 @@
   "41a73cbcdacfabd6": "Keine Link-Symbole in diesem Ordner",
   "4270fc3cd9ef2dd6": "Tracing für T3 Connect (Axiom)",
   "42faacf37a744865": "Link einfügen oder eingeben",
-  "43be27943d6051ae": "Dafür gibt es bereits eine Regel. Beim Speichern wird ihr Symbol ersetzt.",
   "4421add30153d1af": "Host-Plugin. Seine Pull-Requests öffnen sich im Browser.",
   "44338636e6ccad44": [
     [
@@ -203,10 +215,27 @@
     },
     "."
   ],
-  "49ac88cedfad62e7": "Keine Regel passt. Das eigene Symbol der Website wird verwendet, sonst ein Globus.",
   "4a0cd0445a0c69ac": "Das Host-Plugin konnte nicht importiert werden",
+  "4a961ed677228068": [
+    "Subdomains, ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " und Seiten darunter; * steht für einen beliebigen Teil"
+  ],
   "4af1d85dae897b19": "Themen gruppieren die Threads eines Projekts in der Seitenleiste.",
   "4b96387639accb63": "Umgebung für Link-Symbole",
+  "4bfb96ca561e3536": [
+    "wechselt von",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    "· dieses Symbol hat keine andere Website mehr und wird gelöscht"
+  ],
   "4cc5324cb7ba4466": [["count"], " neu"],
   "4e0f945d8e12bf85": "Thema konnte nicht aufgelöst werden",
   "4ef46ed2cc2492d1": "Das kann nicht rückgängig gemacht werden.",
@@ -214,7 +243,8 @@
   "4f9df4566037c288": ["In Thema verschieben (", ["count"], ")"],
   "501973843381082c": [["plugin"], " erneut prüfen"],
   "5256af71b54ff47b": "Link-Symbole",
-  "526599aa941ba8e7": "Die Regel nennt keine Datei",
+  "527bb774ad168f8c": "Jede Website oder Seite steht schon in einem früheren Symbol",
+  "52ba3ed3be969bdb": [["site"], " ist doppelt aufgeführt."],
   "53dcde095caaa460": "VCS-Plugin-Ordner vom Server importieren",
   "54bc8de3370b488b": [
     {
@@ -225,7 +255,6 @@
   ],
   "54e0f46bd479198d": "Thread konnte nicht zu seinem Thema hinzugefügt werden",
   "54fafae149aa12fe": "Der Modus konnte nicht geändert werden.",
-  "5561b14649aef116": "Bereits vorhandene Regeln",
   "55eca7057749a42a": ["Gilt für ", ["scope"]],
   "55fdd5050fb0bf92": "Einträge prüfen",
   "568cedbf0bd304e1": "Thema konnte nicht erstellt werden",
@@ -276,6 +305,12 @@
   "61c5f8866f4ef7a5": ["„", ["name"], "“ kann im Dateien-Bereich nicht geändert werden."],
   "620b79b00ab670b3": [["plugin"], " kann in ", ["project"], " keine Checkpoints für Züge anlegen"],
   "62183573e89a9b0f": ["Suche auf ", ["host"], " fehlgeschlagen: ", ["detail"]],
+  "623884d5acc58dfa": [["site"], " entfernen"],
+  "63106fdbdc9f9e4d": [
+    "Zeige dein eigenes Symbol neben Links zu Websites oder Teilen davon. Ein Symbol kann mehrere Websites und Seiten abdecken, und die genaueste gewinnt. Änderungen hier gelten für jede verbundene Umgebung; die Liste zeigt ",
+    ["environment"],
+    "."
+  ],
   "63610304761641ed": [
     "Abrufen von „",
     {
@@ -318,9 +353,20 @@
       }
     ]
   ],
+  "65538749bf3239b2": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Ein neues Bild ändert das Symbol für seine ", ["count"], " Website oder Seite."],
+        "other": ["Ein neues Bild ändert das Symbol für alle ", ["count"], " Websites und Seiten."]
+      }
+    ]
+  ],
   "664fbf71731c72fe": "Keine Website und keine Seite",
   "677cd573eb6c464e": "Durch Organisationsrichtlinie gesperrt",
   "67e4f470a455ad23": ["Nach ", ["project"], " filtern"],
+  "688fa5c7bb03db73": "Keine Website oder Seite darin ist gültig",
   "68aeb0aae745e840": [["count"], " ersetzen"],
   "68eb09e354d987b6": "Hier werden nur geänderte Dateien durchsucht.",
   "6b163a8eee6afff4": "Ordner…",
@@ -328,6 +374,15 @@
   "6dcfba38c6a353d3": "Gib einen Host wie example.com ein, optional mit Pfad.",
   "6e2b976790364e8b": "Traces, Metriken und Logs an einen OTLP-HTTP-Empfänger senden. Umgebungsvariablen haben Vorrang vor diesen Einstellungen.",
   "6efc140781e43d62": "Eine Umgebung wurde getrennt. Dort wurde nichts importiert.",
+  "6f63aae8ec849b2a": [
+    "Bereits in einem anderen Symbol:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Entferne es zuerst dort."
+  ],
   "6fa856fb64e9f888": "Welche Daten senden?",
   "707d9eac53295465": "Archiv (.zip)…",
   "709f9fbfb87c567b": "In einem neuen Thread umsetzen",
@@ -376,30 +431,13 @@
     },
     " einfügen oder"
   ],
+  "772bbfef44acd4ab": "* muss ein ganzer Teil des Pfads sein, wie in example.com/*/b.",
   "779e636a691a3427": "Siehe",
   "7827714f8d90cc16": ["Veröffentlicht auf ", ["host"]],
   "784c3610a57a03aa": "Wähle einen Anbieter mit Plan-Unterstützung oder wechsle zu Build.",
-  "78ead0c9f9de1c5d": [
-    "Regel ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "7a77756c5ff1fbaf": "favicon link-symbol symbol regel treffer test prüfen",
-  "7bbb3a1e04c77935": "Bereits vorhandene Regeln",
-  "7e194b1b9e22d0e8": [
-    "Ein Host, ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": "*."
-    },
-    "Host für seine Subdomains und ein optionaler Pfad. Du kannst auch einen ganzen Link einfügen."
-  ],
   "7e2f12e1289c27f4": "VCS-Plugin-Ordner von diesem Rechner importieren",
   "7e736580b944b13b": "Link prüfen",
-  "7e8b97dc2c7876f8": "Das ist weder eine Website noch eine Seite.",
   "7e9ea16b085c41e4": [
     "Der Checkout ist auf ",
     ["actual"],
@@ -408,10 +446,27 @@
     " oder überarbeite den Plan auf dem aktuellen Branch."
   ],
   "7f454e9e201d3aa3": "Eine andere Änderung läuft noch",
+  "8026118db8b00c34": [
+    "bleibt bei deinem",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "812cfcf1a3adeba4": "Das Symbol nennt keine Datei",
   "81c2adb6e7fb1520": "der Branch Konflikte hat",
   "81d2c06155fb5f1e": "Projekteinträge entfernen",
   "821037a80db914bd": "Link-Symbole importieren",
   "8212823b1e1f8f2a": "Datei auswählen…",
+  "823b741724c54a91": [
+    "wechselt von",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "829a550dd795943b": "Berechtigung verweigert",
   "8322e484448eb9c1": "Vorhandene ersetzen",
   "8346426c13d598cd": "Eine Umgebung wurde getrennt. Dort wurde nichts gespeichert.",
@@ -442,19 +497,26 @@
   "8e8d0a7a4ef00c31": ["„", ["name"], "“ existiert nicht mehr."],
   "8e999a3e77c6d9cc": "Neue Datei",
   "8f22fa9d102c45bc": ["Aktive Kanäle: ", ["count"]],
+  "8ff5bee31d313a2a": [["site"], " ist weder eine Website noch eine Seite."],
   "927e5024e9ea13af": "Aktuelle Version öffnen",
   "94010f59ab0903b4": "Datei konnte nicht erstellt werden",
+  "9467689c2f01f93d": "Der Import fügt nur Symbole hinzu. Mit „Vorhandene ersetzen“ wechselt eine Website oder Seite zum importierten Symbol; ein Symbol ohne Websites wird gelöscht.",
   "94b9053f8b2370e6": "Verschachtelte Projekte ebenfalls entfernen",
-  "96bfaccca3df57e8": "Der Import fügt nur Regeln hinzu. Regeln, die nicht im Set sind, bleiben unverändert.",
+  "95781f37a9f70741": "Füge einen Link ein, um zu sehen, welches Symbol er bekommt und welche Website oder Seite passt.",
+  "97441fccc6e2f4d6": "Keine Website oder Seite passt. Das eigene Symbol der Website wird verwendet, sonst ein Globus.",
   "98175af82da39582": "alle verbundenen Umgebungen",
   "983e6938a6768c95": "Link-Symbole nur teilweise importiert",
   "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect Traces Metriken Logs",
   "992f93b3fd82a9a0": "VCS-Plugin importieren",
+  "998975e9c5d758da": "Websites und Seiten",
   "9bcb01813a7d3498": "Vorhandene behalten",
+  "9c58ff93c99e17a4": "Passt auch, weniger genau:",
   "9ed828d2a99dba84": "Diese Verbindung kann keine Host-Plugins importieren.",
   "9eeaae73ad040c06": "Gib eine Webadresse ein, z. B. t3.codes oder localhost:3000",
-  "a081b8e05862842f": "Existiert bereits, deine bleibt",
+  "9fe52f323f6f7d61": "Mehr als 100 Websites und Seiten",
+  "a0eb0ee2907cf238": "In einem Host funktioniert * nur am Anfang: *.example.com.",
   "a10f746165723dba": "Neuer Thread im Thema",
+  "a178d33c62de8472": "Websites und Seiten, die bereits ein Symbol haben",
   "a257b07bd1b2c335": "ersetzt",
   "a2f55fd6e5261285": [
     "Beobachtet: Der Agent wird geweckt, wenn ",
@@ -468,6 +530,7 @@
   "a66de0b3490a239b": ["Denkaufwand für ", ["model"]],
   "a6d879ad8b42a885": "Ganze Website",
   "a731cd5884db1089": "Die installierte Kopie wird gelöscht, und seine Repositorys werden erst wieder erkannt, wenn du das Plugin erneut importierst. Bis dahin sind sie gewöhnliche Ordner, sodass die Dateisuche und der Dateibaum jede Datei darin lesen können, was bei einem großen oder eingehängten Repository langsam sein kann. Schalte es stattdessen aus, um es installiert und seine Repositorys ungelesen zu lassen.",
+  "a76de7288e0fd45d": "Wie in einem früheren Symbol",
   "a8765978f0d9d507": ", arbeitet",
   "a8e7657bba2fd321": [["plugin"], " verwenden"],
   "a8ec77c4c78c5f3f": "Die Versionsverwaltung dieses Repositorys kann das nicht aus T3 Code heraus.",
@@ -483,12 +546,51 @@
       "v": "v"
     }
   ],
+  "af18e4ecb058f349": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " und Seiten darunter; * steht für einen beliebigen Teil"
+  ],
   "af7051a84b6e174f": "Alle OTLP-Signalexporter sind durch die Umgebung deaktiviert",
   "b006f8e7be7bd229": "Link-Symbole importiert",
   "b058b0a693959368": "VCS-Plugin. Keine Checkpoints: Turns in seinen Repositorys lassen sich weder vergleichen noch zurücksetzen.",
   "b05d834f36f999a7": "Dein VCS-Plugin hat keinen Befehl zum Umbenennen, daher musst du die Umbenennung eventuell selbst erfassen.",
   "b0ad5413e2969273": ["Durch ", ["variable"], " deaktiviert"],
   "b1953c763fb37b7b": ["„", ["name"], "“ konnte nicht geändert werden."],
+  "b1db87af4500a080": [
+    "Ein Host, ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": "*."
+    },
+    "Host für seine Subdomains und ein optionaler Pfad. In einem Pfad steht ",
+    {
+      "t": "span",
+      "i": 2,
+      "c": "*"
+    },
+    " ",
+    "für einen Teil:",
+    " ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    ". Du kannst auch ganze Links einfügen."
+  ],
+  "b202ddda2e810a5d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Korrigiere ", ["count"], " Website oder Seite, um das Symbol zu speichern."],
+        "other": ["Korrigiere ", ["count"], " Websites oder Seiten, um das Symbol zu speichern."]
+      }
+    ]
+  ],
   "b35f603c01d77a51": "Aktualisiere den T3-Code-Server dieser Umgebung, um Pläne umzusetzen.",
   "b3dd865a998ef4bb": "Exportieren",
   "b447d6cc43e835b5": "Ein",
@@ -500,7 +602,16 @@
     },
     " erneut prüfen"
   ],
-  "b4f838e43b571b99": "Website oder Seite",
+  "b55ff956fb334eda": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Korrigiere ", ["count"], " Website oder Seite, um das Symbol hinzuzufügen."],
+        "other": ["Korrigiere ", ["count"], " Websites oder Seiten, um das Symbol hinzuzufügen."]
+      }
+    ]
+  ],
   "b62eb5c868574c4f": [
     "Dieser Checkout von ",
     ["branch"],
@@ -573,12 +684,21 @@
       }
     ]
   ],
-  "c1e7cb9a45a9336a": "Zeige dein eigenes Symbol neben Links zu einer Website oder einem Teil davon. Die genaueste Regel gewinnt. Die Regeln gelten für Links in den Threads dieser Umgebung, auf jedem Gerät.",
   "c29ec2de3a12ef89": "Thema umbenennen",
   "c2f4ba6e9a633026": "Diese Verbindung kann keine VCS-Plugins importieren.",
   "c3d1a8d7368dde48": "Die Dateien konnten nicht gelesen werden.",
   "c3f232dde5df8094": "Alle Projekte anzeigen",
   "c49b7faea27aa156": "Einzurichtender Computer",
+  "c56c9bb6a23c5e2a": [
+    "Ein Symbol braucht mindestens eine Website oder Seite. Um das Symbol zu entfernen, verwende",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": "Löschen"
+    },
+    " in der Liste."
+  ],
   "c5ba9811325b8389": "Keine Ergebnisse in den durchsuchten geänderten Dateien. Die Suche hat ihr Limit erreicht.",
   "c6067013fe092442": "Neues Thema",
   "c635d79fb4a2449d": [
@@ -639,6 +759,7 @@
     ],
     " noch nicht gelesen"
   ],
+  "d0808b9c506cd970": "Diese Website oder Seite ist bereits in der Liste.",
   "d111ca45caf01732": "Anderen Branch wählen",
   "d2a86a7658add30d": "Alle Telemetriekanäle sind gesperrt",
   "d2cc50b309f22861": "Thema erledigen",
@@ -791,6 +912,7 @@
     }
   ],
   "f1e1dc74eb233c16": "Planen",
+  "f2c895e3ea8417d2": ["Website oder Seite ", ["number"]],
   "f2f874d5c11aee61": ["Ordner „", ["path"], "“ löschen?"],
   "f30e5475389cc9fe": "PNG, SVG, ICO, WebP oder GIF, bis 256 KB. Klicke im Browser mit der rechten Maustaste auf das Symbol einer Website und wähle „Bild kopieren“.",
   "f60847c78bc56ccd": [
@@ -815,19 +937,12 @@
       "v": "v"
     }
   ],
-  "f8903ec20c579f30": [
-    "Status im Vergleich mit ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". Andere Umgebungen behalten oder ersetzen ihre eigenen Regeln auf dieselbe Weise."
-  ],
   "f96cb02ccb837b6a": "Keine Link-Symbole hinzugefügt oder ersetzt",
   "f99d3d6582daae9b": "Umschalt-Klick oder Umschalt+Eingabe wählt mehrere aus",
   "f9d3262e4af5fe37": "Ungültiges Manifest",
   "f9e5e843410e00fb": "Abgerufene Zweige konnten nicht entfernt werden",
   "fa10af2a4b6a7f71": ["Zuerst geänderte Dateien, dann Dateien auf ", ["host"], "."],
+  "fa22e8a76b32c87e": "Zeige dein eigenes Symbol neben Links zu Websites oder Teilen davon. Ein Symbol kann mehrere Websites und Seiten abdecken, und die genaueste gewinnt. Symbole gelten für Links in den Threads dieser Umgebung, auf jedem Gerät.",
   "faa9acdba1dc85bb": "jemand kommentiert",
   "fac5d4817b072cbf": "Versuche es erneut, wenn sie fertig ist.",
   "fb2e3c35b733e308": [

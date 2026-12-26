@@ -1,4 +1,4 @@
-// Atelier fork: which of the user's link icon rules gives a link its icon.
+// Atelier fork: which of the user's link icons a link gets, and by which of its sites or pages.
 
 import type { LinkIconExtension } from "@t3tools/contracts";
 
@@ -9,9 +9,14 @@ export interface LinkIconPatternParts {
   readonly host: string;
   /** Empty for the whole site; otherwise starts with `/` and has no trailing `/`. */
   readonly path: string;
-  /** The form rules are saved and compared in. */
+  /** The parts of `path`; `*` stands for any one part. */
+  readonly segments: ReadonlyArray<string>;
+  /** The form patterns are saved and compared in. */
   readonly canonical: string;
 }
+
+/** Why a pattern is not a site or a page: `*` inside a host or inside a part of the path. */
+export type LinkIconPatternProblem = "invalid" | "star-in-host" | "star-in-path";
 
 export interface LinkIconLinkParts {
   readonly host: string;
@@ -28,13 +33,20 @@ function trimHost(hostname: string): string {
   return hostname.toLowerCase().replace(/\.$/u, "");
 }
 
+function pathSegments(path: string): ReadonlyArray<string> {
+  return path === "" ? [] : path.slice(1).split("/");
+}
+
 /**
- * Reads a rule's pattern: a host, `*.` and a host for its subdomains, then an optional path.
- * A whole link keeps only its host and path; scheme, port, query and fragment are dropped.
+ * Reads a pattern: a host, `*.` and a host for its subdomains, then an optional path where `*`
+ * is one whole part. A whole link keeps only its host and path; scheme, port, query and fragment
+ * are dropped.
  */
-export function parseLinkIconPattern(input: string): LinkIconPatternParts | null {
+export function readLinkIconPattern(
+  input: string,
+): { readonly parts: LinkIconPatternParts } | { readonly problem: LinkIconPatternProblem } {
   let text = input.trim();
-  if (text === "") return null;
+  if (text === "") return { problem: "invalid" };
   let hostPart: string;
   let pathPart: string;
   if (SCHEME_PATTERN.test(text)) {
@@ -42,9 +54,9 @@ export function parseLinkIconPattern(input: string): LinkIconPatternParts | null
     try {
       url = new URL(text);
     } catch {
-      return null;
+      return { problem: "invalid" };
     }
-    if (url.username !== "" || url.password !== "") return null;
+    if (url.username !== "" || url.password !== "") return { problem: "invalid" };
     hostPart = url.host;
     pathPart = url.pathname;
   } else {
@@ -56,18 +68,30 @@ export function parseLinkIconPattern(input: string): LinkIconPatternParts | null
   }
   const wildcard = hostPart.startsWith("*.");
   if (wildcard) hostPart = hostPart.slice(2);
-  if (hostPart === "" || hostPart.includes("*") || hostPart.includes("@")) return null;
+  if (hostPart.includes("*")) return { problem: "star-in-host" };
+  if (hostPart === "" || hostPart.includes("@")) return { problem: "invalid" };
   let url: URL;
   try {
     url = new URL(`https://${hostPart}${pathPart}`);
   } catch {
-    return null;
+    return { problem: "invalid" };
   }
   const host = trimHost(url.hostname);
   // Chromium percent-encodes what a host may not hold (a space becomes %20); Node rejects it.
-  if (host === "" || host.includes("%")) return null;
+  if (host === "" || host.includes("%")) return { problem: "invalid" };
   const path = trimPath(url.pathname);
-  return { wildcard, host, path, canonical: `${wildcard ? "*." : ""}${host}${path}` };
+  const segments = pathSegments(path);
+  if (segments.some((segment) => segment !== "*" && segment.includes("*"))) {
+    return { problem: "star-in-path" };
+  }
+  return {
+    parts: { wildcard, host, path, segments, canonical: `${wildcard ? "*." : ""}${host}${path}` },
+  };
+}
+
+export function parseLinkIconPattern(input: string): LinkIconPatternParts | null {
+  const read = readLinkIconPattern(input);
+  return "parts" in read ? read.parts : null;
 }
 
 /** The host and path a link's icon is chosen by, or null when it has no host. */
@@ -84,57 +108,93 @@ export function linkIconLinkParts(href: string): LinkIconLinkParts | null {
   return { host, path: trimPath(url.pathname) };
 }
 
-export interface CompiledLinkIconRule<R> extends LinkIconPatternParts {
-  readonly rule: R;
+export interface CompiledLinkIconPattern<I> extends LinkIconPatternParts {
+  readonly icon: I;
   readonly hostLabels: number;
-  readonly pathSegments: number;
 }
 
-/** Parses each rule once; a rule whose pattern does not parse never matches. */
-export function compileLinkIconRules<R extends { readonly pattern: string }>(
-  rules: ReadonlyArray<R>,
-): ReadonlyArray<CompiledLinkIconRule<R>> {
-  return rules.flatMap((rule) => {
-    const parts = parseLinkIconPattern(rule.pattern);
-    return parts === null
-      ? []
-      : [
-          {
-            ...parts,
-            rule,
-            hostLabels: parts.host.split(".").length,
-            pathSegments: parts.path === "" ? 0 : parts.path.split("/").length - 1,
-          },
-        ];
-  });
+export interface LinkIconMatch<I> {
+  readonly icon: I;
+  /** The canonical site or page that matched. */
+  readonly pattern: string;
 }
 
-function covers(rule: LinkIconPatternParts, link: LinkIconLinkParts): boolean {
-  const hostMatches = rule.wildcard ? link.host.endsWith(`.${rule.host}`) : link.host === rule.host;
-  if (!hostMatches) return false;
-  return rule.path === "" || link.path === rule.path || link.path.startsWith(`${rule.path}/`);
+/** Parses each pattern once; a pattern that does not parse never matches. */
+export function compileLinkIcons<I extends { readonly patterns: ReadonlyArray<string> }>(
+  icons: ReadonlyArray<I>,
+): ReadonlyArray<CompiledLinkIconPattern<I>> {
+  return icons.flatMap((icon) =>
+    icon.patterns.flatMap((pattern) => {
+      const parts = parseLinkIconPattern(pattern);
+      return parts === null ? [] : [{ ...parts, icon, hostLabels: parts.host.split(".").length }];
+    }),
+  );
 }
 
-/** Exact hosts before `*.`, a longer `*.` host before a shorter one, then the longer path. */
-function moreSpecific<R>(a: CompiledLinkIconRule<R>, b: CompiledLinkIconRule<R>): boolean {
-  if (a.wildcard !== b.wildcard) return !a.wildcard;
-  if (a.hostLabels !== b.hostLabels) return a.hostLabels > b.hostLabels;
-  return a.pathSegments > b.pathSegments;
+function covers(
+  rule: LinkIconPatternParts,
+  host: string,
+  segments: ReadonlyArray<string>,
+): boolean {
+  const hostMatches = rule.wildcard ? host.endsWith(`.${rule.host}`) : host === rule.host;
+  if (!hostMatches || segments.length < rule.segments.length) return false;
+  return rule.segments.every((segment, index) =>
+    segment === "*" ? segments[index] !== "" : segment === segments[index],
+  );
 }
 
-/** The most specific rule that covers the link; the order of the rules does not matter. */
-export function matchLinkIconRule<R>(
-  rules: ReadonlyArray<CompiledLinkIconRule<R>>,
+/**
+ * Negative when `a` is more specific: an exact host before `*.`, a longer `*.` host before a
+ * shorter one, more path parts before fewer, then left to right a literal part before `*`.
+ */
+function compareLinkIconPatterns(
+  a: CompiledLinkIconPattern<unknown>,
+  b: CompiledLinkIconPattern<unknown>,
+): number {
+  if (a.wildcard !== b.wildcard) return a.wildcard ? 1 : -1;
+  if (a.hostLabels !== b.hostLabels) return b.hostLabels - a.hostLabels;
+  if (a.segments.length !== b.segments.length) return b.segments.length - a.segments.length;
+  for (let index = 0; index < a.segments.length; index += 1) {
+    const aStar = a.segments[index] === "*";
+    if (aStar !== (b.segments[index] === "*")) return aStar ? 1 : -1;
+  }
+  return 0;
+}
+
+/** Every site or page that covers the link, the one that gives its icon first. */
+export function matchingLinkIcons<I>(
+  patterns: ReadonlyArray<CompiledLinkIconPattern<I>>,
   href: string,
-): R | null {
-  if (rules.length === 0) return null;
+): ReadonlyArray<LinkIconMatch<I>> {
+  if (patterns.length === 0) return [];
+  const link = linkIconLinkParts(href);
+  if (link === null) return [];
+  const segments = pathSegments(link.path);
+  return patterns
+    .filter((pattern) => covers(pattern, link.host, segments))
+    .sort(compareLinkIconPatterns)
+    .map((pattern) => ({ icon: pattern.icon, pattern: pattern.canonical }));
+}
+
+/** The most specific site or page that covers the link; the order of the icons does not matter. */
+export function matchLinkIcon<I>(
+  patterns: ReadonlyArray<CompiledLinkIconPattern<I>>,
+  href: string,
+): LinkIconMatch<I> | null {
+  if (patterns.length === 0) return null;
   const link = linkIconLinkParts(href);
   if (link === null) return null;
-  let best: CompiledLinkIconRule<R> | null = null;
-  for (const rule of rules) {
-    if (covers(rule, link) && (best === null || moreSpecific(rule, best))) best = rule;
+  const segments = pathSegments(link.path);
+  let best: CompiledLinkIconPattern<I> | null = null;
+  for (const pattern of patterns) {
+    if (
+      covers(pattern, link.host, segments) &&
+      (best === null || compareLinkIconPatterns(pattern, best) < 0)
+    ) {
+      best = pattern;
+    }
   }
-  return best?.rule ?? null;
+  return best === null ? null : { icon: best.icon, pattern: best.canonical };
 }
 
 // Processing instructions (`<?xml …?>`, `<?xml-stylesheet …?>`), comments and a doctype may precede the root.

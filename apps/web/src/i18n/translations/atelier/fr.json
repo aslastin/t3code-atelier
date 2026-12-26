@@ -12,6 +12,7 @@
       "v": "v"
     }
   ],
+  "00ff0077afd99293": "Ajouter un site ou une page",
   "02041ea8d63decfd": [["host"], " ne peut pas chercher avec : ", ["options"]],
   "02381dbe8c2cd1c4": [
     "Ce tour n'a pas de point de contrôle : ses modifications ne peuvent être ni affichées ni annulées :",
@@ -21,21 +22,28 @@
       "v": "v"
     }
   ],
-  "0254bf90c0870516": "Collez un lien pour voir quelle règle lui donne son icône.",
   "03e4fbcef0214307": "Nom du sujet",
   "045baca1f9d6480a": ["Le dossier « ", ["name"], " » n’est pas vide."],
   "04fcaf48622ca569": "Couleur",
   "05b852f385346e80": "La requête a été interrompue.",
   "05d1de4c4f408b59": "Cette image dépasse 256 KB.",
   "06652d47f77acdea": "Un nom ne peut pas être . ou .. ni contenir / ou \\.",
-  "06a02feb5095b8c5": "Même site qu’une règle précédente",
   "06b12f9da2e84499": ["Le contrôle de version n’a pas pu renommer « ", ["name"], " »."],
   "07378643835aa143": "Impossible de déplacer le sujet",
   "079f907f073b1e8f": [["results"], "+ résultats"],
   "079fb7e887ddc2e6": "Récupérer dans un worktree séparé",
+  "07ba994774deb17b": "Une icône doit avoir au moins un site ou une page.",
   "090ff15621efd270": ["Nouveau fil dans ", ["project"], " / ", ["topic"]],
   "0911351926af1159": "Choisir une archive d’icônes de liens",
   "091c47e8914736da": ["« ", ["name"], " » n’est pas un nom valide."],
+  "0a167be1a1878f1a": [
+    "Les statuts sont comparés à ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Les autres environnements conservent ou remplacent leurs propres icônes de la même façon."
+  ],
   "0b01f0b933bdfd48": "Importer un dossier de plugin d’hôte depuis le serveur",
   "0b1016d2e7284a8b": "Certaines icônes de liens manquent",
   "0ddce12c67044cf0": [
@@ -51,7 +59,9 @@
   "0fa6b530fbd06e1d": "Automatique",
   "0fe448e0ac90d76c": "Copier l’erreur complète",
   "10b9bea1ea0b75f5": "Icônes de liens non exportées",
+  "11eca95e162596cd": "Sites et pages qui ont déjà une icône",
   "13937ba040ea8a27": "Impossible de changer la couleur du sujet",
+  "13f0f315e9244a20": "cette ligne",
   "1499142ea86a5946": "Supprimer…",
   "14e49dd36e6716a0": "Dissoudre le sujet",
   "16328e32fe1e13fc": "Discussion du plan",
@@ -85,6 +95,13 @@
   "288681fe2c7311b9": "Choix de télémétrie enregistré",
   "2889f2e0e6a4eeb8": "Serveur incompatible",
   "28fd13c048c5b965": "Impossible de renommer",
+  "2952e5d6e12398d7": [
+    "Correspond à ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "29832af0c1174684": [
     "Du dossier ",
     {
@@ -100,7 +117,6 @@
   "298ff7a5cf4e2568": "Indisponible",
   "2a26733f6e496013": "La recherche de fichiers n’est pas disponible dans ce dossier. Ouvrez les dossiers pour le parcourir.",
   "2b3a6fa38b7152bc": "URL du lien",
-  "2e028af1917594d6": "Cet environnement n’a pas d’icône pour cette règle. Choisissez-en une.",
   "2e2993e2c00931d2": "Zone de saisie : insérer un lien",
   "2e771e6edf32653a": [
     "Certaines modifications de ce tour ne peuvent être ni affichées ni annulées :",
@@ -136,6 +152,7 @@
   "34c0d5e5dc51d473": "Plugin de VCS importé",
   "3548f499be8c0d65": "Son contenu sera définitivement supprimé.",
   "35d652db0ca3d47e": "Supprimer les entrées de projet",
+  "36ddfbb6283d35c3": [["site"], " appartient déjà à l’icône de ", ["icon"], "."],
   "36f4cf0ee0a2a1aa": "La recherche de texte n’est pas disponible dans ce dossier.",
   "3765f3c8e4a91eb3": "Avec manifest.json, ou seulement des images",
   "38d397b646140662": [
@@ -153,12 +170,8 @@
     "."
   ],
   "3a5c7dfe814ed315": "Télécharger link-icons.zip",
-  "3a67610943fe5398": [
-    "Affichez votre propre icône à côté des liens vers un site ou une partie de celui-ci. La règle la plus précise l’emporte. Les modifications ici s’appliquent à chaque environnement connecté ; la liste affiche ",
-    ["environment"],
-    "."
-  ],
   "3a894335c33d54d6": "Discutez du plan et affinez-le avant sa mise en œuvre.",
+  "3a8b5ededa522425": "Cet environnement n’a pas cette icône. Choisissez une image.",
   "3b19dde06c55c799": "rien à importer",
   "3b3c4053fcdeef6d": [["count"], " conservées"],
   "3cb76044316b3a30": ["Branche ", ["vcs"], " : ", ["branch"]],
@@ -168,7 +181,6 @@
   "41a73cbcdacfabd6": "Aucune icône de lien dans ce dossier",
   "4270fc3cd9ef2dd6": "Traçage de T3 Connect (Axiom)",
   "42faacf37a744865": "Collez ou saisissez un lien",
-  "43be27943d6051ae": "Une règle existe déjà pour cela. L’enregistrement remplace son icône.",
   "4421add30153d1af": "Plugin d’hôte. Ses pull requests s’ouvrent dans le navigateur.",
   "44338636e6ccad44": [
     [
@@ -198,10 +210,27 @@
     },
     "."
   ],
-  "49ac88cedfad62e7": "Aucune règle ne correspond. L’icône du site est utilisée, ou un globe.",
   "4a0cd0445a0c69ac": "Impossible d’importer le plugin d’hôte",
+  "4a961ed677228068": [
+    "Sous-domaines, ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " et ses sous-pages ; * désigne une partie quelconque"
+  ],
   "4af1d85dae897b19": "Les sujets regroupent les fils d'un projet dans la barre latérale.",
   "4b96387639accb63": "Environnement des icônes de liens",
+  "4bfb96ca561e3536": [
+    "passe de",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    "· cette icône n’a plus d’autre site et sera supprimée"
+  ],
   "4cc5324cb7ba4466": [["count"], " nouvelles"],
   "4e0f945d8e12bf85": "Impossible de dissoudre le sujet",
   "4ef46ed2cc2492d1": "Cette action est irréversible.",
@@ -209,7 +238,8 @@
   "4f9df4566037c288": ["Déplacer vers un sujet (", ["count"], ")"],
   "501973843381082c": ["Revérifier ", ["plugin"]],
   "5256af71b54ff47b": "Icônes de liens",
-  "526599aa941ba8e7": "La règle ne nomme aucun fichier",
+  "527bb774ad168f8c": "Chaque site ou page figure déjà dans une icône précédente",
+  "52ba3ed3be969bdb": [["site"], " figure deux fois."],
   "53dcde095caaa460": "Importer un dossier de plugin VCS depuis le serveur",
   "54bc8de3370b488b": [
     {
@@ -220,7 +250,6 @@
   ],
   "54e0f46bd479198d": "Impossible d'ajouter le fil à son sujet",
   "54fafae149aa12fe": "Impossible de changer de mode.",
-  "5561b14649aef116": "Règles qui existent déjà",
   "55eca7057749a42a": ["S’applique à ", ["scope"]],
   "55fdd5050fb0bf92": "Vérifier les entrées",
   "568cedbf0bd304e1": "Impossible de créer le sujet",
@@ -275,6 +304,12 @@
     ["project"]
   ],
   "62183573e89a9b0f": ["La recherche sur ", ["host"], " a échoué : ", ["detail"]],
+  "623884d5acc58dfa": ["Retirer ", ["site"]],
+  "63106fdbdc9f9e4d": [
+    "Affichez votre propre icône à côté des liens vers des sites ou des parties de ceux-ci. Une icône peut couvrir plusieurs sites et pages, et le plus précis l’emporte. Les modifications ici s’appliquent à chaque environnement connecté ; la liste affiche ",
+    ["environment"],
+    "."
+  ],
   "63610304761641ed": [
     "Échec de la récupération de « ",
     {
@@ -317,9 +352,21 @@
       }
     ]
   ],
+  "65538749bf3239b2": [
+    [
+      "count",
+      "plural",
+      {
+        "many": ["Une nouvelle image change l’icône de ses ", ["count"], " sites et pages."],
+        "one": ["Une nouvelle image change l’icône de son ", ["count"], " site ou page."],
+        "other": ["Une nouvelle image change l’icône de ses ", ["count"], " sites et pages."]
+      }
+    ]
+  ],
   "664fbf71731c72fe": "Ni un site ni une page",
   "677cd573eb6c464e": "Bloqué par la politique de l’organisation",
   "67e4f470a455ad23": ["Filtrer par ", ["project"]],
+  "688fa5c7bb03db73": "Aucun site ni aucune page n’y est valide",
   "68aeb0aae745e840": [["count"], " remplacent"],
   "68eb09e354d987b6": "Seuls les fichiers modifiés sont recherchés ici.",
   "6b163a8eee6afff4": "Dossier…",
@@ -327,6 +374,15 @@
   "6dcfba38c6a353d3": "Saisissez un hôte comme example.com, avec un chemin facultatif.",
   "6e2b976790364e8b": "Envoyez les traces, les métriques et les journaux vers un récepteur HTTP OTLP. Les variables d’environnement ont priorité sur ces paramètres.",
   "6efc140781e43d62": "Un environnement s’est déconnecté. Rien n’y a été importé.",
+  "6f63aae8ec849b2a": [
+    "Déjà dans une autre icône :",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Retirez-le d’abord de celle-ci."
+  ],
   "6fa856fb64e9f888": "Données à envoyer",
   "707d9eac53295465": "Archive (.zip)…",
   "709f9fbfb87c567b": "Mettre en œuvre dans un nouveau fil",
@@ -375,30 +431,13 @@
     },
     " ou"
   ],
+  "772bbfef44acd4ab": "* doit être une partie entière du chemin, comme dans example.com/*/b.",
   "779e636a691a3427": "Voir",
   "7827714f8d90cc16": ["Publié sur ", ["host"]],
   "784c3610a57a03aa": "Choisissez un fournisseur compatible avec Plan ou passez en mode Build.",
-  "78ead0c9f9de1c5d": [
-    "Règle ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "7a77756c5ff1fbaf": "favicon icône lien règle correspondance test vérifier",
-  "7bbb3a1e04c77935": "Règles qui existent déjà",
-  "7e194b1b9e22d0e8": [
-    "Un hôte, ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": "*."
-    },
-    "hôte pour ses sous-domaines, et un chemin facultatif. Vous pouvez coller un lien complet."
-  ],
   "7e2f12e1289c27f4": "Importer un dossier de plugin VCS depuis cette machine",
   "7e736580b944b13b": "Vérifier un lien",
-  "7e8b97dc2c7876f8": "Ce n’est ni un site ni une page.",
   "7e9ea16b085c41e4": [
     "La branche active est ",
     ["actual"],
@@ -407,10 +446,27 @@
     " ou affinez le plan sur la branche actuelle."
   ],
   "7f454e9e201d3aa3": "Une autre modification est encore en cours",
+  "8026118db8b00c34": [
+    "reste avec la vôtre",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "812cfcf1a3adeba4": "L’icône ne nomme aucun fichier",
   "81c2adb6e7fb1520": "la branche entre en conflit",
   "81d2c06155fb5f1e": "Supprimer les entrées de projet",
   "821037a80db914bd": "Importer des icônes de liens",
   "8212823b1e1f8f2a": "Choisir un fichier…",
+  "823b741724c54a91": [
+    "passe de",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "829a550dd795943b": "Autorisation refusée",
   "8322e484448eb9c1": "Remplacer l’existant",
   "8346426c13d598cd": "Un environnement s’est déconnecté. Rien n’y a été enregistré.",
@@ -443,19 +499,26 @@
   "8e8d0a7a4ef00c31": ["« ", ["name"], " » n’existe plus."],
   "8e999a3e77c6d9cc": "Nouveau fichier",
   "8f22fa9d102c45bc": ["Canaux actifs : ", ["count"]],
+  "8ff5bee31d313a2a": [["site"], " n’est ni un site ni une page."],
   "927e5024e9ea13af": "Ouvrir la version actuelle",
   "94010f59ab0903b4": "Impossible de créer le fichier",
+  "9467689c2f01f93d": "L’import ajoute seulement des icônes. Avec Remplacer l’existant, un site ou une page passe à l’icône importée ; une icône qui n’a plus de site est supprimée.",
   "94b9053f8b2370e6": "Supprimer aussi les projets imbriqués",
-  "96bfaccca3df57e8": "L’import ajoute seulement des règles. Les règles absentes de l’ensemble restent telles quelles.",
+  "95781f37a9f70741": "Collez un lien pour voir quelle icône il reçoit et quel site ou quelle page correspond.",
+  "97441fccc6e2f4d6": "Aucun site ni aucune page ne correspond. L’icône du site est utilisée, ou un globe.",
   "98175af82da39582": "tous les environnements connectés",
   "983e6938a6768c95": "Icônes de liens importées en partie seulement",
   "988b4e2edf17d024": "OpenTelemetry OTLP PostHog Axiom T3 Connect traces métriques journaux",
   "992f93b3fd82a9a0": "Importer un plugin de VCS",
+  "998975e9c5d758da": "Sites et pages",
   "9bcb01813a7d3498": "Conserver l’existant",
+  "9c58ff93c99e17a4": "Correspond aussi, de façon moins précise :",
   "9ed828d2a99dba84": "Cette connexion ne peut pas importer de plugins d’hôte.",
   "9eeaae73ad040c06": "Saisissez une adresse web, comme t3.codes ou localhost:3000",
-  "a081b8e05862842f": "Existe déjà, la vôtre reste",
+  "9fe52f323f6f7d61": "Plus de 100 sites et pages",
+  "a0eb0ee2907cf238": "Dans un hôte, * ne fonctionne qu’au début : *.example.com.",
   "a10f746165723dba": "Nouveau fil dans le sujet",
+  "a178d33c62de8472": "Sites et pages qui ont déjà une icône",
   "a257b07bd1b2c335": "remplace",
   "a2f55fd6e5261285": [
     "Surveillance : l’agent se réveille quand ",
@@ -469,6 +532,7 @@
   "a66de0b3490a239b": ["Effort de raisonnement pour ", ["model"]],
   "a6d879ad8b42a885": "Site entier",
   "a731cd5884db1089": "Sa copie installée est supprimée, et ses dépôts ne sont plus détectés tant que vous n’importez pas à nouveau le plugin. D’ici là, ce sont des dossiers ordinaires : la recherche de fichiers et l’arborescence peuvent lire tous leurs fichiers, ce qui peut être lent sur un dépôt volumineux ou monté. Désactivez-le plutôt pour le garder installé et ne pas lire ses dépôts.",
+  "a76de7288e0fd45d": "Identique à une icône précédente",
   "a8765978f0d9d507": ", en cours",
   "a8e7657bba2fd321": ["Utiliser ", ["plugin"]],
   "a8ec77c4c78c5f3f": "Le contrôle de version de ce dépôt ne peut pas faire cela depuis T3 Code.",
@@ -484,12 +548,52 @@
       "v": "v"
     }
   ],
+  "af18e4ecb058f349": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " et ses sous-pages ; * désigne une partie quelconque"
+  ],
   "af7051a84b6e174f": "L’environnement désactive tous les exportateurs de signaux OTLP",
   "b006f8e7be7bd229": "Icônes de liens importées",
   "b058b0a693959368": "Plugin VCS. Aucun point de contrôle : les tours dans ses dépôts ne peuvent être ni comparés ni annulés.",
   "b05d834f36f999a7": "Votre plugin VCS n’a pas de commande de renommage ; vous devrez peut-être enregistrer le renommage vous-même.",
   "b0ad5413e2969273": ["Désactivé par ", ["variable"]],
   "b1953c763fb37b7b": ["Impossible de modifier « ", ["name"], " »."],
+  "b1db87af4500a080": [
+    "Un hôte, ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": "*."
+    },
+    "hôte pour ses sous-domaines, et un chemin facultatif. Dans un chemin, ",
+    {
+      "t": "span",
+      "i": 2,
+      "c": "*"
+    },
+    " ",
+    "désigne une partie :",
+    " ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    ". Vous pouvez coller des liens complets."
+  ],
+  "b202ddda2e810a5d": [
+    [
+      "count",
+      "plural",
+      {
+        "many": ["Corrigez ", ["count"], " sites ou pages pour enregistrer l’icône."],
+        "one": ["Corrigez ", ["count"], " site ou page pour enregistrer l’icône."],
+        "other": ["Corrigez ", ["count"], " sites ou pages pour enregistrer l’icône."]
+      }
+    ]
+  ],
   "b35f603c01d77a51": "Mettez à jour le serveur T3 Code de cet environnement pour mettre en œuvre des plans.",
   "b3dd865a998ef4bb": "Exporter",
   "b447d6cc43e835b5": "Activé",
@@ -501,7 +605,17 @@
       "v": "v"
     }
   ],
-  "b4f838e43b571b99": "Site ou page",
+  "b55ff956fb334eda": [
+    [
+      "count",
+      "plural",
+      {
+        "many": ["Corrigez ", ["count"], " sites ou pages pour ajouter l’icône."],
+        "one": ["Corrigez ", ["count"], " site ou page pour ajouter l’icône."],
+        "other": ["Corrigez ", ["count"], " sites ou pages pour ajouter l’icône."]
+      }
+    ]
+  ],
   "b62eb5c868574c4f": [
     "Cette copie de ",
     ["branch"],
@@ -575,12 +689,21 @@
       }
     ]
   ],
-  "c1e7cb9a45a9336a": "Affichez votre propre icône à côté des liens vers un site ou une partie de celui-ci. La règle la plus précise l’emporte. Les règles s’appliquent aux liens des fils de cet environnement, sur tous les appareils.",
   "c29ec2de3a12ef89": "Renommer le sujet",
   "c2f4ba6e9a633026": "Cette connexion ne peut pas importer de plugins de VCS.",
   "c3d1a8d7368dde48": "Les fichiers n’ont pas pu être lus.",
   "c3f232dde5df8094": "Afficher tous les projets",
   "c49b7faea27aa156": "Ordinateur à configurer",
+  "c56c9bb6a23c5e2a": [
+    "Une icône doit avoir au moins un site ou une page. Pour retirer l’icône, utilisez",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": "Supprimer"
+    },
+    " dans la liste."
+  ],
   "c5ba9811325b8389": "Aucun résultat dans les fichiers modifiés parcourus. La recherche a atteint sa limite.",
   "c6067013fe092442": "Nouveau sujet",
   "c635d79fb4a2449d": [
@@ -640,6 +763,7 @@
       }
     ]
   ],
+  "d0808b9c506cd970": "Ce site ou cette page figure déjà dans la liste.",
   "d111ca45caf01732": "Choisir une autre branche",
   "d2a86a7658add30d": "Tous les canaux de télémétrie sont bloqués",
   "d2cc50b309f22861": "Clore le sujet",
@@ -800,6 +924,7 @@
     }
   ],
   "f1e1dc74eb233c16": "Planifier",
+  "f2c895e3ea8417d2": ["Site ou page ", ["number"]],
   "f2f874d5c11aee61": ["Supprimer le dossier « ", ["path"], " » ?"],
   "f30e5475389cc9fe": "PNG, SVG, ICO, WebP ou GIF, jusqu’à 256 KB. Dans un navigateur, faites un clic droit sur l’icône d’un site et choisissez « Copier l’image ».",
   "f60847c78bc56ccd": [
@@ -824,19 +949,12 @@
       "v": "v"
     }
   ],
-  "f8903ec20c579f30": [
-    "Les statuts sont comparés à ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". Les autres environnements conservent ou remplacent leurs propres règles de la même façon."
-  ],
   "f96cb02ccb837b6a": "Aucune icône de lien ajoutée ni remplacée",
   "f99d3d6582daae9b": "Maj-clic ou Maj+Entrée pour en sélectionner plusieurs",
   "f9d3262e4af5fe37": "Manifeste non valide",
   "f9e5e843410e00fb": "Impossible d’oublier les branches récupérées",
   "fa10af2a4b6a7f71": ["Les fichiers modifiés d'abord, puis les fichiers sur ", ["host"], "."],
+  "fa22e8a76b32c87e": "Affichez votre propre icône à côté des liens vers des sites ou des parties de ceux-ci. Une icône peut couvrir plusieurs sites et pages, et le plus précis l’emporte. Les icônes s’appliquent aux liens des fils de cet environnement, sur tous les appareils.",
   "faa9acdba1dc85bb": "quelqu’un commente",
   "fac5d4817b072cbf": "Réessayez quand elle sera terminée.",
   "fb2e3c35b733e308": [
