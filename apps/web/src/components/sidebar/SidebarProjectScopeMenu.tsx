@@ -243,6 +243,7 @@ export function SidebarProjectScopeMenu({
     suppressNextScopeChangeRef.current = true;
     combobox.clearHighlight();
     dispatchMenu({ type: "project-settings-opened" });
+    setReopened(null);
     onOpenProjectSettings(projectGroup);
   };
 
@@ -254,6 +255,7 @@ export function SidebarProjectScopeMenu({
     setReopened({ key: row.key, projectKey: row.projectKey, scroll: listed });
     // Base UI keeps the closed menu's selected row for the open; drop it a frame earlier.
     requestAnimationFrame(() => {
+      setPopupMounted(true);
       dispatchMenu({ type: "open-changed", open: true });
       if (!listed && row.title !== null) dispatchMenu({ type: "query-changed", query: row.title });
     });
@@ -282,6 +284,7 @@ export function SidebarProjectScopeMenu({
           // These leave the list: a new draft opens, or the name dialog takes focus.
           if (choice === "new-thread" || choice === "rename") {
             dispatchMenu({ type: "open-changed", open: false });
+            setReopened(null);
           }
         },
       })
@@ -308,6 +311,7 @@ export function SidebarProjectScopeMenu({
     suppressNextScopeChangeRef.current = true;
     combobox.clearHighlight();
     dispatchMenu({ type: "open-changed", open: false });
+    setReopened(null);
     void topics.onNewTopic(projectRef).then((created) =>
       reopenOnTopic(
         created === null
@@ -324,6 +328,7 @@ export function SidebarProjectScopeMenu({
   const commitKeySelection = (key: string) => {
     if (key === ADD_PROJECT_SCOPE_ITEM_VALUE) {
       dispatchMenu({ type: "open-changed", open: false });
+      setReopened(null);
       onOpenAddProject();
       return;
     }

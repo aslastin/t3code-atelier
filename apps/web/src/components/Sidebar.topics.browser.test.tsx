@@ -385,7 +385,7 @@ it("opens the project filter again on a topic deep in a long list after its name
   });
 
   const deep = page.getByRole("option", { name: "Topic25", exact: true });
-  const renameDeepTopicAndCancel = async () => {
+  const renameDeepTopicAndCancel = async (input: { close: boolean }) => {
     await userEvent.click(page.getByRole("combobox", { name: /^Projects: / }));
     const listbox = page.getByRole("listbox").element();
     const scroller = [listbox, ...listbox.querySelectorAll("*")].find(
@@ -397,13 +397,21 @@ it("opens the project filter again on a topic deep in a long list after its name
     await userEvent.keyboard("{Escape}");
     await expect.element(page.getByPlaceholder("Search projects...")).toHaveValue("");
     await expect.element(deep).toBeInViewport();
-    await userEvent.keyboard("{Escape}");
+    if (input.close) await userEvent.keyboard("{Escape}");
   };
-  await renameDeepTopicAndCancel();
+  await renameDeepTopicAndCancel({ close: true });
 
   // A project picked whole has its row selected, which opening would scroll to.
   await userEvent.click(page.getByRole("combobox", { name: /^Projects: / }));
   await userEvent.click(page.getByRole("option", { name: /^render/ }));
   await expect.element(page.getByRole("combobox", { name: "Projects: render" })).toBeVisible();
-  await renameDeepTopicAndCancel();
+  await renameDeepTopicAndCancel({ close: false });
+
+  // Leaving a reopened filter through a menu action still lets the next open find the pick.
+  await userEvent.click(deep.getByText("Topic25", { exact: true }), { button: "right" });
+  await page.getByRole("menuitem", { name: "New thread in topic" }).click();
+  await userEvent.click(page.getByRole("combobox", { name: "Projects: render" }));
+  await expect
+    .element(page.getByRole("option", { name: /^render/ }))
+    .toHaveAttribute("data-highlighted");
 });
