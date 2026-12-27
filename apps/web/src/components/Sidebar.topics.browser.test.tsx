@@ -415,3 +415,96 @@ it("opens the project filter again on a topic deep in a long list after its name
     .element(page.getByRole("option", { name: /^render/ }))
     .toHaveAttribute("data-highlighted");
 });
+
+it("manages a project's topics from its settings, with the name edited in place", async () => {
+  await page.viewport(1400, 900);
+  const member = threadWithHistory("member", 1);
+  using _environment = installFakeEnvironment([member], { capabilities: { threadTopics: true } });
+  using topics = answerThreadTopics();
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/settings/projects"] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const topic = (id: string, title: string, orderKey: string) => ({
+    id: ThreadTopicId.make(id),
+    projectId: PROJECT_ID,
+    title,
+    orderKey,
+    color: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  });
+  await topics.emit({
+    topics: [topic("topic-auth", "Auth", "c"), topic("topic-billing", "Billing", "n")],
+    memberships: [{ threadId: member.id, topicId: ThreadTopicId.make("topic-auth") }],
+  });
+  await userEvent.click(page.getByRole("dialog").getByText("render", { exact: true }));
+  const rows = page.getByTestId("settings-topic");
+  await expect.element(rows.nth(0)).toHaveTextContent("Auth1 thread");
+  await expect.element(rows.nth(1)).toHaveTextContent("BillingNo threads");
+  await expect.element(page.getByRole("button", { name: "Move Auth up" })).toBeDisabled();
+
+  await userEvent.click(page.getByRole("button", { name: "Billing", exact: true }));
+  await userEvent.fill(page.getByRole("textbox", { name: "Topic name" }), "Invoices");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => {
+    expect(topics.mutations).toEqual([
+      { type: "topic.rename", topicId: ThreadTopicId.make("topic-billing"), title: "Invoices" },
+    ]);
+  });
+  await expect.element(page.getByRole("button", { name: "Billing", exact: true })).toHaveFocus();
+
+  await userEvent.click(page.getByRole("button", { name: "Move Auth down" }));
+  await vi.waitFor(() => {
+    expect(topics.mutations.at(-1)).toEqual({
+      type: "topic.reorder",
+      topicId: ThreadTopicId.make("topic-auth"),
+      afterTopicId: ThreadTopicId.make("topic-billing"),
+    });
+  });
+
+  // No dialog: the new row opens with its name field. Left empty, it stays until the click that
+  // closes it lands, so that click still opens a new one.
+  const newTopic = page.getByRole("button", { name: "New topic", exact: true });
+  await userEvent.click(newTopic);
+  await userEvent.click(newTopic);
+  await expect.element(page.getByRole("textbox", { name: "Topic name" })).toHaveFocus();
+  await userEvent.type(page.getByRole("textbox", { name: "Topic name" }), "Later{Enter}");
+  await vi.waitFor(() => {
+    expect(topics.mutations.at(-1)).toEqual(
+      expect.objectContaining({
+        type: "topic.create",
+        projectId: PROJECT_ID,
+        title: "Later",
+        threadIds: [],
+      }),
+    );
+  });
+
+  // The sidebar's undo notice is under the dialog, so the section offers its own.
+  await userEvent.click(page.getByRole("button", { name: "Disband Auth" }));
+  await vi.waitFor(() => {
+    expect(topics.mutations.at(-1)).toEqual({
+      type: "topic.disband",
+      topicId: ThreadTopicId.make("topic-auth"),
+    });
+  });
+  const notice = page.getByText("Disbanded 1 topic");
+  await userEvent.click(notice.element().parentElement!.querySelector("button")!);
+  await vi.waitFor(() => {
+    expect(topics.mutations.at(-1)).toEqual(
+      expect.objectContaining({
+        type: "topic.create",
+        topicId: ThreadTopicId.make("topic-auth"),
+        threadIds: [member.id],
+        restore: true,
+      }),
+    );
+  });
+});

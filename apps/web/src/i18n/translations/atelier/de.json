@@ -13,6 +13,7 @@
     }
   ],
   "00ff0077afd99293": "Website oder Seite hinzufügen",
+  "01647e671b514204": ["Farbe von ", ["topic"]],
   "02041ea8d63decfd": [["host"], " kann nicht suchen mit: ", ["options"]],
   "02381dbe8c2cd1c4": [
     "Für diesen Turn gibt es keinen Checkpoint, daher lassen sich seine Änderungen weder anzeigen noch zurücksetzen:",
@@ -62,6 +63,7 @@
   "10b9bea1ea0b75f5": "Link-Symbole nicht exportiert",
   "11eca95e162596cd": "Websites und Seiten, die bereits ein Symbol haben",
   "13937ba040ea8a27": "Themenfarbe konnte nicht geändert werden",
+  "13b0e305bea36420": "Umbenennen",
   "13f0f315e9244a20": "diese Zeile",
   "1499142ea86a5946": "Löschen…",
   "14e49dd36e6716a0": "Thema auflösen",
@@ -247,6 +249,7 @@
   "5256af71b54ff47b": "Link-Symbole",
   "527bb774ad168f8c": "Jede Website oder Seite steht schon in einem früheren Symbol",
   "52ba3ed3be969bdb": [["site"], " ist doppelt aufgeführt."],
+  "53a8473c6782e4a9": "Keine Threads",
   "53dcde095caaa460": "VCS-Plugin-Ordner vom Server importieren",
   "54bc8de3370b488b": [
     {
@@ -264,6 +267,7 @@
   "590caa418ab2f944": "Nur mein OpenTelemetry-Empfänger",
   "5a0fde2e18aec8ce": "Das Set ist größer als 64 MB, oder sein Archiv entpackt sich zu stark.",
   "5b547c9f4c0c1cd1": "Verfeinern",
+  "5be798d01ff85152": [["topic"], " auflösen"],
   "5c14fa8d1550c95e": "Auflösen konnte nicht rückgängig gemacht werden",
   "5c2f9e25d88bbc02": "Aus Thema entfernen",
   "5d3ba10f8a218b92": "Veröffentlichte Dateien werden durchsucht…",
@@ -437,6 +441,7 @@
   "779e636a691a3427": "Siehe",
   "7827714f8d90cc16": ["Veröffentlicht auf ", ["host"]],
   "784c3610a57a03aa": "Wähle einen Anbieter mit Plan-Unterstützung oder wechsle zu Build.",
+  "79aa7ae23294cc95": "Thread Themen gruppieren umbenennen Farbe sortieren auflösen neues Thema",
   "7a77756c5ff1fbaf": "favicon link-symbol symbol regel treffer test prüfen",
   "7e2f12e1289c27f4": "VCS-Plugin-Ordner von diesem Rechner importieren",
   "7e736580b944b13b": "Link prüfen",
@@ -448,6 +453,7 @@
     " oder überarbeite den Plan auf dem aktuellen Branch."
   ],
   "7f454e9e201d3aa3": "Eine andere Änderung läuft noch",
+  "7f8f37a076ee89d3": "Neues Thema",
   "8026118db8b00c34": [
     "bleibt bei deinem",
     " ",
@@ -538,6 +544,7 @@
   "a8e7657bba2fd321": [["plugin"], " verwenden"],
   "a8ec77c4c78c5f3f": "Die Versionsverwaltung dieses Repositorys kann das nicht aus T3 Code heraus.",
   "a9ce0ff8bf7382cb": "Link-Symbole nicht importiert",
+  "ab5e7f6d1bb7a6eb": "Themen",
   "aba29e77e52bca46": "Löschen",
   "abd047ef4673d81d": ", fertig",
   "abfbe1da0fe8e505": "favicon website symbol icon url domain host pfad eigenes bild",
@@ -549,12 +556,23 @@
       "v": "v"
     }
   ],
+  "af185ff6c02d3956": "Du kannst die Themen dieser Umgebung sehen, aber nicht ändern.",
   "af18e4ecb058f349": [
     {
       "i": 1,
       "v": "v"
     },
     " und Seiten darunter; * steht für einen beliebigen Teil"
+  ],
+  "af48b23268f55d9a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Thread, erledigt"],
+        "other": [["count"], " Threads, alle erledigt"]
+      }
+    ]
   ],
   "af7051a84b6e174f": "Alle OTLP-Signalexporter sind durch die Umgebung deaktiviert",
   "b006f8e7be7bd229": "Link-Symbole importiert",
@@ -648,6 +666,7 @@
   ],
   "b746ff89419e03ef": "Neuer Ordner",
   "b82b421c9d4bb5df": "In diesem Build nicht verfügbar",
+  "b96237164f93d5fe": [["topic"], " nach unten verschieben"],
   "bbc71d4e155306b7": "passt zum Link",
   "bbf1676f2bdcc6ea": [["name"], " konnte nicht erstellt werden"],
   "bcf3c948d32fd15c": "Vollständigen Fehler kopiert",
@@ -691,6 +710,7 @@
   "c3d1a8d7368dde48": "Die Dateien konnten nicht gelesen werden.",
   "c3f232dde5df8094": "Alle Projekte anzeigen",
   "c49b7faea27aa156": "Einzurichtender Computer",
+  "c4a9bbd41992bcce": [["topic"], " nach oben verschieben"],
   "c52db186421085d4": "Thema umbenennen",
   "c56c9bb6a23c5e2a": [
     "Ein Symbol braucht mindestens eine Website oder Seite. Um das Symbol zu entfernen, verwende",
@@ -788,6 +808,7 @@
   "d6ba3863a4422eb6": "Seine Snapshots umfassen das ganze Repository, und dieses Projekt ist ein Unterordner davon, daher lassen sich Züge hier weder als Diff anzeigen noch zurücksetzen. Füge dem Plugin changed-files hinzu oder öffne den Repository-Stamm als Projekt.",
   "d6eb1d15ed08f3d9": "Zu prüfender Link",
   "d78c25db3cb329d1": "Umsetzen",
+  "d80455370540dc04": ["Neues Thema in ", ["environment"]],
   "d8408a1a5cfc66f8": [
     [
       "count",
@@ -799,6 +820,16 @@
     ]
   ],
   "d93a08c9a5d1e55f": "Auf der Festplatte umbenannt",
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Thread"],
+        "other": [["count"], " Threads"]
+      }
+    ]
+  ],
   "d9891abdf1b77b07": "Verbinde eine Umgebung, um Link-Symbole zu ändern.",
   "da14810cdb42cce6": "Zurück zu den Modellen",
   "da5d4992002a21f3": "T3-Produktanalyse (PostHog)",
@@ -961,6 +992,7 @@
     ]
   ],
   "fbecd088fa73cff9": "Importieren",
+  "fc4e3b42bade91b0": "Noch keine Themen.",
   "fd880ff4f0edc102": ["Beobachtet: Der Agent wird geweckt, wenn ", ["events"]],
   "fdb6ecfc6978df4c": "Erkannte Agenten-Credits aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits. Bei einem Plugin-Host, der den Merge-Commit aus der Beschreibung schreibt, bleiben sie aus der Beschreibung von Pull-Requests weg, die T3 Code öffnet.",
   "ffd2357b752deefa": ["Ihre Bilddateien fehlen: ", ["patterns"]]

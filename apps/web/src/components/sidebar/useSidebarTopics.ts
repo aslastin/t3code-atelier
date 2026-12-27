@@ -8,13 +8,11 @@ import {
   type ScopedThreadRef,
   type ThreadTopicId,
 } from "@t3tools/contracts";
-import { msg } from "gt-react";
 import { useEffect } from "react";
 
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { m } from "../../i18n/messages";
 import type { TopicMenuId } from "../../hooks/useThreadTopicMenu";
-import { mutateTopics, reorderTopic } from "../../lib/threadTopicActions";
+import { renameTopic as renameTopicTo, reorderTopic } from "../../lib/threadTopicActions";
 import { useThreadTopicIndexes } from "../../state/threadTopics";
 import { useUiStateStore } from "../../uiStateStore";
 import {
@@ -136,13 +134,9 @@ export function useSidebarTopicActions(input: {
     );
   });
 
-  const renameTopic = useStableCallback((block: SidebarTopicHeaderBlock, title: string) => {
-    void mutateTopics(
-      block.environmentId,
-      { type: "topic.rename", topicId: block.topic.id, title },
-      m(msg("Could not rename topic")),
-    );
-  });
+  const renameTopic = useStableCallback((block: SidebarTopicHeaderBlock, title: string) =>
+    renameTopicTo(block.environmentId, block.topic.id, title),
+  );
 
   // The header edits its name in place, and moves among the headers it shows: a topic whose
   // threads are all settled has none.

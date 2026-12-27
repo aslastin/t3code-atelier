@@ -13,6 +13,7 @@
     }
   ],
   "00ff0077afd99293": "Lägg till webbplats eller sida",
+  "01647e671b514204": ["Färg för ", ["topic"]],
   "02041ea8d63decfd": [["host"], " kan inte söka med: ", ["options"]],
   "02381dbe8c2cd1c4": [
     "Den här turen har ingen kontrollpunkt, så dess ändringar kan inte visas eller återställas:",
@@ -62,6 +63,7 @@
   "10b9bea1ea0b75f5": "Länkikonerna exporterades inte",
   "11eca95e162596cd": "Webbplatser och sidor som redan har en ikon",
   "13937ba040ea8a27": "Det gick inte att ändra ämnets färg",
+  "13b0e305bea36420": "Byt namn",
   "13f0f315e9244a20": "den här raden",
   "1499142ea86a5946": "Ta bort…",
   "14e49dd36e6716a0": "Upplös ämne",
@@ -242,6 +244,7 @@
   "5256af71b54ff47b": "Länkikoner",
   "527bb774ad168f8c": "Varje webbplats eller sida finns redan i en tidigare ikon",
   "52ba3ed3be969bdb": [["site"], " finns med två gånger."],
+  "53a8473c6782e4a9": "Inga trådar",
   "53dcde095caaa460": "Importera en VCS-pluginmapp från servern",
   "54bc8de3370b488b": [
     {
@@ -259,6 +262,7 @@
   "590caa418ab2f944": "Endast min OpenTelemetry-mottagare",
   "5a0fde2e18aec8ce": "Samlingen är större än 64 MB, eller så packas arkivet upp för mycket.",
   "5b547c9f4c0c1cd1": "Förfina",
+  "5be798d01ff85152": ["Upplös ", ["topic"]],
   "5c14fa8d1550c95e": "Det gick inte att ångra upplösningen",
   "5c2f9e25d88bbc02": "Ta bort från ämne",
   "5d3ba10f8a218b92": "Söker i publicerade filer…",
@@ -404,6 +408,7 @@
   "779e636a691a3427": "Se",
   "7827714f8d90cc16": ["Publicerat på ", ["host"]],
   "784c3610a57a03aa": "Välj en leverantör som stöder Plan eller byt till Build.",
+  "79aa7ae23294cc95": "trådar ämnen gruppera byt namn färg ordning upplös nytt ämne",
   "7a77756c5ff1fbaf": "favicon länkikon ikon regel matchning test kontrollera",
   "7e2f12e1289c27f4": "Importera en VCS-pluginmapp från den här datorn",
   "7e736580b944b13b": "Kontrollera en länk",
@@ -415,6 +420,7 @@
     " eller förfina planen på den aktuella grenen."
   ],
   "7f454e9e201d3aa3": "En annan ändring pågår fortfarande",
+  "7f8f37a076ee89d3": "Nytt ämne",
   "8026118db8b00c34": [
     "stannar hos din",
     " ",
@@ -503,6 +509,7 @@
   "a8e7657bba2fd321": ["Använd ", ["plugin"]],
   "a8ec77c4c78c5f3f": "Det här förrådets versionshantering kan inte göra detta från T3 Code.",
   "a9ce0ff8bf7382cb": "Länkikonerna importerades inte",
+  "ab5e7f6d1bb7a6eb": "Ämnen",
   "aba29e77e52bca46": "Ta bort",
   "abd047ef4673d81d": ", klar",
   "abfbe1da0fe8e505": "favicon webbplatsikon ikon url domän värd host sökväg egen bild",
@@ -514,12 +521,23 @@
       "v": "v"
     }
   ],
+  "af185ff6c02d3956": "Du kan se den här miljöns ämnen men inte ändra dem.",
   "af18e4ecb058f349": [
     {
       "i": 1,
       "v": "v"
     },
     " och sidor under den; * är en valfri del"
+  ],
+  "af48b23268f55d9a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tråd, klar"],
+        "other": [["count"], " trådar, alla klara"]
+      }
+    ]
   ],
   "af7051a84b6e174f": "Miljön har inaktiverat export av alla OTLP-signaler",
   "b006f8e7be7bd229": "Länkikonerna importerades",
@@ -614,6 +632,7 @@
   ],
   "b746ff89419e03ef": "Ny mapp",
   "b82b421c9d4bb5df": "Inte tillgängligt i den här versionen",
+  "b96237164f93d5fe": ["Flytta ", ["topic"], " nedåt"],
   "bbc71d4e155306b7": "matchar länken",
   "bbf1676f2bdcc6ea": ["Det gick inte att skapa ", ["name"]],
   "bcf3c948d32fd15c": "Hela felet kopierat",
@@ -657,6 +676,7 @@
   "c3d1a8d7368dde48": "Filerna kunde inte läsas.",
   "c3f232dde5df8094": "Visa alla projekt",
   "c49b7faea27aa156": "Dator att konfigurera",
+  "c4a9bbd41992bcce": ["Flytta ", ["topic"], " uppåt"],
   "c52db186421085d4": "Byt namn på ämne",
   "c56c9bb6a23c5e2a": [
     "En ikon behöver minst en webbplats eller sida. Använd",
@@ -744,6 +764,7 @@
   "d6ba3863a4422eb6": "Dess ögonblicksbilder omfattar hela repot, och det här projektet är en undermapp i det, så turer här kan varken visas som diff eller återställas. Lägg till changed-files i pluginet eller öppna repots rot som projekt.",
   "d6eb1d15ed08f3d9": "Länk att kontrollera",
   "d78c25db3cb329d1": "Implementera",
+  "d80455370540dc04": ["Nytt ämne i ", ["environment"]],
   "d8408a1a5cfc66f8": [
     [
       "count",
@@ -755,6 +776,16 @@
     ]
   ],
   "d93a08c9a5d1e55f": "Namnet ändrades på disken",
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tråd"],
+        "other": [["count"], " trådar"]
+      }
+    ]
+  ],
   "d9891abdf1b77b07": "Anslut en miljö för att ändra länkikoner.",
   "da14810cdb42cce6": "Tillbaka till modellerna",
   "da5d4992002a21f3": "Produktanalys för T3 (PostHog)",
@@ -917,6 +948,7 @@
     ]
   ],
   "fbecd088fa73cff9": "Importera",
+  "fc4e3b42bade91b0": "Inga ämnen än.",
   "fd880ff4f0edc102": ["Bevakar: agenten vaknar när ", ["events"]],
   "fdb6ecfc6978df4c": "Ta bort igenkända agentrader för medförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits. Hos en pluginvärd som skriver merge-commiten utifrån beskrivningen utelämnas de från beskrivningen av pull requests som T3 Code öppnar.",
   "ffd2357b752deefa": ["Deras bildfiler saknas: ", ["patterns"]]

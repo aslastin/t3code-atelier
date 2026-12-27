@@ -13,6 +13,7 @@
     }
   ],
   "00ff0077afd99293": "Adicionar site ou página",
+  "01647e671b514204": ["Cor de ", ["topic"]],
   "02041ea8d63decfd": [["host"], " não consegue buscar com: ", ["options"]],
   "02381dbe8c2cd1c4": [
     "Este turno não tem checkpoint, então suas alterações não podem ser exibidas nem revertidas:",
@@ -62,6 +63,7 @@
   "10b9bea1ea0b75f5": "Ícones de links não exportados",
   "11eca95e162596cd": "Sites e páginas que já têm um ícone",
   "13937ba040ea8a27": "Não foi possível alterar a cor do tópico",
+  "13b0e305bea36420": "Renomear",
   "13f0f315e9244a20": "esta linha",
   "1499142ea86a5946": "Excluir…",
   "14e49dd36e6716a0": "Dissolver tópico",
@@ -242,6 +244,7 @@
   "5256af71b54ff47b": "Ícones de links",
   "527bb774ad168f8c": "Todo site ou página já está em um ícone anterior",
   "52ba3ed3be969bdb": [["site"], " aparece duas vezes."],
+  "53a8473c6782e4a9": "Nenhuma thread",
   "53dcde095caaa460": "Importar uma pasta de plugin de VCS do servidor",
   "54bc8de3370b488b": [
     {
@@ -259,6 +262,7 @@
   "590caa418ab2f944": "Apenas meu receptor OpenTelemetry",
   "5a0fde2e18aec8ce": "O conjunto tem mais de 64 MB, ou o arquivo se expande demais.",
   "5b547c9f4c0c1cd1": "Refinar",
+  "5be798d01ff85152": ["Dissolver ", ["topic"]],
   "5c14fa8d1550c95e": "Falha ao desfazer a dissolução",
   "5c2f9e25d88bbc02": "Remover do tópico",
   "5d3ba10f8a218b92": "Buscando nos arquivos publicados…",
@@ -433,6 +437,7 @@
   "779e636a691a3427": "Veja",
   "7827714f8d90cc16": ["Publicado em ", ["host"]],
   "784c3610a57a03aa": "Escolha um provedor compatível com Plan ou mude para Build.",
+  "79aa7ae23294cc95": "tópicos de threads agrupar renomear cor reordenar dissolver novo tópico",
   "7a77756c5ff1fbaf": "favicon ícone link regra correspondência teste verificar",
   "7e2f12e1289c27f4": "Importar uma pasta de plugin de VCS desta máquina",
   "7e736580b944b13b": "Verificar um link",
@@ -444,6 +449,7 @@
     " ou refine o plano na branch atual."
   ],
   "7f454e9e201d3aa3": "Outra alteração ainda está em andamento",
+  "7f8f37a076ee89d3": "Novo tópico",
   "8026118db8b00c34": [
     "fica com o seu",
     " ",
@@ -536,6 +542,7 @@
   "a8e7657bba2fd321": ["Usar ", ["plugin"]],
   "a8ec77c4c78c5f3f": "O controle de versão deste repositório não consegue fazer isso pelo T3 Code.",
   "a9ce0ff8bf7382cb": "Ícones de links não importados",
+  "ab5e7f6d1bb7a6eb": "Tópicos",
   "aba29e77e52bca46": "Excluir",
   "abd047ef4673d81d": ", pronto",
   "abfbe1da0fe8e505": "favicon ícone site url domínio host caminho imagem personalizada",
@@ -547,12 +554,24 @@
       "v": "v"
     }
   ],
+  "af185ff6c02d3956": "Você pode ver os tópicos deste ambiente, mas não alterá-los.",
   "af18e4ecb058f349": [
     {
       "i": 1,
       "v": "v"
     },
     " e as páginas abaixo; * é qualquer parte"
+  ],
+  "af48b23268f55d9a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " thread, concluída"],
+        "many": [["count"], " threads, todas concluídas"],
+        "other": [["count"], " threads, todas concluídas"]
+      }
+    ]
   ],
   "af7051a84b6e174f": "O ambiente desativou todos os exportadores de sinais OTLP",
   "b006f8e7be7bd229": "Ícones de links importados",
@@ -649,6 +668,7 @@
   ],
   "b746ff89419e03ef": "Nova pasta",
   "b82b421c9d4bb5df": "Indisponível nesta compilação",
+  "b96237164f93d5fe": ["Mover ", ["topic"], " para baixo"],
   "bbc71d4e155306b7": "corresponde ao link",
   "bbf1676f2bdcc6ea": ["Não foi possível criar ", ["name"]],
   "bcf3c948d32fd15c": "Erro completo copiado",
@@ -693,6 +713,7 @@
   "c3d1a8d7368dde48": "Não foi possível ler os arquivos.",
   "c3f232dde5df8094": "Mostrar todos os projetos",
   "c49b7faea27aa156": "Computador a configurar",
+  "c4a9bbd41992bcce": ["Mover ", ["topic"], " para cima"],
   "c52db186421085d4": "Renomear tópico",
   "c56c9bb6a23c5e2a": [
     "Um ícone precisa de pelo menos um site ou página. Para remover o ícone, use",
@@ -789,6 +810,7 @@
   "d6ba3863a4422eb6": "Os snapshots dele abrangem o repositório inteiro, e este projeto é uma subpasta dele, então os turnos aqui não podem ser comparados nem revertidos. Adicione changed-files ao plugin ou abra a raiz do repositório como projeto.",
   "d6eb1d15ed08f3d9": "Link para verificar",
   "d78c25db3cb329d1": "Implementar",
+  "d80455370540dc04": ["Novo tópico em ", ["environment"]],
   "d8408a1a5cfc66f8": [
     [
       "count",
@@ -800,6 +822,17 @@
     ]
   ],
   "d93a08c9a5d1e55f": "Renomeado no disco",
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " thread"],
+        "many": [["count"], " threads"],
+        "other": [["count"], " threads"]
+      }
+    ]
+  ],
   "d9891abdf1b77b07": "Conecte um ambiente para alterar os ícones de links.",
   "da14810cdb42cce6": "Voltar aos modelos",
   "da5d4992002a21f3": "Análise de uso do T3 (PostHog)",
@@ -962,6 +995,7 @@
     ]
   ],
   "fbecd088fa73cff9": "Importar",
+  "fc4e3b42bade91b0": "Nenhum tópico ainda.",
   "fd880ff4f0edc102": ["Acompanhando: o agente é ativado quando ", ["events"]],
   "fdb6ecfc6978df4c": "Remove as linhas de crédito de agentes reconhecidas das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes. Em um host de plugin que escreve o commit de merge a partir da descrição, eles ficam de fora da descrição dos pull requests que o T3 Code abre.",
   "ffd2357b752deefa": ["Os arquivos de imagem estão faltando: ", ["patterns"]]

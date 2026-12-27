@@ -96,7 +96,17 @@ export async function createEmptyTopic(projectRef: ScopedProjectRef) {
   const title = await requestTopicName();
   if (title === null) return null;
   const topicId = ThreadTopicId.make(randomUUID());
-  void mutateTopics(
+  void createNamedTopic(projectRef, topicId, title);
+  return { topicId, title };
+}
+
+/** Makes a topic with no threads under a name already chosen, as the settings page does. */
+export function createNamedTopic(
+  projectRef: ScopedProjectRef,
+  topicId: ThreadTopicId,
+  title: string,
+) {
+  return mutateTopics(
     projectRef.environmentId,
     {
       type: "topic.create",
@@ -107,7 +117,14 @@ export async function createEmptyTopic(projectRef: ScopedProjectRef) {
     },
     m(msg("Could not create topic")),
   );
-  return { topicId, title };
+}
+
+export function renameTopic(environmentId: EnvironmentId, topicId: ThreadTopicId, title: string) {
+  void mutateTopics(
+    environmentId,
+    { type: "topic.rename", topicId, title },
+    m(msg("Could not rename topic")),
+  );
 }
 
 export function reorderTopic(

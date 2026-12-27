@@ -13,6 +13,7 @@
     }
   ],
   "00ff0077afd99293": "Ajouter un site ou une page",
+  "01647e671b514204": ["Couleur de ", ["topic"]],
   "02041ea8d63decfd": [["host"], " ne peut pas chercher avec : ", ["options"]],
   "02381dbe8c2cd1c4": [
     "Ce tour n'a pas de point de contrôle : ses modifications ne peuvent être ni affichées ni annulées :",
@@ -62,6 +63,7 @@
   "10b9bea1ea0b75f5": "Icônes de liens non exportées",
   "11eca95e162596cd": "Sites et pages qui ont déjà une icône",
   "13937ba040ea8a27": "Impossible de changer la couleur du sujet",
+  "13b0e305bea36420": "Renommer",
   "13f0f315e9244a20": "cette ligne",
   "1499142ea86a5946": "Supprimer…",
   "14e49dd36e6716a0": "Dissoudre le sujet",
@@ -242,6 +244,7 @@
   "5256af71b54ff47b": "Icônes de liens",
   "527bb774ad168f8c": "Chaque site ou page figure déjà dans une icône précédente",
   "52ba3ed3be969bdb": [["site"], " figure deux fois."],
+  "53a8473c6782e4a9": "Aucun fil",
   "53dcde095caaa460": "Importer un dossier de plugin VCS depuis le serveur",
   "54bc8de3370b488b": [
     {
@@ -259,6 +262,7 @@
   "590caa418ab2f944": "Uniquement mon récepteur OpenTelemetry",
   "5a0fde2e18aec8ce": "L’ensemble dépasse 64 Mo, ou son archive se décompresse trop.",
   "5b547c9f4c0c1cd1": "Affiner",
+  "5be798d01ff85152": ["Dissoudre ", ["topic"]],
   "5c14fa8d1550c95e": "Impossible d'annuler la dissolution",
   "5c2f9e25d88bbc02": "Retirer du sujet",
   "5d3ba10f8a218b92": "Recherche dans les fichiers publiés…",
@@ -437,6 +441,7 @@
   "779e636a691a3427": "Voir",
   "7827714f8d90cc16": ["Publié sur ", ["host"]],
   "784c3610a57a03aa": "Choisissez un fournisseur compatible avec Plan ou passez en mode Build.",
+  "79aa7ae23294cc95": "sujets de fils regrouper renommer couleur réordonner dissoudre nouveau sujet",
   "7a77756c5ff1fbaf": "favicon icône lien règle correspondance test vérifier",
   "7e2f12e1289c27f4": "Importer un dossier de plugin VCS depuis cette machine",
   "7e736580b944b13b": "Vérifier un lien",
@@ -448,6 +453,7 @@
     " ou affinez le plan sur la branche actuelle."
   ],
   "7f454e9e201d3aa3": "Une autre modification est encore en cours",
+  "7f8f37a076ee89d3": "Nouveau sujet",
   "8026118db8b00c34": [
     "reste avec la vôtre",
     " ",
@@ -540,6 +546,7 @@
   "a8e7657bba2fd321": ["Utiliser ", ["plugin"]],
   "a8ec77c4c78c5f3f": "Le contrôle de version de ce dépôt ne peut pas faire cela depuis T3 Code.",
   "a9ce0ff8bf7382cb": "Icônes de liens non importées",
+  "ab5e7f6d1bb7a6eb": "Sujets",
   "aba29e77e52bca46": "Supprimer",
   "abd047ef4673d81d": ", terminé",
   "abfbe1da0fe8e505": "favicon icône site url domaine hôte host chemin image personnalisée",
@@ -551,12 +558,24 @@
       "v": "v"
     }
   ],
+  "af185ff6c02d3956": "Vous pouvez voir les sujets de cet environnement, mais pas les modifier.",
   "af18e4ecb058f349": [
     {
       "i": 1,
       "v": "v"
     },
     " et ses sous-pages ; * désigne une partie quelconque"
+  ],
+  "af48b23268f55d9a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fil, clos"],
+        "many": [["count"], " fils, tous clos"],
+        "other": [["count"], " fils, tous clos"]
+      }
+    ]
   ],
   "af7051a84b6e174f": "L’environnement désactive tous les exportateurs de signaux OTLP",
   "b006f8e7be7bd229": "Icônes de liens importées",
@@ -652,6 +671,7 @@
   ],
   "b746ff89419e03ef": "Nouveau dossier",
   "b82b421c9d4bb5df": "Indisponible dans cette version",
+  "b96237164f93d5fe": ["Descendre ", ["topic"]],
   "bbc71d4e155306b7": "correspond au lien",
   "bbf1676f2bdcc6ea": ["Impossible de créer ", ["name"]],
   "bcf3c948d32fd15c": "Erreur complète copiée",
@@ -696,6 +716,7 @@
   "c3d1a8d7368dde48": "Les fichiers n’ont pas pu être lus.",
   "c3f232dde5df8094": "Afficher tous les projets",
   "c49b7faea27aa156": "Ordinateur à configurer",
+  "c4a9bbd41992bcce": ["Monter ", ["topic"]],
   "c52db186421085d4": "Renommer le sujet",
   "c56c9bb6a23c5e2a": [
     "Une icône doit avoir au moins un site ou une page. Pour retirer l’icône, utilisez",
@@ -792,6 +813,7 @@
   "d6ba3863a4422eb6": "Ses instantanés couvrent tout le dépôt et ce projet en est un sous-dossier : les tours ici ne peuvent être ni comparés ni annulés. Ajoutez changed-files au plugin, ou ouvrez la racine du dépôt comme projet.",
   "d6eb1d15ed08f3d9": "Lien à vérifier",
   "d78c25db3cb329d1": "Mettre en œuvre",
+  "d80455370540dc04": ["Nouveau sujet dans ", ["environment"]],
   "d8408a1a5cfc66f8": [
     [
       "count",
@@ -803,6 +825,17 @@
     ]
   ],
   "d93a08c9a5d1e55f": "Renommé sur le disque",
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fil"],
+        "many": [["count"], " fils"],
+        "other": [["count"], " fils"]
+      }
+    ]
+  ],
   "d9891abdf1b77b07": "Connectez un environnement pour modifier les icônes de liens.",
   "da14810cdb42cce6": "Retour aux modèles",
   "da5d4992002a21f3": "Analyse de l’utilisation de T3 (PostHog)",
@@ -973,6 +1006,7 @@
     ]
   ],
   "fbecd088fa73cff9": "Importer",
+  "fc4e3b42bade91b0": "Aucun sujet pour l’instant.",
   "fd880ff4f0edc102": ["Surveillance : l’agent se réveille quand ", ["events"]],
   "fdb6ecfc6978df4c": "Retire les lignes de crédit d’agent reconnues des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants. Sur un hébergeur de plugin qui rédige le commit de fusion à partir de la description, ils sont omis de la description des pull requests ouvertes par T3 Code.",
   "ffd2357b752deefa": ["Leurs fichiers image manquent : ", ["patterns"]]

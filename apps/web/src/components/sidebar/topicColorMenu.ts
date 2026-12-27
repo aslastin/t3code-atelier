@@ -58,6 +58,27 @@ function swatchImageOf(color: ProjectIconColor) {
 }
 
 /** Automatic, then the project icon colors; the topic's current choice is checked. */
+export function topicColorChoices(
+  topic: ThreadTopicColorSource,
+): ContextMenuItem<TopicColorMenuId>[] {
+  return [
+    {
+      id: AUTOMATIC_ID,
+      label: m(msg({ context: "topic color, taken from the topic itself" })`Automatic`),
+      checked: topic.color === null,
+      ...swatchImageOf(automaticThreadTopicColor(topic.id)),
+    },
+    ...PROJECT_ICON_COLORS.map(({ value, label }, index) => ({
+      id: `${COLOR_PREFIX}${value}` as const,
+      label: typeof label === "string" ? label : m(label),
+      checked: topic.color === value,
+      separatorBefore: index === 0,
+      ...swatchImageOf(value),
+    })),
+  ];
+}
+
+/** A Color item whose submenu holds `topicColorChoices`, with the current color's swatch. */
 export function topicColorMenuItem(
   topic: ThreadTopicColorSource,
   input: { readonly label: string; readonly disabled: boolean },
@@ -67,21 +88,7 @@ export function topicColorMenuItem(
     label: input.label,
     disabled: input.disabled,
     ...swatchImageOf(threadTopicColor(topic)),
-    children: [
-      {
-        id: AUTOMATIC_ID,
-        label: m(msg({ context: "topic color, taken from the topic itself" })`Automatic`),
-        checked: topic.color === null,
-        ...swatchImageOf(automaticThreadTopicColor(topic.id)),
-      },
-      ...PROJECT_ICON_COLORS.map(({ value, label }, index) => ({
-        id: `${COLOR_PREFIX}${value}` as const,
-        label: typeof label === "string" ? label : m(label),
-        checked: topic.color === value,
-        separatorBefore: index === 0,
-        ...swatchImageOf(value),
-      })),
-    ],
+    children: topicColorChoices(topic),
   };
 }
 

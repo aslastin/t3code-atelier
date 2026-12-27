@@ -13,6 +13,7 @@
     }
   ],
   "00ff0077afd99293": "Dodaj witrynę lub stronę",
+  "01647e671b514204": ["Kolor tematu ", ["topic"]],
   "02041ea8d63decfd": [["host"], " nie obsługuje wyszukiwania z opcjami: ", ["options"]],
   "02381dbe8c2cd1c4": [
     "Ta tura nie ma checkpointu, więc jej zmian nie można pokazać ani cofnąć:",
@@ -64,6 +65,7 @@
   "10b9bea1ea0b75f5": "Nie wyeksportowano ikon linków",
   "11eca95e162596cd": "Witryny i strony, które mają już ikonę",
   "13937ba040ea8a27": "Nie udało się zmienić koloru tematu",
+  "13b0e305bea36420": "Zmień nazwę",
   "13f0f315e9244a20": "ten wiersz",
   "1499142ea86a5946": "Usuń…",
   "14e49dd36e6716a0": "Rozwiąż temat",
@@ -238,6 +240,7 @@
   "5256af71b54ff47b": "Ikony linków",
   "527bb774ad168f8c": "Każda witryna lub strona jest już we wcześniejszej ikonie",
   "52ba3ed3be969bdb": [["site"], " występuje dwa razy."],
+  "53a8473c6782e4a9": "Brak wątków",
   "53dcde095caaa460": "Zaimportuj folder wtyczki VCS z serwera",
   "54bc8de3370b488b": [
     {
@@ -255,6 +258,7 @@
   "590caa418ab2f944": "Tylko mój odbiornik OpenTelemetry",
   "5a0fde2e18aec8ce": "Zestaw ma ponad 64 MB albo jego archiwum za bardzo się rozpakowuje.",
   "5b547c9f4c0c1cd1": "Dopracuj",
+  "5be798d01ff85152": ["Rozwiąż temat ", ["topic"]],
   "5c14fa8d1550c95e": "Nie udało się cofnąć rozwiązania",
   "5c2f9e25d88bbc02": "Usuń z tematu",
   "5d3ba10f8a218b92": "Wyszukiwanie w opublikowanych plikach…",
@@ -403,6 +407,7 @@
   "779e636a691a3427": "Zobacz",
   "7827714f8d90cc16": ["Opublikowane na ", ["host"]],
   "784c3610a57a03aa": "Wybierz dostawcę, który obsługuje tryb Plan, albo przełącz na Buduj.",
+  "79aa7ae23294cc95": "tematy wątków grupowanie zmiana nazwy kolor kolejność rozwiąż nowy temat",
   "7a77756c5ff1fbaf": "favicon ikona linku reguła dopasowanie test sprawdź",
   "7e2f12e1289c27f4": "Zaimportuj folder wtyczki VCS z tego komputera",
   "7e736580b944b13b": "Sprawdź link",
@@ -414,6 +419,7 @@
     " albo dopracuj plan na bieżącej gałęzi."
   ],
   "7f454e9e201d3aa3": "Inna zmiana jest jeszcze w toku",
+  "7f8f37a076ee89d3": "Nowy temat",
   "8026118db8b00c34": [
     "zostaje przy twojej",
     " ",
@@ -506,6 +512,7 @@
   "a8e7657bba2fd321": ["Używaj ", ["plugin"]],
   "a8ec77c4c78c5f3f": "System kontroli wersji tego repozytorium nie pozwala zrobić tego z T3 Code.",
   "a9ce0ff8bf7382cb": "Nie zaimportowano ikon linków",
+  "ab5e7f6d1bb7a6eb": "Tematy",
   "aba29e77e52bca46": "Usuń",
   "abd047ef4673d81d": ", gotowe",
   "abfbe1da0fe8e505": "favicon ikona witryny strony url domena host ścieżka własny obraz",
@@ -517,12 +524,25 @@
       "v": "v"
     }
   ],
+  "af185ff6c02d3956": "Możesz zobaczyć tematy tego środowiska, ale nie możesz ich zmienić.",
   "af18e4ecb058f349": [
     {
       "i": 1,
       "v": "v"
     },
     " i strony pod nim; * to dowolna jedna część"
+  ],
+  "af48b23268f55d9a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " wątek, dokończony"],
+        "few": [["count"], " wątki, wszystkie dokończone"],
+        "many": [["count"], " wątków, wszystkie dokończone"],
+        "other": [["count"], " wątku, wszystkie dokończone"]
+      }
+    ]
   ],
   "af7051a84b6e174f": "Wszystkie eksportery sygnałów OTLP są wyłączone przez środowisko",
   "b006f8e7be7bd229": "Zaimportowano ikony linków",
@@ -623,6 +643,7 @@
   ],
   "b746ff89419e03ef": "Nowy folder",
   "b82b421c9d4bb5df": "Niedostępne w tej kompilacji",
+  "b96237164f93d5fe": ["Przesuń ", ["topic"], " w dół"],
   "bbc71d4e155306b7": "pasuje do linku",
   "bbf1676f2bdcc6ea": ["Nie udało się utworzyć ", ["name"]],
   "bcf3c948d32fd15c": "Skopiowano pełny błąd",
@@ -655,6 +676,7 @@
   "c3d1a8d7368dde48": "Nie udało się odczytać plików.",
   "c3f232dde5df8094": "Pokaż wszystkie projekty",
   "c49b7faea27aa156": "Komputer do skonfigurowania",
+  "c4a9bbd41992bcce": ["Przesuń ", ["topic"], " w górę"],
   "c52db186421085d4": "Zmień nazwę tematu",
   "c56c9bb6a23c5e2a": [
     "Ikona potrzebuje co najmniej jednej witryny lub strony. Aby usunąć ikonę, użyj",
@@ -737,6 +759,7 @@
   "d6ba3863a4422eb6": "Jej migawki obejmują całe repozytorium, a ten projekt jest jego podfolderem, więc dla tur tutaj nie można pokazać diff ani ich cofnąć. Dodaj changed-files do wtyczki albo otwórz jako projekt katalog główny repozytorium.",
   "d6eb1d15ed08f3d9": "Link do sprawdzenia",
   "d78c25db3cb329d1": "Wdróż",
+  "d80455370540dc04": ["Nowy temat w: ", ["environment"]],
   "d8408a1a5cfc66f8": [
     [
       "count",
@@ -748,6 +771,18 @@
     ]
   ],
   "d93a08c9a5d1e55f": "Zmieniono nazwę na dysku",
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " wątek"],
+        "few": [["count"], " wątki"],
+        "many": [["count"], " wątków"],
+        "other": [["count"], " wątku"]
+      }
+    ]
+  ],
   "d9891abdf1b77b07": "Połącz środowisko, aby zmienić ikony linków.",
   "da14810cdb42cce6": "Powrót do modeli",
   "da5d4992002a21f3": "Analityka produktu T3 (PostHog)",
@@ -932,6 +967,7 @@
     ]
   ],
   "fbecd088fa73cff9": "Importuj",
+  "fc4e3b42bade91b0": "Nie ma jeszcze tematów.",
   "fd880ff4f0edc102": ["Obserwowanie: agent budzi się, gdy ", ["events"]],
   "fdb6ecfc6978df4c": "Usuwa rozpoznane linie wkładu agenta z wiadomości merge i squash na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje auto-merge. Nie obejmuje kolejek merge, stack merge ani istniejących commitów. Na hoście wtyczki, który tworzy commit scalenia z opisu, są pomijane w opisie pull requestów otwieranych przez T3 Code.",
   "ffd2357b752deefa": ["Brakuje ich plików obrazów: ", ["patterns"]]

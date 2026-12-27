@@ -102,6 +102,9 @@ Settled lists only recently settled threads; search finds older ones. A thread's
 offers **Filter by** its topic. While the filter holds a single topic, the ungrouped sidebar's
 **New thread** button starts the thread in it. Choose **All projects** to clear the filter.
 
+To see all of a project's topics in one place, including hidden ones, open **Settings → Projects** and pick the project.
+Its **Topics** section renames, recolors, reorders, and disbands topics, and adds new ones.
+
 ## Settle, snooze, and archive
 
 | Action      | When to use          | Effect                                                                                                                                         |

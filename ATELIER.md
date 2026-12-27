@@ -35,6 +35,9 @@ Each finished fork feature is numbered here, in the order it was finished.
    A topic that never had a thread shows its header in its folder; one whose threads are all settled shows it only while the filter picks it, so you can start a thread there.
    **New thread in…** in the command palette lists each project's topics as `project / topic`.
    Removing a project deletes its topics, and the removal dialog counts them.
+   **Settings → Projects** has a **Topics** section with all of a project's topics, including empty ones and ones whose threads are all settled, each with its thread count.
+   There you can rename a topic in place, pick its color, move it up or down, disband it with Undo, or add one with **New topic**.
+   A project open in several environments lists each environment's topics on their own, since a topic lives in one environment.
 3. **[Plan mode](#plan-mode).** Refine a proposal, then implement it in the current thread or a new thread in the same checkout.
 4. **Reasoning effort in model mentions.** Picking a model in the composer's `@` menu lists its
    reasoning levels in the same menu, and the chip reads **Model · Level**. Click the level to
