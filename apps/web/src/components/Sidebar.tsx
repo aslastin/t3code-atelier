@@ -144,6 +144,7 @@ import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
+import { createEmptyTopic } from "../lib/threadTopicActions";
 import { useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
@@ -634,7 +635,7 @@ function useSidebarThreads(input: {
           const arranged =
             collapsed || arrangeTopics === null
               ? null
-              : arrangeTopics(folder.threads, folder.group.projectKey);
+              : arrangeTopics(folder.threads, folder.group);
           // Atelier fork: a topic lists all its threads; the preview counts those without one.
           const loose = arranged?.looseThreads ?? folder.threads;
           const showAll = !collapsed && showAllFolderKeys.has(folder.group.projectKey);
@@ -1332,12 +1333,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const pickTopicScope = useStableCallback((pick: SidebarScopePick) =>
     setScopeSelection(pickSidebarScopeItem(pick)),
   );
-  const topicScopeMenu = {
-    scope: topicScope,
-    indexes: topicIndexes,
-    onPick: pickTopicScope,
-    onToggle: toggleScopeItem,
-  };
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
   const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
@@ -1381,8 +1376,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
   const { canPinProjectGroup: canPinProject, setProjectGroupPinned } = useProjectPin();
-  const startThreadInProjectFolder = useStableCallback((group: SidebarProjectSnapshot) => {
-    if (isMobile) setOpenMobile(false);
+  // The member project a group's New thread opens in; Atelier fork: also where New topic goes.
+  const newThreadTargetOf = (group: SidebarProjectSnapshot) => {
     const [entry] = buildSidebarProjectPickerEntries({
       groups: [group],
       preferredProjectRef: resolveThreadActionProjectRef({
@@ -1391,8 +1386,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       }),
     });
     const target = entry?.targetProject ?? group;
-    void handleNewThread(scopeProjectRef(target.environmentId, target.id));
+    return scopeProjectRef(target.environmentId, target.id);
+  };
+  const startThreadInProjectFolder = useStableCallback((group: SidebarProjectSnapshot) => {
+    if (isMobile) setOpenMobile(false);
+    void handleNewThread(newThreadTargetOf(group));
   });
+  // Atelier fork: null where that environment has no topics yet or the user cannot change them.
+  // The filter's rows call it while rendering, so it reads this render's topics.
+  const newTopicTargetOf = (group: SidebarProjectSnapshot) => {
+    const target = newThreadTargetOf(group);
+    return topicIndexes.has(target.environmentId) &&
+      readEnvironmentScope(target.environmentId, AuthOrchestrationOperateScope)
+      ? target
+      : null;
+  };
   const handleProjectFolderContextMenu = useStableCallback(
     (
       group: SidebarProjectSnapshot,
@@ -1406,6 +1414,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           api.contextMenu.show(
             [
               { id: "new-thread", label: gt`New thread` },
+              // Atelier fork: a topic made ahead of its threads.
+              ...(newTopicTargetOf(group) === null
+                ? []
+                : [{ id: "new-topic", label: gt`New topic…`, icon: "hash" } as const]),
               { id: "copy-path", label: gt`Copy path` },
               ...(canPinProject(group)
                 ? [
@@ -1425,6 +1437,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "new-thread":
             startThreadInProjectFolder(group);
             return;
+          case "new-topic": {
+            const target = newTopicTargetOf(group);
+            if (target !== null) void createEmptyTopic(target);
+            return;
+          }
           case "copy-path":
             copyPathToClipboard(group.workspaceRoot, { path: group.workspaceRoot });
             return;
@@ -1440,11 +1457,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
-  const topicLayout = useSidebarTopicLayout(
-    boringSidebarEnabled,
-    routeRowThreadKey,
-    topicScope.topicByKey,
-  );
+  const topicLayout = useSidebarTopicLayout(boringSidebarEnabled, routeRowThreadKey, topicScope);
   const {
     pinnedThreads,
     draggableThreadKeys,
@@ -1500,7 +1513,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         : scopedProjectGroups
       : null,
     keepEmptyFolders: (group) =>
-      scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
+      scopedProjectGroups.length > 0 ||
+      (!group.archived &&
+        (group.pinned || (!topicScopePending && topicLayout.hasUnfilledTopics(group)))),
     arrangeTopics: topicLayout.arrange,
   });
 
@@ -1930,7 +1945,31 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const buildTopicMenuItems = useThreadTopicMenu();
   const topicActions = useSidebarTopicActions({
-    isActiveThread: (threadKey) => sectionByThreadKeyRef.current.get(threadKey) === "active",
+    // Rows a folder draws whatever the filter picks: the list's own rules leave out side chats,
+    // departed copies, and threads that are pinned, held in Pinned by their group, or parked.
+    // A filter can free some of those into active rows, which the drawn list adds back.
+    folderThreadKeys: () =>
+      new Set([
+        ...partitionThreadList({
+          threads,
+          now: new Date().toISOString(),
+          delegatedUnderParent,
+          snoozeEnvironmentIds: serverConfigs,
+          settlementEnvironmentIds: serverConfigs,
+        }).activeThreads.map(threadShellKey),
+        ...[...sectionByThreadKeyRef.current].flatMap(([key, section]) =>
+          section === "active" ? [key] : [],
+        ),
+      ]),
+    shownTopicOrder: (block) =>
+      (projectFolders ?? []).flatMap((folder) =>
+        (folder.topics?.topics ?? []).flatMap((shown) =>
+          shown.environmentId === block.environmentId &&
+          shown.topic.projectId === block.topic.projectId
+            ? [shown.topic.id]
+            : [],
+        ),
+      ),
     settleThreads: (refs) => {
       const coSettlingKeys = new Set(refs.map(scopedThreadKey));
       for (const ref of refs) attemptSettle(ref, { coSettlingKeys });
@@ -1940,6 +1979,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       return handleNewThread(projectRef, { draftSlot });
     },
   });
+  const topicScopeMenu = {
+    scope: topicScope,
+    indexes: topicIndexes,
+    onPick: pickTopicScope,
+    onToggle: toggleScopeItem,
+    onTopicMenu: topicActions.showTopicMenu,
+    newTopicTarget: newTopicTargetOf,
+    onNewTopic: createEmptyTopic,
+  };
   const attemptUnsettle = (threadRef: ScopedThreadRef) => {
     void (async () => {
       const result = await unsettleThread(threadRef);

@@ -4,9 +4,11 @@ import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 
 import { useComposerDraftStore } from "../../composerDraftStore";
+import { contextMenuSourceOf, openContextMenuFromKeyboard } from "../../contextMenuSource";
 import { useHandleNewThread } from "../../hooks/useHandleNewThread";
 import { useThreadTopicIndexes } from "../../state/threadTopics";
 import { draftTopicId, topicDraftSlot } from "../Sidebar.topics.logic";
+import { useTopicMenu } from "../sidebar/topicMenu";
 import { ThreadTopicMark } from "../ThreadTopicMark";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
@@ -15,7 +17,8 @@ import {
   WorkspaceBreadcrumbText,
 } from "../WorkspaceBreadcrumb";
 
-// Atelier fork: the open thread's topic between its project and title in the chat header.
+// Atelier fork: the open thread's topic between its project and title in the chat header. A
+// click starts a thread in it; its context menu is the topic's menu.
 
 export function ChatHeaderTopicCrumb(props: {
   readonly environmentId: EnvironmentId;
@@ -25,6 +28,9 @@ export function ChatHeaderTopicCrumb(props: {
 }) {
   const gt = useGT();
   const { handleNewThread } = useHandleNewThread();
+  const showTopicMenu = useTopicMenu({
+    startThread: (projectRef, draftSlot) => handleNewThread(projectRef, { draftSlot }),
+  });
   const index = useThreadTopicIndexes().get(props.environmentId);
   // A draft names its topic by draft slot; a thread joins it on its first message.
   const draftTopic = useComposerDraftStore((store) => {
@@ -55,6 +61,17 @@ export function ChatHeaderTopicCrumb(props: {
                     }),
                   )
                 }
+                onKeyDown={openContextMenuFromKeyboard}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  // The header's own menu would replace this one.
+                  event.stopPropagation();
+                  void showTopicMenu(
+                    { environmentId: props.environmentId, topic },
+                    { x: event.clientX, y: event.clientY },
+                    contextMenuSourceOf(event),
+                  );
+                }}
                 className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               />
             }

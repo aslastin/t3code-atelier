@@ -12,6 +12,7 @@ import {
   arrangeFolderTopics,
   draftTopicId,
   planTopicReorder,
+  planTopicStep,
   planTopicThreadDrop,
   sharedTopicProject,
   sidebarFolderTopicsLayoutKey,
@@ -92,6 +93,27 @@ describe("arrangeFolderTopics", () => {
     expect(arranged.topics.map((block) => block.topic.id)).toEqual(["empty", "later"]);
     expect(ids(arranged.topics[0]!.threads)).toEqual([]);
     expect(ids(arranged.threads)).toEqual(["t1", "t2"]);
+  });
+
+  it("gives its projects' topics without any thread a block, but not ones whose threads all settled", () => {
+    const indexes = new Map([
+      [
+        env,
+        indexThreadTopics({
+          ...snapshot,
+          topics: [...snapshot.topics, topic("fresh", "z"), topic("elsewhere", "b", otherProject)],
+        }),
+      ],
+    ]);
+    const arranged = arrangeFolderTopics({
+      threads: [thread("t1"), thread("t2")],
+      indexes,
+      isCollapsed: () => false,
+      projects: [{ environmentId: env, projectId: project }],
+    });
+    expect(arranged.topics.map((block) => block.topic.id)).toEqual(["later", "fresh"]);
+    expect(ids(arranged.topics[1]!.threads)).toEqual([]);
+    expect(ids(arranged.looseThreads)).toEqual(["t2"]);
   });
 
   it("hides every thread of a closed topic", () => {
@@ -212,6 +234,21 @@ describe("planTopicReorder", () => {
     expect(plan("b", "a", true)).toBeNull();
     expect(plan("b", "c", false)).toBeNull();
     expect(plan("z", "a", false)).toBeNull();
+  });
+});
+
+describe("planTopicStep", () => {
+  const order = ["a", "b", "c"].map((id) => ThreadTopicId.make(id));
+  const step = (id: string, direction: "up" | "down") =>
+    planTopicStep(order, ThreadTopicId.make(id), direction);
+
+  it("moves a topic one place, and not past either end", () => {
+    expect(step("b", "up")).toEqual({ afterTopicId: null });
+    expect(step("c", "up")).toEqual({ afterTopicId: "a" });
+    expect(step("a", "down")).toEqual({ afterTopicId: "b" });
+    expect(step("a", "up")).toBeNull();
+    expect(step("c", "down")).toBeNull();
+    expect(step("z", "up")).toBeNull();
   });
 });
 

@@ -23,6 +23,7 @@
     }
   ],
   "03e4fbcef0214307": "Name des Themas",
+  "0439a8a356dab00a": ["Neues Thema in ", ["project"]],
   "045baca1f9d6480a": ["Der Ordner „", ["name"], "“ ist nicht leer."],
   "04fcaf48622ca569": "Farbe",
   "05b852f385346e80": "Die Anfrage wurde unterbrochen.",
@@ -71,6 +72,7 @@
   "194e0b3767edae58": "Hier werden nur geänderte Dateien durchsucht.",
   "1aa5a1aad1c91585": "Die Dateisuche ist in diesem Ordner nicht verfügbar. Gib mindestens zwei Buchstaben ein, um Threads oder Modelle zu finden.",
   "1ab6438bca289a5f": "manifest.json ist kein Manifest für Link-Symbole: Es braucht \"version\": 1 und eine Liste von Regeln.",
+  "1b781fec549b7df9": "Nach unten",
   "1e5dc37a5e67547a": "Veröffentlichte Dateien werden durchsucht…",
   "1e73fa71a2da0c8e": "Telemetrie senden",
   "1f190833cb8cefd1": "Ordner auswählen…",
@@ -83,7 +85,6 @@
     },
     " liegt außerhalb des Sets"
   ],
-  "240cc2ab1faa91c8": "Themenfarbe",
   "25f579c5af0af5fd": [
     "Gilt nicht für ",
     ["hosts"],
@@ -237,6 +238,7 @@
     "· dieses Symbol hat keine andere Website mehr und wird gelöscht"
   ],
   "4cc5324cb7ba4466": [["count"], " neu"],
+  "4ccfb7f1db701d66": "Thema umbenennen…",
   "4e0f945d8e12bf85": "Thema konnte nicht aufgelöst werden",
   "4ef46ed2cc2492d1": "Das kann nicht rückgängig gemacht werden.",
   "4f6e8fad49283de0": "Ordner mit Link-Symbolen wählen",
@@ -473,6 +475,7 @@
   "839a31bdffa43a3b": ["„", ["name"], "“ existiert bereits."],
   "844249ed1e26f2c2": [["count"], " ersetzt"],
   "84aa3caef6396824": "Keine passenden geänderten Dateien. Hier werden nur geänderte Dateien durchsucht.",
+  "84f6586e6a8aa1e6": "Nach oben",
   "85e54785ad23f0a9": [
     {
       "t": "span",
@@ -684,11 +687,11 @@
       }
     ]
   ],
-  "c29ec2de3a12ef89": "Thema umbenennen",
   "c2f4ba6e9a633026": "Diese Verbindung kann keine VCS-Plugins importieren.",
   "c3d1a8d7368dde48": "Die Dateien konnten nicht gelesen werden.",
   "c3f232dde5df8094": "Alle Projekte anzeigen",
   "c49b7faea27aa156": "Einzurichtender Computer",
+  "c52db186421085d4": "Thema umbenennen",
   "c56c9bb6a23c5e2a": [
     "Ein Symbol braucht mindestens eine Website oder Seite. Um das Symbol zu entfernen, verwende",
     " ",
@@ -800,6 +803,7 @@
   "da14810cdb42cce6": "Zurück zu den Modellen",
   "da5d4992002a21f3": "T3-Produktanalyse (PostHog)",
   "daaf8282db542112": "Diese Datei ist groß. Nur ihr Anfang wird angezeigt.",
+  "dad60113cfd360f6": "Umbenennen",
   "daf12b62499104dd": ["„", ["path"], "“ löschen?"],
   "db5df33c636166bc": [
     [
@@ -889,6 +893,7 @@
   ],
   "e83ce8ccaea76781": "In diesem Repository auschecken",
   "e8c70486a6eb05a2": [["environment"], " (dieses Gerät)"],
+  "e8cbdf5907e04cba": ["Aktionen für Thema ", ["topic"]],
   "eb79ef09e6e0de7d": [["name"], " konnte nicht umbenannt werden"],
   "ec52df7d53cb74c6": [["name"], " konnte nicht gelöscht werden"],
   "ed072549762a3d78": "übersprungen",

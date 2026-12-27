@@ -308,9 +308,10 @@ const make = Effect.gen(function* () {
         ? yield* unfiledThreadIds(existingIds)
         : existingIds;
     if (threadIds.length === 0) {
-      // Topics outlive their threads, so Undo of a disband brings back an empty one.
-      if (input.restore !== true) {
-        return yield* new ThreadTopicError({ message: "A topic needs at least one thread." });
+      // Topics outlive their threads: a user can make one ahead of its threads, and Undo of a
+      // disband brings back an empty one. Threads asked for that are all gone fail instead.
+      if (input.restore !== true && input.threadIds.length > 0) {
+        return yield* new ThreadTopicError({ message: "Those threads no longer exist." });
       }
       const live = yield* sql`
         SELECT 1 FROM projection_projects

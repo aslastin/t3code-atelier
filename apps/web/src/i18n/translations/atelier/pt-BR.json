@@ -23,6 +23,7 @@
     }
   ],
   "03e4fbcef0214307": "Nome do tópico",
+  "0439a8a356dab00a": ["Novo tópico em ", ["project"]],
   "045baca1f9d6480a": ["A pasta “", ["name"], "” não está vazia."],
   "04fcaf48622ca569": "Cor",
   "05b852f385346e80": "A solicitação foi interrompida.",
@@ -71,6 +72,7 @@
   "194e0b3767edae58": "Aqui, apenas os arquivos alterados são pesquisados.",
   "1aa5a1aad1c91585": "A busca de arquivos não está disponível nesta pasta. Digite pelo menos duas letras para encontrar threads ou modelos.",
   "1ab6438bca289a5f": "manifest.json não é um manifesto de ícones de links: ele precisa de \"version\": 1 e de uma lista de regras.",
+  "1b781fec549b7df9": "Mover para baixo",
   "1e5dc37a5e67547a": "Buscando nos arquivos publicados…",
   "1e73fa71a2da0c8e": "Enviar telemetria",
   "1f190833cb8cefd1": "Escolher pasta…",
@@ -83,7 +85,6 @@
     },
     " está fora do conjunto"
   ],
-  "240cc2ab1faa91c8": "Cor do tópico",
   "25f579c5af0af5fd": [
     "Não se aplica a ",
     ["hosts"],
@@ -232,6 +233,7 @@
     "· esse ícone não tem outro site e será excluído"
   ],
   "4cc5324cb7ba4466": [["count"], " novos"],
+  "4ccfb7f1db701d66": "Renomear tópico…",
   "4e0f945d8e12bf85": "Não foi possível dissolver o tópico",
   "4ef46ed2cc2492d1": "Esta ação não pode ser desfeita.",
   "4f6e8fad49283de0": "Escolher uma pasta de ícones de links",
@@ -469,6 +471,7 @@
   "839a31bdffa43a3b": ["“", ["name"], "” já existe."],
   "844249ed1e26f2c2": [["count"], " substituídos"],
   "84aa3caef6396824": "Nenhum arquivo alterado correspondente. Aqui, apenas os arquivos alterados são pesquisados.",
+  "84f6586e6a8aa1e6": "Mover para cima",
   "85e54785ad23f0a9": [
     "Configurando",
     " ",
@@ -686,11 +689,11 @@
       }
     ]
   ],
-  "c29ec2de3a12ef89": "Renomear tópico",
   "c2f4ba6e9a633026": "Esta conexão não pode importar plugins de VCS.",
   "c3d1a8d7368dde48": "Não foi possível ler os arquivos.",
   "c3f232dde5df8094": "Mostrar todos os projetos",
   "c49b7faea27aa156": "Computador a configurar",
+  "c52db186421085d4": "Renomear tópico",
   "c56c9bb6a23c5e2a": [
     "Um ícone precisa de pelo menos um site ou página. Para remover o ícone, use",
     " ",
@@ -801,6 +804,7 @@
   "da14810cdb42cce6": "Voltar aos modelos",
   "da5d4992002a21f3": "Análise de uso do T3 (PostHog)",
   "daaf8282db542112": "Este arquivo é grande. Apenas o início é exibido.",
+  "dad60113cfd360f6": "Renomear",
   "daf12b62499104dd": ["Excluir “", ["path"], "”?"],
   "db5df33c636166bc": [
     [
@@ -890,6 +894,7 @@
   ],
   "e83ce8ccaea76781": "Fazer checkout neste repositório",
   "e8c70486a6eb05a2": [["environment"], " (este dispositivo)"],
+  "e8cbdf5907e04cba": ["Ações do tópico ", ["topic"]],
   "eb79ef09e6e0de7d": ["Não foi possível renomear ", ["name"]],
   "ec52df7d53cb74c6": ["Não foi possível excluir ", ["name"]],
   "ed072549762a3d78": "ignorado",

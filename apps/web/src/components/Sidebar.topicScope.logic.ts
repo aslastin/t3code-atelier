@@ -317,6 +317,8 @@ export type SidebarScopeMenuItem =
       readonly projectLabel: string | null;
       /** Null for "No topic". */
       readonly topic: ThreadTopic | null;
+      /** The topic's environment; null for "No topic". */
+      readonly environmentId: EnvironmentId | null;
     };
 
 /**
@@ -370,6 +372,7 @@ export function buildSidebarScopeMenuItems(input: {
         projectKey: group.projectKey,
         projectLabel,
         topic: topic.topic,
+        environmentId: topic.environmentId,
       });
     }
     const noTopicKey = noTopicScopeKey(group.projectKey);
@@ -381,6 +384,7 @@ export function buildSidebarScopeMenuItems(input: {
         projectKey: group.projectKey,
         projectLabel,
         topic: null,
+        environmentId: null,
       });
     }
   }
