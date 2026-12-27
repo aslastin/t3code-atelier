@@ -113,22 +113,30 @@ function settleTopic(target: TopicMenuTarget, settler: TopicSettler) {
   );
 }
 
-async function renameTopicFromDialog(target: TopicMenuTarget) {
+/** Returns the topic's name once the dialog closes: the new one, unless kept or refused. */
+async function renameTopicFromDialog(target: TopicMenuTarget): Promise<string> {
   const current =
     readThreadTopicIndexes().get(target.environmentId)?.topicById.get(target.topic.id) ??
     target.topic;
   const title = await requestTopicName(current.title);
-  if (title === null || title === current.title) return;
-  await mutateTopics(
+  if (title === null || title === current.title) return current.title;
+  const result = await mutateTopics(
     target.environmentId,
     { type: "topic.rename", topicId: target.topic.id, title },
     m(msg("Could not rename topic")),
   );
+  return result._tag === "Success" ? title : current.title;
+}
+
+export interface TopicMenuOutcome {
+  readonly choice: TopicMenuChoice;
+  /** The topic's name after Rename in the name dialog. */
+  readonly title?: string;
 }
 
 /**
- * Shows a topic's menu and runs the choice, which it returns; null when dismissed. Rename uses
- * the name dialog unless `onRename` edits the name in place.
+ * Shows a topic's menu and runs the choice, which it returns once done; null when dismissed.
+ * Rename uses the name dialog unless `onRename` edits the name in place.
  */
 export function useTopicMenu(input: {
   readonly startThread: (projectRef: ScopedProjectRef, draftSlot: string) => Promise<unknown>;
@@ -148,7 +156,7 @@ export function useTopicMenu(input: {
         /** Runs once a choice is made, before the action, which may wait on a dialog. */
         readonly onChoose?: (choice: TopicMenuChoice) => void;
       },
-    ): Promise<TopicMenuChoice | null> => {
+    ): Promise<TopicMenuOutcome | null> => {
       const api = readLocalApi();
       if (!api) return null;
       const { environmentId, topic } = target;
@@ -182,7 +190,7 @@ export function useTopicMenu(input: {
           { type: "topic.setColor", topicId: topic.id, color },
           m(msg("Could not change topic color")),
         );
-        return choice;
+        return { choice };
       }
       switch (choice) {
         case "new-thread":
@@ -195,7 +203,7 @@ export function useTopicMenu(input: {
           break;
         case "rename":
           if (options?.onRename) options.onRename();
-          else await renameTopicFromDialog(target);
+          else return { choice, title: await renameTopicFromDialog(target) };
           break;
         case "move-up":
         case "move-down": {
@@ -211,7 +219,7 @@ export function useTopicMenu(input: {
           await disbandTopic({ key: sidebarTopicKey(environmentId, topic.id), ...target });
           break;
       }
-      return choice;
+      return { choice };
     },
   );
 }

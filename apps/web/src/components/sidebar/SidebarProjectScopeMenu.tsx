@@ -48,6 +48,7 @@ import {
 import { TooltipScrollDismissArea } from "../ui/tooltip";
 import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
 import type { TopicMenuTarget } from "./topicMenu";
+import { topicScopeKey } from "../Sidebar.topicScope.logic";
 import {
   describeSidebarTopicScope,
   sidebarTopicScopeMenuRows,
@@ -134,6 +135,8 @@ export function SidebarProjectScopeMenu({
   const combobox = useVirtualizedCombobox();
   // Safari may click after Ctrl+click opens settings; suppress that selection until the picker reopens.
   const suppressNextScopeChangeRef = useRef(false);
+  // Atelier fork: the row the menu opens on again after a topic's name dialog closes it.
+  const [revealedRow, setRevealedRow] = useState<{ key: string; projectKey: string } | null>(null);
 
   // Keeping string keys available while closed lets Base UI track selectedIndex before open
   // without allocating row maps or search sets.
@@ -209,8 +212,19 @@ export function SidebarProjectScopeMenu({
       : (allKeys.find((key) => key === (scopeKeys[0] ?? ALL_PROJECTS_SCOPE_VALUE)) ??
         ALL_PROJECTS_SCOPE_VALUE);
 
+  const revealedIndex =
+    revealedRow === null
+      ? -1
+      : // A topic just made can reach the list after the menu opens; its project row is close.
+        openKeys.includes(revealedRow.key)
+        ? openKeys.indexOf(revealedRow.key)
+        : openKeys.indexOf(revealedRow.projectKey);
   const initialSelectedIndex =
-    hasPopupContent && scopeKeys.length > 0 ? openKeys.indexOf(scopeKeys[0]!) : -1;
+    revealedIndex >= 0
+      ? revealedIndex
+      : hasPopupContent && scopeKeys.length > 0
+        ? openKeys.indexOf(scopeKeys[0]!)
+        : -1;
 
   const pinShortcutLabel = hasPopupContent
     ? shortcutLabelForCommand(keybindings, "thread.pin")
@@ -228,10 +242,20 @@ export function SidebarProjectScopeMenu({
     onOpenProjectSettings(projectGroup);
   };
 
+  // Atelier fork: a name dialog closes the menu, which opens again on the topic once it closes.
+  // Without a query only picked projects list their topics, so others search for its name.
+  const reopenOnTopic = (row: { key: string; projectKey: string; title: string | null }) => {
+    suppressNextScopeChangeRef.current = false;
+    const listed = row.title === null || projectScopeKeys.includes(row.projectKey);
+    setRevealedRow(listed ? { key: row.key, projectKey: row.projectKey } : null);
+    dispatchMenu({ type: "open-changed", open: true });
+    if (!listed && row.title !== null) dispatchMenu({ type: "query-changed", query: row.title });
+  };
+
   // Atelier fork: a topic row's menu, opened like a project row's settings so the pick stays.
   const handleTopicMenu = (
     event: ReactMouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLInputElement>,
-    target: TopicMenuTarget,
+    target: TopicMenuTarget & { readonly projectKey: string },
     anchor: Element | null,
   ) => {
     event.preventDefault();
@@ -254,6 +278,14 @@ export function SidebarProjectScopeMenu({
           }
         },
       })
+      .then((outcome) => {
+        if (outcome?.choice !== "rename") return;
+        reopenOnTopic({
+          key: topicScopeKey(target.environmentId, target.topic.id),
+          projectKey: target.projectKey,
+          title: outcome.title ?? target.topic.title,
+        });
+      })
       .finally(() => {
         suppressNextScopeChangeRef.current = false;
       });
@@ -262,13 +294,24 @@ export function SidebarProjectScopeMenu({
   const handleNewTopic = (
     event: ReactMouseEvent<HTMLElement>,
     projectRef: NonNullable<ReturnType<typeof topics.newTopicTarget>>,
+    projectKey: string,
   ) => {
     event.preventDefault();
     event.stopPropagation();
     suppressNextScopeChangeRef.current = true;
     combobox.clearHighlight();
     dispatchMenu({ type: "open-changed", open: false });
-    void topics.onNewTopic(projectRef);
+    void topics.onNewTopic(projectRef).then((created) =>
+      reopenOnTopic(
+        created === null
+          ? { key: projectKey, projectKey, title: null }
+          : {
+              key: topicScopeKey(projectRef.environmentId, created.topicId),
+              projectKey,
+              title: created.title,
+            },
+      ),
+    );
   };
 
   const commitKeySelection = (key: string) => {
@@ -309,6 +352,7 @@ export function SidebarProjectScopeMenu({
           suppressNextScopeChangeRef.current = false;
           setPopupMounted(true);
         }
+        setRevealedRow(null);
         if (!open) combobox.clearHighlight();
         dispatchMenu({ type: "open-changed", open });
       }}
@@ -440,7 +484,11 @@ export function SidebarProjectScopeMenu({
             if (topicRow?.topic && topicRow.environmentId) {
               handleTopicMenu(
                 event,
-                { environmentId: topicRow.environmentId, topic: topicRow.topic },
+                {
+                  environmentId: topicRow.environmentId,
+                  topic: topicRow.topic,
+                  projectKey: topicRow.projectKey,
+                },
                 document.querySelector('[role="option"][data-highlighted]'),
               );
             }
@@ -486,7 +534,11 @@ export function SidebarProjectScopeMenu({
               const isSelected = topicScope.topicKeys.includes(key);
               const menuTarget =
                 topic.topic !== null && topic.environmentId !== null
-                  ? { environmentId: topic.environmentId, topic: topic.topic }
+                  ? {
+                      environmentId: topic.environmentId,
+                      topic: topic.topic,
+                      projectKey: topic.projectKey,
+                    }
                   : null;
               return (
                 <ComboboxItem
@@ -606,7 +658,9 @@ export function SidebarProjectScopeMenu({
                             aria-hidden="true"
                             title={gt`New topic in ${{ project: project.displayName }}`}
                             onPointerDown={(event) => event.stopPropagation()}
-                            onClick={(event) => handleNewTopic(event, newTopicTarget)}
+                            onClick={(event) =>
+                              handleNewTopic(event, newTopicTarget, project.projectKey)
+                            }
                           >
                             <PlusIcon className="size-3.5" />
                           </Button>

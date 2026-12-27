@@ -308,6 +308,25 @@ it("manages a topic from its row in the project filter, and makes an empty one",
       color: "rose",
     });
   });
+
+  // The name dialog closes the filter, which opens again on the topic: its project is not
+  // picked, so it searches for the new name.
+  const search = page.getByPlaceholder("Search projects...");
+  await userEvent.hover(page.getByRole("option", { name: /^Billing/ }));
+  await userEvent.click(page.getByTitle("Topic actions for Billing"));
+  await page.getByRole("menuitem", { name: "Rename topic…" }).click();
+  await expect.element(page.getByPlaceholder("Topic name")).toHaveValue("Billing");
+  await userEvent.fill(page.getByPlaceholder("Topic name"), "Invoices");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => {
+    expect(topics.mutations.at(-1)).toEqual({
+      type: "topic.rename",
+      topicId: ThreadTopicId.make("topic-billing"),
+      title: "Invoices",
+    });
+  });
+  await expect.element(search).toHaveValue("Invoices");
+  await expect.element(search).toHaveFocus();
   await userEvent.keyboard("{Escape}");
   await expect.element(filter).toBeVisible();
 
@@ -325,4 +344,5 @@ it("manages a topic from its row in the project filter, and makes an empty one",
       }),
     );
   });
+  await expect.element(search).toHaveValue("Later");
 });
