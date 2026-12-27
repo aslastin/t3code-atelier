@@ -9,8 +9,11 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { AppRoot } from "~/AppRoot";
 // The thread route loads ChatView lazily; its first transform would eat the test's timeout.
 import "~/components/ChatView";
+// The filter's list scrolls by its own styles.
+import "~/index.css";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
+import { topicScopeKey } from "~/components/Sidebar.topicScope.logic";
 import { useUiStateStore } from "~/uiStateStore";
 import {
   answerThreadTopics,
@@ -219,10 +222,7 @@ it("finds a topic in the project filter and shows only its threads until No topi
 
   await userEvent.click(page.getByRole("combobox", { name: "Projects", exact: true }));
   await userEvent.type(page.getByPlaceholder("Search projects..."), "Auth");
-  // Tests draw without the app's styles, where a row's center can land on its buttons.
-  await userEvent.click(
-    page.getByRole("option", { name: /^Auth/ }).getByText("Auth", { exact: true }),
-  );
+  await userEvent.click(page.getByRole("option", { name: /^Auth/ }));
   const filter = page.getByRole("combobox", { name: /^Projects: .+ \/ Auth$/ });
   await expect.element(filter).toBeVisible();
   await vi.waitFor(() => expect(row(loose)).toBeNull());
@@ -345,4 +345,57 @@ it("manages a topic from its row in the project filter, and makes an empty one",
     );
   });
   await expect.element(search).toHaveValue("Later");
+});
+
+it("opens the project filter again on a topic deep in a long list after its name dialog", async () => {
+  await page.viewport(1400, 900);
+  const member = threadWithHistory("member", 1);
+  using _environment = installFakeEnvironment([member], { capabilities: { threadTopics: true } });
+  using topics = answerThreadTopics();
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    boringSidebarEnabled: false,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${member.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const names = Array.from({ length: 30 }, (_, index) => `Topic${String(index).padStart(2, "0")}`);
+  await topics.emit({
+    topics: names.map((title, index) => ({
+      id: ThreadTopicId.make(`topic-${index}`),
+      projectId: PROJECT_ID,
+      title,
+      orderKey: `k${String(index).padStart(2, "0")}`,
+      color: null,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    })),
+    memberships: [{ threadId: member.id, topicId: ThreadTopicId.make("topic-3") }],
+  });
+  // A picked topic narrows its project, which then lists its topics without a search.
+  useUiStateStore.setState({
+    sidebarProjectScopeKeys: [],
+    sidebarTopicScopeKeys: [topicScopeKey(ENVIRONMENT_ID, ThreadTopicId.make("topic-3"))],
+  });
+
+  await userEvent.click(page.getByRole("combobox", { name: /^Projects: / }));
+  const listbox = page.getByRole("listbox").element();
+  const scroller = [listbox, ...listbox.querySelectorAll("*")].find(
+    (node) => node.scrollHeight > node.clientHeight + 1,
+  )!;
+  scroller.scrollTop = scroller.scrollHeight;
+  const deep = page.getByRole("option", { name: "Topic25", exact: true });
+  await userEvent.click(deep.getByText("Topic25", { exact: true }), { button: "right" });
+  await page.getByRole("menuitem", { name: "Rename topic…" }).click();
+  await userEvent.keyboard("{Escape}");
+
+  // The picked row stays highlighted, yet the list opens on the renamed one, with no search.
+  await expect.element(page.getByPlaceholder("Search projects...")).toHaveValue("");
+  await expect.element(deep).toBeInViewport();
 });

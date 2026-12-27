@@ -88,12 +88,15 @@ export function assignThreadsToTopic(
   );
 }
 
-/** Asks for a name, then makes a topic with no threads in the project; null if none is made. */
+/**
+ * Asks for a name, then makes a topic with no threads in the project. Returns it once the dialog
+ * closes, before the server answers; null when refused.
+ */
 export async function createEmptyTopic(projectRef: ScopedProjectRef) {
   const title = await requestTopicName();
   if (title === null) return null;
   const topicId = ThreadTopicId.make(randomUUID());
-  const result = await mutateTopics(
+  void mutateTopics(
     projectRef.environmentId,
     {
       type: "topic.create",
@@ -104,7 +107,7 @@ export async function createEmptyTopic(projectRef: ScopedProjectRef) {
     },
     m(msg("Could not create topic")),
   );
-  return result._tag === "Success" ? { topicId, title } : null;
+  return { topicId, title };
 }
 
 export function reorderTopic(

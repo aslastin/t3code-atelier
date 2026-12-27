@@ -246,7 +246,7 @@ export function SidebarProjectScopeMenu({
   // Without a query only picked projects list their topics, so others search for its name.
   const reopenOnTopic = (row: { key: string; projectKey: string; title: string | null }) => {
     suppressNextScopeChangeRef.current = false;
-    const listed = row.title === null || projectScopeKeys.includes(row.projectKey);
+    const listed = row.title === null || topicScope.projectKeys.includes(row.projectKey);
     setRevealedRow(listed ? { key: row.key, projectKey: row.projectKey } : null);
     dispatchMenu({ type: "open-changed", open: true });
     if (!listed && row.title !== null) dispatchMenu({ type: "query-changed", query: row.title });
@@ -360,7 +360,10 @@ export function SidebarProjectScopeMenu({
         if (!open) setPopupMounted(false);
       }}
       onItemHighlighted={(key, eventDetails) => {
-        combobox.onItemHighlighted(menuState.open, key, eventDetails);
+        // Atelier fork: opening highlights the picked row; scrolling to it would hide the
+        // revealed one.
+        const revealing = revealedRow !== null && eventDetails.reason === "none";
+        combobox.onItemHighlighted(menuState.open && !revealing, key, eventDetails);
       }}
       value={selectedKey}
       onValueChange={(key, eventDetails) => {

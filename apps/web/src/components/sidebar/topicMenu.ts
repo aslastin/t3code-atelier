@@ -113,29 +113,30 @@ function settleTopic(target: TopicMenuTarget, settler: TopicSettler) {
   );
 }
 
-/** Returns the topic's name once the dialog closes: the new one, unless kept or refused. */
+/** Returns the name chosen once the dialog closes; the server's answer comes later. */
 async function renameTopicFromDialog(target: TopicMenuTarget): Promise<string> {
   const current =
     readThreadTopicIndexes().get(target.environmentId)?.topicById.get(target.topic.id) ??
     target.topic;
   const title = await requestTopicName(current.title);
   if (title === null || title === current.title) return current.title;
-  const result = await mutateTopics(
+  void mutateTopics(
     target.environmentId,
     { type: "topic.rename", topicId: target.topic.id, title },
     m(msg("Could not rename topic")),
   );
-  return result._tag === "Success" ? title : current.title;
+  return title;
 }
 
 export interface TopicMenuOutcome {
   readonly choice: TopicMenuChoice;
-  /** The topic's name after Rename in the name dialog. */
+  /** The name Rename's dialog closed with. */
   readonly title?: string;
 }
 
 /**
- * Shows a topic's menu and runs the choice, which it returns once done; null when dismissed.
+ * Shows a topic's menu and runs the choice, which it returns once any dialog closes; null when
+ * dismissed.
  * Rename uses the name dialog unless `onRename` edits the name in place.
  */
 export function useTopicMenu(input: {

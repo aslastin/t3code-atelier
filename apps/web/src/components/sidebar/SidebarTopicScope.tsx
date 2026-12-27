@@ -108,7 +108,7 @@ export interface SidebarTopicScopeMenu {
   readonly onPick: (pick: SidebarScopePick) => void;
   /** Shift adds or removes the topic. */
   readonly onToggle: (pick: SidebarScopePick) => void;
-  /** Shows a topic row's menu; resolves once the choice is done, null when dismissed. */
+  /** Shows a topic row's menu; resolves once the choice is done or its dialog closes, null when dismissed. */
   readonly onTopicMenu: (
     target: TopicMenuTarget,
     position: { x: number; y: number },
@@ -117,7 +117,7 @@ export interface SidebarTopicScopeMenu {
   ) => Promise<TopicMenuOutcome | null>;
   /** Where a project row's New topic makes it; null when it cannot. */
   readonly newTopicTarget: (group: SidebarProjectSnapshot) => ScopedProjectRef | null;
-  /** Resolves to the topic made, null when none is. */
+  /** Resolves to the topic made once the name dialog closes, null when refused. */
   readonly onNewTopic: (
     projectRef: ScopedProjectRef,
   ) => Promise<{ readonly topicId: ThreadTopicId; readonly title: string } | null>;
