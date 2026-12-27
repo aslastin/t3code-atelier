@@ -40,8 +40,8 @@ interface TopicThreadShell {
 /**
  * Groups the topics of a project's checkouts by environment, the primary one first and the rest
  * in member order, leaving out environments that serve no topics. Topics keep the sidebar's order.
- * Shells leave out archived threads and older settled ones, so a member thread without a shell
- * counts as settled unless `archivedThreadKeys` names it.
+ * Shells leave out archived, deleted and older settled threads, so a member thread without a shell
+ * counts as settled unless `goneThreadKeys` names it.
  */
 export function projectTopicGroups(input: {
   readonly members: ReadonlyArray<{
@@ -49,10 +49,16 @@ export function projectTopicGroups(input: {
     readonly id: ProjectId;
   }>;
   readonly indexes: ReadonlyMap<EnvironmentId, ThreadTopicIndex>;
+  /** The members' projects' thread shells. */
   readonly threads: ReadonlyArray<TopicThreadShell>;
+  /** Any other shell, such as a member thread's that moved to another project. */
+  readonly findShell: (environmentId: EnvironmentId, threadId: ThreadId) => TopicThreadShell | null;
   readonly primaryEnvironmentId: EnvironmentId | null;
-  /** Archived threads, by `environmentId:threadId`; their memberships stay until unarchived. */
-  readonly archivedThreadKeys: ReadonlySet<string>;
+  /**
+   * Archived or deleted threads, by `environmentId:threadId`. Their memberships stay until
+   * unarchived, or until the next topic snapshot.
+   */
+  readonly goneThreadKeys: ReadonlySet<string>;
 }): ProjectTopicGroup[] {
   const projectIdsByEnvironment = new Map<EnvironmentId, ProjectId[]>();
   const members = input.members.toSorted(
@@ -82,10 +88,10 @@ export function projectTopicGroups(input: {
       const tally = tallies.get(topicId);
       if (tally === undefined) continue;
       const key = `${environmentId}:${threadId}`;
-      const shell = shellByKey.get(key);
-      if (shell === undefined) {
+      const shell = shellByKey.get(key) ?? input.findShell(environmentId, threadId);
+      if (shell === null) {
         hasUnloadedMembers = true;
-        if (input.archivedThreadKeys.has(key)) continue;
+        if (input.goneThreadKeys.has(key)) continue;
       } else {
         // A thread that left the project keeps a stale membership until the next snapshot.
         if (shell.projectId !== index.topicById.get(topicId)?.projectId) continue;

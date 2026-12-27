@@ -68,6 +68,8 @@ describe("projectTopicGroups", () => {
             member("unloaded", "settled"),
             // Left the project; the next snapshot drops the membership.
             member("moved", "auth"),
+            member("moved-away", "auth"),
+            member("deleted", "auth"),
           ],
         }),
       ],
@@ -86,9 +88,13 @@ describe("projectTopicGroups", () => {
         shell("settled-two", { settledOverride: "settled" }),
         shell("moved", { projectId: otherCheckout }),
       ],
+      findShell: (_environmentId, threadId) =>
+        threadId === "moved-away"
+          ? shell("moved-away", { projectId: ProjectId.make("elsewhere") })
+          : null,
       primaryEnvironmentId: local,
-      // Archived threads have no shell either; they come from the archived list.
-      archivedThreadKeys: new Set([`${local}:archived`]),
+      // Archived and deleted threads have no shell either.
+      goneThreadKeys: new Set([`${local}:archived`, `${local}:deleted`]),
     });
 
     // An environment whose server does not serve topics has no group.

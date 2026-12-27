@@ -1,9 +1,12 @@
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ThreadTopicIndex } from "@t3tools/client-runtime/state/thread-topics";
 import {
   AuthOrchestrationOperateScope,
-  type EnvironmentId,
+  EnvironmentId,
   resolveEnvironmentMachineKind,
+  type ThreadId,
   type ProjectId,
   THREAD_TOPIC_TITLE_MAX_LENGTH,
   type ThreadTopic,
@@ -24,7 +27,8 @@ import { createNamedTopic, renameTopic } from "../../lib/threadTopicActions";
 import { cn, randomUUID } from "../../lib/utils";
 import { PROJECT_ICON_COLORS } from "../../projectIconColors";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
-import { useThreadShellsForProjectRefs } from "../../state/entities";
+import { readThreadShell, useThreadShellsForProjectRefs } from "../../state/entities";
+import { environmentShell } from "../../state/shell";
 import { useEnvironmentsWithScope } from "../../state/session";
 import { useThreadTopicIndexes } from "../../state/threadTopics";
 import type { SidebarProjectGroupMember } from "../../sidebarProjectGrouping";
@@ -47,6 +51,38 @@ import { SettingsRow, SettingsSection } from "./settingsLayout";
 // Atelier fork: a project's topics, managed from its settings page.
 
 const EMPTY_THREAD_KEYS: ReadonlySet<string> = new Set();
+
+const findThreadShell = (environmentId: EnvironmentId, threadId: ThreadId) =>
+  readThreadShell(scopeThreadRef(environmentId, threadId));
+
+/**
+ * Threads the shell removed since its last full snapshot, archived or deleted, for environments
+ * keyed by their ids joined with newlines. The same set comes back until a removal changes it.
+ */
+const removedThreadKeysAtom = Atom.family((environmentKey: string) => {
+  const environmentIds = environmentKey === "" ? [] : environmentKey.split("\n");
+  let previousRemovals: ReadonlyArray<ReadonlyMap<ThreadId, number>> = [];
+  let previous: ReadonlySet<string> = EMPTY_THREAD_KEYS;
+  return Atom.make((get) => {
+    const removals = environmentIds.map(
+      (environmentId) =>
+        get(environmentShell.stateValueAtom(EnvironmentId.make(environmentId))).removedAt,
+    );
+    if (
+      removals.length === previousRemovals.length &&
+      removals.every((removal, index) => removal === previousRemovals[index])
+    ) {
+      return previous;
+    }
+    previousRemovals = removals;
+    previous = new Set(
+      environmentIds.flatMap((environmentId, index) =>
+        Array.from(removals[index]!.keys(), (threadId) => `${environmentId}:${threadId}`),
+      ),
+    );
+    return previous;
+  }).pipe(Atom.withLabel(`atelier-topic-settings:removed-threads:${environmentKey}`));
+});
 
 interface TopicDraft {
   readonly environmentId: EnvironmentId;
@@ -77,24 +113,30 @@ export function ProjectTopicsSettings(props: {
   ) {
     setDraft(null);
   }
-  const grouping = { members: props.members, indexes, threads, primaryEnvironmentId };
-  const unarchivedGroups = projectTopicGroups({
-    ...grouping,
-    archivedThreadKeys: EMPTY_THREAD_KEYS,
-  });
+  const grouping = {
+    members: props.members,
+    indexes,
+    threads,
+    findShell: findThreadShell,
+    primaryEnvironmentId,
+  };
+  const firstGroups = projectTopicGroups({ ...grouping, goneThreadKeys: EMPTY_THREAD_KEYS });
   // Only environments with member threads the shells leave out pay for the archived list.
-  const archived = useArchivedThreadSnapshots(
-    unarchivedGroups.flatMap((group) => (group.hasUnloadedMembers ? [group.environmentId] : [])),
+  const unloadedEnvironmentIds = firstGroups.flatMap((group) =>
+    group.hasUnloadedMembers ? [group.environmentId] : [],
   );
-  const archivedThreadKeys = new Set(
-    archived.snapshots.flatMap(({ environmentId, snapshot }) =>
+  const archived = useArchivedThreadSnapshots(unloadedEnvironmentIds);
+  const removedThreadKeys = useAtomValue(
+    removedThreadKeysAtom(unloadedEnvironmentIds.toSorted().join("\n")),
+  );
+  const goneThreadKeys = new Set([
+    ...removedThreadKeys,
+    ...archived.snapshots.flatMap(({ environmentId, snapshot }) =>
       snapshot.threads.map((thread) => `${environmentId}:${thread.id}`),
     ),
-  );
+  ]);
   const groups =
-    archivedThreadKeys.size === 0
-      ? unarchivedGroups
-      : projectTopicGroups({ ...grouping, archivedThreadKeys });
+    goneThreadKeys.size === 0 ? firstGroups : projectTopicGroups({ ...grouping, goneThreadKeys });
   if (groups.length === 0) return null;
 
   const sendDraft = (sent: TopicDraft, title: string) => {
@@ -223,6 +265,7 @@ function TopicGroup(props: {
       {draft !== null && canOperate ? (
         <SettingsRow
           key={draft.topicId}
+          data-topic-draft=""
           title={
             <span className="flex min-w-0 items-center gap-2">
               <ThreadTopicMark topic={{ id: draft.topicId, color: null }} className="size-3.5" />
@@ -426,11 +469,13 @@ function TopicSwatch(props: { readonly topic: Pick<ThreadTopic, "id" | "color"> 
 }
 
 // An empty row that closed as its field blurred would shift the rows below before the click
-// that blurred it lands, so it waits for that click, or for the key that moved focus.
+// that blurred it lands, so it waits for that click, or for the key that moved focus. A field
+// that got focus back meanwhile, as when the window returns, stays.
 function afterNextClickOrKey(run: () => void) {
   const done = () => {
     window.removeEventListener("click", done);
     window.removeEventListener("keyup", done);
+    if (document.activeElement?.closest("[data-topic-draft]")) return;
     run();
   };
   window.addEventListener("click", done);
