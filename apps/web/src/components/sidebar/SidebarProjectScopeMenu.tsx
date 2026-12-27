@@ -135,8 +135,12 @@ export function SidebarProjectScopeMenu({
   const combobox = useVirtualizedCombobox();
   // Safari may click after Ctrl+click opens settings; suppress that selection until the picker reopens.
   const suppressNextScopeChangeRef = useRef(false);
-  // Atelier fork: the row the menu opens on again after a topic's name dialog closes it.
-  const [revealedRow, setRevealedRow] = useState<{ key: string; projectKey: string } | null>(null);
+  // Atelier fork: set while the menu is open again after a topic's name dialog closed it.
+  const [reopened, setReopened] = useState<{
+    key: string;
+    projectKey: string;
+    scroll: boolean;
+  } | null>(null);
 
   // Keeping string keys available while closed lets Base UI track selectedIndex before open
   // without allocating row maps or search sets.
@@ -213,12 +217,12 @@ export function SidebarProjectScopeMenu({
         ALL_PROJECTS_SCOPE_VALUE);
 
   const revealedIndex =
-    revealedRow === null
+    reopened === null || !reopened.scroll
       ? -1
       : // A topic just made can reach the list after the menu opens; its project row is close.
-        openKeys.includes(revealedRow.key)
-        ? openKeys.indexOf(revealedRow.key)
-        : openKeys.indexOf(revealedRow.projectKey);
+        openKeys.includes(reopened.key)
+        ? openKeys.indexOf(reopened.key)
+        : openKeys.indexOf(reopened.projectKey);
   const initialSelectedIndex =
     revealedIndex >= 0
       ? revealedIndex
@@ -247,9 +251,12 @@ export function SidebarProjectScopeMenu({
   const reopenOnTopic = (row: { key: string; projectKey: string; title: string | null }) => {
     suppressNextScopeChangeRef.current = false;
     const listed = row.title === null || topicScope.projectKeys.includes(row.projectKey);
-    setRevealedRow(listed ? { key: row.key, projectKey: row.projectKey } : null);
-    dispatchMenu({ type: "open-changed", open: true });
-    if (!listed && row.title !== null) dispatchMenu({ type: "query-changed", query: row.title });
+    setReopened({ key: row.key, projectKey: row.projectKey, scroll: listed });
+    // Base UI keeps the closed menu's selected row for the open; drop it a frame earlier.
+    requestAnimationFrame(() => {
+      dispatchMenu({ type: "open-changed", open: true });
+      if (!listed && row.title !== null) dispatchMenu({ type: "query-changed", query: row.title });
+    });
   };
 
   // Atelier fork: a topic row's menu, opened like a project row's settings so the pick stays.
@@ -352,7 +359,7 @@ export function SidebarProjectScopeMenu({
           suppressNextScopeChangeRef.current = false;
           setPopupMounted(true);
         }
-        setRevealedRow(null);
+        setReopened(null);
         if (!open) combobox.clearHighlight();
         dispatchMenu({ type: "open-changed", open });
       }}
@@ -360,12 +367,11 @@ export function SidebarProjectScopeMenu({
         if (!open) setPopupMounted(false);
       }}
       onItemHighlighted={(key, eventDetails) => {
-        // Atelier fork: opening highlights the picked row; scrolling to it would hide the
-        // revealed one.
-        const revealing = revealedRow !== null && eventDetails.reason === "none";
-        combobox.onItemHighlighted(menuState.open && !revealing, key, eventDetails);
+        combobox.onItemHighlighted(menuState.open, key, eventDetails);
       }}
-      value={selectedKey}
+      // Atelier fork: opening highlights the selected row and scrolls to it; a reopen leaves it
+      // out, as two picks do, so the list stays on the topic.
+      value={reopened === null ? selectedKey : null}
       onValueChange={(key, eventDetails) => {
         if (suppressNextScopeChangeRef.current) {
           suppressNextScopeChangeRef.current = false;

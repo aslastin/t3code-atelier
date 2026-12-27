@@ -384,18 +384,26 @@ it("opens the project filter again on a topic deep in a long list after its name
     sidebarTopicScopeKeys: [topicScopeKey(ENVIRONMENT_ID, ThreadTopicId.make("topic-3"))],
   });
 
-  await userEvent.click(page.getByRole("combobox", { name: /^Projects: / }));
-  const listbox = page.getByRole("listbox").element();
-  const scroller = [listbox, ...listbox.querySelectorAll("*")].find(
-    (node) => node.scrollHeight > node.clientHeight + 1,
-  )!;
-  scroller.scrollTop = scroller.scrollHeight;
   const deep = page.getByRole("option", { name: "Topic25", exact: true });
-  await userEvent.click(deep.getByText("Topic25", { exact: true }), { button: "right" });
-  await page.getByRole("menuitem", { name: "Rename topic…" }).click();
-  await userEvent.keyboard("{Escape}");
+  const renameDeepTopicAndCancel = async () => {
+    await userEvent.click(page.getByRole("combobox", { name: /^Projects: / }));
+    const listbox = page.getByRole("listbox").element();
+    const scroller = [listbox, ...listbox.querySelectorAll("*")].find(
+      (node) => node.scrollHeight > node.clientHeight + 1,
+    )!;
+    scroller.scrollTop = scroller.scrollHeight;
+    await userEvent.click(deep.getByText("Topic25", { exact: true }), { button: "right" });
+    await page.getByRole("menuitem", { name: "Rename topic…" }).click();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByPlaceholder("Search projects...")).toHaveValue("");
+    await expect.element(deep).toBeInViewport();
+    await userEvent.keyboard("{Escape}");
+  };
+  await renameDeepTopicAndCancel();
 
-  // The picked row stays highlighted, yet the list opens on the renamed one, with no search.
-  await expect.element(page.getByPlaceholder("Search projects...")).toHaveValue("");
-  await expect.element(deep).toBeInViewport();
+  // A project picked whole has its row selected, which opening would scroll to.
+  await userEvent.click(page.getByRole("combobox", { name: /^Projects: / }));
+  await userEvent.click(page.getByRole("option", { name: /^render/ }));
+  await expect.element(page.getByRole("combobox", { name: "Projects: render" })).toBeVisible();
+  await renameDeepTopicAndCancel();
 });
