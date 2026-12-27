@@ -136,7 +136,7 @@ async function renameTopicFromDialog(target: TopicMenuTarget): Promise<string> {
 }
 
 /** The project's topics in that environment, in display order, read at call time. */
-export function readProjectTopicOrder(target: TopicMenuTarget): ThreadTopicId[] {
+function readProjectTopicOrder(target: TopicMenuTarget): ThreadTopicId[] {
   return (
     readThreadTopicIndexes()
       .get(target.environmentId)
