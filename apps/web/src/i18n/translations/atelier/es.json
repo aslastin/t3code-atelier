@@ -13,6 +13,7 @@
     }
   ],
   "00ff0077afd99293": "Añadir sitio o página",
+  "01647e671b514204": ["Color de ", ["topic"]],
   "02041ea8d63decfd": [["host"], " no puede buscar con: ", ["options"]],
   "02381dbe8c2cd1c4": [
     "Este turno no tiene punto de control, así que sus cambios no se pueden mostrar ni revertir:",
@@ -62,6 +63,7 @@
   "10b9bea1ea0b75f5": "No se exportaron los iconos de enlaces",
   "11eca95e162596cd": "Sitios y páginas que ya tienen icono",
   "13937ba040ea8a27": "No se pudo cambiar el color del tema",
+  "13b0e305bea36420": "Cambiar nombre",
   "13f0f315e9244a20": "esta línea",
   "1499142ea86a5946": "Eliminar…",
   "14e49dd36e6716a0": "Disolver tema",
@@ -242,6 +244,7 @@
   "5256af71b54ff47b": "Iconos de enlaces",
   "527bb774ad168f8c": "Cada sitio o página ya está en un icono anterior",
   "52ba3ed3be969bdb": [["site"], " aparece dos veces."],
+  "53a8473c6782e4a9": "Sin hilos",
   "53dcde095caaa460": "Importar una carpeta de plugin de VCS del servidor",
   "54bc8de3370b488b": [
     {
@@ -259,6 +262,7 @@
   "590caa418ab2f944": "Solo mi receptor OpenTelemetry",
   "5a0fde2e18aec8ce": "El conjunto ocupa más de 64 MB, o su archivo se expande demasiado.",
   "5b547c9f4c0c1cd1": "Refinar",
+  "5be798d01ff85152": ["Disolver ", ["topic"]],
   "5c14fa8d1550c95e": "No se pudo deshacer la disolución",
   "5c2f9e25d88bbc02": "Quitar del tema",
   "5d3ba10f8a218b92": "Buscando en los archivos publicados…",
@@ -437,6 +441,7 @@
   "779e636a691a3427": "Mira",
   "7827714f8d90cc16": ["Publicado en ", ["host"]],
   "784c3610a57a03aa": "Elige un proveedor compatible con Plan o cambia a Build.",
+  "79aa7ae23294cc95": "temas de hilos agrupar cambiar nombre color ordenar disolver nuevo tema",
   "7a77756c5ff1fbaf": "favicon icono enlace regla coincidencia prueba comprobar",
   "7e2f12e1289c27f4": "Importar una carpeta de plugin de VCS desde esta máquina",
   "7e736580b944b13b": "Comprobar un enlace",
@@ -448,6 +453,7 @@
     " o revisa el plan en la rama actual."
   ],
   "7f454e9e201d3aa3": "Todavía hay otro cambio en curso",
+  "7f8f37a076ee89d3": "Nuevo tema",
   "8026118db8b00c34": [
     "se queda con el tuyo",
     " ",
@@ -540,6 +546,7 @@
   "a8e7657bba2fd321": ["Usar ", ["plugin"]],
   "a8ec77c4c78c5f3f": "El control de versiones de este repositorio no puede hacer esto desde T3 Code.",
   "a9ce0ff8bf7382cb": "No se importaron los iconos de enlaces",
+  "ab5e7f6d1bb7a6eb": "Temas",
   "aba29e77e52bca46": "Eliminar",
   "abd047ef4673d81d": ", terminado",
   "abfbe1da0fe8e505": "favicon icono sitio url dominio host ruta imagen personalizada",
@@ -551,12 +558,24 @@
       "v": "v"
     }
   ],
+  "af185ff6c02d3956": "Puedes ver los temas de este entorno, pero no cambiarlos.",
   "af18e4ecb058f349": [
     {
       "i": 1,
       "v": "v"
     },
     " y sus páginas; * es cualquier parte"
+  ],
+  "af48b23268f55d9a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " hilo, resuelto"],
+        "many": [["count"], " hilos, todos resueltos"],
+        "other": [["count"], " hilos, todos resueltos"]
+      }
+    ]
   ],
   "af7051a84b6e174f": "El entorno ha desactivado todos los exportadores de señales OTLP",
   "b006f8e7be7bd229": "Iconos de enlaces importados",
@@ -652,6 +671,7 @@
   ],
   "b746ff89419e03ef": "Nueva carpeta",
   "b82b421c9d4bb5df": "No disponible en esta compilación",
+  "b96237164f93d5fe": ["Mover ", ["topic"], " abajo"],
   "bbc71d4e155306b7": "coincide con el enlace",
   "bbf1676f2bdcc6ea": ["No se pudo crear ", ["name"]],
   "bcf3c948d32fd15c": "Error completo copiado",
@@ -696,6 +716,7 @@
   "c3d1a8d7368dde48": "No se pudieron leer los archivos.",
   "c3f232dde5df8094": "Mostrar todos los proyectos",
   "c49b7faea27aa156": "Equipo que configurar",
+  "c4a9bbd41992bcce": ["Mover ", ["topic"], " arriba"],
   "c52db186421085d4": "Cambiar nombre del tema",
   "c56c9bb6a23c5e2a": [
     "Un icono necesita al menos un sitio o una página. Para quitar el icono, usa",
@@ -793,6 +814,7 @@
   "d6ba3863a4422eb6": "Sus instantáneas abarcan todo el repositorio y este proyecto es una subcarpeta, así que los turnos aquí no se pueden comparar ni revertir. Añade changed-files al plugin o abre la raíz del repositorio como proyecto.",
   "d6eb1d15ed08f3d9": "Enlace que comprobar",
   "d78c25db3cb329d1": "Implementar",
+  "d80455370540dc04": ["Nuevo tema en ", ["environment"]],
   "d8408a1a5cfc66f8": [
     [
       "count",
@@ -804,6 +826,17 @@
     ]
   ],
   "d93a08c9a5d1e55f": "Nombre cambiado en el disco",
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " hilo"],
+        "many": [["count"], " hilos"],
+        "other": [["count"], " hilos"]
+      }
+    ]
+  ],
   "d9891abdf1b77b07": "Conecta un entorno para cambiar los iconos de enlaces.",
   "da14810cdb42cce6": "Volver a los modelos",
   "da5d4992002a21f3": "Analítica de producto de T3 (PostHog)",
@@ -966,6 +999,7 @@
     ]
   ],
   "fbecd088fa73cff9": "Importar",
+  "fc4e3b42bade91b0": "Aún no hay temas.",
   "fd880ff4f0edc102": ["Siguiendo: el agente se activa cuando ", ["events"]],
   "fdb6ecfc6978df4c": "Quita las líneas de crédito de agentes reconocidas de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes. En un host de plugin que escribe el commit de fusión a partir de la descripción, se omiten de la descripción de los pull requests que abre T3 Code.",
   "ffd2357b752deefa": ["Faltan sus archivos de imagen: ", ["patterns"]]

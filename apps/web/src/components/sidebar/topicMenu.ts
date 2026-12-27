@@ -9,6 +9,7 @@ import {
   type ContextMenuItem,
   type ContextMenuSource,
   type EnvironmentId,
+  type ProjectIconColor,
   type ScopedProjectRef,
   type ScopedThreadRef,
   type ThreadTopic,
@@ -18,14 +19,24 @@ import { msg } from "gt-react";
 
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { m } from "../../i18n/messages";
-import { disbandTopic, mutateTopics, reorderTopic } from "../../lib/threadTopicActions";
+import {
+  disbandTopic,
+  mutateTopics,
+  renameTopic,
+  reorderTopic,
+} from "../../lib/threadTopicActions";
 import { readLocalApi } from "../../localApi";
 import { readThreadShell } from "../../state/entities";
 import { readEnvironmentScope } from "../../state/session";
 import { readThreadTopicIndexes } from "../../state/threadTopics";
 import { planTopicStep, sidebarTopicKey, topicDraftSlot } from "../Sidebar.topics.logic";
 import { requestTopicName } from "../TopicNameDialog";
-import { topicColorMenuItem, topicColorOfMenuId, type TopicColorMenuId } from "./topicColorMenu";
+import {
+  topicColorChoices,
+  topicColorMenuItem,
+  topicColorOfMenuId,
+  type TopicColorMenuId,
+} from "./topicColorMenu";
 
 // Atelier fork: one topic menu for the boring sidebar's headers, the project filter's topic
 // rows and the chat header's topic crumb.
@@ -120,12 +131,58 @@ async function renameTopicFromDialog(target: TopicMenuTarget): Promise<string> {
     target.topic;
   const title = await requestTopicName(current.title);
   if (title === null || title === current.title) return current.title;
+  renameTopic(target.environmentId, target.topic.id, title);
+  return title;
+}
+
+/** The project's topics in that environment, in display order, read at call time. */
+export function readProjectTopicOrder(target: TopicMenuTarget): ThreadTopicId[] {
+  return (
+    readThreadTopicIndexes()
+      .get(target.environmentId)
+      ?.topicsByProjectId.get(target.topic.projectId) ?? []
+  ).map(({ id }) => id);
+}
+
+/** Moves the topic one place among `order`, by default its project's topics in that environment. */
+export function moveTopic(
+  target: TopicMenuTarget,
+  direction: "up" | "down",
+  order: readonly ThreadTopicId[] = readProjectTopicOrder(target),
+) {
+  const step = planTopicStep(order, target.topic.id, direction);
+  if (step !== null) reorderTopic(target.environmentId, target.topic.id, step.afterTopicId);
+}
+
+function setTopicColor(target: TopicMenuTarget, color: ProjectIconColor | null) {
   void mutateTopics(
     target.environmentId,
-    { type: "topic.rename", topicId: target.topic.id, title },
-    m(msg("Could not rename topic")),
+    { type: "topic.setColor", topicId: target.topic.id, color },
+    m(msg("Could not change topic color")),
   );
-  return title;
+}
+
+/** The Color submenu's choices on their own, as a swatch button opens them. */
+export async function showTopicColorMenu(
+  target: TopicMenuTarget,
+  position: { x: number; y: number },
+  source: ContextMenuSource,
+) {
+  const api = readLocalApi();
+  if (!api) return;
+  const topic =
+    readThreadTopicIndexes().get(target.environmentId)?.topicById.get(target.topic.id) ??
+    target.topic;
+  const clicked = await settlePromise(() =>
+    api.contextMenu.show(topicColorChoices(topic), position, source),
+  );
+  if (clicked._tag === "Failure" || clicked.value === null) return;
+  const color = topicColorOfMenuId(clicked.value);
+  if (color !== undefined) setTopicColor(target, color);
+}
+
+export function disbandTopicTarget(target: TopicMenuTarget) {
+  return disbandTopic({ key: sidebarTopicKey(target.environmentId, target.topic.id), ...target });
 }
 
 export interface TopicMenuOutcome {
@@ -162,11 +219,7 @@ export function useTopicMenu(input: {
       if (!api) return null;
       const { environmentId, topic } = target;
       const index = readThreadTopicIndexes().get(environmentId);
-      const readOrder = () =>
-        options?.order?.() ??
-        (
-          readThreadTopicIndexes().get(environmentId)?.topicsByProjectId.get(topic.projectId) ?? []
-        ).map(({ id }) => id);
+      const readOrder = () => options?.order?.() ?? readProjectTopicOrder(target);
       const order = readOrder();
       const settler = registeredTopicSettler;
       const canOperate = readEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
@@ -186,11 +239,7 @@ export function useTopicMenu(input: {
       options?.onChoose?.(choice);
       const color = topicColorOfMenuId(choice);
       if (color !== undefined) {
-        void mutateTopics(
-          environmentId,
-          { type: "topic.setColor", topicId: topic.id, color },
-          m(msg("Could not change topic color")),
-        );
+        setTopicColor(target, color);
         return { choice };
       }
       switch (choice) {
@@ -207,17 +256,15 @@ export function useTopicMenu(input: {
           else return { choice, title: await renameTopicFromDialog(target) };
           break;
         case "move-up":
-        case "move-down": {
+        case "move-down":
           // Read again: the order can change while the menu is open.
-          const step = planTopicStep(readOrder(), topic.id, choice === "move-up" ? "up" : "down");
-          if (step !== null) reorderTopic(environmentId, topic.id, step.afterTopicId);
+          moveTopic(target, choice === "move-up" ? "up" : "down", readOrder());
           break;
-        }
         case "settle":
           if (settler !== null) settleTopic(target, settler);
           break;
         case "disband":
-          await disbandTopic({ key: sidebarTopicKey(environmentId, topic.id), ...target });
+          await disbandTopicTarget(target);
           break;
       }
       return { choice };

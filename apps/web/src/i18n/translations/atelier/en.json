@@ -13,6 +13,7 @@
     }
   ],
   "00ff0077afd99293": "Add site or page",
+  "01647e671b514204": ["Color of ", ["topic"]],
   "02041ea8d63decfd": [["host"], " cannot search with: ", ["options"]],
   "02381dbe8c2cd1c4": [
     "No checkpoint for this turn, so its changes cannot be shown or rolled back:",
@@ -62,6 +63,7 @@
   "10b9bea1ea0b75f5": "Link icons not exported",
   "11eca95e162596cd": "Sites and pages that already have an icon",
   "13937ba040ea8a27": "Could not change topic color",
+  "13b0e305bea36420": "Rename",
   "13f0f315e9244a20": "this line",
   "1499142ea86a5946": "Delete…",
   "14e49dd36e6716a0": "Disband topic",
@@ -243,6 +245,7 @@
   "5256af71b54ff47b": "Link icons",
   "527bb774ad168f8c": "Every site or page is in an earlier icon",
   "52ba3ed3be969bdb": [["site"], " is listed twice."],
+  "53a8473c6782e4a9": "No threads",
   "53dcde095caaa460": "Import a VCS plugin folder from the server",
   "54bc8de3370b488b": [
     {
@@ -260,6 +263,7 @@
   "590caa418ab2f944": "Only my OpenTelemetry receiver",
   "5a0fde2e18aec8ce": "The set is larger than 64 MB, or its archive expands too much.",
   "5b547c9f4c0c1cd1": "Refine",
+  "5be798d01ff85152": ["Disband ", ["topic"]],
   "5c14fa8d1550c95e": "Failed to undo disband",
   "5c2f9e25d88bbc02": "Remove from topic",
   "5d3ba10f8a218b92": "Searching published files…",
@@ -425,6 +429,7 @@
   "779e636a691a3427": "See",
   "7827714f8d90cc16": ["Published on ", ["host"]],
   "784c3610a57a03aa": "Choose a provider that supports Plan or switch to Build.",
+  "79aa7ae23294cc95": "thread topics group rename color reorder disband new topic",
   "7a77756c5ff1fbaf": "favicon link icon rule match test",
   "7e2f12e1289c27f4": "Import a VCS plugin folder from this machine",
   "7e736580b944b13b": "Check a link",
@@ -436,6 +441,7 @@
     " or refine the plan on the current branch."
   ],
   "7f454e9e201d3aa3": "Another change is still running",
+  "7f8f37a076ee89d3": "New topic",
   "8026118db8b00c34": [
     "stays with yours",
     " ",
@@ -524,6 +530,7 @@
   "a8e7657bba2fd321": ["Use ", ["plugin"]],
   "a8ec77c4c78c5f3f": "This repository's version control cannot do this from T3 Code.",
   "a9ce0ff8bf7382cb": "Link icons not imported",
+  "ab5e7f6d1bb7a6eb": "Topics",
   "aba29e77e52bca46": "Delete",
   "abd047ef4673d81d": ", done",
   "abfbe1da0fe8e505": "favicon site icon url domain host path custom image",
@@ -535,12 +542,23 @@
       "v": "v"
     }
   ],
+  "af185ff6c02d3956": "You can see this environment's topics but not change them.",
   "af18e4ecb058f349": [
     {
       "i": 1,
       "v": "v"
     },
     " and pages under it; * is any one part"
+  ],
+  "af48b23268f55d9a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " thread, settled"],
+        "other": [["count"], " threads, all settled"]
+      }
+    ]
   ],
   "af7051a84b6e174f": "All OTLP signal exporters are disabled by the environment",
   "b006f8e7be7bd229": "Link icons imported",
@@ -635,6 +653,7 @@
   ],
   "b746ff89419e03ef": "New folder",
   "b82b421c9d4bb5df": "Unavailable in this build",
+  "b96237164f93d5fe": ["Move ", ["topic"], " down"],
   "bbc71d4e155306b7": "matches the link",
   "bbf1676f2bdcc6ea": ["Couldn't create ", ["name"]],
   "bcf3c948d32fd15c": "Copied full error",
@@ -678,6 +697,7 @@
   "c3d1a8d7368dde48": "The files could not be read.",
   "c3f232dde5df8094": "Show all projects",
   "c49b7faea27aa156": "Computer to set up",
+  "c4a9bbd41992bcce": ["Move ", ["topic"], " up"],
   "c52db186421085d4": "Rename topic",
   "c56c9bb6a23c5e2a": [
     "An icon needs at least one site or page. To remove the icon, use",
@@ -775,6 +795,7 @@
   "d6ba3863a4422eb6": "Its snapshots cover the whole repository, and this project is a subfolder of it, so turns here cannot be diffed or rolled back. Add changed-files to the plugin, or open the repository root as the project.",
   "d6eb1d15ed08f3d9": "Link to check",
   "d78c25db3cb329d1": "Implement",
+  "d80455370540dc04": ["New topic in ", ["environment"]],
   "d8408a1a5cfc66f8": [
     [
       "count",
@@ -786,6 +807,16 @@
     ]
   ],
   "d93a08c9a5d1e55f": "Renamed on disk",
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " thread"],
+        "other": [["count"], " threads"]
+      }
+    ]
+  ],
   "d9891abdf1b77b07": "Connect an environment to change link icons.",
   "da14810cdb42cce6": "Back to models",
   "da5d4992002a21f3": "T3 product analytics (PostHog)",
@@ -949,6 +980,7 @@
     ]
   ],
   "fbecd088fa73cff9": "Import",
+  "fc4e3b42bade91b0": "No topics yet.",
   "fd880ff4f0edc102": ["Watching: the agent wakes when ", ["events"]],
   "fdb6ecfc6978df4c": "Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits. On a plugin host that writes the merge commit from the description, they are left out of the description of pull requests T3 Code opens.",
   "ffd2357b752deefa": ["Their image files are missing: ", ["patterns"]]

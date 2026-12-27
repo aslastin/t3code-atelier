@@ -347,6 +347,13 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    // Atelier fork: a project's thread topics.
+    id: "project-topics",
+    title: msg({ context: "settings section title, a project's thread topics" })`Topics`,
+    to: "/settings/projects",
+    searchTerms: [msg("thread topics group rename color reorder disband new topic")],
+  },
+  {
     id: "default-model",
     title: msg("Default model"),
     to: "/settings/threads",

@@ -67,6 +67,7 @@ import { ProjectActionsSettings } from "./ProjectActionsSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { ProjectRepositoriesSettings } from "./ProjectRepositoriesSettings";
 import { ProjectWorktreeLayoutSettings } from "./ProjectWorktreeLayoutSettings";
+import { ProjectTopicsSettings } from "./ProjectTopicsSettings";
 import {
   defaultProjectIcon,
   hasDefaultProjectIcon,
@@ -761,6 +762,8 @@ function ProjectDetail({
             </>
           ) : null}
         </SettingsSection>
+        {/* Atelier fork: the project's thread topics. */}
+        <ProjectTopicsSettings members={group.memberProjects} />
         <ProjectDefaultsSettings category="project" />
         <ProjectActionsSettings />
         <ProjectRepositoriesSettings members={group.memberProjects} />
