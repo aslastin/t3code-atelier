@@ -28,7 +28,6 @@ const shell = (
   id: string,
   overrides: Partial<{
     projectId: ProjectId;
-    archivedAt: string | null;
     settledOverride: "settled" | "active" | null;
   }> = {},
 ) => ({
@@ -84,17 +83,20 @@ describe("projectTopicGroups", () => {
       threads: [
         shell("active"),
         shell("settled-one", { settledOverride: "settled" }),
-        shell("archived", { archivedAt: "2026-01-02T00:00:00.000Z" }),
         shell("settled-two", { settledOverride: "settled" }),
         shell("moved", { projectId: otherCheckout }),
       ],
       primaryEnvironmentId: local,
+      // Archived threads have no shell either; they come from the archived list.
+      archivedThreadKeys: new Set([`${local}:archived`]),
     });
 
     // An environment whose server does not serve topics has no group.
-    expect(groups.map((group) => [group.environmentId, group.projectId])).toEqual([
-      [local, project],
-      [remote, remoteProject],
+    expect(
+      groups.map((group) => [group.environmentId, group.projectId, group.hasUnloadedMembers]),
+    ).toEqual([
+      [local, project, true],
+      [remote, remoteProject, false],
     ]);
     expect(groups[0]!.topics.map((row) => [row.topic.id, row.threadCount, row.allSettled])).toEqual(
       [

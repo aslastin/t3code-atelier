@@ -25,6 +25,8 @@ export interface ProjectTopicGroup {
   /** Where New topic files a topic: the group's first project in this environment. */
   readonly projectId: ProjectId;
   readonly topics: readonly ProjectTopicRow[];
+  /** Some member threads have no shell: archived, or settled long ago. */
+  readonly hasUnloadedMembers: boolean;
 }
 
 interface TopicThreadShell {
@@ -37,8 +39,9 @@ interface TopicThreadShell {
 
 /**
  * Groups the topics of a project's checkouts by environment, the primary one first and the rest
- * in member order, leaving out environments that serve no topics. Topics keep the sidebar's order. A member thread whose shell
- * is not loaded counts as settled: shells leave out only older settled threads.
+ * in member order, leaving out environments that serve no topics. Topics keep the sidebar's order.
+ * Shells leave out archived threads and older settled ones, so a member thread without a shell
+ * counts as settled unless `archivedThreadKeys` names it.
  */
 export function projectTopicGroups(input: {
   readonly members: ReadonlyArray<{
@@ -48,6 +51,8 @@ export function projectTopicGroups(input: {
   readonly indexes: ReadonlyMap<EnvironmentId, ThreadTopicIndex>;
   readonly threads: ReadonlyArray<TopicThreadShell>;
   readonly primaryEnvironmentId: EnvironmentId | null;
+  /** Archived threads, by `environmentId:threadId`; their memberships stay until unarchived. */
+  readonly archivedThreadKeys: ReadonlySet<string>;
 }): ProjectTopicGroup[] {
   const projectIdsByEnvironment = new Map<EnvironmentId, ProjectId[]>();
   const members = input.members.toSorted(
@@ -72,11 +77,16 @@ export function projectTopicGroups(input: {
     const tallies = new Map<ThreadTopicId, { count: number; active: number }>(
       topics.map((topic) => [topic.id, { count: 0, active: 0 }]),
     );
+    let hasUnloadedMembers = false;
     for (const [threadId, topicId] of index.topicIdByThreadId) {
       const tally = tallies.get(topicId);
       if (tally === undefined) continue;
-      const shell = shellByKey.get(`${environmentId}:${threadId}`);
-      if (shell !== undefined) {
+      const key = `${environmentId}:${threadId}`;
+      const shell = shellByKey.get(key);
+      if (shell === undefined) {
+        hasUnloadedMembers = true;
+        if (input.archivedThreadKeys.has(key)) continue;
+      } else {
         // A thread that left the project keeps a stale membership until the next snapshot.
         if (shell.projectId !== index.topicById.get(topicId)?.projectId) continue;
         if (shell.archivedAt !== null) continue;
@@ -95,6 +105,7 @@ export function projectTopicGroups(input: {
           allSettled: tally.count > 0 && tally.active === 0,
         };
       }),
+      hasUnloadedMembers,
     };
   });
 }

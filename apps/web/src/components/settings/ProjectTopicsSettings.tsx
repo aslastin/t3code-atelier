@@ -9,24 +9,22 @@ import {
   type ThreadTopic,
   ThreadTopicId,
 } from "@t3tools/contracts";
-import { useAtomValue } from "@effect/atom-react";
 import { ChevronDownIcon, ChevronUpIcon, PlusIcon, Trash2Icon, Undo2Icon } from "lucide-react";
 import { part, plural, T, useGT, useMessages } from "gt-react";
 import { type KeyboardEvent as ReactKeyboardEvent, useRef, useState } from "react";
 
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import {
-  threadUndoLabel,
   threadUndoNoticeSummary,
   undoLatestThreadAction,
   useThreadUndoNotice,
 } from "../../hooks/showThreadUndoNotice";
+import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
 import { createNamedTopic, renameTopic } from "../../lib/threadTopicActions";
 import { cn, randomUUID } from "../../lib/utils";
 import { PROJECT_ICON_COLORS } from "../../projectIconColors";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import { useThreadShellsForProjectRefs } from "../../state/entities";
-import { primaryServerKeybindingsAtom } from "../../state/server";
 import { useEnvironmentsWithScope } from "../../state/session";
 import { useThreadTopicIndexes } from "../../state/threadTopics";
 import type { SidebarProjectGroupMember } from "../../sidebarProjectGrouping";
@@ -48,6 +46,8 @@ import { SettingsRow, SettingsSection } from "./settingsLayout";
 
 // Atelier fork: a project's topics, managed from its settings page.
 
+const EMPTY_THREAD_KEYS: ReadonlySet<string> = new Set();
+
 interface TopicDraft {
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
@@ -62,7 +62,6 @@ export function ProjectTopicsSettings(props: {
   const gt = useGT();
   const m = useMessages();
   const indexes = useThreadTopicIndexes();
-  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   // The sidebar's undo notice sits under the settings dialog, so Disband offers Undo here too.
   const undoNotice = useThreadUndoNotice((state) => state.notice);
   const threads = useThreadShellsForProjectRefs(
@@ -78,12 +77,24 @@ export function ProjectTopicsSettings(props: {
   ) {
     setDraft(null);
   }
-  const groups = projectTopicGroups({
-    members: props.members,
-    indexes,
-    threads,
-    primaryEnvironmentId,
+  const grouping = { members: props.members, indexes, threads, primaryEnvironmentId };
+  const unarchivedGroups = projectTopicGroups({
+    ...grouping,
+    archivedThreadKeys: EMPTY_THREAD_KEYS,
   });
+  // Only environments with member threads the shells leave out pay for the archived list.
+  const archived = useArchivedThreadSnapshots(
+    unarchivedGroups.flatMap((group) => (group.hasUnloadedMembers ? [group.environmentId] : [])),
+  );
+  const archivedThreadKeys = new Set(
+    archived.snapshots.flatMap(({ environmentId, snapshot }) =>
+      snapshot.threads.map((thread) => `${environmentId}:${thread.id}`),
+    ),
+  );
+  const groups =
+    archivedThreadKeys.size === 0
+      ? unarchivedGroups
+      : projectTopicGroups({ ...grouping, archivedThreadKeys });
   if (groups.length === 0) return null;
 
   const sendDraft = (sent: TopicDraft, title: string) => {
@@ -126,7 +137,9 @@ export function ProjectTopicsSettings(props: {
               })
             }
             onSendDraft={sendDraft}
-            onCancelDraft={() => setDraft(null)}
+            onCancelDraft={(topicId) =>
+              setDraft((current) => (current?.topicId === topicId ? null : current))
+            }
           />
         ))}
       </SettingsSection>
@@ -135,7 +148,8 @@ export function ProjectTopicsSettings(props: {
           <span>{threadUndoNoticeSummary(undoNotice, m)}</span>
           <InlineButton onClick={undoLatestThreadAction}>
             <Undo2Icon aria-hidden className="size-3.5" />
-            {threadUndoLabel(keybindings, m)}
+            {/* Modal pages turn the undo shortcut off, so the label offers none. */}
+            {gt`Undo`}
           </InlineButton>
         </p>
       ) : null}
@@ -154,7 +168,7 @@ function TopicGroup(props: {
   readonly draft: TopicDraft | null;
   readonly onStartDraft: () => void;
   readonly onSendDraft: (draft: TopicDraft, title: string) => void;
-  readonly onCancelDraft: () => void;
+  readonly onCancelDraft: (topicId: ThreadTopicId) => void;
 }) {
   const gt = useGT();
   const { environments } = useEnvironments();
@@ -208,6 +222,7 @@ function TopicGroup(props: {
       })}
       {draft !== null && canOperate ? (
         <SettingsRow
+          key={draft.topicId}
           title={
             <span className="flex min-w-0 items-center gap-2">
               <ThreadTopicMark topic={{ id: draft.topicId, color: null }} className="size-3.5" />
@@ -216,10 +231,10 @@ function TopicGroup(props: {
                   title=""
                   onCommit={(title) => {
                     const trimmed = title.trim();
-                    if (trimmed.length === 0) props.onCancelDraft();
-                    else props.onSendDraft(draft, trimmed);
+                    if (trimmed.length > 0) props.onSendDraft(draft, trimmed);
+                    else afterNextClickOrKey(() => props.onCancelDraft(draft.topicId));
                   }}
-                  onCancel={props.onCancelDraft}
+                  onCancel={() => props.onCancelDraft(draft.topicId)}
                   // The dialog would move focus to some other control once the field is gone.
                   onKeyboardFinish={() => newTopicRef.current?.focus()}
                 />
@@ -408,6 +423,18 @@ function TopicSwatch(props: { readonly topic: Pick<ThreadTopic, "id" | "color"> 
   return (
     <span aria-hidden className={cn("size-3 rounded-full", swatch ?? "bg-muted-foreground")} />
   );
+}
+
+// An empty row that closed as its field blurred would shift the rows below before the click
+// that blurred it lands, so it waits for that click, or for the key that moved focus.
+function afterNextClickOrKey(run: () => void) {
+  const done = () => {
+    window.removeEventListener("click", done);
+    window.removeEventListener("keyup", done);
+    run();
+  };
+  window.addEventListener("click", done);
+  window.addEventListener("keyup", done);
 }
 
 // Mounted only while editing, so each edit starts uncommitted.

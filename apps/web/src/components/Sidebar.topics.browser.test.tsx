@@ -469,8 +469,12 @@ it("manages a project's topics from its settings, with the name edited in place"
     });
   });
 
-  // No dialog: the new row opens with its name field.
-  await userEvent.click(page.getByRole("button", { name: "New topic", exact: true }));
+  // No dialog: the new row opens with its name field. Left empty, it stays until the click that
+  // closes it lands, so that click still opens a new one.
+  const newTopic = page.getByRole("button", { name: "New topic", exact: true });
+  await userEvent.click(newTopic);
+  await userEvent.click(newTopic);
+  await expect.element(page.getByRole("textbox", { name: "Topic name" })).toHaveFocus();
   await userEvent.type(page.getByRole("textbox", { name: "Topic name" }), "Later{Enter}");
   await vi.waitFor(() => {
     expect(topics.mutations.at(-1)).toEqual(
